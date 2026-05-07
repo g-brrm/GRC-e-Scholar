@@ -4,6 +4,7 @@ namespace App\Concerns;
 
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 trait ProfileValidationRules
@@ -41,8 +42,25 @@ trait ProfileValidationRules
         return [
             'required',
             'string',
-            'email',
             'max:255',
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value)) {
+                    $fail('The :attribute field format is invalid.');
+
+                    return;
+                }
+
+                $isEmail = Validator::make(
+                    ['value' => $value],
+                    ['value' => ['email']]
+                )->passes();
+
+                $isStudentId = preg_match('/^\d{4}-\d{2}-\d{5}$/', $value) === 1;
+
+                if (! $isEmail && ! $isStudentId) {
+                    $fail('The :attribute must be a valid email or student ID (YYYY-NN-NNNNN).');
+                }
+            },
             $userId === null
                 ? Rule::unique(User::class)
                 : Rule::unique(User::class)->ignore($userId),

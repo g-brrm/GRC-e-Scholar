@@ -19,15 +19,15 @@
                 :placeholder="__('Full name')"
             />
 
-            <!-- Email Address -->
+            <!-- Email / Student ID -->
             <flux:input
                 name="email"
-                :label="__('Email address')"
+                :label="__('Email / Student ID')"
                 :value="old('email')"
-                type="email"
+                type="text"
                 required
-                autocomplete="email"
-                placeholder="email@example.com"
+                autocomplete="username"
+                placeholder="email@example.com or 2024-07-00512"
             />
 
             <!-- Password -->
