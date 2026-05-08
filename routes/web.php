@@ -7,7 +7,7 @@ Route::redirect('/', '/login')->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('dashboard', 'dashboard')->name('dashboard');
     Route::view('system-settings', 'pages.super-admin.placeholder')->name('system-settings');
-    Route::view('academic-year-semester', 'pages.super-admin.placeholder')->name('academic-year-semester');
+    Route::view('academic-year-semester', 'pages.super-admin.academic-year-semester')->name('academic-year-semester');
     Route::view('departments', 'pages.super-admin.placeholder')->name('departments');
     Route::view('administrators', 'pages.super-admin.placeholder')->name('administrators');
     Route::view('user-access', 'pages.super-admin.placeholder')->name('user-access');

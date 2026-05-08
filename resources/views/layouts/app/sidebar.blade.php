@@ -38,7 +38,9 @@
                 <div class="not-in-data-flux-sidebar-collapsed-desktop:block in-data-flux-sidebar-collapsed-desktop:hidden">
                     <flux:sidebar.group :heading="__('Main')" class="grid">
                         <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>Dashboard</flux:sidebar.item>
-                        <flux:sidebar.item icon="cog" :href="route('system-settings')" :current="request()->routeIs('system-settings')" wire:navigate>System Settings</flux:sidebar.item>
+                    </flux:sidebar.group>
+
+                    <flux:sidebar.group :heading="__('System Settings')" class="grid">
                         <flux:sidebar.item icon="calendar-days" :href="route('academic-year-semester')" :current="request()->routeIs('academic-year-semester')" wire:navigate>Academic Year & Semester</flux:sidebar.item>
                     </flux:sidebar.group>
 
@@ -64,7 +66,6 @@
 
                 <div class="not-in-data-flux-sidebar-collapsed-desktop:hidden in-data-flux-sidebar-collapsed-desktop:flex in-data-flux-sidebar-collapsed-desktop:flex-col in-data-flux-sidebar-collapsed-desktop:items-center in-data-flux-sidebar-collapsed-desktop:gap-1">
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>Dashboard</flux:sidebar.item>
-                    <flux:sidebar.item icon="cog" :href="route('system-settings')" :current="request()->routeIs('system-settings')" wire:navigate>System Settings</flux:sidebar.item>
                     <flux:sidebar.item icon="calendar-days" :href="route('academic-year-semester')" :current="request()->routeIs('academic-year-semester')" wire:navigate>Academic Year & Semester</flux:sidebar.item>
                     <flux:sidebar.item icon="building-office-2" :href="route('departments')" :current="request()->routeIs('departments')" wire:navigate>Departments</flux:sidebar.item>
                     <flux:sidebar.item icon="shield-check" :href="route('administrators')" :current="request()->routeIs('administrators')" wire:navigate>Administrators</flux:sidebar.item>

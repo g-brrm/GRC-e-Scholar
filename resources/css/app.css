@@ -51,6 +51,68 @@
     @apply grid gap-2;
 }
 
+@layer components {
+    .term-option {
+        @apply block w-full rounded-lg px-3 py-2.5 text-left transition-colors;
+    }
+
+    .term-option:hover {
+        @apply bg-zinc-100;
+    }
+
+    .term-option[data-selected='true'] {
+        @apply bg-zinc-100 text-zinc-900;
+    }
+
+    .term-option-primary {
+        @apply text-base font-semibold text-zinc-900;
+    }
+
+    .term-option-muted {
+        @apply text-sm font-semibold text-zinc-600;
+    }
+
+    .dark .term-option:hover {
+        @apply bg-zinc-800/60 text-zinc-100;
+    }
+
+    .dark .term-option[data-selected='true'] {
+        @apply bg-zinc-700 text-zinc-100;
+    }
+
+    .dark .term-option-primary {
+        @apply text-zinc-200;
+    }
+
+    .dark .term-option-muted {
+        @apply text-zinc-400;
+    }
+
+    .status-badge {
+        @apply inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold leading-none;
+    }
+
+    .status-badge-icon {
+        @apply h-3 w-3 shrink-0;
+    }
+
+    .status-badge-invalid {
+        @apply border-rose-300 bg-rose-100 text-rose-700;
+    }
+
+    .status-badge-progress {
+        @apply border-blue-300 bg-blue-100 text-blue-700;
+    }
+
+    .dark .status-badge-invalid {
+        @apply border-rose-700/60 bg-rose-900/20 text-rose-300;
+    }
+
+    .dark .status-badge-progress {
+        @apply border-blue-700/60 bg-blue-900/20 text-blue-300;
+    }
+}
+
 [data-flux-label] {
     @apply  !mb-0 !leading-tight;
 }

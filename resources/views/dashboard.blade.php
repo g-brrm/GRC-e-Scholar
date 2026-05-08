@@ -134,16 +134,23 @@
                     type="button"
                     @click="open = !open"
                     @keydown.escape.window="open = false"
-                    class="flex h-10 w-full items-center justify-between rounded-xl border border-zinc-300 bg-white px-3 text-left shadow-sm transition hover:border-zinc-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
+                    class="group flex h-10 w-full items-center justify-between rounded-xl border border-zinc-300 bg-white px-3 text-left shadow-sm transition hover:border-zinc-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
                     :class="open ? 'ring-2 ring-sky-500/25 border-sky-500' : ''"
                     aria-haspopup="listbox"
                     :aria-expanded="open"
                 >
                     <span class="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 dark:text-zinc-100" x-text="selectedTermLabel">
                     </span>
-                    <span class="ml-3 inline-flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-500">
-                        <span aria-hidden="true">&times;</span>
-                        <span aria-hidden="true" class="transition-transform" :class="open ? 'rotate-180' : ''">&#709;</span>
+                    <span class="ml-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500/70 transition group-hover:text-zinc-700 dark:text-zinc-400/70 dark:group-hover:text-zinc-200" :class="open ? 'text-zinc-700 dark:text-zinc-200' : ''">
+                        <svg
+                            aria-hidden="true"
+                            class="h-4 w-4 transition-transform duration-150"
+                            :class="open ? 'rotate-180' : ''"
+                            viewBox="0 0 20 20"
+                            fill="none"
+                        >
+                            <path d="M6 8l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
                     </span>
                 </button>
 
@@ -158,8 +165,8 @@
                     <button
                         type="button"
                         @click="selectedFilter = 'active'; selectedTermId = activeTermId; selectedTermLabel = 'Current Active Term'; open = false"
-                        class="block w-full rounded-lg px-3 py-2.5 text-left text-base font-semibold text-zinc-900 transition hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                        :class="selectedFilter === 'active' ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100' : ''"
+                        class="term-option term-option-primary"
+                        :data-selected="selectedFilter === 'active' ? 'true' : 'false'"
                     >
                         <span class="inline-flex items-center gap-2">
                             <svg class="h-4 w-4 shrink-0 text-emerald-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -172,8 +179,8 @@
                     <button
                         type="button"
                         @click="selectedFilter = 'all'; selectedTermId = null; selectedTermLabel = 'Show All Academic Terms'; open = false"
-                        class="mt-1 block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                        :class="selectedFilter === 'all' ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100' : ''"
+                        class="term-option term-option-muted mt-1"
+                        :data-selected="selectedFilter === 'all' ? 'true' : 'false'"
                     >
                         <span class="inline-flex items-center gap-2">
                             <svg class="h-4 w-4 shrink-0 text-zinc-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -190,8 +197,8 @@
                         <button
                             type="button"
                             @click="selectedFilter = 'term'; selectedTermId = '{{ $term->id }}'; selectedTermLabel = @js($optionLabel); open = false"
-                            class="mt-1 block w-full rounded-lg px-3 py-2.5 text-left text-base font-semibold text-zinc-800 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                            :class="selectedFilter === 'term' && selectedTermId === '{{ $term->id }}' ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100' : ''"
+                            class="term-option term-option-primary mt-1"
+                            :data-selected="selectedFilter === 'term' && selectedTermId === '{{ $term->id }}' ? 'true' : 'false'"
                         >
                             <span class="inline-flex items-center gap-2">
                                 <svg class="h-4 w-4 shrink-0 text-sky-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -214,25 +221,45 @@
             <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Total Users</p>
                 <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $totalUsers }}</p>
-                <p class="mt-4 text-sm font-medium text-sky-500">All registered accounts</p>
+                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-sky-500">
+                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path d="M8.75 17.5s-1.25 0-1.25-1.25 1.25-5 6.25-5 6.25 3.75 6.25 5-1.25 1.25-1.25 1.25zm5-7.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5m-7.23 7.5A2.8 2.8 0 0 1 6.25 16.25c0-1.694.85-3.438 2.42-4.65A7.9 7.9 0 0 0 6.25 11.25c-5 0-6.25 3.75-6.25 5S1.25 17.5 1.25 17.5zM5.625 10a3.125 3.125 0 1 0 0-6.25 3.125 3.125 0 0 0 0 6.25"/>
+                    </svg>
+                    <span class="leading-none">All registered accounts</span>
+                </p>
             </article>
 
             <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Active Users</p>
                 <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $activeUsers }}</p>
-                <p class="mt-4 text-sm font-medium text-emerald-500">Accounts that can log in</p>
+                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-emerald-500">
+                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path d="M20 10A10 10 0 1 1 0 10a10 10 0 0 1 20 0m-4.96-3.79a.94.94 0 0 0-1.35.028L9.346 11.77 6.73 9.153a.94.94 0 0 0-1.326 1.327l3.307 3.307a.94.94 0 0 0 1.348-.025l4.99-6.238a.94.94 0 0 0-.01-1.314z"/>
+                    </svg>
+                    <span class="leading-none">Accounts that can log in</span>
+                </p>
             </article>
 
             <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Inactive Users</p>
                 <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $inactiveUsers }}</p>
-                <p class="mt-4 text-sm font-medium text-rose-500">Accounts currently disabled</p>
+                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-rose-500">
+                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path d="M18.75 10a8.72 8.72 0 0 0-2.137-5.73L4.27 16.614A8.75 8.75 0 0 0 18.75 10M3.387 15.73 15.73 3.387A8.75 8.75 0 0 0 3.387 15.73ZM20 10A10 10 0 1 1 0 10a10 10 0 0 1 20 0"/>
+                    </svg>
+                    <span class="leading-none">Accounts currently disabled</span>
+                </p>
             </article>
 
             <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Today's Attendance Logs</p>
                 <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $todayAttendanceLogs }}</p>
-                <p class="mt-4 text-sm font-medium text-blue-500">Recorded time-in/time-out entries today</p>
+                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-blue-500">
+                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path d="M20 10A10 10 0 1 1 0 10a10 10 0 0 1 20 0M10 4.375a.625.625 0 0 0-1.25 0v6.875c0 .223.119.43.315.542l4.375 2.5a.625.625 0 0 0 .62-1.086L10 10.887z"/>
+                    </svg>
+                    <span class="leading-none">Recorded time-in/time-out entries today</span>
+                </p>
             </article>
         </div>
 
@@ -348,7 +375,14 @@
                             <td class="px-4 py-3">2 months ago</td>
                             <td class="px-4 py-3">Ian Torpol</td>
                             <td class="px-4 py-3">Feb 20, 2026</td>
-                            <td class="px-4 py-3"><span class="rounded bg-rose-100 px-2 py-1 text-xs text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">Invalid / No Work</span></td>
+                            <td class="px-4 py-3">
+                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300">
+                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
+                                    </svg>
+                                    <span>Invalid / No Work</span>
+                                </span>
+                            </td>
                             <td class="px-4 py-3"><span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Manual Id Entry</span></td>
                             <td class="px-4 py-3">Super Admin</td>
                         </tr>
@@ -356,7 +390,14 @@
                             <td class="px-4 py-3">2 months ago</td>
                             <td class="px-4 py-3">Juan Delacruz</td>
                             <td class="px-4 py-3">Feb 20, 2026</td>
-                            <td class="px-4 py-3"><span class="rounded bg-blue-100 px-2 py-1 text-xs text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">In Progress</span></td>
+                            <td class="px-4 py-3">
+                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none text-blue-700 bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300">
+                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z" />
+                                    </svg>
+                                    <span>In Progress</span>
+                                </span>
+                            </td>
                             <td class="px-4 py-3"><span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Manual Id Entry</span></td>
                             <td class="px-4 py-3">Super Admin</td>
                         </tr>
@@ -364,7 +405,14 @@
                             <td class="px-4 py-3">2 months ago</td>
                             <td class="px-4 py-3">New1 Sample</td>
                             <td class="px-4 py-3">Feb 11, 2026</td>
-                            <td class="px-4 py-3"><span class="rounded bg-rose-100 px-2 py-1 text-xs text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">Invalid / No Work</span></td>
+                            <td class="px-4 py-3">
+                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300">
+                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
+                                    </svg>
+                                    <span>Invalid / No Work</span>
+                                </span>
+                            </td>
                             <td class="px-4 py-3"><span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Manual Id Entry</span></td>
                             <td class="px-4 py-3">Super Admin</td>
                         </tr>
