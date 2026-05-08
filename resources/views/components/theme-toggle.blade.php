@@ -72,12 +72,18 @@
         },
         toggleTheme() {
             const nextAppearance = this.isDark ? 'light' : 'dark';
+
+            if (window.Flux && Object.prototype.hasOwnProperty.call(window.Flux, 'appearance')) {
+                window.Flux.appearance = nextAppearance;
+            }
+
             if (window.Flux && typeof window.Flux.applyAppearance === 'function') {
                 window.Flux.applyAppearance(nextAppearance);
             } else {
                 document.documentElement.classList.toggle('dark', nextAppearance === 'dark');
-                window.localStorage.setItem('flux.appearance', nextAppearance);
             }
+
+            window.localStorage.setItem('flux.appearance', nextAppearance);
             this.syncThemeState();
         },
     }"

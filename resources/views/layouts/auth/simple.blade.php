@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         @include('partials.head')
     </head>
@@ -22,6 +22,8 @@
             </flux:toast.group>
         @endpersist
 
-        <x-theme-toggle />`r`n`r`n        @fluxScripts
+        <x-theme-toggle />
+
+        @fluxScripts
     </body>
 </html>
