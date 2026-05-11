@@ -368,7 +368,7 @@
         }
 
         .action-item-delete {
-            color: #1f2937;
+            color: #e11d48 !important;
         }
 
         .dark .semester-badge {
@@ -418,7 +418,7 @@
         }
 
         .dark .action-item-delete {
-            color: #fb7185;
+            color: #fb7185 !important;
         }
     </style>
 

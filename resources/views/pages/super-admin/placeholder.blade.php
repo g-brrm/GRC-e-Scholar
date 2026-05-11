@@ -1,4 +1,23 @@
-<x-layouts::app :title="__('Departments')">
+@php
+    $routeName = request()->route()?->getName() ?? '';
+    $pageTitles = [
+        'system-settings' => 'System Settings',
+        'departments' => 'Departments',
+        'administrators' => 'Administrators',
+        'user-access' => 'User Access',
+        'roles' => 'Roles',
+        'permissions' => 'Permissions',
+        'students' => 'Students',
+        'employees' => 'Employees',
+        'department-terminal-access' => 'Department Terminal Access',
+        'attendance-terminal' => 'Attendance Terminal',
+        'attendance-logs' => 'Attendance Logs',
+    ];
+    $pageTitle = $pageTitles[$routeName] ?? 'Module';
+    $isDepartments = $routeName === 'departments';
+@endphp
+
+<x-layouts::app :title="__($pageTitle)">
     <style>
         .dept-new-btn {
             display: inline-flex;
@@ -492,10 +511,10 @@
         }
     </style>
 
-    <main class="dept-page bg-zinc-950 px-4 py-4 sm:px-6 lg:px-8">
+    <main class="{{ $isDepartments ? 'dept-page ' : '' }}bg-zinc-950 px-4 py-4 sm:px-6 lg:px-8">
         <div class="mx-auto w-full max-w-[1320px] space-y-5">
             <div class="flex items-center gap-2 text-sm text-zinc-400">
-                <span>Departments</span>
+                <span>{{ $pageTitle }}</span>
                 <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
                 </svg>
@@ -503,10 +522,13 @@
             </div>
 
             <div class="flex items-center justify-between gap-4">
-                <h1 class="text-4xl font-bold tracking-tight text-zinc-100">Departments</h1>
-                <button type="button" class="dept-new-btn" id="openDeptModal">New department</button>
+                <h1 class="text-4xl font-bold tracking-tight text-zinc-100">{{ $pageTitle }}</h1>
+                @if ($isDepartments)
+                    <button type="button" class="dept-new-btn" id="openDeptModal">New department</button>
+                @endif
             </div>
 
+            @if ($isDepartments)
             <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
                     <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Departments</h2>
@@ -744,9 +766,11 @@
                     <div class="rounded border border-zinc-300 px-3 py-1 dark:border-zinc-700">Next</div>
                 </div>
             </section>
+            @endif
         </div>
     </main>
 
+    @if ($isDepartments)
     <div class="dept-modal-backdrop" id="deptModal" aria-hidden="true">
         <div class="dept-modal" role="dialog" aria-modal="true" aria-labelledby="deptModalTitle">
             <div class="dept-modal-header">
@@ -980,4 +1004,5 @@
             });
         });
     </script>
+    @endif
 </x-layouts::app>
