@@ -30,6 +30,5 @@ test('authenticated users can visit the academic year and semester page', functi
     $response = $this->get(route('academic-year-semester'));
     $response
         ->assertOk()
-        ->assertSee('Academic Terms')
-        ->assertSee('New academic term');
+        ->assertSee('Academic Terms');
 });

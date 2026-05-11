@@ -1,95 +1,4 @@
-<x-layouts::app :title="__('Dashboard')">
-    @php
-        $totalUsers = \App\Models\User::count();
-        $activeUsers = \App\Models\User::whereNotNull('email_verified_at')->count();
-        $inactiveUsers = max($totalUsers - $activeUsers, 0);
-        $academicTerms = collect();
-        $activeTermId = null;
-        $formatAcademicTerm = static fn (object $term): string => sprintf(
-            'AY %d-%d - %s',
-            (int) $term->academic_year_start,
-            (int) $term->academic_year_end,
-            (string) $term->semester
-        );
-        $selectedAcademicTermLabel = 'Current Active Term';
-
-        if (\Illuminate\Support\Facades\Schema::hasTable('academic_terms')) {
-            $academicTerms = \Illuminate\Support\Facades\DB::table('academic_terms')
-                ->select(['id', 'academic_year_start', 'academic_year_end', 'semester', 'is_active'])
-                ->orderByDesc('is_active')
-                ->orderByDesc('academic_year_start')
-                ->orderByRaw("FIELD(semester, '1st Semester', '2nd Semester', 'Summer')")
-                ->get();
-
-            $activeTermId = $academicTerms->firstWhere('is_active', 1)?->id
-                ?? $academicTerms->first()?->id;
-
-        }
-
-        $trendDates = collect(range(13, 0))
-            ->map(fn (int $daysAgo) => now()->subDays($daysAgo)->startOfDay())
-            ->values();
-
-        $trendLabels = $trendDates
-            ->map(fn (\Carbon\CarbonInterface $date) => $date->format('M d'))
-            ->all();
-
-        $totalLogsSeries = array_fill(0, $trendDates->count(), 0);
-        $completedLogsSeries = array_fill(0, $trendDates->count(), 0);
-
-        if (\Illuminate\Support\Facades\Schema::hasTable('attendance_logs')) {
-            $trendStart = $trendDates->first()->toDateString();
-
-            $hasLogDateColumn = \Illuminate\Support\Facades\Schema::hasColumn('attendance_logs', 'log_date');
-            $hasAttendanceDateColumn = \Illuminate\Support\Facades\Schema::hasColumn('attendance_logs', 'attendance_date');
-            $hasCreatedAtColumn = \Illuminate\Support\Facades\Schema::hasColumn('attendance_logs', 'created_at');
-            $hasTimeOutColumn = \Illuminate\Support\Facades\Schema::hasColumn('attendance_logs', 'time_out');
-
-            $dateExpression = null;
-
-            if ($hasLogDateColumn) {
-                $dateExpression = 'log_date';
-            } elseif ($hasAttendanceDateColumn && $hasCreatedAtColumn) {
-                $dateExpression = 'COALESCE(attendance_date, created_at)';
-            } elseif ($hasAttendanceDateColumn) {
-                $dateExpression = 'attendance_date';
-            } elseif ($hasCreatedAtColumn) {
-                $dateExpression = 'created_at';
-            }
-
-            if ($dateExpression !== null) {
-                $completedLogsSelect = $hasTimeOutColumn
-                    ? 'SUM(CASE WHEN time_out IS NOT NULL THEN 1 ELSE 0 END) as completed_logs'
-                    : '0 as completed_logs';
-
-                $attendanceRows = \Illuminate\Support\Facades\DB::table('attendance_logs')
-                    ->selectRaw(
-                        "DATE({$dateExpression}) as day,
-                        COUNT(*) as total_logs,
-                        {$completedLogsSelect}"
-                    )
-                    ->whereDate(\Illuminate\Support\Facades\DB::raw($dateExpression), '>=', $trendStart)
-                    ->groupBy('day')
-                    ->get()
-                    ->keyBy('day');
-
-                foreach ($trendDates as $index => $trendDate) {
-                    $dayKey = $trendDate->toDateString();
-                    $row = $attendanceRows->get($dayKey);
-
-                    if ($row === null) {
-                        continue;
-                    }
-
-                    $totalLogsSeries[$index] = (int) ($row->total_logs ?? 0);
-                    $completedLogsSeries[$index] = (int) ($row->completed_logs ?? 0);
-                }
-            }
-        }
-
-        $todayAttendanceLogs = (int) end($totalLogsSeries);
-        $maxSeriesValue = max(1, max($totalLogsSeries), max($completedLogsSeries));
-
+@php
         $chartWidth = 980;
         $chartHeight = 300;
         $paddingLeft = 24;
@@ -103,33 +12,25 @@
         $plotPoint = static function (int $index, int $value) use ($paddingLeft, $paddingTop, $plotWidth, $plotHeight, $pointCount, $maxSeriesValue): string {
             $x = $paddingLeft + (($plotWidth / $pointCount) * $index);
             $y = $paddingTop + $plotHeight - (($value / $maxSeriesValue) * $plotHeight);
+
             return number_format($x, 2, '.', '').','.number_format($y, 2, '.', '');
         };
 
         $totalPolylinePoints = collect($totalLogsSeries)
-            ->map(fn (int $value, int $index) => $plotPoint($index, $value))
+            ->map(fn (int $value, int $index): string => $plotPoint($index, $value))
             ->implode(' ');
 
         $completedPolylinePoints = collect($completedLogsSeries)
-            ->map(fn (int $value, int $index) => $plotPoint($index, $value))
+            ->map(fn (int $value, int $index): string => $plotPoint($index, $value))
             ->implode(' ');
-    @endphp
+@endphp
 
-    <div class="space-y-6">
-        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Dashboard</h1>
+<div class="space-y-6" wire:poll.15s="refreshDashboardData">
+    <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Dashboard</h1>
 
         <div class="max-w-sm space-y-2">
             <label class="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">Academic Year & Semester</label>
-            <div
-                x-data="{
-                    open: false,
-                    activeTermId: '{{ $activeTermId }}',
-                    selectedFilter: 'active',
-                    selectedTermId: '{{ $activeTermId }}',
-                    selectedTermLabel: @js($selectedAcademicTermLabel)
-                }"
-                class="relative z-20"
-            >
+            <div x-data="{ open: false }" class="relative z-20">
                 <button
                     type="button"
                     @click="open = !open"
@@ -139,7 +40,8 @@
                     aria-haspopup="listbox"
                     :aria-expanded="open"
                 >
-                    <span class="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 dark:text-zinc-100" x-text="selectedTermLabel">
+                    <span class="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                        {{ $selectedTermLabel }}
                     </span>
                     <span class="ml-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500/70 transition group-hover:text-zinc-700 dark:text-zinc-400/70 dark:group-hover:text-zinc-200" :class="open ? 'text-zinc-700 dark:text-zinc-200' : ''">
                         <svg
@@ -164,13 +66,13 @@
                 >
                     <button
                         type="button"
-                        @click="selectedFilter = 'active'; selectedTermId = activeTermId; selectedTermLabel = 'Current Active Term'; open = false"
+                        @click="$wire.set('termScope', 'active'); open = false"
                         class="term-option term-option-primary"
-                        :data-selected="selectedFilter === 'active' ? 'true' : 'false'"
+                        data-selected="{{ $termScope === 'active' ? 'true' : 'false' }}"
                     >
                         <span class="inline-flex items-center gap-2">
                             <svg class="h-4 w-4 shrink-0 text-emerald-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.78-9.72a.75.75 0 0 0-1.06-1.06L9.25 10.69 7.78 9.22a.75.75 0 0 0-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l4-4Z" clip-rule="evenodd"/>
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.78-9.72a.75.75 0 0 0-1.06-1.06L9.25 10.69 7.78 9.22a.75.75 0 0 0-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l4-4Z" clip-rule="evenodd" />
                             </svg>
                             <span>Current Active Term</span>
                         </span>
@@ -178,34 +80,32 @@
 
                     <button
                         type="button"
-                        @click="selectedFilter = 'all'; selectedTermId = null; selectedTermLabel = 'Show All Academic Terms'; open = false"
+                        @click="$wire.set('termScope', 'all'); open = false"
                         class="term-option term-option-muted mt-1"
-                        :data-selected="selectedFilter === 'all' ? 'true' : 'false'"
+                        data-selected="{{ $termScope === 'all' ? 'true' : 'false' }}"
                     >
                         <span class="inline-flex items-center gap-2">
                             <svg class="h-4 w-4 shrink-0 text-zinc-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path d="M3 4.75A1.75 1.75 0 0 1 4.75 3h10.5A1.75 1.75 0 0 1 17 4.75v2.5A1.75 1.75 0 0 1 15.25 9H4.75A1.75 1.75 0 0 1 3 7.25v-2.5ZM3 12.75A1.75 1.75 0 0 1 4.75 11h10.5A1.75 1.75 0 0 1 17 12.75v2.5A1.75 1.75 0 0 1 15.25 17H4.75A1.75 1.75 0 0 1 3 15.25v-2.5Z"/>
+                                <path d="M3 4.75A1.75 1.75 0 0 1 4.75 3h10.5A1.75 1.75 0 0 1 17 4.75v2.5A1.75 1.75 0 0 1 15.25 9H4.75A1.75 1.75 0 0 1 3 7.25v-2.5ZM3 12.75A1.75 1.75 0 0 1 4.75 11h10.5A1.75 1.75 0 0 1 17 12.75v2.5A1.75 1.75 0 0 1 15.25 17H4.75A1.75 1.75 0 0 1 3 15.25v-2.5Z" />
                             </svg>
                             <span>Show All Academic Terms</span>
                         </span>
                     </button>
 
                     @foreach ($academicTerms as $term)
-                        @php
-                            $optionLabel = $formatAcademicTerm($term);
-                        @endphp
                         <button
                             type="button"
-                            @click="selectedFilter = 'term'; selectedTermId = '{{ $term->id }}'; selectedTermLabel = @js($optionLabel); open = false"
+                            @click="$wire.set('termScope', 'term:{{ $term['id'] }}'); open = false"
                             class="term-option term-option-primary mt-1"
-                            :data-selected="selectedFilter === 'term' && selectedTermId === '{{ $term->id }}' ? 'true' : 'false'"
+                            data-selected="{{ $termScope === 'term:'.$term['id'] ? 'true' : 'false' }}"
+                            wire:key="term-option-{{ $term['id'] }}"
                         >
                             <span class="inline-flex items-center gap-2">
                                 <svg class="h-4 w-4 shrink-0 text-sky-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.75 3a.75.75 0 0 1 .75.75V5h7V3.75a.75.75 0 0 1 1.5 0V5h.25A2.25 2.25 0 0 1 18 7.25v8.5A2.25 2.25 0 0 1 15.75 18h-11.5A2.25 2.25 0 0 1 2 15.75v-8.5A2.25 2.25 0 0 1 4.25 5h.25V3.75A.75.75 0 0 1 5.75 3ZM3.5 9.5v6.25c0 .414.336.75.75.75h11.5a.75.75 0 0 0 .75-.75V9.5h-13Z" clip-rule="evenodd"/>
+                                    <path fill-rule="evenodd" d="M5.75 3a.75.75 0 0 1 .75.75V5h7V3.75a.75.75 0 0 1 1.5 0V5h.25A2.25 2.25 0 0 1 18 7.25v8.5A2.25 2.25 0 0 1 15.75 18h-11.5A2.25 2.25 0 0 1 2 15.75v-8.5A2.25 2.25 0 0 1 4.25 5h.25V3.75A.75.75 0 0 1 5.75 3ZM3.5 9.5v6.25c0 .414.336.75.75.75h11.5a.75.75 0 0 0 .75-.75V9.5h-13Z" clip-rule="evenodd" />
                                 </svg>
-                                <span>{{ $optionLabel }}</span>
-                                @if ((int) $term->id === (int) $activeTermId)
+                                <span>{{ $term['label'] }}</span>
+                                @if ($term['is_active'])
                                     <span class="ml-auto rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Active</span>
                                 @endif
                             </span>
@@ -315,14 +215,14 @@
                             @php
                                 [$cx, $cy] = explode(',', $plotPoint($index, (int) $value));
                             @endphp
-                            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="2.4" fill="#3b82f6" />
+                            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="2.4" fill="#3b82f6" wire:key="total-point-{{ $index }}" />
                         @endforeach
 
                         @foreach ($completedLogsSeries as $index => $value)
                             @php
                                 [$cx, $cy] = explode(',', $plotPoint($index, (int) $value));
                             @endphp
-                            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="2.1" fill="#10b981" />
+                            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="2.1" fill="#10b981" wire:key="completed-point-{{ $index }}" />
                         @endforeach
 
                         @foreach ($trendLabels as $index => $label)
@@ -335,6 +235,7 @@
                                 text-anchor="middle"
                                 font-size="11"
                                 fill="#71717a"
+                                wire:key="trend-label-{{ $index }}"
                             >
                                 {{ $label }}
                             </text>
@@ -354,10 +255,6 @@
                 <p class="text-sm text-zinc-500 dark:text-zinc-400">Latest attendance records in the system</p>
             </header>
 
-            <div class="border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
-                <div class="ml-auto w-40 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950">Search</div>
-            </div>
-
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
                     <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
@@ -371,59 +268,39 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                        <tr>
-                            <td class="px-4 py-3">2 months ago</td>
-                            <td class="px-4 py-3">Ian Torpol</td>
-                            <td class="px-4 py-3">Feb 20, 2026</td>
-                            <td class="px-4 py-3">
-                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300">
-                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                    </svg>
-                                    <span>Invalid / No Work</span>
-                                </span>
-                            </td>
-                            <td class="px-4 py-3"><span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Manual Id Entry</span></td>
-                            <td class="px-4 py-3">Super Admin</td>
-                        </tr>
-                        <tr>
-                            <td class="px-4 py-3">2 months ago</td>
-                            <td class="px-4 py-3">Juan Delacruz</td>
-                            <td class="px-4 py-3">Feb 20, 2026</td>
-                            <td class="px-4 py-3">
-                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none text-blue-700 bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300">
-                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z" />
-                                    </svg>
-                                    <span>In Progress</span>
-                                </span>
-                            </td>
-                            <td class="px-4 py-3"><span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Manual Id Entry</span></td>
-                            <td class="px-4 py-3">Super Admin</td>
-                        </tr>
-                        <tr>
-                            <td class="px-4 py-3">2 months ago</td>
-                            <td class="px-4 py-3">New1 Sample</td>
-                            <td class="px-4 py-3">Feb 11, 2026</td>
-                            <td class="px-4 py-3">
-                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300">
-                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                    </svg>
-                                    <span>Invalid / No Work</span>
-                                </span>
-                            </td>
-                            <td class="px-4 py-3"><span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Manual Id Entry</span></td>
-                            <td class="px-4 py-3">Super Admin</td>
-                        </tr>
+                        @forelse ($recentActivities as $activity)
+                            <tr wire:key="activity-{{ $activity['id'] }}">
+                                <td class="px-4 py-3">{{ $activity['recorded'] }}</td>
+                                <td class="px-4 py-3">{{ $activity['user'] }}</td>
+                                <td class="px-4 py-3">{{ $activity['attendance_date'] }}</td>
+                                <td class="px-4 py-3">
+                                    @php
+                                        $toneClasses = match ($activity['status_tone']) {
+                                            'danger' => 'text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300',
+                                            'success' => 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300',
+                                            default => 'text-blue-700 bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300',
+                                        };
+                                    @endphp
+                                    <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none {{ $toneClasses }}">
+                                        {{ $activity['status'] }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                                        {{ $activity['method'] }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3">{{ $activity['recorded_by'] }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                                    {{ $hasAttendanceLogs ? 'No attendance logs found for the selected term filter.' : 'Attendance logs table not found yet. Run the attendance module migrations first.' }}
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
-
-            <div class="flex items-center justify-between border-t border-zinc-200 px-5 py-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                <div class="rounded border border-zinc-300 px-3 py-1 dark:border-zinc-700">Per page 5</div>
-                <div class="rounded border border-zinc-300 px-3 py-1 dark:border-zinc-700">Next</div>
-            </div>
         </section>
-    </div>
-</x-layouts::app>
+</div>
