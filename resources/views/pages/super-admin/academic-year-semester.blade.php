@@ -425,7 +425,7 @@
         }
     </style>
 
-    <main class="min-h-screen bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
+    <main class="min-h-screen bg-zinc-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-zinc-800">
         <div class="mx-auto w-full max-w-[1320px] space-y-5">
             <div class="flex items-center gap-2 text-sm text-zinc-400">
                 <span>Academic Terms</span>
@@ -457,7 +457,7 @@
                     <div class="ml-auto w-40 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950">Search</div>
                 </div>
 
-                <div class="overflow-visible">
+                <div class="overflow-x-auto md:overflow-visible">
                     <table class="min-w-full text-sm">
                         <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
                             <tr>

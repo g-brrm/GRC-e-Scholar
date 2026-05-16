@@ -67,6 +67,12 @@ return [
 
     'timezone' => 'UTC',
 
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Asia/Manila'),
+
+    'table_polling_interval_seconds' => (int) env('TABLE_POLLING_INTERVAL_SECONDS', 10),
+
+    'department_terminal_delegate_limit' => (int) env('DEPARTMENT_TERMINAL_DELEGATE_LIMIT', 2),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Models\Department;
+use App\Models\User;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+use Livewire\WithPagination;
+use Spatie\Permission\Models\Role;
+
+#[Title('Administrators')]
+class Administrators extends Component
+{
+    use EnsuresSuperAdminAccess;
+    use WithPagination;
+
+    private const ADMIN_ROLES = ['superadmin', 'admin', 'department_head'];
+
+    public string $search = '';
+
+    public int $perPage = 10;
+
+    public string $statusFilter = 'all';
+
+    public string $roleFilter = 'all';
+
+    public bool $showAdminModal = false;
+
+    public bool $isEditing = false;
+
+    public ?int $editingUserId = null;
+
+    public string $firstName = '';
+
+    public string $middleName = '';
+
+    public string $lastName = '';
+
+    public string $email = '';
+
+    public string $userCode = '';
+
+    public ?int $departmentId = null;
+
+    public string $status = 'active';
+
+    /** @var array<int, int> */
+    public array $selectedRoles = [];
+
+    public string $password = '';
+
+    public string $password_confirmation = '';
+
+    public bool $showDeleteAdministratorModal = false;
+
+    public ?int $pendingDeleteAdministratorId = null;
+
+    public function mount(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedRoleFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function openCreateModal(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $this->resetForm();
+        $this->showAdminModal = true;
+        $this->isEditing = false;
+    }
+
+    public function openEditModal(int $userId): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        $user = User::query()->with('roles:id,name')->findOrFail($userId);
+
+        $this->editingUserId = $user->id;
+        $this->isEditing = true;
+        $this->showAdminModal = true;
+        $this->firstName = (string) $user->first_name;
+        $this->middleName = (string) ($user->middle_name ?? '');
+        $this->lastName = (string) $user->last_name;
+        $this->email = (string) ($user->email ?? '');
+        $this->userCode = (string) ($user->user_code ?? '');
+        $this->departmentId = $user->department_id;
+        $this->status = (string) ($user->status ?? 'active');
+        $this->selectedRoles = $user->roles
+            ->pluck('id')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->values()
+            ->all();
+    }
+
+    public function closeAdminModal(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $this->showAdminModal = false;
+        $this->resetValidation();
+        $this->resetForm();
+    }
+
+    public function saveAdministrator(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $validated = $this->validate($this->rules(), $this->validationMessages());
+
+        $roleNames = Role::query()
+            ->whereIn('id', $validated['selectedRoles'])
+            ->whereIn('name', self::ADMIN_ROLES)
+            ->pluck('name')
+            ->values()
+            ->all();
+
+        if ($roleNames === []) {
+            throw ValidationException::withMessages([
+                'selectedRoles' => 'Select at least one administrator role.',
+            ]);
+        }
+
+        $user = $this->editingUserId !== null
+            ? User::query()->findOrFail($this->editingUserId)
+            : new User;
+
+        $user->fill([
+            'first_name' => trim($validated['firstName']),
+            'middle_name' => $this->nullableString($validated['middleName']),
+            'last_name' => trim($validated['lastName']),
+            'name' => trim(implode(' ', array_filter([
+                trim($validated['firstName']),
+                $this->nullableString($validated['middleName']),
+                trim($validated['lastName']),
+            ]))),
+            'email' => $this->nullableString($validated['email']),
+            'user_code' => trim($validated['userCode']),
+            'department_id' => $validated['departmentId'],
+            'status' => $validated['status'],
+            'password_decision_required' => false,
+            'password_decision_made_at' => now(),
+        ]);
+
+        if (! $this->isEditing) {
+            $user->email_verified_at = now();
+        }
+
+        if (filled($validated['password'])) {
+            $user->password = Hash::make($validated['password']);
+        }
+
+        $user->save();
+
+        if ($this->isEditing && $user->hasRole('superadmin') && ! in_array('superadmin', $roleNames, true)) {
+            $superAdminCount = User::query()
+                ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
+                ->count();
+
+            if ($superAdminCount <= 1) {
+                throw ValidationException::withMessages([
+                    'selectedRoles' => 'Cannot remove the last superadmin role assignment.',
+                ]);
+            }
+        }
+
+        $user->syncRoles($roleNames);
+
+        $this->closeAdminModal();
+        $this->resetPage();
+    }
+
+    public function deleteAdministrator(int $userId): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        $user = User::query()->with('roles:id,name')->findOrFail($userId);
+
+        if ($user->id === auth()->id()) {
+            throw ValidationException::withMessages([
+                'administrator' => 'You cannot delete your own account.',
+            ]);
+        }
+
+        if ($user->hasRole('superadmin')) {
+            throw ValidationException::withMessages([
+                'administrator' => 'Superadmin account cannot be deleted here.',
+            ]);
+        }
+
+        $user->delete();
+        $this->resetPage();
+    }
+
+    public function confirmDeleteAdministrator(int $userId): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $this->pendingDeleteAdministratorId = $userId;
+        $this->showDeleteAdministratorModal = true;
+    }
+
+    public function cancelDeleteAdministrator(): void
+    {
+        $this->showDeleteAdministratorModal = false;
+        $this->pendingDeleteAdministratorId = null;
+    }
+
+    public function proceedDeleteAdministrator(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->pendingDeleteAdministratorId !== null) {
+            $this->deleteAdministrator($this->pendingDeleteAdministratorId);
+        }
+
+        $this->cancelDeleteAdministrator();
+    }
+
+    public function render(): View
+    {
+        return view('livewire.administrators', [
+            'administrators' => $this->administratorsQuery()->simplePaginate($this->perPage),
+            'departmentOptions' => Department::query()->orderBy('name')->pluck('name', 'id')->toArray(),
+            'roleOptions' => Role::query()
+                ->whereIn('name', self::ADMIN_ROLES)
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->toArray(),
+        ]);
+    }
+
+    private function administratorsQuery(): Builder
+    {
+        return User::query()
+            ->with(['department:id,name', 'roles:id,name'])
+            ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES))
+            ->when(
+                $this->search !== '',
+                fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
+                    $inner
+                        ->where('name', 'like', '%'.$this->search.'%')
+                        ->orWhere('email', 'like', '%'.$this->search.'%')
+                        ->orWhere('user_code', 'like', '%'.$this->search.'%');
+                })
+            )
+            ->when(
+                $this->statusFilter !== 'all',
+                fn (Builder $query): Builder => $query->where('status', $this->statusFilter),
+            )
+            ->when(
+                $this->roleFilter !== 'all',
+                fn (Builder $query): Builder => $query->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', $this->roleFilter)),
+            )
+            ->orderBy('name');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rules(): array
+    {
+        return [
+            'firstName' => ['required', 'string', 'max:255'],
+            'middleName' => ['nullable', 'string', 'max:255'],
+            'lastName' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->editingUserId)],
+            'userCode' => ['required', 'string', 'max:255', Rule::unique('users', 'user_code')->ignore($this->editingUserId)],
+            'departmentId' => ['nullable', Rule::exists('departments', 'id')],
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'selectedRoles' => ['required', 'array', 'min:1'],
+            'selectedRoles.*' => ['integer', Rule::exists('roles', 'id')],
+            'password' => [$this->isEditing ? 'nullable' : 'required', 'string', 'min:8', 'same:password_confirmation'],
+            'password_confirmation' => [$this->isEditing ? 'nullable' : 'required', 'string', 'min:8'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function validationMessages(): array
+    {
+        return [
+            'selectedRoles.required' => 'Select at least one role.',
+            'password.confirmed' => 'Password confirmation does not match.',
+        ];
+    }
+
+    private function resetForm(): void
+    {
+        $this->editingUserId = null;
+        $this->isEditing = false;
+        $this->firstName = '';
+        $this->middleName = '';
+        $this->lastName = '';
+        $this->email = '';
+        $this->userCode = '';
+        $this->departmentId = null;
+        $this->status = 'active';
+        $this->selectedRoles = [];
+        $this->password = '';
+        $this->password_confirmation = '';
+    }
+
+    private function nullableString(string $value): ?string
+    {
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+}

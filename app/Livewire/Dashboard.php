@@ -14,6 +14,12 @@ use Livewire\Component;
 #[Title('Dashboard')]
 class Dashboard extends Component
 {
+    /** @var array<string, bool> */
+    private array $tableExistsCache = [];
+
+    /** @var array<string, array<int, string>> */
+    private array $tableColumnsCache = [];
+
     public string $termScope = 'active';
 
     public ?int $activeTermId = null;
@@ -60,12 +66,9 @@ class Dashboard extends Component
 
     public function refreshDashboardData(): void
     {
-        $this->totalUsers = (int) DB::table('users')->count();
-        $this->activeUsers = (int) DB::table('users')->whereNotNull('email_verified_at')->count();
-        $this->inactiveUsers = max($this->totalUsers - $this->activeUsers, 0);
-
         $this->loadAcademicTerms();
         $this->syncTermSelection();
+        $this->loadOverviewStats();
         $this->loadTrendSeries();
         $this->loadRecentActivities();
     }
@@ -77,7 +80,7 @@ class Dashboard extends Component
 
     private function loadAcademicTerms(): void
     {
-        if (! Schema::hasTable('academic_terms')) {
+        if (! $this->tableExists('academic_terms')) {
             $this->academicTerms = [];
             $this->activeTermId = null;
 
@@ -86,9 +89,8 @@ class Dashboard extends Component
 
         $terms = DB::table('academic_terms')
             ->select(['id', 'academic_year_start', 'academic_year_end', 'semester', 'is_active'])
-            ->orderByDesc('is_active')
             ->orderByDesc('academic_year_start')
-            ->orderByRaw("FIELD(semester, '1st Semester', '2nd Semester', 'Summer')")
+            ->orderByDesc('id')
             ->get();
 
         $this->activeTermId = $terms->firstWhere('is_active', 1)?->id ?? $terms->first()?->id;
@@ -145,6 +147,51 @@ class Dashboard extends Component
         $this->selectedTermLabel = (string) $selected['label'];
     }
 
+    private function loadOverviewStats(): void
+    {
+        if (! $this->tableExists('users')) {
+            $this->totalUsers = 0;
+            $this->activeUsers = 0;
+            $this->inactiveUsers = 0;
+            $this->todayAttendanceLogs = 0;
+
+            return;
+        }
+
+        $userQuery = $this->getScopedUsersQuery();
+        $usersColumns = $this->tableColumns('users');
+        $hasStatus = in_array('status', $usersColumns, true);
+
+        $this->totalUsers = (clone $userQuery)->count();
+        $this->activeUsers = $hasStatus
+            ? (clone $userQuery)->where('status', 'active')->count()
+            : (clone $userQuery)->whereNotNull('email_verified_at')->count();
+        $this->inactiveUsers = $hasStatus
+            ? (clone $userQuery)->where('status', 'inactive')->count()
+            : max($this->totalUsers - $this->activeUsers, 0);
+
+        if (! $this->tableExists('attendance_logs')) {
+            $this->todayAttendanceLogs = 0;
+
+            return;
+        }
+
+        $attendanceColumns = $this->tableColumns('attendance_logs');
+        $dateExpression = $this->resolveDateExpression($attendanceColumns);
+
+        if ($dateExpression === null) {
+            $this->todayAttendanceLogs = 0;
+
+            return;
+        }
+
+        $attendanceQuery = $this->getScopedAttendanceQuery();
+
+        $this->todayAttendanceLogs = (clone $attendanceQuery)
+            ->whereDate(DB::raw($dateExpression), now()->toDateString())
+            ->count();
+    }
+
     private function loadTrendSeries(): void
     {
         $trendDates = collect(range(13, 0))
@@ -157,20 +204,18 @@ class Dashboard extends Component
 
         $this->totalLogsSeries = array_fill(0, $trendDates->count(), 0);
         $this->completedLogsSeries = array_fill(0, $trendDates->count(), 0);
-        $this->hasAttendanceLogs = Schema::hasTable('attendance_logs');
+        $this->hasAttendanceLogs = $this->tableExists('attendance_logs');
 
         if (! $this->hasAttendanceLogs) {
-            $this->todayAttendanceLogs = 0;
             $this->maxSeriesValue = 1;
 
             return;
         }
 
-        $columns = Schema::getColumnListing('attendance_logs');
+        $columns = $this->tableColumns('attendance_logs');
         $dateExpression = $this->resolveDateExpression($columns);
 
         if ($dateExpression === null) {
-            $this->todayAttendanceLogs = 0;
             $this->maxSeriesValue = 1;
 
             return;
@@ -182,16 +227,15 @@ class Dashboard extends Component
             ? 'SUM(CASE WHEN attendance_logs.time_out IS NOT NULL THEN 1 ELSE 0 END) as completed_logs'
             : '0 as completed_logs';
 
-        $query = DB::table('attendance_logs')
+        $query = $this->getScopedAttendanceQuery()
             ->selectRaw(
                 "DATE({$dateExpression}) as day,
                 COUNT(*) as total_logs,
                 {$completedLogsSelect}"
             )
             ->whereDate(DB::raw($dateExpression), '>=', $trendStart)
-            ->groupBy('day');
-
-        $this->applyTermFilter($query, $columns);
+            ->groupBy('day')
+            ->orderBy('day');
 
         $attendanceRows = $query->get()->keyBy('day');
 
@@ -207,13 +251,12 @@ class Dashboard extends Component
             $this->completedLogsSeries[$index] = (int) ($row->completed_logs ?? 0);
         }
 
-        $this->todayAttendanceLogs = (int) end($this->totalLogsSeries);
         $this->maxSeriesValue = max(1, max($this->totalLogsSeries), max($this->completedLogsSeries));
     }
 
     private function loadRecentActivities(): void
     {
-        if (! Schema::hasTable('attendance_logs')) {
+        if (! $this->tableExists('attendance_logs')) {
             $this->recentActivities = [];
             $this->hasAttendanceLogs = false;
 
@@ -221,7 +264,7 @@ class Dashboard extends Component
         }
 
         $this->hasAttendanceLogs = true;
-        $columns = Schema::getColumnListing('attendance_logs');
+        $columns = $this->tableColumns('attendance_logs');
 
         $selects = [
             'attendance_logs.id',
@@ -261,14 +304,16 @@ class Dashboard extends Component
             $selects[] = DB::raw('NULL as time_out');
         }
 
-        $query = DB::table('attendance_logs')
+        $query = $this->getScopedAttendanceQuery()
             ->leftJoin('users as attendance_user', 'attendance_logs.user_id', '=', 'attendance_user.id')
             ->leftJoin('users as recorder_user', 'attendance_logs.recorded_by', '=', 'recorder_user.id')
             ->select($selects)
-            ->orderByDesc('attendance_logs.id')
+            ->orderByDesc('attendance_logs.created_at')
             ->limit(5);
 
-        $this->applyTermFilter($query, $columns);
+        if (! in_array('created_at', $columns, true)) {
+            $query->reorder()->orderByDesc('attendance_logs.id');
+        }
 
         $this->recentActivities = $query
             ->get()
@@ -283,6 +328,63 @@ class Dashboard extends Component
                 'recorded_by' => $row->recorded_by_name ?: 'System',
             ])
             ->all();
+    }
+
+    private function getScopedUsersQuery(): Builder
+    {
+        $query = DB::table('users');
+
+        if ($this->termScope === 'all') {
+            return $query;
+        }
+
+        $termId = $this->resolveScopedTermId();
+
+        if ($termId === null || ! $this->tableExists('academic_term_user')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereExists(function (Builder $subQuery) use ($termId): void {
+            $subQuery
+                ->selectRaw('1')
+                ->from('academic_term_user')
+                ->whereColumn('academic_term_user.user_id', 'users.id')
+                ->where('academic_term_user.academic_term_id', $termId);
+        });
+    }
+
+    private function getScopedAttendanceQuery(): Builder
+    {
+        $query = DB::table('attendance_logs');
+
+        if ($this->termScope === 'all') {
+            return $query;
+        }
+
+        $columns = $this->tableExists('attendance_logs')
+            ? $this->tableColumns('attendance_logs')
+            : [];
+
+        if (! in_array('academic_term_id', $columns, true)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $termId = $this->resolveScopedTermId();
+
+        if ($termId === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('attendance_logs.academic_term_id', $termId);
+    }
+
+    private function resolveScopedTermId(): ?int
+    {
+        if ($this->termScope === 'active') {
+            return $this->activeTermId;
+        }
+
+        return $this->selectedTermId();
     }
 
     /**
@@ -312,28 +414,27 @@ class Dashboard extends Component
         return null;
     }
 
-    /**
-     * @param  array<int, string>  $columns
-     */
-    private function applyTermFilter(Builder $query, array $columns): void
+    private function tableExists(string $table): bool
     {
-        if (! in_array('academic_term_id', $columns, true)) {
-            return;
+        if (! array_key_exists($table, $this->tableExistsCache)) {
+            $this->tableExistsCache[$table] = Schema::hasTable($table);
         }
 
-        if ($this->termScope === 'all') {
-            return;
+        return $this->tableExistsCache[$table];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function tableColumns(string $table): array
+    {
+        if (! array_key_exists($table, $this->tableColumnsCache)) {
+            $this->tableColumnsCache[$table] = $this->tableExists($table)
+                ? Schema::getColumnListing($table)
+                : [];
         }
 
-        $termId = $this->termScope === 'active'
-            ? $this->activeTermId
-            : $this->selectedTermId();
-
-        if ($termId === null) {
-            return;
-        }
-
-        $query->where('attendance_logs.academic_term_id', $termId);
+        return $this->tableColumnsCache[$table];
     }
 
     private function formatAcademicTerm(object $term): string
@@ -390,21 +491,55 @@ class Dashboard extends Component
     {
         $normalized = Str::of((string) ($status ?? ''))->lower()->trim()->toString();
 
-        if ($normalized !== '') {
-            if (str_contains($normalized, 'invalid') || str_contains($normalized, 'no work') || str_contains($normalized, 'absent')) {
-                return 'danger';
-            }
-
-            if (str_contains($normalized, 'complete') || str_contains($normalized, 'present') || str_contains($normalized, 'valid')) {
-                return 'success';
-            }
-
-            if (str_contains($normalized, 'progress') || str_contains($normalized, 'pending')) {
-                return 'info';
-            }
+        if ($normalized === '') {
+            return empty($timeOut) ? 'info' : 'success';
         }
 
-        return empty($timeOut) ? 'info' : 'success';
+        if (
+            str_contains($normalized, 'invalid')
+            || str_contains($normalized, 'missing')
+            || str_contains($normalized, 'no time in')
+            || str_contains($normalized, 'no time out')
+            || str_contains($normalized, 'no work')
+            || str_contains($normalized, 'absent')
+        ) {
+            return 'danger';
+        }
+
+        if (str_contains($normalized, 'late') && str_contains($normalized, 'undertime')) {
+            return 'danger';
+        }
+
+        if (str_contains($normalized, 'late') || str_contains($normalized, 'undertime')) {
+            return 'danger';
+        }
+
+        if (str_contains($normalized, 'progress')) {
+            return 'info';
+        }
+
+        if (
+            str_contains($normalized, 'on-time')
+            || str_contains($normalized, 'on time')
+            || str_contains($normalized, 'complete')
+            || str_contains($normalized, 'present')
+        ) {
+            return 'success';
+        }
+
+        if (str_contains($normalized, 'valid')) {
+            return 'success';
+        }
+
+        if (str_contains($normalized, 'pending')) {
+            return 'info';
+        }
+
+        if (str_contains($normalized, 'error')) {
+            return 'danger';
+        }
+
+        return 'info';
     }
 
     private function formatMethod(mixed $method): string

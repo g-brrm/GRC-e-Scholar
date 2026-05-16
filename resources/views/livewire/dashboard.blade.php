@@ -1,4 +1,4 @@
-@php
+﻿@php
         $chartWidth = 980;
         $chartHeight = 300;
         $paddingLeft = 24;
@@ -25,12 +25,12 @@
             ->implode(' ');
 @endphp
 
-<div class="space-y-6" wire:poll.15s="refreshDashboardData">
+<div class="space-y-6" wire:poll.visible.60s="refreshDashboardData">
     <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Dashboard</h1>
 
         <div class="max-w-sm space-y-2">
             <label class="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">Academic Year & Semester</label>
-            <div x-data="{ open: false }" class="relative z-20">
+            <div x-data="{ open: false }" class="relative">
                 <button
                     type="button"
                     @click="open = !open"
@@ -60,7 +60,7 @@
                     x-show="open"
                     x-transition.origin.top
                     @click.outside="open = false"
-                    class="absolute z-50 mt-2 w-full rounded-xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+                    class="absolute z-20 mt-2 w-full rounded-xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
                     role="listbox"
                     style="display: none;"
                 >
@@ -282,6 +282,19 @@
                                         };
                                     @endphp
                                     <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none {{ $toneClasses }}">
+                                        @if ($activity['status_tone'] === 'danger')
+                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
+                                            </svg>
+                                        @elseif ($activity['status_tone'] === 'success')
+                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
+                                            </svg>
+                                        @else
+                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4.5a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 8 4.5m0 6.75a.875.875 0 1 0 0 1.75.875.875 0 0 0 0-1.75" />
+                                            </svg>
+                                        @endif
                                         {{ $activity['status'] }}
                                     </span>
                                 </td>
@@ -304,3 +317,4 @@
             </div>
         </section>
 </div>
+

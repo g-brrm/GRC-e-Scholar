@@ -1,4 +1,15 @@
-<div wire:poll.20s="refreshTermsRealtime">
+﻿<div
+    x-data="{
+        showTermModal: $wire.entangle('showTermModal'),
+        showDeleteTermModal: $wire.entangle('showDeleteTermModal'),
+        closeOpenActionMenus() {
+            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
+                dropdown.removeAttribute('open');
+            });
+        },
+    }"
+>
+    <div x-effect="if (showTermModal || showDeleteTermModal) { closeOpenActionMenus(); }"></div>
     <style>
         .new-term-btn {
             display: inline-flex;
@@ -31,16 +42,12 @@
             position: fixed;
             inset: 0;
             z-index: 60;
-            display: none;
+            display: flex;
             align-items: center;
             justify-content: center;
             padding: 20px;
             background: rgba(15, 23, 42, 0.38);
             backdrop-filter: blur(2px);
-        }
-
-        .term-modal-backdrop.is-open {
-            display: flex;
         }
 
         .term-modal {
@@ -258,119 +265,6 @@
             color: #9f1239;
         }
 
-        .action-dropdown {
-            position: relative;
-            display: inline-block;
-        }
-
-        .action-trigger {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 118px;
-            height: 32px;
-            padding: 0 10px;
-            border-radius: 10px;
-            border: 1px solid #cbd5e1;
-            background: #ffffff;
-            color: #0f172a;
-            font-size: 14px;
-            font-weight: 600;
-            line-height: 1;
-            cursor: pointer;
-            list-style: none;
-            transition: border-color 120ms ease;
-            outline: none !important;
-            box-shadow: none !important;
-            appearance: none;
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        .action-dropdown[open] .action-trigger {
-            border-color: #94a3b8 !important;
-            box-shadow: none !important;
-        }
-
-        .action-trigger::-webkit-details-marker {
-            display: none;
-        }
-
-        .action-menu {
-            position: absolute;
-            right: 0;
-            top: calc(100% + 8px);
-            z-index: 30;
-            width: 176px;
-            border-radius: 12px;
-            border: 1px solid #cbd5e1;
-            background: #ffffff;
-            padding: 6px;
-            box-shadow: 0 16px 28px rgba(2, 6, 23, 0.12);
-        }
-
-        .action-item {
-            display: flex;
-            width: 100%;
-            align-items: center;
-            gap: 6px;
-            border-radius: 8px;
-            padding: 8px 10px;
-            text-align: left;
-            font-size: 14px;
-            font-weight: 600;
-            line-height: 1.1;
-            color: #1f2937;
-            background: transparent;
-            border: 0;
-            outline: none !important;
-            box-shadow: none !important;
-            appearance: none;
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            cursor: pointer;
-        }
-
-        .action-item-icon {
-            width: 14px !important;
-            height: 14px !important;
-            min-width: 14px !important;
-            min-height: 14px !important;
-            flex: 0 0 14px !important;
-            display: inline-block;
-            vertical-align: middle;
-        }
-
-        .action-menu .action-item svg,
-        .action-menu .action-item svg * {
-            transform: none !important;
-        }
-
-        .action-item:hover {
-            background: #f1f5f9;
-        }
-
-        .action-trigger:focus,
-        .action-trigger:focus-visible,
-        .action-item:focus,
-        .action-item:focus-visible {
-            outline: none !important;
-            box-shadow: none !important;
-        }
-
-        .action-item-edit {
-            color: #0284c7;
-        }
-
-        .action-item-set {
-            color: #059669;
-        }
-
-        .action-item-delete {
-            color: #e11d48 !important;
-        }
-
         .dark .semester-badge {
             color: #7dd3fc;
         }
@@ -385,64 +279,39 @@
             color: #fb7185;
         }
 
-        .dark .action-trigger {
-            border-color: #3a3b40;
-            background: #2b2c30;
-            color: #e5e7eb;
-        }
-
-        .dark .action-dropdown[open] .action-trigger {
-            border-color: #4a4c52 !important;
-        }
-
-        .dark .action-menu {
-            border-color: #3a3b40;
-            background: #24252a;
-            box-shadow: 0 16px 28px rgba(0, 0, 0, 0.5);
-        }
-
-        .dark .action-item {
-            color: #cfd3db;
-        }
-
-        .dark .action-item:hover {
-            background: #2f3137;
-        }
-
-        .dark .action-item-edit {
-            color: #22c7ff;
-        }
-
-        .dark .action-item-set {
-            color: #00d18f;
-        }
-
-        .dark .action-item-delete {
-            color: #fb7185 !important;
-        }
     </style>
 
-    <main class="min-h-screen bg-zinc-950 px-4 py-6 sm:px-6 lg:px-8">
-        <div class="mx-auto w-full max-w-[1320px] space-y-5">
+    <div class="space-y-6">
             <div class="flex items-center gap-2 text-sm text-zinc-400">
                 <span>Academic Terms</span>
                 <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
                 </svg>
-                <span class="text-zinc-100">List</span>
+                <span class="text-zinc-900 dark:text-zinc-100">List</span>
             </div>
 
             <div class="flex items-center justify-between gap-4">
-                <h1 class="text-4xl font-bold tracking-tight text-zinc-100">Academic Terms</h1>
+                <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Academic Terms</h1>
                 <button
                     type="button"
-                    class="new-term-btn"
+                    class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
+                    x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showTermModal = true"
                     wire:click="openCreateModal"
                 >
-                    <span aria-hidden="true" class="mr-2 text-base font-bold leading-none">+</span>
+                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 2v3M16 2v3M4 9h16" />
+                        <rect x="4" y="5" width="16" height="17" rx="2" ry="2" stroke-width="2" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13v6M9 16h6" />
+                    </svg>
                     New academic term
                 </button>
             </div>
+
+            @error('term')
+                <div class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">
+                    {{ $message }}
+                </div>
+            @enderror
 
             <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
@@ -454,21 +323,21 @@
                     <input
                         type="text"
                         wire:model.live.debounce.300ms="search"
-                        class="ml-auto block w-40 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
+                        class="block w-full max-w-md rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         placeholder="Search"
                     >
                 </div>
 
-                <div class="overflow-visible">
+                <div class="overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
                             <tr>
                                 <th class="px-4 py-3 text-left">Academic Year</th>
                                 <th class="px-4 py-3 text-left">Semester</th>
-                                <th class="px-4 py-3 text-left">Starts on</th>
-                                <th class="px-4 py-3 text-left">Ends on</th>
+                                <th class="hidden px-4 py-3 text-left md:table-cell">Starts on</th>
+                                <th class="hidden px-4 py-3 text-left md:table-cell">Ends on</th>
                                 <th class="px-4 py-3 text-left">Active</th>
-                                <th class="px-4 py-3 text-left">Actions</th>
+                                <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -478,8 +347,8 @@
                                     <td class="px-4 py-3">
                                         <span class="semester-badge inline-flex rounded border px-2 py-1 text-xs font-semibold">{{ $term->semester }}</span>
                                     </td>
-                                    <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $term->starts_on?->format('M d, Y') ?? '-' }}</td>
-                                    <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $term->ends_on?->format('M d, Y') ?? '-' }}</td>
+                                    <td class="hidden px-4 py-3 text-zinc-500 dark:text-zinc-400 md:table-cell">{{ $term->starts_on?->format('M d, Y') ?? '-' }}</td>
+                                    <td class="hidden px-4 py-3 text-zinc-500 dark:text-zinc-400 md:table-cell">{{ $term->ends_on?->format('M d, Y') ?? '-' }}</td>
                                     <td class="px-4 py-3">
                                         @if ($term->is_active)
                                             <span class="active-badge inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none">
@@ -497,36 +366,38 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="px-4 py-3">
-                                        <details class="action-dropdown" name="term-actions">
-                                            <summary class="action-trigger">
+                                    <td class="px-4 py-3 text-center">
+                                        <details class="table-action-dropdown" name="term-actions">
+                                            <summary class="table-action-trigger">
                                                 <span>Actions</span>
-                                                <svg class="h-4 w-4 transition group-open:rotate-180" style="color:#9ca3af;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                <svg class="table-action-trigger-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                                     <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.51a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
                                                 </svg>
                                             </summary>
 
-                                            <div class="action-menu">
+                                            <div class="table-action-menu">
                                                 @if (! $term->is_active)
-                                                    <button class="action-item action-item-set" wire:click="setActiveTerm({{ $term->id }})">
-                                                        <svg class="action-item-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                    <button type="button" class="table-action-item table-action-item-success" wire:click="setActiveTerm({{ $term->id }})">
+                                                        <svg class="table-action-item-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                                             <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.53-9.47a.75.75 0 0 0-1.06-1.06L9 10.94 7.53 9.47a.75.75 0 1 0-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l4-4Z" clip-rule="evenodd" />
                                                         </svg>
                                                         Set Active
                                                     </button>
                                                 @endif
-                                                <button class="action-item action-item-edit" wire:click="openEditModal({{ $term->id }})">
-                                                    <svg class="action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <button type="button" class="table-action-item table-action-item-info" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showTermModal = true" wire:click="openEditModal({{ $term->id }})">
+                                                    <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                                     </svg>
                                                     Edit
                                                 </button>
-                                                <button class="action-item action-item-delete" wire:click="deleteTerm({{ $term->id }})" wire:confirm="Delete this academic term?">
-                                                    <svg class="action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                                    </svg>
-                                                    Delete
-                                                </button>
+                                                @if (! $term->is_active)
+                                                    <button type="button" class="table-action-item table-action-item-danger" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showDeleteTermModal = true" wire:click="confirmDeleteTerm({{ $term->id }})">
+                                                        <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                                        </svg>
+                                                        Delete
+                                                    </button>
+                                                @endif
                                             </div>
                                         </details>
                                     </td>
@@ -542,36 +413,17 @@
                     </table>
                 </div>
 
-                <div class="flex items-center justify-between border-t border-zinc-200 px-5 py-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                    <div class="rounded border border-zinc-300 px-3 py-1 dark:border-zinc-700">Per page {{ $perPage }}</div>
-                    <div class="flex items-center gap-2">
-                        <button
-                            type="button"
-                            class="rounded border border-zinc-300 px-3 py-1 dark:border-zinc-700 disabled:opacity-40"
-                            wire:click="previousPage"
-                            @disabled(! $terms->onFirstPage())
-                        >
-                            Prev
-                        </button>
-                        <button
-                            type="button"
-                            class="rounded border border-zinc-300 px-3 py-1 dark:border-zinc-700 disabled:opacity-40"
-                            wire:click="nextPage"
-                            @disabled(! $terms->hasMorePages())
-                        >
-                            Next
-                        </button>
-                    </div>
+                <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+                    {{ $terms->onEachSide(1)->links() }}
                 </div>
             </section>
-        </div>
-    </main>
+    </div>
 
-    <div class="term-modal-backdrop {{ $showTermModal ? 'is-open' : '' }}" aria-hidden="{{ $showTermModal ? 'false' : 'true' }}">
+    <div x-show="showTermModal" x-cloak class="term-modal-backdrop" aria-hidden="{{ $showTermModal ? 'false' : 'true' }}">
         <div class="term-modal" role="dialog" aria-modal="true" aria-labelledby="newTermModalTitle">
             <div class="term-modal-header">
                 <h2 class="term-modal-title" id="newTermModalTitle">{{ $isEditing ? 'Edit Academic Term' : 'Create Academic Term' }}</h2>
-                <button type="button" class="term-modal-close" wire:click="closeTermModal" aria-label="Close modal">&times;</button>
+                <button type="button" class="term-modal-close" x-on:click="showTermModal = false" wire:click="closeTermModal" aria-label="Close modal">&times;</button>
             </div>
 
             <div class="term-modal-body">
@@ -591,12 +443,16 @@
 
                         <div class="term-modal-field">
                             <label class="term-modal-label" for="semester">Semester<span class="term-modal-label-required">*</span></label>
-                            <select class="term-modal-select" id="semester" wire:model="semester">
-                                <option value="">Select an option</option>
-                                <option value="1st Semester">1st Semester</option>
-                                <option value="2nd Semester">2nd Semester</option>
-                                <option value="Summer">Summer</option>
-                            </select>
+                            <x-filter-dropdown
+                                model="semester"
+                                :value="$semester"
+                                :options="[
+                                    '' => 'Select an option',
+                                    '1st Semester' => '1st Semester',
+                                    '2nd Semester' => '2nd Semester',
+                                    'Summer' => 'Summer',
+                                ]"
+                            />
                             @error('semester') <p class="text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
 
@@ -622,48 +478,39 @@
                     </div>
 
                     <div class="term-modal-actions">
-                        <button type="submit" class="term-modal-btn term-modal-btn-primary">{{ $isEditing ? 'Update' : 'Create' }}</button>
+                        <button type="submit" class="term-modal-btn term-modal-btn-primary inline-flex items-center gap-2">
+                            @if ($isEditing)
+                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
+                                </svg>
+                            @else
+                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
+                                </svg>
+                            @endif
+                            <span>{{ $isEditing ? 'Update' : 'Create' }}</span>
+                        </button>
                         @if (! $isEditing)
                             <button type="button" class="term-modal-btn" wire:click="saveTerm(true)">Create &amp; create another</button>
                         @endif
-                        <button type="button" class="term-modal-btn" wire:click="closeTermModal">Cancel</button>
+                        <button type="button" class="term-modal-btn" x-on:click="showTermModal = false" wire:click="closeTermModal">Cancel</button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
 
-    @script
-    <script>
-        if (!window.__academicTermActionDropdownInit) {
-            window.__academicTermActionDropdownInit = true;
+    <div x-show="showDeleteTermModal" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/60 px-4">
+            <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Academic Term</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this academic term?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showDeleteTermModal = false" wire:click="cancelDeleteTerm">Cancel</button>
+                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedDeleteTerm">Delete</button>
+                </div>
+            </div>
+    </div>
 
-            document.addEventListener('toggle', (event) => {
-                const dropdown = event.target;
-
-                if (!(dropdown instanceof HTMLDetailsElement) || !dropdown.classList.contains('action-dropdown')) {
-                    return;
-                }
-
-                if (!dropdown.open) {
-                    return;
-                }
-
-                document.querySelectorAll('.action-dropdown[name="term-actions"]').forEach((other) => {
-                    if (other !== dropdown) {
-                        other.open = false;
-                    }
-                });
-            }, true);
-
-            document.addEventListener('click', (event) => {
-                document.querySelectorAll('.action-dropdown[name="term-actions"]').forEach((dropdown) => {
-                    if (!dropdown.contains(event.target)) {
-                        dropdown.open = false;
-                    }
-                });
-            });
-        }
-    </script>
-    @endscript
 </div>
+

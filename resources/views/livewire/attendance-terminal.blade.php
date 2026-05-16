@@ -1,0 +1,866 @@
+@once
+    <style>
+        .attendance-terminal-page {
+            --terminal-background: #f8fafc;
+            --terminal-card: #ffffff;
+            --terminal-card-secondary: #f9fafb;
+            --terminal-border: #e5e7eb;
+            --terminal-text: #0f172a;
+            --terminal-muted: #64748b;
+            --terminal-primary: #0ea5e9;
+            --terminal-primary-hover: #0284c7;
+            --terminal-success: #10b981;
+            --terminal-danger: #ef4444;
+            --terminal-warning-bg: #fef2f2;
+            --terminal-warning-border: #fecaca;
+            --terminal-warning-text: #dc2626;
+            --terminal-surface: #f8fafc;
+            --terminal-table-head: #f8fafc;
+            --terminal-row-hover: #f8fafc;
+            --terminal-clock-pill-bg: #dbeafe;
+            --terminal-clock-pill-text: #2563eb;
+            --terminal-shadow-card: 0 8px 24px rgba(15, 23, 42, 0.05);
+            --terminal-shadow-main: 0 8px 28px rgba(15, 23, 42, 0.06);
+        }
+
+        .dark .attendance-terminal-page {
+            --terminal-background: #242424;
+            --terminal-card: #171717;
+            --terminal-card-secondary: #0f0f0f;
+            --terminal-border: #3f3f46;
+            --terminal-text: #f8fafc;
+            --terminal-muted: #a1a1aa;
+            --terminal-primary: #0ea5e9;
+            --terminal-primary-hover: #0284c7;
+            --terminal-success: #22c55e;
+            --terminal-danger: #f43f5e;
+            --terminal-warning-bg: rgba(127, 29, 29, 0.22);
+            --terminal-warning-border: rgba(248, 113, 113, 0.35);
+            --terminal-warning-text: #fca5a5;
+            --terminal-surface: #0f0f0f;
+            --terminal-table-head: #111111;
+            --terminal-row-hover: #1f2937;
+            --terminal-clock-pill-bg: rgba(37, 99, 235, 0.2);
+            --terminal-clock-pill-text: #60a5fa;
+            --terminal-shadow-card: 0 8px 20px rgba(0, 0, 0, 0.2);
+            --terminal-shadow-main: 0 8px 28px rgba(0, 0, 0, 0.2);
+        }
+
+        #attendance-qr-reader {
+            min-height: 220px;
+            height: 100%;
+        }
+
+        #attendance-qr-reader > div {
+            width: 100% !important;
+            height: 100% !important;
+            border: 0 !important;
+            background: transparent !important;
+        }
+
+        #attendance-qr-reader video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover;
+            border-radius: 12px;
+        }
+
+        #attendance-qr-reader__dashboard_section,
+        #attendance-qr-reader__scan_region img {
+            display: none !important;
+        }
+
+        .terminal-scanner-guide {
+            position: absolute;
+            width: 28px;
+            height: 28px;
+            border-color: #0ea5e9;
+            border-style: solid;
+            border-width: 0;
+            pointer-events: none;
+        }
+
+        .terminal-scanner-guide-top-left {
+            top: 18px;
+            left: 18px;
+            border-top-width: 2px;
+            border-left-width: 2px;
+            border-top-left-radius: 8px;
+        }
+
+        .terminal-scanner-guide-top-right {
+            top: 18px;
+            right: 18px;
+            border-top-width: 2px;
+            border-right-width: 2px;
+            border-top-right-radius: 8px;
+        }
+
+        .terminal-scanner-guide-bottom-left {
+            bottom: 18px;
+            left: 18px;
+            border-bottom-width: 2px;
+            border-left-width: 2px;
+            border-bottom-left-radius: 8px;
+        }
+
+        .terminal-scanner-guide-bottom-right {
+            right: 18px;
+            bottom: 18px;
+            border-right-width: 2px;
+            border-bottom-width: 2px;
+            border-bottom-right-radius: 8px;
+        }
+
+        .terminal-activity-table tbody tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .terminal-activity-table tbody tr:hover {
+            background: var(--terminal-row-hover);
+        }
+    </style>
+
+    <script>
+        window.attendanceTerminalState = function () {
+            return {
+                now: new Date(),
+                scanner: null,
+                scannerRunning: false,
+                scannerLoading: false,
+                scannerStatus: '',
+                scannerError: '',
+                hasCamera: false,
+                preferredCameraId: null,
+                fallbackCameraId: null,
+                scanLocked: false,
+                scanLockTimer: null,
+                clockInterval: null,
+                autoStartRetryCount: 0,
+                autoStartRetryMax: 2,
+                autoStartRetryDelayMs: 900,
+                autoStartTimer: null,
+
+                init() {
+                    this.clockInterval = setInterval(() => this.now = new Date(), 1000);
+                    this.$nextTick(() => this.$refs.userCodeInput?.focus());
+                    this.initQrScanner().finally(() => this.ensureAutoStart());
+
+                    window.addEventListener('beforeunload', () => this.stopQrScanner(), { once: true });
+                    document.addEventListener('livewire:navigating', () => this.stopQrScanner(), { once: true });
+                },
+
+                formatClockTime() {
+                    return this.now.toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: true,
+                    });
+                },
+
+                formatClockDate() {
+                    return this.now.toLocaleDateString('en-US', {
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                    });
+                },
+
+                toggleTheme() {
+                    const htmlRoot = document.documentElement;
+                    const isDark = htmlRoot.classList.toggle('dark');
+                    window.localStorage.setItem('theme', isDark ? 'dark' : 'light');
+                },
+
+                async ensureQrLibrary() {
+                    if (window.Html5Qrcode) {
+                        return;
+                    }
+
+                    if (!window.__attendanceQrLibraryPromise) {
+                        window.__attendanceQrLibraryPromise = new Promise((resolve, reject) => {
+                            const script = document.createElement('script');
+                            script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+                            script.async = true;
+                            script.onload = () => resolve();
+                            script.onerror = () => reject(new Error('Unable to load QR scanner library.'));
+                            document.head.appendChild(script);
+                        });
+                    }
+
+                    await window.__attendanceQrLibraryPromise;
+                },
+
+                describeScannerError(error) {
+                    const name = String(error?.name || '').trim();
+                    const message = String(error?.message || '').trim();
+
+                    if (!window.isSecureContext) {
+                        return 'Camera needs secure context. Use https:// or localhost / 127.0.0.1.';
+                    }
+
+                    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+                        return 'Camera permission denied. Allow camera access in browser settings.';
+                    }
+
+                    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+                        return 'No camera found. Connect a camera or continue manual input.';
+                    }
+
+                    if (name === 'NotReadableError' || name === 'TrackStartError') {
+                        return 'Camera is in use by another app/tab. Close it and try again.';
+                    }
+
+                    if (name === 'OverconstrainedError') {
+                        return 'Back camera setting is not supported on this device. Retry scanner start.';
+                    }
+
+                    if (name === 'SecurityError') {
+                        return 'Browser blocked camera access by security policy.';
+                    }
+
+                    if (name !== '' || message !== '') {
+                        return `Scanner error (${name || 'unknown'}): ${message || 'Unable to initialize camera.'}`;
+                    }
+
+                    return 'Camera scanner unavailable. Check permissions and page security.';
+                },
+
+                async ensureCameraAccess() {
+                    if (!navigator?.mediaDevices?.getUserMedia) {
+                        throw new Error('This browser does not support camera access.');
+                    }
+
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    stream.getTracks().forEach((track) => track.stop());
+                },
+
+                getPreferredCameraId(cameras) {
+                    const taggedBackCamera = cameras.find((camera) => {
+                        const label = String(camera?.label || '').toLowerCase();
+
+                        return label.includes('back')
+                            || label.includes('rear')
+                            || label.includes('environment');
+                    });
+
+                    return taggedBackCamera?.id ?? null;
+                },
+
+                parseScannedCode(payload) {
+                    const value = String(payload || '').trim();
+
+                    if (value === '') {
+                        return '';
+                    }
+
+                    try {
+                        const parsed = JSON.parse(value);
+                        const jsonCode = parsed.user_code || parsed.userCode || parsed.code || parsed.id || '';
+
+                        if (String(jsonCode).trim() !== '') {
+                            return String(jsonCode).trim();
+                        }
+                    } catch (e) {}
+
+                    if (/^https?:\/\//i.test(value)) {
+                        try {
+                            const url = new URL(value);
+                            const queryCode = url.searchParams.get('user_code') || url.searchParams.get('userCode') || url.searchParams.get('code');
+
+                            if (String(queryCode || '').trim() !== '') {
+                                return String(queryCode).trim();
+                            }
+                        } catch (e) {}
+                    }
+
+                    return value;
+                },
+
+                lockScanning() {
+                    this.scanLocked = true;
+
+                    if (this.scanLockTimer) {
+                        clearTimeout(this.scanLockTimer);
+                    }
+
+                    this.scanLockTimer = setTimeout(() => this.scanLocked = false, 3200);
+                },
+
+                async handleQrDecoded(decodedText) {
+                    if (this.scanLocked) {
+                        return;
+                    }
+
+                    const scannedCode = this.parseScannedCode(decodedText);
+
+                    if (scannedCode === '') {
+                        return;
+                    }
+
+                    this.lockScanning();
+                    this.scannerStatus = `Scanned: ${scannedCode}`;
+                    this.scannerError = '';
+
+                    try {
+                        await this.$wire.set('userCode', scannedCode);
+                        await this.$wire.processEntry();
+                    } catch (error) {
+                        this.scannerError = 'Unable to submit scanned code. You can still enter manually.';
+                    }
+                },
+
+                async initQrScanner() {
+                    this.scannerLoading = true;
+                    this.scannerError = '';
+                    this.scannerStatus = 'Initializing camera scanner...';
+                    this.autoStartRetryCount = 0;
+
+                    try {
+                        if (!window.isSecureContext) {
+                            throw new Error('Insecure context');
+                        }
+
+                        await this.ensureQrLibrary();
+                        await this.ensureCameraAccess();
+
+                        const cameras = await window.Html5Qrcode.getCameras();
+                        const availableCameras = cameras || [];
+
+                        if (availableCameras.length === 0) {
+                            this.scannerStatus = '';
+                            this.scannerError = 'No camera detected. Use manual input instead.';
+                            this.hasCamera = false;
+                            return;
+                        }
+
+                        this.hasCamera = true;
+                        this.preferredCameraId = this.getPreferredCameraId(availableCameras);
+                        this.fallbackCameraId = availableCameras[0]?.id ?? null;
+                        await this.startQrScanner();
+                    } catch (error) {
+                        this.scannerStatus = '';
+                        this.scannerError = this.describeScannerError(error);
+                    } finally {
+                        this.scannerLoading = false;
+                    }
+                },
+
+                async ensureAutoStart() {
+                    if (this.scannerRunning || this.scannerLoading || !this.hasCamera || this.scannerError !== '') {
+                        return;
+                    }
+
+                    try {
+                        await this.startQrScanner();
+                    } catch (error) {
+                        if (this.autoStartRetryCount >= this.autoStartRetryMax) {
+                            this.scannerError = this.describeScannerError(error);
+                            return;
+                        }
+
+                        this.autoStartRetryCount += 1;
+
+                        if (this.autoStartTimer) {
+                            clearTimeout(this.autoStartTimer);
+                        }
+
+                        this.autoStartTimer = setTimeout(() => this.ensureAutoStart(), this.autoStartRetryDelayMs);
+                    }
+                },
+
+                async startQrScanner() {
+                    if (this.scannerRunning || !this.hasCamera) {
+                        return;
+                    }
+
+                    this.scannerError = '';
+
+                    if (!this.scanner) {
+                        this.scanner = new window.Html5Qrcode('attendance-qr-reader');
+                    }
+
+                    const config = {
+                        fps: 15,
+                        aspectRatio: 1,
+                        qrbox: (viewfinderWidth, viewfinderHeight) => {
+                            const edge = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.72);
+
+                            return { width: edge, height: edge };
+                        },
+                    };
+
+                    const startAttempts = [
+                        { facingMode: { exact: 'environment' } },
+                        { facingMode: 'environment' },
+                    ];
+
+                    if (this.preferredCameraId) {
+                        startAttempts.push({ deviceId: { exact: this.preferredCameraId } });
+                    }
+
+                    if (this.fallbackCameraId && this.fallbackCameraId !== this.preferredCameraId) {
+                        startAttempts.push({ deviceId: { exact: this.fallbackCameraId } });
+                    }
+
+                    let lastError = null;
+
+                    for (const cameraConfig of startAttempts) {
+                        try {
+                            await this.scanner.start(
+                                cameraConfig,
+                                config,
+                                (decodedText) => this.handleQrDecoded(decodedText),
+                                () => {}
+                            );
+                            lastError = null;
+                            break;
+                        } catch (error) {
+                            lastError = error;
+                        }
+                    }
+
+                    if (lastError) {
+                        throw lastError;
+                    }
+
+                    this.scannerRunning = true;
+                    this.scannerStatus = 'Back camera active. Point the QR code inside the frame.';
+                },
+
+                async stopQrScanner() {
+                    if (this.autoStartTimer) {
+                        clearTimeout(this.autoStartTimer);
+                        this.autoStartTimer = null;
+                    }
+
+                    if (!this.scanner || !this.scannerRunning) {
+                        return;
+                    }
+
+                    await this.scanner.stop();
+                    this.scannerRunning = false;
+                    this.scannerStatus = 'Scanner paused.';
+                },
+
+                async toggleQrScanner() {
+                    if (this.scannerLoading || !this.hasCamera) {
+                        return;
+                    }
+
+                    if (this.scannerRunning) {
+                        await this.stopQrScanner();
+                        return;
+                    }
+
+                    await this.startQrScanner();
+                },
+                scannerPlaceholderVisible() {
+                    return !this.scannerRunning || this.scannerLoading || this.scannerError !== '';
+                },
+            };
+        };
+    </script>
+@endonce
+
+@php
+    $tablePollingIntervalSeconds = \App\Support\SystemSettings::integer('app.table_polling_interval_seconds', 10, 1);
+    $displayTimezone = \App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila');
+    $timezoneLabel = match ($displayTimezone) {
+        'Asia/Manila', 'Asia/Singapore' => 'Philippine Standard Time',
+        default => $displayTimezone,
+    };
+    $recentPaginator = $this->recentActions;
+    $currentRows = collect($recentPaginator->items());
+    $timeInCount = $currentRows->where('action', 'TIME IN')->count();
+    $timeOutCount = $currentRows->where('action', 'TIME OUT')->count();
+    $currentPage = (int) $recentPaginator->currentPage();
+    $lastPage = max((int) $recentPaginator->lastPage(), 1);
+@endphp
+
+<div
+    x-data="attendanceTerminalState()"
+    x-init="init()"
+    x-on:terminal-focus.window="$nextTick(() => $refs.userCodeInput?.focus())"
+    class="attendance-terminal-page min-h-screen bg-[var(--terminal-background)] text-[var(--terminal-text)]"
+>
+    <div class="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-6 sm:px-5 lg:px-6">
+        <header
+            class="flex flex-wrap items-center justify-between gap-4 rounded-[18px] border bg-[var(--terminal-card)] px-6 py-5"
+            style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
+        >
+            <div class="min-w-0">
+                <h1 class="text-2xl font-bold text-[var(--terminal-text)]">Attendance Terminal</h1>
+                <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-[var(--terminal-muted)]">
+                    <a href="{{ route('dashboard') }}" class="font-semibold text-sky-600 hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300">Dashboard</a>
+                    <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                    </svg>
+                    <span class="font-medium">Attendance Terminal</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <span class="inline-flex h-[34px] items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
+                    <span class="size-2 rounded-full bg-emerald-500"></span>
+                    Ready
+                </span>
+                <button
+                    type="button"
+                    x-on:click="toggleTheme()"
+                    class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition hover:border-sky-400 hover:text-sky-500"
+                    style="border-color: var(--terminal-border);"
+                    aria-label="Toggle theme"
+                >
+                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1.5m0 15V21m6.364-14.364-1.06 1.06M6.696 17.304l-1.06 1.06m12.728 0-1.06-1.06M6.696 6.696l-1.06-1.06M21 12h-1.5m-15 0H3m9 4.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        @if ($message)
+            @php
+                $messageClasses = match ($messageType) {
+                    'success' => 'border-emerald-300/70 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+                    'danger' => 'border-rose-300/70 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+                    default => 'border-zinc-300/70 bg-zinc-500/10 text-zinc-700 dark:text-zinc-200',
+                };
+            @endphp
+
+            <div class="rounded-xl border px-4 py-3 text-sm font-semibold {{ $messageClasses }}">
+                {{ $message }}
+            </div>
+        @endif
+
+        <section class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <article
+                class="rounded-[18px] border bg-[var(--terminal-card)] p-4 sm:p-6"
+                style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-main);"
+            >
+                <h2 class="text-[28px] font-bold leading-tight text-[var(--terminal-text)] md:text-[30px]">Scan Student or Employee ID</h2>
+                <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan or type a user code, then press Enter.</p>
+
+                <div class="mt-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                    <div class="w-full lg:max-w-[320px]">
+                        <p class="mb-2 block text-[13px] font-semibold text-[var(--terminal-text)]">Scan Mode</p>
+                        <div class="inline-flex h-[42px] w-full items-center rounded-[10px] border px-3 text-sm font-semibold text-[var(--terminal-text)]" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
+                            Back Camera (Default)
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        x-on:click="toggleQrScanner()"
+                        x-bind:disabled="scannerLoading || !hasCamera"
+                        class="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 lg:w-auto"
+                        style="background-color: var(--terminal-primary);"
+                        onmouseover="this.style.backgroundColor='var(--terminal-primary-hover)'"
+                        onmouseout="this.style.backgroundColor='var(--terminal-primary)'"
+                    >
+                        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path d="M6.5 4.75a.75.75 0 0 0-1.125.65v9.2a.75.75 0 0 0 1.125.65l7.75-4.6a.75.75 0 0 0 0-1.3L6.5 4.75Z" />
+                        </svg>
+                        <span x-text="scannerRunning ? 'Pause Scanner' : 'Start Scanner'"></span>
+                    </button>
+                </div>
+
+                <div class="mt-5">
+                    <div
+                        class="relative mx-auto aspect-square w-full max-w-[420px] overflow-hidden rounded-2xl border"
+                        style="border-color: var(--terminal-border); background-color: var(--terminal-surface);"
+                    >
+                        <div id="attendance-qr-reader" wire:ignore class="h-full w-full"></div>
+
+                        <div class="terminal-scanner-guide terminal-scanner-guide-top-left"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-top-right"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-bottom-left"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-bottom-right"></div>
+
+                        <div
+                            x-show="scannerPlaceholderVisible()"
+                            x-transition.opacity.duration.120ms
+                            class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[var(--terminal-surface)]/75 px-4 text-center"
+                        >
+                            <svg class="mb-2 size-9 text-slate-400 dark:text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 7.5h15m-13.5 0v9m12-9v9m-10.5 0h7.5M9 10.5h6M9 13.5h6M9 16.5h6M7.5 19.5h9a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 16.5 4.5h-9A2.25 2.25 0 0 0 5.25 6.75v10.5A2.25 2.25 0 0 0 7.5 19.5Z" />
+                            </svg>
+                            <p class="text-sm font-semibold text-[var(--terminal-text)]">Camera preview will appear here</p>
+                            <p class="mt-1 text-[13px] text-[var(--terminal-muted)]">Align the QR code or ID within the frame</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    x-show="scannerError"
+                    x-transition.opacity.duration.120ms
+                    class="mt-3 flex items-center gap-2 rounded-[10px] border px-3 py-2 text-[13px] font-medium"
+                    style="background-color: var(--terminal-warning-bg); border-color: var(--terminal-warning-border); color: var(--terminal-warning-text);"
+                >
+                    <svg class="size-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.5a.75.75 0 0 0-1.5 0v4a.75.75 0 0 0 1.5 0v-4Zm-.75 8.25a.875.875 0 1 0 0-1.75.875.875 0 0 0 0 1.75Z" clip-rule="evenodd" />
+                    </svg>
+                    <span x-text="scannerError"></span>
+                </div>
+
+                <p
+                    x-show="!scannerError && scannerStatus"
+                    class="mt-3 text-[13px] font-medium text-[var(--terminal-muted)]"
+                    x-text="scannerStatus"
+                ></p>
+
+                <div class="mt-5">
+                    <p class="text-sm font-semibold text-[var(--terminal-text)]">Or enter User ID manually</p>
+                    <form wire:submit.prevent="processEntry" class="mt-2 flex flex-col gap-2 sm:flex-row">
+                        <div class="relative flex-1">
+                            <span class="pointer-events-none absolute inset-y-0 left-3 inline-flex items-center text-[var(--terminal-muted)]">
+                                <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M10 2.75a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Zm-5.5 12A3.75 3.75 0 0 1 8.25 11h3.5a3.75 3.75 0 0 1 3.75 3.75V16a.75.75 0 0 1-1.5 0v-1.25a2.25 2.25 0 0 0-2.25-2.25h-3.5A2.25 2.25 0 0 0 6 14.75V16a.75.75 0 0 1-1.5 0v-1.25Z" clip-rule="evenodd" />
+                                </svg>
+                            </span>
+                            <input
+                                id="user_code"
+                                x-ref="userCodeInput"
+                                type="text"
+                                wire:model.defer="userCode"
+                                autocomplete="off"
+                                placeholder="Enter your User ID"
+                                class="h-11 w-full rounded-[10px] border pl-10 pr-3 text-sm font-medium text-[var(--terminal-text)] placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/25"
+                                style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
+                            >
+                        </div>
+                        <button
+                            type="submit"
+                            class="inline-flex h-11 w-full min-w-[92px] items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition sm:w-auto"
+                            style="background-color: var(--terminal-primary);"
+                            onmouseover="this.style.backgroundColor='var(--terminal-primary-hover)'"
+                            onmouseout="this.style.backgroundColor='var(--terminal-primary)'"
+                        >
+                            <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M9.5 3a6.5 6.5 0 1 0 4.163 11.493l2.922 2.922a.75.75 0 1 0 1.06-1.06l-2.921-2.922A6.5 6.5 0 0 0 9.5 3Zm-5 6.5a5 5 0 1 1 10 0 5 5 0 0 1-10 0Z" clip-rule="evenodd" />
+                            </svg>
+                            Submit ID
+                        </button>
+                    </form>
+                    <p class="mt-2 text-xs text-[var(--terminal-muted)]">QR camera auto-scans when aligned in the frame. 1st scan records TIME IN, 2nd scan records TIME OUT. Duplicate scans are blocked for 3 seconds.</p>
+                </div>
+            </article>
+
+            <aside class="flex flex-col gap-4">
+                <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[15px] font-bold text-[var(--terminal-text)]">Latest User Scan</p>
+                        <button
+                            type="button"
+                            wire:click="$refresh"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-md text-sky-500 transition hover:bg-sky-500/10"
+                            aria-label="Refresh latest scan"
+                        >
+                            <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path d="M15.312 4.688a.75.75 0 0 0-1.06 1.06A5.5 5.5 0 1 1 10 4.5c1.1 0 2.12.324 2.974.883H11.5a.75.75 0 0 0 0 1.5h3.75A.75.75 0 0 0 16 6.133v-3.75a.75.75 0 0 0-1.5 0v2.305a7 7 0 1 0 1.812 8.687.75.75 0 0 0-1.368-.612 5.5 5.5 0 1 1 .368-8.075Z" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    @if ($lookup)
+                        <div class="mt-4 rounded-xl border border-dashed p-3" style="border-color: var(--terminal-border);">
+                            <div class="flex items-center gap-3">
+                                <div class="flex size-[42px] items-center justify-center rounded-full bg-sky-500/15 text-sm font-bold text-sky-600 dark:text-sky-300">
+                                    {{
+                                        collect(explode(' ', $lookup['name']))
+                                            ->filter()
+                                            ->take(2)
+                                            ->map(fn (string $word): string => strtoupper(substr($word, 0, 1)))
+                                            ->join('')
+                                    }}
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-[15px] font-bold text-[var(--terminal-text)]">{{ $lookup['name'] }}</p>
+                                    <p class="text-[13px] text-[var(--terminal-muted)]">{{ $lookup['user_code'] }}</p>
+                                </div>
+                                @php
+                                    $latestActionBadgeClasses = $lookup['action'] === 'TIME OUT'
+                                        ? 'text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300'
+                                        : 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300';
+                                @endphp
+                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold leading-none {{ $latestActionBadgeClasses }}">
+                                    @if ($lookup['action'] === 'TIME OUT')
+                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
+                                        </svg>
+                                    @else
+                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
+                                        </svg>
+                                    @endif
+                                    {{ $lookup['action'] }}
+                                </span>
+                            </div>
+                            <p class="mt-3 text-[13px] text-[var(--terminal-muted)]">Last activity: {{ $lookup['log_date'] }} at {{ $lookup['action'] === 'TIME OUT' ? $lookup['time_out'] : $lookup['time_in'] }}</p>
+                        </div>
+                    @else
+                        <div class="mt-3 flex h-[92px] items-center justify-center rounded-xl border border-dashed px-4 text-center text-[13px] text-[var(--terminal-muted)]" style="border-color: var(--terminal-border);">
+                            <p>No user scanned yet.<br>Scan or enter an ID to view the latest activity.</p>
+                        </div>
+                    @endif
+                </article>
+
+                <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+                    <p class="text-[15px] font-bold text-[var(--terminal-text)]">Live Clock</p>
+                    <p class="mt-4 text-[28px] font-extrabold leading-none tracking-[-0.02em] text-[var(--terminal-text)]" x-text="formatClockTime()"></p>
+                    <p class="mt-2 text-[13px] text-[var(--terminal-muted)]" x-text="formatClockDate()"></p>
+                    <span class="mt-3 inline-flex h-[26px] items-center rounded-lg px-2.5 text-xs font-semibold" style="background-color: var(--terminal-clock-pill-bg); color: var(--terminal-clock-pill-text);">
+                        {{ $timezoneLabel }}
+                    </span>
+                </article>
+
+                <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+                    <p class="text-[15px] font-bold text-[var(--terminal-text)]">Session Summary</p>
+                    <dl class="mt-3 space-y-1">
+                        <div class="flex items-center justify-between border-b py-2" style="border-color: var(--terminal-border);">
+                            <dt class="text-sm text-[var(--terminal-text)]">Time In</dt>
+                            <dd class="text-2xl font-extrabold" style="color: var(--terminal-success);">{{ $timeInCount }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between border-b py-2" style="border-color: var(--terminal-border);">
+                            <dt class="text-sm text-[var(--terminal-text)]">Time Out</dt>
+                            <dd class="text-2xl font-extrabold" style="color: var(--terminal-danger);">{{ $timeOutCount }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-2">
+                            <dt class="text-sm text-[var(--terminal-text)]">Total Scans</dt>
+                            <dd class="text-2xl font-extrabold text-[var(--terminal-text)]">{{ $timeInCount + $timeOutCount }}</dd>
+                        </div>
+                    </dl>
+                </article>
+            </aside>
+        </section>
+
+        <section
+            wire:poll.{{ $tablePollingIntervalSeconds }}s="$refresh"
+            class="rounded-[18px] border bg-[var(--terminal-card)] p-5"
+            style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
+        >
+            <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h3 class="text-[20px] font-bold text-[var(--terminal-text)]">Recent Terminal Activity</h3>
+                <div class="flex items-center gap-2 text-[13px] text-[var(--terminal-muted)]">
+                    <span>Show</span>
+                    <x-filter-dropdown
+                        model="perPage"
+                        :options="[
+                            '5' => '5',
+                            '10' => '10',
+                            '25' => '25',
+                            '50' => '50',
+                            'all' => 'All',
+                        ]"
+                        :value="$perPage"
+                        container-class="w-[88px]"
+                        placeholder="10"
+                    />
+                    <span>entries</span>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border" style="border-color: var(--terminal-border);">
+                <table class="terminal-activity-table min-w-[1120px] w-full border-separate border-spacing-0 text-[13px]">
+                    <thead style="background-color: var(--terminal-table-head);">
+                        <tr>
+                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">User Code</th>
+                            <th class="h-11 w-[170px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Name</th>
+                            <th class="h-11 w-[110px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Action</th>
+                            <th class="h-11 w-[100px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Role</th>
+                            <th class="h-11 w-[160px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Department</th>
+                            <th class="h-11 w-[120px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Date</th>
+                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Time In</th>
+                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Time Out</th>
+                            <th class="h-11 w-[160px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Recorded By</th>
+                        </tr>
+                    </thead>
+                    <tbody style="background-color: var(--terminal-card);">
+                        @forelse ($currentRows as $index => $action)
+                            <tr wire:key="terminal-action-{{ $index }}-{{ $action['user_code'] }}-{{ $action['updated_at'] }}">
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['user_code'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['name'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">
+                                    @php
+                                        $actionBadgeClasses = $action['action'] === 'TIME OUT'
+                                            ? 'text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300'
+                                            : 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300';
+                                    @endphp
+                                    <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold leading-none {{ $actionBadgeClasses }}">
+                                        @if ($action['action'] === 'TIME OUT')
+                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
+                                            </svg>
+                                        @else
+                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
+                                            </svg>
+                                        @endif
+                                        {{ $action['action'] }}
+                                    </span>
+                                </td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['role'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['department'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['log_date'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['time_in'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['time_out'] }}</td>
+                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['recorded_by'] }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="9" class="px-3 py-8 text-center text-sm text-[var(--terminal-muted)]">No terminal actions yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-[13px] text-[var(--terminal-muted)]">
+                    Showing {{ $recentPaginator->firstItem() ?? 0 }} to {{ $recentPaginator->lastItem() ?? 0 }} of {{ $recentPaginator->total() }} entries
+                </p>
+
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        wire:click="previousPage"
+                        @disabled($recentPaginator->onFirstPage())
+                        class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45"
+                        style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
+                        aria-label="Previous page"
+                    >
+                        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M11.78 4.22a.75.75 0 0 1 0 1.06L7.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06l-5.25-5.25a.75.75 0 0 1 0-1.06l5.25-5.25a.75.75 0 0 1 1.06 0Z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+
+                    <button
+                        type="button"
+                        wire:click="gotoPage({{ $currentPage }})"
+                        class="inline-flex h-[34px] min-w-[34px] items-center justify-center rounded-lg px-2 text-sm font-semibold text-white"
+                        style="background-color: var(--terminal-primary);"
+                        aria-label="Current page"
+                    >
+                        {{ $currentPage }}
+                    </button>
+
+                    <button
+                        type="button"
+                        wire:click="nextPage"
+                        @disabled(! $recentPaginator->hasMorePages())
+                        class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45"
+                        style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
+                        aria-label="Next page"
+                    >
+                        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M8.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 0 1-1.06-1.06L12.94 10 8.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+
+                    <p class="ml-1 text-xs text-[var(--terminal-muted)]">/ {{ $lastPage }}</p>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>

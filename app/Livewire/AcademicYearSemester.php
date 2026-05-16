@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\AcademicTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -16,6 +17,7 @@ use Livewire\WithPagination;
 #[Title('Academic Terms')]
 class AcademicYearSemester extends Component
 {
+    use EnsuresSuperAdminAccess;
     use WithPagination;
 
     public string $search = '';
@@ -40,6 +42,10 @@ class AcademicYearSemester extends Component
 
     public bool $setAsActive = false;
 
+    public bool $showDeleteTermModal = false;
+
+    public ?int $pendingDeleteTermId = null;
+
     /** @var array{active_term: string, attendance_logs: int, completed_logs: int, active_users: int} */
     public array $moduleStats = [
         'active_term' => 'No active term',
@@ -48,9 +54,12 @@ class AcademicYearSemester extends Component
         'active_users' => 0,
     ];
 
+    private bool $hasAcademicTermsTable = false;
+
     public function mount(): void
     {
-        $this->refreshModuleStats();
+        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->hasAcademicTermsTable = Schema::hasTable('academic_terms');
     }
 
     public function updatedSearch(): void
@@ -60,6 +69,7 @@ class AcademicYearSemester extends Component
 
     public function openCreateModal(): void
     {
+        $this->ensurePermissionAccess('academic_terms.manage');
         $this->resetForm();
 
         $this->showTermModal = true;
@@ -68,7 +78,9 @@ class AcademicYearSemester extends Component
 
     public function openEditModal(int $termId): void
     {
-        if (! Schema::hasTable('academic_terms')) {
+        $this->ensurePermissionAccess('academic_terms.manage');
+
+        if (! $this->hasAcademicTermsTable) {
             return;
         }
 
@@ -88,17 +100,20 @@ class AcademicYearSemester extends Component
 
     public function closeTermModal(): void
     {
+        $this->ensurePermissionAccess('academic_terms.manage');
         $this->showTermModal = false;
         $this->resetValidation();
     }
 
     public function saveTerm(bool $createAnother = false): void
     {
-        if (! Schema::hasTable('academic_terms')) {
+        $this->ensurePermissionAccess('academic_terms.manage');
+
+        if (! $this->hasAcademicTermsTable) {
             return;
         }
 
-        $validated = $this->validate($this->rules(), $this->messages());
+        $validated = $this->validate($this->rules(), $this->validationMessages());
 
         if (((int) $validated['academicYearEnd']) !== ((int) $validated['academicYearStart'] + 1)) {
             throw ValidationException::withMessages([
@@ -132,8 +147,6 @@ class AcademicYearSemester extends Component
             }
         });
 
-        $this->refreshModuleStats();
-
         if ($createAnother) {
             $this->resetForm();
             $this->showTermModal = true;
@@ -147,53 +160,70 @@ class AcademicYearSemester extends Component
 
     public function setActiveTerm(int $termId): void
     {
-        if (! Schema::hasTable('academic_terms')) {
-            return;
-        }
+        $this->ensurePermissionAccess('academic_terms.manage');
 
-        DB::transaction(function () use ($termId): void {
-            AcademicTerm::query()->update(['is_active' => false]);
-            AcademicTerm::query()->whereKey($termId)->update(['is_active' => true]);
-        });
-
-        $this->refreshModuleStats();
-    }
-
-    public function deleteTerm(int $termId): void
-    {
-        if (! Schema::hasTable('academic_terms')) {
+        if (! $this->hasAcademicTermsTable) {
             return;
         }
 
         DB::transaction(function () use ($termId): void {
             $term = AcademicTerm::query()->findOrFail($termId);
-            $wasActive = (bool) $term->is_active;
 
-            $term->delete();
-
-            if (! $wasActive) {
+            if ((bool) $term->is_active) {
                 return;
             }
 
-            $replacement = AcademicTerm::query()
-                ->orderByDesc('academic_year_start')
-                ->orderByRaw("FIELD(semester, '1st Semester', '2nd Semester', 'Summer')")
-                ->first();
-
-            if ($replacement === null) {
-                return;
-            }
-
-            AcademicTerm::query()->whereKey($replacement->id)->update(['is_active' => true]);
+            AcademicTerm::query()->update(['is_active' => false]);
+            AcademicTerm::query()->whereKey($term->id)->update(['is_active' => true]);
         });
 
-        $this->refreshModuleStats();
+    }
+
+    public function deleteTerm(int $termId): void
+    {
+        $this->ensurePermissionAccess('academic_terms.manage');
+
+        if (! $this->hasAcademicTermsTable) {
+            return;
+        }
+
+        DB::transaction(function () use ($termId): void {
+            $term = AcademicTerm::query()->findOrFail($termId);
+
+            if ((bool) $term->is_active) {
+                throw ValidationException::withMessages([
+                    'term' => 'Active academic term cannot be deleted.',
+                ]);
+            }
+
+            $term->delete();
+        });
+
         $this->resetPage();
     }
 
-    public function refreshTermsRealtime(): void
+    public function confirmDeleteTerm(int $termId): void
     {
-        $this->refreshModuleStats();
+        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->pendingDeleteTermId = $termId;
+        $this->showDeleteTermModal = true;
+    }
+
+    public function cancelDeleteTerm(): void
+    {
+        $this->showDeleteTermModal = false;
+        $this->pendingDeleteTermId = null;
+    }
+
+    public function proceedDeleteTerm(): void
+    {
+        $this->ensurePermissionAccess('academic_terms.manage');
+
+        if ($this->pendingDeleteTermId !== null) {
+            $this->deleteTerm($this->pendingDeleteTermId);
+        }
+
+        $this->cancelDeleteTerm();
     }
 
     public function render()
@@ -205,7 +235,7 @@ class AcademicYearSemester extends Component
 
     private function termsPaginator(): LengthAwarePaginator
     {
-        if (! Schema::hasTable('academic_terms')) {
+        if (! $this->hasAcademicTermsTable) {
             return new LengthAwarePaginator(
                 items: collect(),
                 total: 0,
@@ -263,7 +293,7 @@ class AcademicYearSemester extends Component
     /**
      * @return array<string, string>
      */
-    private function messages(): array
+    private function validationMessages(): array
     {
         return [
             'semester.unique' => 'This academic term already exists.',
@@ -282,60 +312,13 @@ class AcademicYearSemester extends Component
         $this->semester = '';
         $this->startsOn = null;
         $this->endsOn = null;
-        $this->setAsActive = false;
+        $this->setAsActive = $this->hasAcademicTermsTable
+            ? ! AcademicTerm::query()->where('is_active', true)->exists()
+            : false;
     }
 
     private function refreshModuleStats(): void
     {
-        if (! Schema::hasTable('academic_terms')) {
-            $this->moduleStats = [
-                'active_term' => 'No active term',
-                'attendance_logs' => 0,
-                'completed_logs' => 0,
-                'active_users' => 0,
-            ];
-
-            return;
-        }
-
-        $activeTerm = AcademicTerm::query()->where('is_active', true)->first();
-
-        if ($activeTerm === null) {
-            $this->moduleStats = [
-                'active_term' => 'No active term',
-                'attendance_logs' => 0,
-                'completed_logs' => 0,
-                'active_users' => 0,
-            ];
-
-            return;
-        }
-
-        $attendanceLogs = 0;
-        $completedLogs = 0;
-        $activeUsers = 0;
-
-        if (Schema::hasTable('attendance_logs')) {
-            $attendanceLogs = (int) DB::table('attendance_logs')
-                ->where('academic_term_id', $activeTerm->id)
-                ->count();
-
-            $completedLogs = (int) DB::table('attendance_logs')
-                ->where('academic_term_id', $activeTerm->id)
-                ->whereNotNull('time_out')
-                ->count();
-
-            $activeUsers = (int) DB::table('attendance_logs')
-                ->where('academic_term_id', $activeTerm->id)
-                ->distinct('user_id')
-                ->count('user_id');
-        }
-
-        $this->moduleStats = [
-            'active_term' => sprintf('AY %d-%d - %s', $activeTerm->academic_year_start, $activeTerm->academic_year_end, $activeTerm->semester),
-            'attendance_logs' => $attendanceLogs,
-            'completed_logs' => $completedLogs,
-            'active_users' => $activeUsers,
-        ];
+        // Kept for backward compatibility; stats are not rendered in the current UI.
     }
 }

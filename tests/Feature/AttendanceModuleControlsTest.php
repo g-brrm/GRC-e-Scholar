@@ -1,0 +1,230 @@
+<?php
+
+use App\Livewire\AttendanceLogs;
+use App\Livewire\DepartmentTerminalAccess;
+use App\Models\AcademicTerm;
+use App\Models\AttendanceLog;
+use App\Models\Department;
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Livewire\Livewire;
+
+uses(DatabaseTransactions::class);
+
+beforeEach(function (): void {
+    $this->seed(RolesAndPermissionsSeeder::class);
+});
+
+function createAttendanceModuleSuperAdmin(): User
+{
+    $user = User::factory()->create([
+        'first_name' => 'Attendance',
+        'last_name' => 'Admin',
+        'name' => 'Attendance Admin',
+        'user_code' => 'ATT-0001',
+        'status' => 'active',
+        'email_verified_at' => now(),
+    ]);
+
+    $user->assignRole('superadmin');
+
+    return $user;
+}
+
+test('attendance logs date range shortcuts and clear filters work', function () {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceLogs::class)
+        ->set('search', 'sample')
+        ->set('departmentFilter', '2')
+        ->set('roleFilter', 'employee')
+        ->set('statusFilter', 'present')
+        ->set('termScope', 'all')
+        ->set('fromDate', '2026-01-01')
+        ->set('toDate', '2026-01-31')
+        ->call('setDateRange', 'today')
+        ->assertSet('fromDate', now()->toDateString())
+        ->assertSet('toDate', now()->toDateString())
+        ->call('setDateRange', '7days')
+        ->assertSet('fromDate', now()->subDays(6)->toDateString())
+        ->assertSet('toDate', now()->toDateString())
+        ->call('setDateRange', '30days')
+        ->assertSet('fromDate', now()->subDays(29)->toDateString())
+        ->assertSet('toDate', now()->toDateString())
+        ->call('clearFilters')
+        ->assertSet('search', '')
+        ->assertSet('departmentFilter', 'all')
+        ->assertSet('roleFilter', 'all')
+        ->assertSet('statusFilter', 'all')
+        ->assertSet('termScope', 'active')
+        ->assertSet('fromDate', '')
+        ->assertSet('toDate', '');
+});
+
+test('attendance logs auto-corrects invalid custom date range', function () {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceLogs::class)
+        ->set('fromDate', '2026-04-20')
+        ->set('toDate', '2026-04-01')
+        ->assertSet('fromDate', '2026-04-01')
+        ->assertSet('toDate', '2026-04-20')
+        ->assertSee('Date range was auto-corrected because From Date was after To Date.');
+});
+
+test('department terminal access filters and notice controls work', function () {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+
+    Livewire::actingAs($superAdmin)
+        ->test(DepartmentTerminalAccess::class)
+        ->set('search', 'employee')
+        ->set('statusFilter', 'inactive')
+        ->set('departmentFilter', '3')
+        ->set('accessFilter', 'granted')
+        ->set('notice', 'Sample notice')
+        ->call('dismissNotice')
+        ->assertSet('notice', null)
+        ->call('clearFilters')
+        ->assertSet('search', '')
+        ->assertSet('statusFilter', 'all')
+        ->assertSet('departmentFilter', 'all')
+        ->assertSet('accessFilter', 'all');
+});
+
+test('department terminal access refuses inactive employee delegation', function () {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+
+    $department = Department::query()->create([
+        'name' => 'Phase 5 Department',
+    ]);
+
+    $employee = User::factory()->create([
+        'first_name' => 'Inactive',
+        'last_name' => 'Employee',
+        'name' => 'Inactive Employee',
+        'user_code' => 'EMP-9901',
+        'status' => 'inactive',
+        'department_id' => $department->id,
+        'email_verified_at' => now(),
+    ]);
+    $employee->assignRole('employee');
+
+    Livewire::actingAs($superAdmin)
+        ->test(DepartmentTerminalAccess::class)
+        ->call('grantAccess', $employee->id)
+        ->assertSet('noticeType', 'danger')
+        ->assertSee('Inactive employee accounts cannot be granted terminal access.');
+
+    expect($employee->fresh()?->hasDirectPermission('attendance.terminal.use'))->toBeFalse();
+});
+
+test('department head only sees own department attendance logs', function () {
+    $departmentA = Department::query()->create(['name' => 'Department A']);
+    $departmentB = Department::query()->create(['name' => 'Department B']);
+
+    $departmentHead = User::factory()->create([
+        'first_name' => 'Head',
+        'last_name' => 'A',
+        'name' => 'Head A',
+        'user_code' => 'DH-1001',
+        'status' => 'active',
+        'department_id' => $departmentA->id,
+        'email_verified_at' => now(),
+    ]);
+    $departmentHead->assignRole('department_head');
+
+    $employeeA = User::factory()->create([
+        'first_name' => 'Employee',
+        'last_name' => 'A',
+        'name' => 'Employee A',
+        'user_code' => 'EMP-A01',
+        'status' => 'active',
+        'department_id' => $departmentA->id,
+        'email_verified_at' => now(),
+    ]);
+    $employeeA->assignRole('employee');
+
+    $employeeB = User::factory()->create([
+        'first_name' => 'Employee',
+        'last_name' => 'B',
+        'name' => 'Employee B',
+        'user_code' => 'EMP-B01',
+        'status' => 'active',
+        'department_id' => $departmentB->id,
+        'email_verified_at' => now(),
+    ]);
+    $employeeB->assignRole('employee');
+
+    AttendanceLog::query()->create([
+        'user_id' => $employeeA->id,
+        'academic_term_id' => AcademicTerm::activeId(),
+        'log_date' => now()->toDateString(),
+        'time_in' => now()->startOfDay()->addHours(8),
+        'time_out' => now()->startOfDay()->addHours(17),
+        'status' => 'on_time',
+        'recorded_by' => $departmentHead->id,
+        'method' => 'manual_entry',
+    ]);
+
+    AttendanceLog::query()->create([
+        'user_id' => $employeeB->id,
+        'academic_term_id' => AcademicTerm::activeId(),
+        'log_date' => now()->toDateString(),
+        'time_in' => now()->startOfDay()->addHours(8),
+        'time_out' => now()->startOfDay()->addHours(17),
+        'status' => 'on_time',
+        'recorded_by' => $departmentHead->id,
+        'method' => 'manual_entry',
+    ]);
+
+    Livewire::actingAs($departmentHead)
+        ->test(AttendanceLogs::class)
+        ->assertSee('Employee A')
+        ->assertDontSee('Employee B');
+});
+
+test('department head only sees own department terminal delegates', function () {
+    $departmentA = Department::query()->create(['name' => 'Department C']);
+    $departmentB = Department::query()->create(['name' => 'Department D']);
+
+    $departmentHead = User::factory()->create([
+        'first_name' => 'Head',
+        'last_name' => 'C',
+        'name' => 'Head C',
+        'user_code' => 'DH-1002',
+        'status' => 'active',
+        'department_id' => $departmentA->id,
+        'email_verified_at' => now(),
+    ]);
+    $departmentHead->assignRole('department_head');
+
+    $employeeA = User::factory()->create([
+        'first_name' => 'Scoped',
+        'last_name' => 'Employee A',
+        'name' => 'Scoped Employee A',
+        'user_code' => 'EMP-C01',
+        'status' => 'active',
+        'department_id' => $departmentA->id,
+        'email_verified_at' => now(),
+    ]);
+    $employeeA->assignRole('employee');
+
+    $employeeB = User::factory()->create([
+        'first_name' => 'Scoped',
+        'last_name' => 'Employee B',
+        'name' => 'Scoped Employee B',
+        'user_code' => 'EMP-D01',
+        'status' => 'active',
+        'department_id' => $departmentB->id,
+        'email_verified_at' => now(),
+    ]);
+    $employeeB->assignRole('employee');
+
+    Livewire::actingAs($departmentHead)
+        ->test(DepartmentTerminalAccess::class)
+        ->assertSee('Scoped Employee A')
+        ->assertDontSee('Scoped Employee B');
+});

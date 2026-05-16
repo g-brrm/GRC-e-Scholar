@@ -511,7 +511,7 @@
         }
     </style>
 
-    <main class="{{ $isDepartments ? 'dept-page ' : '' }}bg-zinc-950 px-4 py-4 sm:px-6 lg:px-8">
+    <main class="{{ $isDepartments ? 'dept-page ' : '' }}bg-zinc-50 px-4 py-4 sm:px-6 lg:px-8 dark:bg-zinc-800">
         <div class="mx-auto w-full max-w-[1320px] space-y-5">
             <div class="flex items-center gap-2 text-sm text-zinc-400">
                 <span>{{ $pageTitle }}</span>
