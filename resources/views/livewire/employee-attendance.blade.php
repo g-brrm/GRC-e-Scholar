@@ -19,14 +19,11 @@
 @endphp
 
 <div class="space-y-6">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
         <div>
             <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">My Attendance</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Personal attendance history with time-in and time-out records.</p>
         </div>
-        <flux:button size="sm" variant="ghost" href="{{ route('employee.dashboard') }}" wire:navigate>
-            Back to Dashboard
-        </flux:button>
     </div>
 
     <section class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">

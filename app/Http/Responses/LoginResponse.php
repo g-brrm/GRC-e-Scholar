@@ -13,6 +13,10 @@ class LoginResponse implements LoginResponseContract
         /** @var Request $request */
         $user = $request->user();
 
+        if ($user?->hasRole('student') && $user->can('portal.student.access')) {
+            return redirect()->intended(route('student.dashboard', absolute: false));
+        }
+
         if ($user?->hasRole('employee') && $user->can('portal.employee.access')) {
             return redirect()->intended(route('employee.dashboard', absolute: false));
         }

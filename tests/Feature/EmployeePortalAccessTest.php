@@ -32,6 +32,26 @@ function createEmployeePortalUser(string $name, string $userCode, string $email,
     return $user;
 }
 
+function createStudentPortalUser(string $name, string $userCode, string $email, string $password = 'Password!123'): User
+{
+    [$firstName, $lastName] = array_pad(explode(' ', $name, 2), 2, 'User');
+
+    $user = User::factory()->create([
+        'first_name' => $firstName,
+        'last_name' => $lastName,
+        'name' => $name,
+        'user_code' => $userCode,
+        'email' => $email,
+        'status' => 'active',
+        'email_verified_at' => now(),
+        'password' => Hash::make($password),
+    ]);
+
+    $user->assignRole('student');
+
+    return $user;
+}
+
 test('employee can access starter dashboard and attendance pages', function (): void {
     $employee = createEmployeePortalUser('Portal Employee', 'EMP-1001', 'portal.employee@grc-attendance.local');
 
@@ -97,4 +117,39 @@ test('employee visiting dashboard route is redirected to employee portal', funct
     $this->actingAs($employee)
         ->get(route('dashboard'))
         ->assertRedirect(route('employee.dashboard'));
+});
+
+test('student can access starter dashboard and attendance pages', function (): void {
+    $student = createStudentPortalUser('Portal Student', 'STU-1001', 'portal.student@grc-attendance.local');
+
+    AttendanceLog::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => null,
+        'log_date' => now()->toDateString(),
+        'time_in' => now()->startOfDay()->addHours(8),
+        'time_out' => now()->startOfDay()->addHours(16),
+        'status' => 'on_time',
+        'recorded_by' => $student->id,
+        'method' => 'manual_entry',
+    ]);
+
+    $this->actingAs($student)
+        ->get(route('student.dashboard'))
+        ->assertOk()
+        ->assertSee('Student Dashboard')
+        ->assertSee('Today Status');
+
+    $this->actingAs($student)
+        ->get(route('student.attendance'))
+        ->assertOk()
+        ->assertSee('My Attendance')
+        ->assertSee('Personal attendance history');
+});
+
+test('student visiting dashboard route is redirected to student portal', function (): void {
+    $student = createStudentPortalUser('Portal Dashboard Student', 'STU-1002', 'portal.dashboard.student@grc-attendance.local');
+
+    $this->actingAs($student)
+        ->get(route('dashboard'))
+        ->assertRedirect(route('student.dashboard'));
 });

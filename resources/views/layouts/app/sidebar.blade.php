@@ -5,7 +5,14 @@
     </head>
     @php
         $user = auth()->user();
+        $isStudentPortalUser = ($user?->hasRole('student') ?? false) && ($user?->can('portal.student.access') ?? false);
         $isEmployeePortalUser = ($user?->hasRole('employee') ?? false) && ($user?->can('portal.employee.access') ?? false);
+        $dashboardRoute = $isStudentPortalUser
+            ? route('student.dashboard')
+            : ($isEmployeePortalUser ? route('employee.dashboard') : route('dashboard'));
+        $isDashboardCurrent = $isStudentPortalUser
+            ? request()->routeIs('student.dashboard')
+            : ($isEmployeePortalUser ? request()->routeIs('employee.dashboard') : request()->routeIs('dashboard', 'dashboard.admin'));
 
         $canManageAcademicTerms = $user?->can('academic_terms.manage') ?? false;
         $canManageDepartments = $user?->can('departments.manage') ?? false;
@@ -69,13 +76,20 @@
                     <flux:sidebar.group :heading="__('Main')" class="grid">
                         <flux:sidebar.item
                             icon="home"
-                            :href="$isEmployeePortalUser ? route('employee.dashboard') : route('dashboard')"
-                            :current="$isEmployeePortalUser ? request()->routeIs('employee.dashboard') : request()->routeIs('dashboard', 'dashboard.admin')"
+                            :href="$dashboardRoute"
+                            :current="$isDashboardCurrent"
                             wire:navigate
                         >
                             Dashboard
                         </flux:sidebar.item>
                     </flux:sidebar.group>
+
+                    @if ($isStudentPortalUser)
+                        <flux:sidebar.group :heading="__('Student')" class="grid">
+                            <flux:sidebar.item icon="clipboard-document-list" :href="route('student.attendance')" :current="request()->routeIs('student.attendance')" wire:navigate>My Attendance</flux:sidebar.item>
+                            <flux:sidebar.item icon="qr-code" :href="route('profile.qr-code')">My QR Code</flux:sidebar.item>
+                        </flux:sidebar.group>
+                    @endif
 
                     @if ($isEmployeePortalUser)
                         <flux:sidebar.group :heading="__('Employee')" class="grid">
@@ -139,12 +153,16 @@
                 <div class="not-in-data-flux-sidebar-collapsed-desktop:hidden in-data-flux-sidebar-collapsed-desktop:flex in-data-flux-sidebar-collapsed-desktop:flex-col in-data-flux-sidebar-collapsed-desktop:items-center in-data-flux-sidebar-collapsed-desktop:gap-1">
                     <flux:sidebar.item
                         icon="home"
-                        :href="$isEmployeePortalUser ? route('employee.dashboard') : route('dashboard')"
-                        :current="$isEmployeePortalUser ? request()->routeIs('employee.dashboard') : request()->routeIs('dashboard', 'dashboard.admin')"
+                        :href="$dashboardRoute"
+                        :current="$isDashboardCurrent"
                         wire:navigate
                     >
                         Dashboard
                     </flux:sidebar.item>
+                    @if ($isStudentPortalUser)
+                        <flux:sidebar.item icon="clipboard-document-list" :href="route('student.attendance')" :current="request()->routeIs('student.attendance')" wire:navigate>My Attendance</flux:sidebar.item>
+                        <flux:sidebar.item icon="qr-code" :href="route('profile.qr-code')">My QR Code</flux:sidebar.item>
+                    @endif
                     @if ($isEmployeePortalUser)
                         <flux:sidebar.item icon="clipboard-document-list" :href="route('employee.attendance')" :current="request()->routeIs('employee.attendance')" wire:navigate>My Attendance</flux:sidebar.item>
                         <flux:sidebar.item icon="qr-code" :href="route('profile.qr-code')">My QR Code</flux:sidebar.item>

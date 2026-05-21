@@ -15,6 +15,8 @@ use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
 use App\Livewire\Permissions;
 use App\Livewire\Roles;
+use App\Livewire\StudentAttendance;
+use App\Livewire\StudentDashboard;
 use App\Livewire\Students;
 use App\Livewire\SystemSettings;
 use App\Livewire\UserAccess;
@@ -80,6 +82,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('employee/attendance', EmployeeAttendance::class)
         ->middleware(['role:employee', 'permission:portal.employee.access'])
         ->name('employee.attendance');
+    Route::livewire('student/dashboard', StudentDashboard::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.dashboard');
+    Route::livewire('student/attendance', StudentAttendance::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.attendance');
 });
 
 require __DIR__.'/settings.php';

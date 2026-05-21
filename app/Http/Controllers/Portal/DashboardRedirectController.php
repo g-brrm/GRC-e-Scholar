@@ -12,6 +12,10 @@ class DashboardRedirectController extends Controller
     {
         $user = $request->user();
 
+        if ($user?->hasRole('student') && $user->can('portal.student.access')) {
+            return redirect()->route('student.dashboard');
+        }
+
         if ($user?->hasRole('employee') && $user->can('portal.employee.access')) {
             return redirect()->route('employee.dashboard');
         }
