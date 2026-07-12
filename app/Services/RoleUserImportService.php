@@ -297,7 +297,7 @@ class RoleUserImportService
      * @param  array<int, string>  $seenUserCodes
      * @return array<int, string>
      */
-    private function validateRowAgainstCaches(array $data, array $seenUserCodes, int $lineNumber): array
+    private function validateRowAgainstCaches(array $data, array $seenUserCodes, int $lineNumber, ?string $roleName = null): array
     {
         $errors = [];
 
@@ -315,6 +315,11 @@ class RoleUserImportService
         $userCodeKey = Str::lower((string) ($data['user_code'] ?? ''));
         if ($userCodeKey === '') {
             $errors[] = $this->formatError($lineNumber, 'user_code', 'The user_code column is required.');
+        }
+
+        // Validate employee ID format: GRCMMYY-XXX
+        if ($userCodeKey !== '' && $roleName === 'employee' && ! preg_match('/^GRC(0[1-9]|1[0-2])\d{2}-\d{3}$/', $userCodeKey)) {
+            $errors[] = $this->formatError($lineNumber, 'employee_id', 'Invalid employee ID format. Expected: GRCMMYY-XXX (e.g., GRC0726-001).');
         }
 
         $email = $data['email'] ?? null;
@@ -432,7 +437,7 @@ class RoleUserImportService
                 $lineNumber = $row['line'];
                 $data = $this->rowToAssociativeData($headers, $row['values']);
                 $normalizedData = $this->normalizedData($data);
-                $rowErrors = $this->validateRowAgainstCaches($normalizedData, $seenUserCodes, $lineNumber);
+                $rowErrors = $this->validateRowAgainstCaches($normalizedData, $seenUserCodes, $lineNumber, $roleName);
 
                 // Track user_code for duplicate detection across ALL rows,
                 // even ones that fail other validation (matching ImportValidationService behavior)
@@ -707,7 +712,25 @@ class RoleUserImportService
             ];
         }
 
-        // General format (employees, pastors, etc.)
+        // Detect employee format: if "employee_id" key is present, map to user_code
+        if (isset($data['employee_id'])) {
+            $status = Str::lower(trim((string) ($data['status'] ?? 'active')));
+
+            return [
+                'first_name' => trim((string) ($data['first_name'] ?? '')),
+                'middle_name' => $this->nullableString((string) ($data['middle_name'] ?? '')),
+                'last_name' => trim((string) ($data['last_name'] ?? '')),
+                'email' => $this->nullableString((string) ($data['email'] ?? '')),
+                'user_code' => trim((string) ($data['employee_id'] ?? '')),
+                'department' => $this->nullableString((string) ($data['department'] ?? '')),
+                'status' => $status === '' ? 'active' : $status,
+                'password' => $this->nullableString((string) ($data['password'] ?? '')),
+                'year_level' => null,
+                'scholarship_type' => null,
+            ];
+        }
+
+        // General format (pastors, cell_group_leader, etc.)
         $status = Str::lower(trim((string) ($data['status'] ?? 'active')));
 
         return [

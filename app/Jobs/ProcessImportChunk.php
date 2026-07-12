@@ -122,6 +122,7 @@ class ProcessImportChunk implements ShouldQueue
             ->all();
 
         $isStudentFormat = $session->role_name === 'student';
+        $isEmployeeFormat = $session->role_name === 'employee';
 
         // Warm caches
         $departmentMap = $this->buildDepartmentMap();
@@ -143,9 +144,11 @@ class ProcessImportChunk implements ShouldQueue
             $lineNumber = ($row['line'] ?? $rowIndex + 1);
 
             // Normalize row data
-            $normalized = $isStudentFormat
-                ? $this->normalizeStudentRow($row)
-                : $this->normalizeGeneralRow($row);
+            $normalized = match (true) {
+                $isStudentFormat => $this->normalizeStudentRow($row),
+                $isEmployeeFormat => $this->normalizeEmployeeRow($row),
+                default => $this->normalizeGeneralRow($row),
+            };
 
             $userCode = $normalized['user_code'] ?? null;
 
@@ -183,10 +186,11 @@ class ProcessImportChunk implements ShouldQueue
                     continue;
                 }
                 if (empty($userCode)) {
+                    $codeLabel = $isEmployeeFormat ? 'employee_id' : 'user_code';
                     $errors[] = [
                         'row' => $lineNumber,
-                        'column' => 'user_code',
-                        'message' => 'The user_code column is required.',
+                        'column' => $codeLabel,
+                        'message' => "The {$codeLabel} column is required.",
                     ];
                     $failedCount++;
 
@@ -196,7 +200,7 @@ class ProcessImportChunk implements ShouldQueue
 
             // Duplicate within file check
             if (in_array($userCode, $seenUserCodes, true)) {
-                $column = $isStudentFormat ? 'student_number' : 'user_code';
+                $column = $isStudentFormat ? 'student_number' : ($isEmployeeFormat ? 'employee_id' : 'user_code');
                 $errors[] = [
                     'row' => $lineNumber,
                     'column' => $column,
@@ -368,6 +372,23 @@ class ProcessImportChunk implements ShouldQueue
             'year_level' => $yearLevel ?: null,
             'scholarship_type' => trim($row['scholarship_type'] ?? '') ?: null,
             'status' => 'active',
+        ];
+    }
+
+    /**
+     * Normalize an employee-format row (maps employee_id → user_code).
+     * Expected format: GRCMMYY-XXX
+     */
+    protected function normalizeEmployeeRow(array $row): array
+    {
+        return [
+            'user_code' => trim($row['employee_id'] ?? ''),
+            'first_name' => trim($row['first_name'] ?? ''),
+            'last_name' => trim($row['last_name'] ?? ''),
+            'middle_name' => trim($row['middle_name'] ?? '') ?: null,
+            'email' => trim($row['email'] ?? '') ?: null,
+            'department' => trim($row['department'] ?? ''),
+            'status' => strtolower(trim($row['status'] ?? 'active')),
         ];
     }
 

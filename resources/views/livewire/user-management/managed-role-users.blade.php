@@ -410,6 +410,10 @@ x-data="{
                             Upload <strong>Excel (.xlsx, .xls)</strong> or <strong>CSV</strong> with required columns:
                             <strong>STUDENT NUMBER</strong>, <strong>Name (Last, First Middle)</strong>.
                             Optional: Year Level, Course/Program, Scholarship Type.
+                        @elseif ($roleName === 'employee')
+                            Upload <strong>Excel (.xlsx, .xls)</strong> or <strong>CSV</strong> with required columns:
+                            <strong>employee_id</strong> (format: <code>GRCMMYY-XXX</code>), <strong>first_name</strong>, <strong>last_name</strong>.
+                            Optional: middle_name, email, department, status, password.
                         @else
                             Upload <strong>Excel (.xlsx, .xls)</strong> or <strong>CSV</strong> with required columns:
                             <strong>first_name</strong>, <strong>last_name</strong>, <strong>user_code</strong>.

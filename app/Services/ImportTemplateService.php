@@ -27,6 +27,16 @@ class ImportTemplateService
     /**
      * @var array<int, string>
      */
+    public const EMPLOYEE_REQUIRED_HEADERS = ['employee_id', 'first_name', 'last_name'];
+
+    /**
+     * @var array<int, string>
+     */
+    public const EMPLOYEE_OPTIONAL_HEADERS = ['middle_name', 'email', 'department', 'status', 'password'];
+
+    /**
+     * @var array<int, string>
+     */
     public const STUDENT_OPTIONAL_HEADERS = ['year_level', 'course_program', 'scholarship_type'];
 
     /**
@@ -34,11 +44,11 @@ class ImportTemplateService
      */
     public function templateHeaders(?string $context = null): array
     {
-        if ($context === 'student') {
-            return [...self::STUDENT_REQUIRED_HEADERS, ...self::STUDENT_OPTIONAL_HEADERS];
-        }
-
-        return [...self::GENERAL_REQUIRED_HEADERS, ...self::GENERAL_OPTIONAL_HEADERS];
+        return match ($context) {
+            'student' => [...self::STUDENT_REQUIRED_HEADERS, ...self::STUDENT_OPTIONAL_HEADERS],
+            'employee' => [...self::EMPLOYEE_REQUIRED_HEADERS, ...self::EMPLOYEE_OPTIONAL_HEADERS],
+            default => [...self::GENERAL_REQUIRED_HEADERS, ...self::GENERAL_OPTIONAL_HEADERS],
+        };
     }
 
     /**
@@ -46,11 +56,11 @@ class ImportTemplateService
      */
     public function requiredHeaders(?string $context = null): array
     {
-        if ($context === 'student') {
-            return self::STUDENT_REQUIRED_HEADERS;
-        }
-
-        return self::GENERAL_REQUIRED_HEADERS;
+        return match ($context) {
+            'student' => self::STUDENT_REQUIRED_HEADERS,
+            'employee' => self::EMPLOYEE_REQUIRED_HEADERS,
+            default => self::GENERAL_REQUIRED_HEADERS,
+        };
     }
 
     /**
@@ -58,10 +68,6 @@ class ImportTemplateService
      */
     public function templateRows(?string $context = null): array
     {
-        $prefix = $context !== null
-            ? strtoupper(Str::substr($context, 0, 3))
-            : 'USR';
-
         if ($context === 'student') {
             // Order matches student headers: student_number, name, year_level, course_program, scholarship_type
             return [
@@ -69,6 +75,20 @@ class ImportTemplateService
                 ['2025-01-00002', 'SANTOS, MARIA', '2ND', 'BEED', 'MLALAF-EXTENSION'],
             ];
         }
+
+        if ($context === 'employee') {
+            // Format: GRCMMYY-XXX (e.g., GRC0726-001)
+            // Order matches employee headers: employee_id, first_name, last_name, middle_name, email, department, status, password
+            return [
+                ['GRC0726-001', 'Juan', 'Dela Cruz', 'Dela', 'juan.delacruz@school.local', 'IT Department', 'active', ''],
+                ['GRC0726-002', 'Maria', 'Santos', '', 'maria.santos@school.local', 'Registrar', 'inactive', ''],
+            ];
+        }
+
+        // General format (pastors, cell_group_leader, etc.)
+        $prefix = $context !== null
+            ? strtoupper(Str::substr($context, 0, 3))
+            : 'USR';
 
         // Order matches general headers: first_name, last_name, user_code, middle_name, email, department, status, password
         return [
