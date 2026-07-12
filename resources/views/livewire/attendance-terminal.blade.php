@@ -131,6 +131,8 @@
                 scannerStatus: '',
                 scannerError: '',
                 hasCamera: false,
+                cameras: [],
+                selectedCameraId: null,
                 preferredCameraId: null,
                 fallbackCameraId: null,
                 scanLocked: false,
@@ -248,6 +250,12 @@
                     return taggedBackCamera?.id ?? null;
                 },
 
+                formatCameraName(camera, index) {
+                    const name = String(camera?.label || '').trim();
+
+                    return name !== '' ? name : `Camera ${index + 1}`;
+                },
+
                 parseScannedCode(payload) {
                     const value = String(payload || '').trim();
 
@@ -327,6 +335,7 @@
 
                         const cameras = await window.Html5Qrcode.getCameras();
                         const availableCameras = cameras || [];
+                        this.cameras = availableCameras;
 
                         if (availableCameras.length === 0) {
                             this.scannerStatus = '';
@@ -338,6 +347,7 @@
                         this.hasCamera = true;
                         this.preferredCameraId = this.getPreferredCameraId(availableCameras);
                         this.fallbackCameraId = availableCameras[0]?.id ?? null;
+                        this.selectedCameraId = this.preferredCameraId ?? this.fallbackCameraId;
                         await this.startQrScanner();
                     } catch (error) {
                         this.scannerStatus = '';
@@ -396,11 +406,15 @@
                         { facingMode: 'environment' },
                     ];
 
-                    if (this.preferredCameraId) {
+                    if (this.selectedCameraId) {
+                        startAttempts.push({ deviceId: { exact: this.selectedCameraId } });
+                    }
+
+                    if (this.preferredCameraId && this.preferredCameraId !== this.selectedCameraId) {
                         startAttempts.push({ deviceId: { exact: this.preferredCameraId } });
                     }
 
-                    if (this.fallbackCameraId && this.fallbackCameraId !== this.preferredCameraId) {
+                    if (this.fallbackCameraId && this.fallbackCameraId !== this.selectedCameraId && this.fallbackCameraId !== this.preferredCameraId) {
                         startAttempts.push({ deviceId: { exact: this.fallbackCameraId } });
                     }
 
@@ -456,6 +470,27 @@
 
                     await this.startQrScanner();
                 },
+
+                async switchCamera() {
+                    if (this.scannerLoading || !this.selectedCameraId) {
+                        return;
+                    }
+
+                    try {
+                        this.scannerLoading = true;
+
+                        if (this.scannerRunning) {
+                            await this.stopQrScanner();
+                        }
+
+                        await this.startQrScanner();
+                    } catch (error) {
+                        this.scannerError = this.describeScannerError(error);
+                    } finally {
+                        this.scannerLoading = false;
+                    }
+                },
+
                 scannerPlaceholderVisible() {
                     return !this.scannerRunning || this.scannerLoading || this.scannerError !== '';
                 },
@@ -544,10 +579,19 @@
 
                 <div class="mt-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                     <div class="w-full lg:max-w-[320px]">
-                        <p class="mb-2 block text-[13px] font-semibold text-[var(--terminal-text)]">Scan Mode</p>
-                        <div class="inline-flex h-[42px] w-full items-center rounded-[10px] border px-3 text-sm font-semibold text-[var(--terminal-text)]" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
-                            Back Camera (Default)
-                        </div>
+                        <label for="terminal-camera-select" class="mb-2 block text-[13px] font-semibold text-[var(--terminal-text)]">Camera Source</label>
+                        <select
+                            id="terminal-camera-select"
+                            x-model="selectedCameraId"
+                            x-on:change="switchCamera()"
+                            x-bind:disabled="scannerLoading || cameras.length === 0"
+                            class="h-[42px] w-full rounded-[10px] border px-3 text-sm font-semibold text-[var(--terminal-text)] focus:border-sky-500 focus:ring-2 focus:ring-sky-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+                            style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
+                        >
+                            <template x-for="(camera, index) in cameras" :key="camera.id">
+                                <option :value="camera.id" x-text="formatCameraName(camera, index)"></option>
+                            </template>
+                        </select>
                     </div>
 
                     <button

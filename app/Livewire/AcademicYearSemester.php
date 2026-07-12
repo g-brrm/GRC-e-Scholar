@@ -54,12 +54,10 @@ class AcademicYearSemester extends Component
         'active_users' => 0,
     ];
 
-    private bool $hasAcademicTermsTable = false;
-
     public function mount(): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
-        $this->hasAcademicTermsTable = Schema::hasTable('academic_terms');
+        $this->ensureAcademicTermsAccess();
+        $this->resetModalState();
     }
 
     public function updatedSearch(): void
@@ -69,7 +67,8 @@ class AcademicYearSemester extends Component
 
     public function openCreateModal(): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
+        $this->resetModalState();
         $this->resetForm();
 
         $this->showTermModal = true;
@@ -78,11 +77,13 @@ class AcademicYearSemester extends Component
 
     public function openEditModal(int $termId): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
 
-        if (! $this->hasAcademicTermsTable) {
+        if (! $this->hasAcademicTermsTable()) {
             return;
         }
+
+        $this->resetModalState();
 
         $term = AcademicTerm::query()->findOrFail($termId);
 
@@ -100,16 +101,18 @@ class AcademicYearSemester extends Component
 
     public function closeTermModal(): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
         $this->showTermModal = false;
+        $this->editingTermId = null;
+        $this->isEditing = false;
         $this->resetValidation();
     }
 
     public function saveTerm(bool $createAnother = false): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
 
-        if (! $this->hasAcademicTermsTable) {
+        if (! $this->hasAcademicTermsTable()) {
             return;
         }
 
@@ -148,6 +151,7 @@ class AcademicYearSemester extends Component
         });
 
         if ($createAnother) {
+            $this->cancelDeleteTerm();
             $this->resetForm();
             $this->showTermModal = true;
             $this->isEditing = false;
@@ -158,11 +162,33 @@ class AcademicYearSemester extends Component
         $this->closeTermModal();
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function saveTermPayload(array $payload, bool $createAnother = false): void
+    {
+        $this->ensureAcademicTermsAccess();
+
+        $termId = (int) ($payload['id'] ?? 0);
+
+        $this->editingTermId = $termId > 0 ? $termId : null;
+        $this->isEditing = $this->editingTermId !== null;
+        $this->academicYearStart = filled($payload['academicYearStart'] ?? null) ? (int) $payload['academicYearStart'] : null;
+        $this->academicYearEnd = filled($payload['academicYearEnd'] ?? null) ? (int) $payload['academicYearEnd'] : null;
+        $this->semester = (string) ($payload['semester'] ?? '');
+        $this->startsOn = filled($payload['startsOn'] ?? null) ? (string) $payload['startsOn'] : null;
+        $this->endsOn = filled($payload['endsOn'] ?? null) ? (string) $payload['endsOn'] : null;
+        $this->setAsActive = (bool) ($payload['setAsActive'] ?? false);
+
+        $this->showTermModal = true;
+        $this->saveTerm($createAnother);
+    }
+
     public function setActiveTerm(int $termId): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
 
-        if (! $this->hasAcademicTermsTable) {
+        if (! $this->hasAcademicTermsTable()) {
             return;
         }
 
@@ -181,9 +207,9 @@ class AcademicYearSemester extends Component
 
     public function deleteTerm(int $termId): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
 
-        if (! $this->hasAcademicTermsTable) {
+        if (! $this->hasAcademicTermsTable()) {
             return;
         }
 
@@ -204,7 +230,9 @@ class AcademicYearSemester extends Component
 
     public function confirmDeleteTerm(int $termId): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
+        $this->showTermModal = false;
+        $this->resetValidation();
         $this->pendingDeleteTermId = $termId;
         $this->showDeleteTermModal = true;
     }
@@ -217,7 +245,7 @@ class AcademicYearSemester extends Component
 
     public function proceedDeleteTerm(): void
     {
-        $this->ensurePermissionAccess('academic_terms.manage');
+        $this->ensureAcademicTermsAccess();
 
         if ($this->pendingDeleteTermId !== null) {
             $this->deleteTerm($this->pendingDeleteTermId);
@@ -235,7 +263,7 @@ class AcademicYearSemester extends Component
 
     private function termsPaginator(): LengthAwarePaginator
     {
-        if (! $this->hasAcademicTermsTable) {
+        if (! $this->hasAcademicTermsTable()) {
             return new LengthAwarePaginator(
                 items: collect(),
                 total: 0,
@@ -264,7 +292,14 @@ class AcademicYearSemester extends Component
             )
             ->orderByDesc('is_active')
             ->orderByDesc('academic_year_start')
-            ->orderByRaw("FIELD(semester, '1st Semester', '2nd Semester', 'Summer')");
+            ->orderByRaw("
+                CASE semester
+                    WHEN '1st Semester' THEN 1
+                    WHEN '2nd Semester' THEN 2
+                    WHEN 'Summer' THEN 3
+                    ELSE 4
+                END
+            ");
     }
 
     /**
@@ -312,7 +347,7 @@ class AcademicYearSemester extends Component
         $this->semester = '';
         $this->startsOn = null;
         $this->endsOn = null;
-        $this->setAsActive = $this->hasAcademicTermsTable
+        $this->setAsActive = $this->hasAcademicTermsTable()
             ? ! AcademicTerm::query()->where('is_active', true)->exists()
             : false;
     }
@@ -320,5 +355,28 @@ class AcademicYearSemester extends Component
     private function refreshModuleStats(): void
     {
         // Kept for backward compatibility; stats are not rendered in the current UI.
+    }
+
+    private function resetModalState(): void
+    {
+        $this->showTermModal = false;
+        $this->showDeleteTermModal = false;
+        $this->pendingDeleteTermId = null;
+    }
+
+    private function hasAcademicTermsTable(): bool
+    {
+        return Schema::hasTable('academic_terms');
+    }
+
+    private function ensureAcademicTermsAccess(): void
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user?->hasAnyRole(['superadmin', 'admin'])
+                || $user?->can('academic_terms.manage'),
+            403
+        );
     }
 }

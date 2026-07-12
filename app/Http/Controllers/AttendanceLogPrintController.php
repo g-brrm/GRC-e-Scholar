@@ -22,6 +22,11 @@ class AttendanceLogPrintController extends Controller
         $termScope = (string) $request->query('term', 'active');
         $fromDate = (string) $request->query('from', '');
         $toDate = (string) $request->query('to', '');
+        $selectedIds = collect(explode(',', (string) $request->query('selected', '')))
+            ->map(static fn (string $value): int => (int) trim($value))
+            ->filter(static fn (int $value): bool => $value > 0)
+            ->values()
+            ->all();
 
         $query = AttendanceLog::query()
             ->with(['user.department:id,name', 'user.roles:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester', 'recorder:id,name'])
@@ -64,6 +69,10 @@ class AttendanceLogPrintController extends Controller
         $this->applyAccessScope($query);
         $this->applyAcademicTermScope($query, $termScope);
 
+        if ($selectedIds !== []) {
+            $query->whereKey($selectedIds);
+        }
+
         $logs = $query
             ->orderByDesc('log_date')
             ->orderByDesc('updated_at')
@@ -82,6 +91,7 @@ class AttendanceLogPrintController extends Controller
                 'term' => $termScope,
                 'from' => $fromDate,
                 'to' => $toDate,
+                'selected' => implode(',', $selectedIds),
             ],
         ]);
     }

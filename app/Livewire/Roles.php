@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Services\BulkPermissionService;
+use App\Support\PermissionMatrix;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -36,9 +38,16 @@ class Roles extends Component
     /** @var array<int, int> */
     public array $selectedPermissions = [];
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedRoleIds = [];
+
     public bool $showDeleteRoleModal = false;
 
     public ?int $pendingDeleteRoleId = null;
+
+    public bool $showDeleteSelectedRolesModal = false;
 
     public function mount(): void
     {
@@ -47,7 +56,21 @@ class Roles extends Component
 
     public function updatedSearch(): void
     {
+        $this->clearSelection();
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $value): void
+    {
+        $this->selectedRoleIds = $value ? $this->currentRoleIds() : [];
+    }
+
+    public function updatedSelectedRoleIds(): void
+    {
+        $currentIds = $this->currentRoleIds();
+
+        $this->selectedRoleIds = array_values(array_intersect($this->selectedRoleIds, $currentIds));
+        $this->selectPage = count($currentIds) > 0 && count($this->selectedRoleIds) === count($currentIds);
     }
 
     public function openCreateModal(): void
@@ -84,6 +107,51 @@ class Roles extends Component
         $this->resetValidation();
     }
 
+    public function selectAllPermissions(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->selectedPermissions = Permission::query()
+            ->orderBy('name')
+            ->pluck('id')
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->all();
+    }
+
+    public function unselectAllPermissions(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->selectedPermissions = [];
+    }
+
+    public function selectPermissionGroup(string $groupKey): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->selectedPermissions = collect([
+            ...$this->selectedPermissions,
+            ...$this->permissionIdsForGroup($groupKey),
+        ])
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function unselectPermissionGroup(string $groupKey): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $groupIds = $this->permissionIdsForGroup($groupKey);
+
+        $this->selectedPermissions = collect($this->selectedPermissions)
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->reject(static fn (int $permissionId): bool => in_array($permissionId, $groupIds, true))
+            ->values()
+            ->all();
+    }
+
     public function saveRole(): void
     {
         $this->ensureSuperAdminAccess();
@@ -97,11 +165,38 @@ class Roles extends Component
         $role->name = $validated['name'];
         $role->guard_name = $validated['guardName'];
         $role->save();
-        $role->syncPermissions($validated['selectedPermissions']);
+
+        app(BulkPermissionService::class)->syncRolePermissions(
+            (int) $role->id,
+            $validated['selectedPermissions'],
+        );
 
         $this->closeRoleModal();
         $this->resetForm();
         $this->resetPage();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function saveRolePayload(array $payload): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $roleId = (int) ($payload['id'] ?? 0);
+
+        $this->editingRoleId = $roleId > 0 ? $roleId : null;
+        $this->isEditing = $this->editingRoleId !== null;
+        $this->name = (string) ($payload['name'] ?? '');
+        $this->guardName = (string) ($payload['guardName'] ?? 'web');
+        $this->selectedPermissions = collect($payload['selectedPermissions'] ?? [])
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->filter(static fn (int $value): bool => $value > 0)
+            ->values()
+            ->all();
+
+        $this->showRoleModal = true;
+        $this->saveRole();
     }
 
     public function deleteRole(int $roleId): void
@@ -117,6 +212,7 @@ class Roles extends Component
         }
 
         $role->delete();
+        $this->clearSelection();
         $this->resetPage();
     }
 
@@ -127,10 +223,26 @@ class Roles extends Component
         $this->showDeleteRoleModal = true;
     }
 
+    public function confirmDeleteSelectedRoles(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        if ($this->selectedRoleIds === []) {
+            return;
+        }
+
+        $this->showDeleteSelectedRolesModal = true;
+    }
+
     public function cancelDeleteRole(): void
     {
         $this->showDeleteRoleModal = false;
         $this->pendingDeleteRoleId = null;
+    }
+
+    public function cancelDeleteSelectedRoles(): void
+    {
+        $this->showDeleteSelectedRolesModal = false;
     }
 
     public function proceedDeleteRole(): void
@@ -144,14 +256,36 @@ class Roles extends Component
         $this->cancelDeleteRole();
     }
 
+    public function proceedDeleteSelectedRoles(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        if ($this->selectedRoleIds === []) {
+            $this->cancelDeleteSelectedRoles();
+
+            return;
+        }
+
+        Role::query()
+            ->whereKey($this->selectedRoleIds)
+            ->where('name', '!=', 'superadmin')
+            ->delete();
+
+        $this->cancelDeleteSelectedRoles();
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
     public function render(): View
     {
+        $permissions = Permission::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         return view('livewire.roles', [
             'roles' => $this->rolesQuery()->simplePaginate($this->perPage),
-            'permissionOptions' => Permission::query()
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->toArray(),
+            'permissionOptions' => $permissions->pluck('name', 'id')->toArray(),
+            'permissionGroups' => app(PermissionMatrix::class)->groupedPermissions($permissions),
         ]);
     }
 
@@ -207,5 +341,36 @@ class Roles extends Component
         $this->name = '';
         $this->guardName = 'web';
         $this->selectedPermissions = [];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function currentRoleIds(): array
+    {
+        return $this->rolesQuery()
+            ->simplePaginate($this->perPage)
+            ->getCollection()
+            ->pluck('id')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->all();
+    }
+
+    private function clearSelection(): void
+    {
+        $this->selectPage = false;
+        $this->selectedRoleIds = [];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function permissionIdsForGroup(string $groupKey): array
+    {
+        return Permission::query()
+            ->where('name', 'like', $groupKey.'.%')
+            ->pluck('id')
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->all();
     }
 }

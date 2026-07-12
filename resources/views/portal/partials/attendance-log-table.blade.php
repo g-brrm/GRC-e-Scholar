@@ -79,7 +79,7 @@
 
                                 $durationLabel = '--';
                                 if ($attendanceLog->time_in && $attendanceLog->time_out) {
-                                    $minutes = $attendanceLog->time_in->diffInMinutes($attendanceLog->time_out);
+                                    $minutes = (int) $attendanceLog->time_in->diffInMinutes($attendanceLog->time_out);
                                     $durationLabel = sprintf('%dh %02dm', intdiv($minutes, 60), $minutes % 60);
                                 } elseif ($attendanceLog->time_in) {
                                     $durationLabel = 'Ongoing';

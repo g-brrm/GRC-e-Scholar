@@ -1,7 +1,8 @@
-﻿<div
+<div
     x-data="{
         showAdminModal: $wire.entangle('showAdminModal'),
         showDeleteAdministratorModal: $wire.entangle('showDeleteAdministratorModal'),
+        showDeleteSelectedAdministratorsModal: $wire.entangle('showDeleteSelectedAdministratorsModal'),
         closeOpenActionMenus() {
             document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
                 dropdown.removeAttribute('open');
@@ -10,7 +11,6 @@
     }"
     class="space-y-6"
 >
-    <div x-effect="if (showAdminModal || showDeleteAdministratorModal) { closeOpenActionMenus(); }"></div>
     <style>
         .admin-filters {
             display: flex !important;
@@ -106,19 +106,31 @@
 
     <div class="flex items-center justify-between gap-4">
         <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Administrators</h1>
-        <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
-            x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showAdminModal = true"
-            wire:click="openCreateModal"
-        >
-            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="10" cy="7" r="4" stroke-width="2" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 8h4M21 6v4" />
-            </svg>
-            New Administrator
-        </button>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            @if ($selectedAdministratorIds !== [])
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500"
+                    x-on:click="showDeleteSelectedAdministratorsModal = true; closeOpenActionMenus()"
+                    wire:click="confirmDeleteSelectedAdministrators"
+                >
+                    Delete Selected ({{ count($selectedAdministratorIds) }})
+                </button>
+            @endif
+            <button
+                type="button"
+                class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
+                x-on:click="showAdminModal = true; closeOpenActionMenus()"
+                wire:click="openCreateModal"
+            >
+                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="10" cy="7" r="4" stroke-width="2" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 8h4M21 6v4" />
+                </svg>
+                New Administrator
+            </button>
+        </div>
     </div>
 
     @error('administrator')
@@ -156,12 +168,18 @@
                     :options="collect(['all' => 'All Roles'])->merge(collect($roleOptions)->mapWithKeys(fn ($roleName) => [(string) $roleName => (string) $roleName]))->all()"
                 />
             </div>
+            <div class="pt-3">
+                <button type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800" wire:click="clearFilters">Clear Filters</button>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
                     <tr>
+                        <th class="px-4 py-3 text-left">
+                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                        </th>
                         <th class="px-4 py-3 text-left">Name</th>
                         <th class="px-4 py-3 text-left">Email</th>
                         <th class="px-4 py-3 text-left">User Code</th>
@@ -174,6 +192,9 @@
                 <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
                     @forelse ($administrators as $administrator)
                         <tr wire:key="administrator-row-{{ $administrator->id }}">
+                            <td class="px-4 py-3">
+                                <input type="checkbox" value="{{ $administrator->id }}" wire:model.live="selectedAdministratorIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                            </td>
                             <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">{{ $administrator->name }}</td>
                             <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $administrator->email ?? '-' }}</td>
                             <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $administrator->user_code }}</td>
@@ -209,13 +230,22 @@
                                         </svg>
                                     </summary>
                                     <div class="table-action-menu">
-                                        <button type="button" class="table-action-item table-action-item-info" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showAdminModal = true" wire:click="openEditModal({{ $administrator->id }})">
+                                        <a href="{{ route('users.qr.show', $administrator) }}" target="_blank" class="table-action-item table-action-item-success">
+                                            <flux:icon.qr-code class="table-action-item-icon" />
+                                            QR Code
+                                        </a>
+                                        <button
+                                            type="button"
+                                            class="table-action-item table-action-item-info"
+                                            x-on:click="showAdminModal = true; closeOpenActionMenus()"
+                                            wire:click="openEditModal({{ $administrator->id }})"
+                                        >
                                             <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                             </svg>
                                             Edit
                                         </button>
-                                        <button type="button" class="table-action-item table-action-item-danger" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showDeleteAdministratorModal = true" wire:click="confirmDeleteAdministrator({{ $administrator->id }})">
+                                        <button type="button" class="table-action-item table-action-item-danger" x-on:click="showDeleteAdministratorModal = true; closeOpenActionMenus()" wire:click="confirmDeleteAdministrator({{ $administrator->id }})">
                                             <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                             </svg>
@@ -227,7 +257,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No administrators found.</td>
+                            <td colspan="8" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No administrators found.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -239,30 +269,30 @@
         </div>
     </section>
 
-    <div x-show="showAdminModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6">
+    <div x-show="showAdminModal" x-cloak class="fixed inset-0 z-50 bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6">
         <div class="mx-auto flex min-h-full w-full max-w-3xl items-center">
             <div class="w-full rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
-                    <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">{{ $isEditing ? 'Edit Administrator' : 'Create Administrator' }}</h3>
-                    <button class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showAdminModal = false" wire:click="closeAdminModal">&times;</button>
+                <div class="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
+                    <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100" >{{ $isEditing ? 'Edit Administrator' : 'Create Administrator' }}</h3>
+                    <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showAdminModal = false" wire:click="closeAdminModal">&times;</button>
                 </div>
 
-                <form wire:submit="saveAdministrator" class="flex max-h-[calc(100vh-8rem)] flex-col">
-                    <div class="space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+                <form wire:submit.prevent="saveAdministrator" class="space-y-4 px-5 py-4 sm:px-6">
+                    <div class="space-y-4">
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">First Name</label>
-                            <input type="text" wire:model="firstName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" wire:model.defer="firstName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('firstName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Middle Name</label>
-                            <input type="text" wire:model="middleName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" wire:model.defer="middleName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('middleName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Last Name</label>
-                            <input type="text" wire:model="lastName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" wire:model.defer="lastName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('lastName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -270,33 +300,31 @@
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Email</label>
-                            <input type="email" wire:model="email" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="email" wire:model.defer="email" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('email') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">User Code</label>
-                            <input type="text" wire:model="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('userCode') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
 
                     <div class="grid gap-4 md:grid-cols-2">
-                        <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Department</label>
-                            <x-filter-dropdown
+                        <div class="relative">
+                            <x-form-dropdown
+                                label="Department"
                                 model="departmentId"
                                 :value="$departmentId"
-                                containerClass="mt-1"
-                                :options="['' => 'No Department'] + $departmentOptions"
+                                :options="collect(['' => 'No Department'])->merge($departmentOptions)->all()"
                             />
                             @error('departmentId') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
-                        <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Status</label>
-                            <x-filter-dropdown
+                        <div class="relative">
+                            <x-form-dropdown
+                                label="Status"
                                 model="status"
                                 :value="$status"
-                                containerClass="mt-1"
                                 :options="[
                                     'active' => 'Active',
                                     'inactive' => 'Inactive',
@@ -311,7 +339,7 @@
                         <div class="mt-2 flex flex-wrap gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
                             @foreach ($roleOptions as $roleId => $roleName)
                                 <label class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                                    <input type="checkbox" value="{{ $roleId }}" wire:model="selectedRoles" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                                    <input type="checkbox" value="{{ $roleId }}" wire:model.defer="selectedRoles" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
                                     <span>{{ $roleName }}</span>
                                 </label>
                             @endforeach
@@ -321,19 +349,19 @@
 
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Password {{ $isEditing ? '(Optional)' : '' }}</label>
-                            <input type="password" wire:model="password" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Password <span >{{ $isEditing ? '(Optional)' : '' }}</span></label>
+                            <input type="password" wire:model.defer="password" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('password') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Confirm Password</label>
-                            <input type="password" wire:model="password_confirmation" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="password" wire:model.defer="password_confirmation" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('password_confirmation') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
                     </div>
 
-                    <div class="sticky bottom-0 flex items-center justify-end gap-2 border-t border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900 sm:px-6">
+                    <div class="flex items-center justify-end gap-2 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
                         <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showAdminModal = false" wire:click="closeAdminModal">Cancel</button>
                         <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400">
                             @if ($isEditing)
@@ -364,5 +392,19 @@
                 </div>
             </div>
     </div>
+
+    <div x-show="showDeleteSelectedAdministratorsModal" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/60 px-4">
+            <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Administrators</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedAdministratorIds) }} selected administrators? Current user and `superadmin` accounts are preserved automatically.</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showDeleteSelectedAdministratorsModal = false" wire:click="cancelDeleteSelectedAdministrators">Cancel</button>
+                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedDeleteSelectedAdministrators">Delete Selected</button>
+                </div>
+            </div>
+    </div>
 </div>
+
+
+
 

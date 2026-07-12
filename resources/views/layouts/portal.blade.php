@@ -21,11 +21,10 @@
     <body class="portal-font min-h-screen bg-slate-950 text-slate-900 antialiased" style="background-color: #020617;">
         @php
             $user = auth()->user();
-            $dashboardRoute = route('employee.dashboard');
-            $attendanceRoute = route('employee.attendance');
+            $portalNav = app(\App\Services\NavigationService::class)->menuFor($user);
             $profileRoute = route('profile.edit');
             $qrRoute = route('profile.qr-code');
-            $roleLabel = 'Employee';
+            $roleLabel = $user?->hasRole('student') ? 'Student' : 'Employee';
 
             $todayLoginStatus = null;
             $todayLoginStatusClass = 'bg-slate-100 text-slate-700 border-slate-200';
@@ -81,26 +80,21 @@
                             </div>
 
                             <nav class="hidden items-center gap-2 md:flex">
-                                <a
-                                    href="{{ $dashboardRoute }}"
-                                    class="{{ $navLinkClass }} {{ request()->routeIs('portal.*.dashboard') ? $activeNavClass : $inactiveNavClass }}"
-                                >
-                                    Dashboard
-                                </a>
-                                <a
-                                    href="{{ $attendanceRoute }}"
-                                    class="{{ $navLinkClass }} {{ request()->routeIs('portal.*.attendance') ? $activeNavClass : $inactiveNavClass }}"
-                                >
-                                    My Attendance
-                                </a>
-                                <a
-                                    href="{{ $qrRoute }}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="{{ $navLinkClass }} {{ request()->routeIs('profile.qr-code') ? $activeNavClass : $inactiveNavClass }}"
-                                >
-                                    My QR
-                                </a>
+                                @foreach ($portalNav as $group)
+                                    @foreach ($group['items'] as $item)
+                                        @php
+                                            $routeNames = $item['routes'] ?? [$item['route']];
+                                            $isCurrent = request()->routeIs($routeNames);
+                                        @endphp
+                                        <a
+                                            href="{{ route($item['route']) }}"
+                                            class="{{ $navLinkClass }} {{ $isCurrent ? $activeNavClass : $inactiveNavClass }}"
+                                            @if ($item['route'] === 'profile.qr-code') target="_blank" rel="noopener noreferrer" @endif
+                                        >
+                                            {{ __($item['label']) }}
+                                        </a>
+                                    @endforeach
+                                @endforeach
                             </nav>
                         </div>
 
@@ -173,26 +167,21 @@
                     </div>
 
                     <div class="flex items-center gap-2 border-t border-white/20 py-2 md:hidden">
-                        <a
-                            href="{{ $dashboardRoute }}"
-                            class="{{ $navLinkClass }} {{ request()->routeIs('portal.*.dashboard') ? $activeNavClass : $inactiveNavClass }}"
-                        >
-                            Dashboard
-                        </a>
-                        <a
-                            href="{{ $attendanceRoute }}"
-                            class="{{ $navLinkClass }} {{ request()->routeIs('portal.*.attendance') ? $activeNavClass : $inactiveNavClass }}"
-                        >
-                            My Attendance
-                        </a>
-                        <a
-                            href="{{ $qrRoute }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="{{ $navLinkClass }} {{ $inactiveNavClass }}"
-                        >
-                            My QR
-                        </a>
+                        @foreach ($portalNav as $group)
+                            @foreach ($group['items'] as $item)
+                                @php
+                                    $routeNames = $item['routes'] ?? [$item['route']];
+                                    $isCurrent = request()->routeIs($routeNames);
+                                @endphp
+                                <a
+                                    href="{{ route($item['route']) }}"
+                                    class="{{ $navLinkClass }} {{ $isCurrent ? $activeNavClass : $inactiveNavClass }}"
+                                    @if ($item['route'] === 'profile.qr-code') target="_blank" rel="noopener noreferrer" @endif
+                                >
+                                    {{ __($item['label']) }}
+                                </a>
+                            @endforeach
+                        @endforeach
                     </div>
                 </div>
             </header>
@@ -209,6 +198,7 @@
                 </section>
             </main>
         </div>
+
     </body>
 </html>
 

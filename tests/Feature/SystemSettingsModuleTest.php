@@ -5,10 +5,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\SystemSettings as SystemSettingsStore;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
-
-uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);

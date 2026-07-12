@@ -7,10 +7,7 @@ use App\Models\AttendanceLog;
 use App\Models\Department;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
-
-uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);

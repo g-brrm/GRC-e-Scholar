@@ -28,6 +28,8 @@ class User extends Authenticatable
         'department_id',
         'added_academic_term_id',
         'status',
+        'year_level',
+        'scholarship_type',
         'password',
         'password_decision_required',
         'password_decision_made_at',
@@ -84,6 +86,36 @@ class User extends Authenticatable
     public function attendanceLogs(): HasMany
     {
         return $this->hasMany(AttendanceLog::class);
+    }
+
+    public function gratisHours(): HasMany
+    {
+        return $this->hasMany(GratisHour::class);
+    }
+
+    public function fellowshipAttendances(): HasMany
+    {
+        return $this->hasMany(FellowshipAttendance::class);
+    }
+
+    public function caregroupAttendances(): HasMany
+    {
+        return $this->hasMany(CaregroupAttendance::class);
+    }
+
+    public function devotionNotebooks(): HasMany
+    {
+        return $this->hasMany(DevotionNotebook::class);
+    }
+
+    public function gradeSlipSubmissions(): HasMany
+    {
+        return $this->hasMany(GradeSlipSubmission::class);
+    }
+
+    public function renewalRequests(): HasMany
+    {
+        return $this->hasMany(RenewalRequest::class);
     }
 
     public function scannedAttendanceLogs(): HasMany

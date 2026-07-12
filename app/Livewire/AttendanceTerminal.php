@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AttendanceLog;
 use App\Services\AttendanceTerminalService;
 use App\Support\SystemSettings;
@@ -17,6 +18,7 @@ use Throwable;
 class AttendanceTerminal extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithPagination;
 
     public string $userCode = '';
@@ -32,12 +34,18 @@ class AttendanceTerminal extends Component
 
     public function mount(): void
     {
-        $this->ensurePermissionAccess('attendance_terminal.manage');
+        $this->ensureAnyPermissionAccess([
+            'attendance_terminal.manage',
+            'attendance.terminal.use',
+        ]);
     }
 
     public function processEntry(AttendanceTerminalService $attendanceTerminalService): void
     {
-        $this->ensurePermissionAccess('attendance_terminal.manage');
+        $this->ensureAnyPermissionAccess([
+            'attendance_terminal.manage',
+            'attendance.terminal.use',
+        ]);
 
         $code = trim($this->userCode);
 
@@ -71,9 +79,17 @@ class AttendanceTerminal extends Component
         $this->resetPage();
     }
 
+    protected function filterDropdownProperties(): array
+    {
+        return ['perPage'];
+    }
+
     public function getRecentActionsProperty(): LengthAwarePaginator
     {
-        $this->ensurePermissionAccess('attendance_terminal.manage');
+        $this->ensureAnyPermissionAccess([
+            'attendance_terminal.manage',
+            'attendance.terminal.use',
+        ]);
 
         $perPage = $this->perPage === 'all' ? null : max((int) $this->perPage, 1);
 

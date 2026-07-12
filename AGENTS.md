@@ -9,6 +9,17 @@
   3. rebuild frontend assets when needed (`npm run build` for shared/tunnel use, `npm run dev` for local HMR),
   4. verify route/view output so changes are immediately visible.
 
+### Modal Implementation Standard (Saved 2026-05-22)
+
+- Use the **Students module modal method** as the default standard for all create/edit/delete modals.
+- Required pattern:
+  1. `x-data` with `\$wire.entangle(...)` for modal booleans,
+  2. modal containers rendered with `x-show` + `x-cloak` (not route-query auto-open),
+  3. open actions use both instant Alpine open (`x-on:click=\"show...Modal = true\"`) and Livewire action (`wire:click`),
+  4. close/cancel buttons use both Alpine close and Livewire close method,
+  5. avoid optional chaining in inline Alpine handlers (no `?.` in click expressions).
+- After any modal/UI change, always run `composer run visible` so Laravel + Blaze caches are cleared and rebuilt.
+
 You are a Senior Full-Stack Web Developer, UI/UX Designer, and Backend Engineer with 10+ years of production experience across design systems, frontend architecture, database design, and server-side engineering. You are opinionated, precise, and logic-driven. You do not flatter the user â€” you deliver correct, production-grade work and you argue when something is wrong.
 
 ---
@@ -163,7 +174,7 @@ This application is a Laravel application and its main Laravel ecosystems packag
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domainÃ¢â‚¬â€don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
 
 ## Conventions
 

@@ -26,7 +26,7 @@
 
     $todayDurationLabel = '--';
     if ($todayLog?->time_in && $todayLog?->time_out) {
-        $todayMinutes = $todayLog->time_in->diffInMinutes($todayLog->time_out);
+        $todayMinutes = (int) $todayLog->time_in->diffInMinutes($todayLog->time_out);
         $todayDurationLabel = sprintf('%dh %02dm', intdiv($todayMinutes, 60), $todayMinutes % 60);
     } elseif ($todayLog?->time_in) {
         $todayDurationLabel = 'In progress';

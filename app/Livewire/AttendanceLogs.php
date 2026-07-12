@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\Department;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AttendanceLogs extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithPagination;
 
     public string $search = '';
@@ -37,13 +39,25 @@ class AttendanceLogs extends Component
 
     public string $toDate = '';
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedLogIds = [];
+
     public ?string $notice = null;
 
     public string $noticeType = 'info';
 
+    public int $tablePollingIntervalSeconds = 10;
+
     public function mount(): void
     {
         $this->authorizeAttendanceLogsAccess();
+        $this->tablePollingIntervalSeconds = SystemSettings::integer('app.table_polling_interval_seconds', 10, 5);
+
+        if (! $this->canViewAcademicTermFilter()) {
+            $this->termScope = 'active';
+        }
     }
 
     public function updatedSearch(): void
@@ -68,6 +82,10 @@ class AttendanceLogs extends Component
 
     public function updatedTermScope(): void
     {
+        if (! $this->canViewAcademicTermFilter()) {
+            $this->termScope = 'active';
+        }
+
         $this->resetPage();
     }
 
@@ -83,6 +101,18 @@ class AttendanceLogs extends Component
         $this->resetPage();
     }
 
+    public function updatedSelectPage(bool $value): void
+    {
+        $this->selectedLogIds = $value ? $this->currentLogIds() : [];
+    }
+
+    public function updatedSelectedLogIds(): void
+    {
+        $currentIds = $this->currentLogIds();
+        $this->selectedLogIds = array_values(array_intersect($this->selectedLogIds, $currentIds));
+        $this->selectPage = count($currentIds) > 0 && count($this->selectedLogIds) === count($currentIds);
+    }
+
     public function clearFilters(): void
     {
         $this->search = '';
@@ -94,6 +124,11 @@ class AttendanceLogs extends Component
         $this->toDate = '';
         $this->notice = null;
         $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['departmentFilter', 'roleFilter', 'statusFilter', 'termScope'];
     }
 
     public function setDateRange(string $range): void
@@ -144,11 +179,14 @@ class AttendanceLogs extends Component
     {
         return view('livewire.attendance-logs', [
             'logs' => $this->filteredLogsQuery()->simplePaginate($this->perPage),
+            'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
             'departmentOptions' => $this->departmentOptions(),
             'roleOptions' => $this->roleOptions(),
             'termOptions' => $this->academicTermOptions(),
             'statusOptions' => $this->statusOptions(),
             'printExportUrl' => route('attendance-logs.print', $this->exportFilters()),
+            'selectedPrintExportUrl' => route('attendance-logs.print', $this->selectedExportFilters()),
+            'tablePollingIntervalSeconds' => $this->tablePollingIntervalSeconds,
         ]);
     }
 
@@ -182,6 +220,58 @@ class AttendanceLogs extends Component
             ]);
 
             foreach ($this->filteredLogsQuery()->lazyById(500, 'attendance_logs.id') as $log) {
+                fputcsv($stream, [
+                    (string) ($log->user?->user_code ?? '-'),
+                    (string) ($log->user?->name ?? '-'),
+                    (string) ($log->user?->roles?->pluck('name')->join(', ') ?: '-'),
+                    (string) ($log->user?->department?->name ?? '-'),
+                    (string) ($log->academicTerm?->label ?? '-'),
+                    (string) ($log->log_date?->format('Y-m-d') ?? '-'),
+                    (string) ($log->time_in?->copy()->setTimezone($timezone)->format('h:i:s A') ?? '-'),
+                    (string) ($log->time_out?->copy()->setTimezone($timezone)->format('h:i:s A') ?? '-'),
+                    (string) ($log->status ?? 'No Status'),
+                    (string) Str::of((string) $log->method)->replace(['_', '-'], ' ')->headline(),
+                    (string) ($log->recorder?->name ?? '-'),
+                    (string) ($log->updated_at?->copy()->setTimezone($timezone)->format('Y-m-d h:i:s A') ?? '-'),
+                ]);
+            }
+
+            fclose($stream);
+        }, $fileName, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function exportSelectedCsv(): StreamedResponse
+    {
+        $this->authorizeAttendanceLogsAccess();
+
+        $timezone = $this->displayTimezone();
+        $fileName = 'attendance-logs-selected-'.now()->format('Ymd_His').'.csv';
+
+        return response()->streamDownload(function () use ($timezone): void {
+            $stream = fopen('php://output', 'wb');
+
+            if ($stream === false) {
+                return;
+            }
+
+            fputcsv($stream, [
+                'User Code',
+                'Name',
+                'Role',
+                'Department',
+                'Academic Term',
+                'Log Date',
+                'Time In',
+                'Time Out',
+                'Status',
+                'Method',
+                'Recorded By',
+                'Updated At',
+            ]);
+
+            foreach ($this->selectedLogsQuery()->lazyById(500, 'attendance_logs.id') as $log) {
                 fputcsv($stream, [
                     (string) ($log->user?->user_code ?? '-'),
                     (string) ($log->user?->name ?? '-'),
@@ -253,8 +343,28 @@ class AttendanceLogs extends Component
             ->orderByDesc('id');
     }
 
+    private function selectedLogsQuery(): Builder
+    {
+        return $this->filteredLogsQuery()
+            ->whereKey($this->selectedLogIds);
+    }
+
     private function applyAcademicTermScope(Builder $query): void
     {
+        if (! $this->canViewAcademicTermFilter()) {
+            $termId = AcademicTerm::activeId();
+
+            if ($termId === null) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $query->where('academic_term_id', $termId);
+
+            return;
+        }
+
         if ($this->termScope === 'all') {
             return;
         }
@@ -396,6 +506,17 @@ class AttendanceLogs extends Component
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private function selectedExportFilters(): array
+    {
+        return [
+            ...$this->exportFilters(),
+            'selected' => implode(',', $this->selectedLogIds),
+        ];
+    }
+
     private function displayTimezone(): string
     {
         return SystemSettings::string('app.display_timezone', 'Asia/Manila');
@@ -424,6 +545,7 @@ class AttendanceLogs extends Component
             $user?->can('attendance_logs.manage')
                 || $user?->can('attendance.logs.view.all')
                 || $user?->can('attendance.logs.view.department')
+                || $user?->can('attendance.logs.view.own')
                 || $user?->hasAnyRole(['superadmin', 'admin', 'department_head']),
             403
         );
@@ -446,9 +568,30 @@ class AttendanceLogs extends Component
             || $user?->hasRole('department_head');
     }
 
+    private function hasOwnLogsAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user?->can('attendance.logs.view.own') ?? false;
+    }
+
     private function applyAccessScope(Builder $query): void
     {
         if ($this->hasGlobalLogsAccess()) {
+            return;
+        }
+
+        if ($this->hasOwnLogsAccess()) {
+            $userId = auth()->id();
+
+            if ($userId === null) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $query->where('user_id', $userId);
+
             return;
         }
 
@@ -467,5 +610,22 @@ class AttendanceLogs extends Component
         }
 
         $query->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->where('department_id', $departmentId));
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function currentLogIds(): array
+    {
+        return $this->filteredLogsQuery()
+            ->limit($this->perPage)
+            ->pluck('id')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->all();
+    }
+
+    private function canViewAcademicTermFilter(): bool
+    {
+        return auth()->user()?->hasRole('superadmin') ?? false;
     }
 }

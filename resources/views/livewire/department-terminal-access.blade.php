@@ -1,12 +1,14 @@
-﻿<div x-data="{
-    showAccessConfirmationModal: $wire.entangle('showAccessConfirmationModal'),
-    closeOpenActionMenus() {
-        document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
-            dropdown.removeAttribute('open');
-        });
-    },
-}" class="space-y-6">
-    <div x-effect="if (showAccessConfirmationModal) { closeOpenActionMenus(); }"></div>
+<div
+    x-data="{
+        showAccessConfirmationModal: $wire.entangle('showAccessConfirmationModal'),
+        closeOpenActionMenus() {
+            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
+                dropdown.removeAttribute('open');
+            });
+        },
+    }"
+    class="space-y-6"
+>
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Department Terminal Access</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -20,8 +22,12 @@
             <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Department Terminal Access</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Grant or revoke delegated attendance terminal access for employees.</p>
         </div>
-        <div class="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-            Delegate limit per department: {{ $departmentDelegateLimit }}
+        <div @class([
+            'rounded-xl border px-4 py-2 text-xs font-medium',
+            'border-rose-300/60 bg-rose-500/10 text-rose-700 dark:border-rose-500/40 dark:text-rose-300' => $isDepartmentDelegateCapReached,
+            'border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300' => ! $isDepartmentDelegateCapReached,
+        ])>
+            {{ $delegateCapLabel }}
         </div>
     </div>
 
@@ -60,11 +66,13 @@
                     'inactive' => 'Inactive',
                 ]"
             />
-            <x-filter-dropdown
-                model="departmentFilter"
-                :value="$departmentFilter"
-                :options="collect(['all' => 'All Departments'])->merge($departmentOptions)->all()"
-            />
+            @if ($canViewAllDepartments)
+                <x-filter-dropdown
+                    model="departmentFilter"
+                    :value="$departmentFilter"
+                    :options="collect(['all' => 'All Departments'])->merge($departmentOptions)->all()"
+                />
+            @endif
             <x-filter-dropdown
                 model="accessFilter"
                 :value="$accessFilter"
@@ -74,7 +82,7 @@
                     'not_granted' => 'Not Granted',
                 ]"
             />
-            <div class="md:col-span-4">
+            <div class="{{ $canViewAllDepartments ? 'md:col-span-4' : 'md:col-span-3' }}">
                 <button type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800" wire:click="clearFilters">Clear Filters</button>
             </div>
         </div>
@@ -137,7 +145,7 @@
                                             <button
                                                 type="button"
                                                 class="table-action-item table-action-item-success"
-                                                x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showAccessConfirmationModal = true"
+                                                x-on:click="showAccessConfirmationModal = true; closeOpenActionMenus()"
                                                 wire:click="confirmGrantAccess({{ $record->id }})"
                                             >
                                                 <svg class="table-action-item-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -149,7 +157,7 @@
                                             <button
                                                 type="button"
                                                 class="table-action-item table-action-item-danger"
-                                                x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showAccessConfirmationModal = true"
+                                                x-on:click="showAccessConfirmationModal = true; closeOpenActionMenus()"
                                                 wire:click="confirmRevokeAccess({{ $record->id }})"
                                             >
                                                 <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -177,16 +185,16 @@
     </section>
 
     <div x-show="showAccessConfirmationModal" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/60 px-4">
-            <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Confirm Terminal Access Action</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
-                    {{ $pendingAccessAction === 'grant' ? 'Grant attendance terminal access to this employee?' : 'Revoke attendance terminal access from this employee?' }}
-                </p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showAccessConfirmationModal = false" wire:click="cancelAccessConfirmation">Cancel</button>
-                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedAccessConfirmation">Confirm</button>
-                </div>
+        <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Confirm Terminal Access Action</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+                {{ $pendingAccessAction === 'grant' ? 'Grant attendance terminal access to this employee?' : 'Revoke attendance terminal access from this employee?' }}
+            </p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showAccessConfirmationModal = false" wire:click="cancelAccessConfirmation">Cancel</button>
+                <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedAccessConfirmation">Confirm</button>
             </div>
+        </div>
     </div>
 </div>
 

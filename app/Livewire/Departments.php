@@ -29,13 +29,13 @@ class Departments extends Component
 
     public ?int $editingDepartmentId = null;
 
-    public string $name = '';
+    public string $departmentName = '';
 
-    public string $code = '';
+    public string $departmentCode = '';
 
-    public string $description = '';
+    public string $departmentDescription = '';
 
-    public ?int $headUserId = null;
+    public string $headUserId = '';
 
     private ?bool $hasCodeColumn = null;
 
@@ -45,16 +45,46 @@ class Departments extends Component
 
     public ?int $pendingDeleteDepartmentId = null;
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedDepartmentIds = [];
+
+    public bool $showDeleteSelectedDepartmentsModal = false;
+
     public function mount(): void
     {
         $this->ensurePermissionAccess('departments.manage');
         $this->hasCodeColumn = Schema::hasColumn('departments', 'code');
         $this->hasDescriptionColumn = Schema::hasColumn('departments', 'description');
+
+        $editDepartmentId = request()->integer('edit');
+        $openCreateModal = request()->boolean('create');
+
+        if ($editDepartmentId > 0 && Department::query()->whereKey($editDepartmentId)->exists()) {
+            $this->openEditModal($editDepartmentId);
+        } elseif ($openCreateModal) {
+            $this->openCreateModal();
+        }
     }
 
     public function updatedSearch(): void
     {
+        $this->clearSelection();
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $value): void
+    {
+        $this->selectedDepartmentIds = $value ? $this->currentDepartmentIds() : [];
+    }
+
+    public function updatedSelectedDepartmentIds(): void
+    {
+        $currentIds = $this->currentDepartmentIds();
+
+        $this->selectedDepartmentIds = array_values(array_intersect($this->selectedDepartmentIds, $currentIds));
+        $this->selectPage = count($currentIds) > 0 && count($this->selectedDepartmentIds) === count($currentIds);
     }
 
     public function openCreateModal(): void
@@ -74,10 +104,10 @@ class Departments extends Component
         $this->editingDepartmentId = $department->id;
         $this->isEditing = true;
         $this->showDepartmentModal = true;
-        $this->name = (string) $department->name;
-        $this->code = (string) ($department->code ?? '');
-        $this->description = (string) ($department->description ?? '');
-        $this->headUserId = $department->head_user_id;
+        $this->departmentName = (string) $department->name;
+        $this->departmentCode = (string) ($department->code ?? '');
+        $this->departmentDescription = (string) ($department->description ?? '');
+        $this->headUserId = $department->head_user_id === null ? '' : (string) $department->head_user_id;
     }
 
     public function closeDepartmentModal(): void
@@ -98,16 +128,16 @@ class Departments extends Component
             : new Department;
 
         $payload = [
-            'name' => trim($validated['name']),
-            'head_user_id' => $validated['headUserId'],
+            'name' => trim($validated['departmentName']),
+            'head_user_id' => filled($validated['headUserId']) ? (int) $validated['headUserId'] : null,
         ];
 
         if ($this->hasCodeColumn()) {
-            $payload['code'] = $this->nullableString((string) ($validated['code'] ?? ''));
+            $payload['code'] = $this->nullableString((string) ($validated['departmentCode'] ?? ''));
         }
 
         if ($this->hasDescriptionColumn()) {
-            $payload['description'] = $this->nullableString((string) ($validated['description'] ?? ''));
+            $payload['description'] = $this->nullableString((string) ($validated['departmentDescription'] ?? ''));
         }
 
         $department->fill($payload);
@@ -116,6 +146,29 @@ class Departments extends Component
 
         $this->closeDepartmentModal();
         $this->resetPage();
+
+        $this->redirectRoute('departments');
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function saveDepartmentPayload(array $payload): void
+    {
+        $this->ensurePermissionAccess('departments.manage');
+
+        $departmentId = (int) ($payload['id'] ?? 0);
+
+        $this->editingDepartmentId = $departmentId > 0 ? $departmentId : null;
+        $this->isEditing = $this->editingDepartmentId !== null;
+        $this->departmentName = (string) ($payload['name'] ?? '');
+        $this->departmentCode = (string) ($payload['code'] ?? '');
+        $this->departmentDescription = (string) ($payload['description'] ?? '');
+        $headUserId = $payload['headUserId'] ?? null;
+        $this->headUserId = $headUserId === null || $headUserId === '' ? '' : (string) $headUserId;
+
+        $this->showDepartmentModal = true;
+        $this->saveDepartment();
     }
 
     public function deleteDepartment(int $departmentId): void
@@ -124,6 +177,7 @@ class Departments extends Component
 
         $department = Department::query()->findOrFail($departmentId);
         $department->delete();
+        $this->clearSelection();
         $this->resetPage();
     }
 
@@ -134,10 +188,26 @@ class Departments extends Component
         $this->showDeleteDepartmentModal = true;
     }
 
+    public function confirmDeleteSelectedDepartments(): void
+    {
+        $this->ensurePermissionAccess('departments.manage');
+
+        if ($this->selectedDepartmentIds === []) {
+            return;
+        }
+
+        $this->showDeleteSelectedDepartmentsModal = true;
+    }
+
     public function cancelDeleteDepartment(): void
     {
         $this->showDeleteDepartmentModal = false;
         $this->pendingDeleteDepartmentId = null;
+    }
+
+    public function cancelDeleteSelectedDepartments(): void
+    {
+        $this->showDeleteSelectedDepartmentsModal = false;
     }
 
     public function proceedDeleteDepartment(): void
@@ -149,6 +219,23 @@ class Departments extends Component
         }
 
         $this->cancelDeleteDepartment();
+    }
+
+    public function proceedDeleteSelectedDepartments(): void
+    {
+        $this->ensurePermissionAccess('departments.manage');
+
+        if ($this->selectedDepartmentIds === []) {
+            $this->cancelDeleteSelectedDepartments();
+
+            return;
+        }
+
+        Department::query()->whereKey($this->selectedDepartmentIds)->delete();
+
+        $this->cancelDeleteSelectedDepartments();
+        $this->clearSelection();
+        $this->resetPage();
     }
 
     public function render(): View
@@ -192,16 +279,16 @@ class Departments extends Component
     private function rules(): array
     {
         $rules = [
-            'name' => ['required', 'string', 'max:255', Rule::unique('departments', 'name')->ignore($this->editingDepartmentId)],
+            'departmentName' => ['required', 'string', 'max:255', Rule::unique('departments', 'name')->ignore($this->editingDepartmentId)],
             'headUserId' => ['nullable', Rule::exists('users', 'id')],
         ];
 
         if ($this->hasCodeColumn()) {
-            $rules['code'] = ['nullable', 'string', 'max:255', Rule::unique('departments', 'code')->ignore($this->editingDepartmentId)];
+            $rules['departmentCode'] = ['nullable', 'string', 'max:255', Rule::unique('departments', 'code')->ignore($this->editingDepartmentId)];
         }
 
         if ($this->hasDescriptionColumn()) {
-            $rules['description'] = ['nullable', 'string', 'max:255'];
+            $rules['departmentDescription'] = ['nullable', 'string', 'max:255'];
         }
 
         return $rules;
@@ -213,8 +300,8 @@ class Departments extends Component
     private function validationMessages(): array
     {
         return [
-            'name.unique' => 'Department name already exists.',
-            'code.unique' => 'Department code already exists.',
+            'departmentName.unique' => 'Department name already exists.',
+            'departmentCode.unique' => 'Department code already exists.',
         ];
     }
 
@@ -222,10 +309,29 @@ class Departments extends Component
     {
         $this->editingDepartmentId = null;
         $this->isEditing = false;
-        $this->name = '';
-        $this->code = '';
-        $this->description = '';
-        $this->headUserId = null;
+        $this->departmentName = '';
+        $this->departmentCode = '';
+        $this->departmentDescription = '';
+        $this->headUserId = '';
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function currentDepartmentIds(): array
+    {
+        return $this->departmentsQuery()
+            ->simplePaginate($this->perPage)
+            ->getCollection()
+            ->pluck('id')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->all();
+    }
+
+    private function clearSelection(): void
+    {
+        $this->selectPage = false;
+        $this->selectedDepartmentIds = [];
     }
 
     private function nullableString(string $value): ?string

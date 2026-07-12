@@ -1,4 +1,4 @@
-﻿<div
+<div
     x-data="{
         showTermModal: $wire.entangle('showTermModal'),
         showDeleteTermModal: $wire.entangle('showDeleteTermModal'),
@@ -9,7 +9,6 @@
         },
     }"
 >
-    <div x-effect="if (showTermModal || showDeleteTermModal) { closeOpenActionMenus(); }"></div>
     <style>
         .new-term-btn {
             display: inline-flex;
@@ -200,53 +199,61 @@
         }
 
         .dark .term-modal-backdrop {
-            background: rgba(17, 18, 21, 0.66);
+            background: rgba(9, 9, 11, 0.72);
         }
 
         .dark .term-modal {
-            border-color: #3a3b40;
-            background: linear-gradient(180deg, #2b2c30 0%, #24252a 100%);
-            color: #e5e7eb;
-            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+            border-color: #3f3f46;
+            background: #18181b;
+            color: #f4f4f5;
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
         }
 
         .dark .term-modal-title {
-            color: #f3f4f6;
+            color: #f4f4f5;
         }
 
         .dark .term-modal-close {
-            color: #9ca3af;
+            color: #a1a1aa;
+        }
+
+        .dark .term-modal-close:hover {
+            color: #fafafa;
         }
 
         .dark .term-modal-label {
-            color: #e5e7eb;
+            color: #e4e4e7;
         }
 
         .dark .term-modal-input,
         .dark .term-modal-select {
-            border-color: #4a4c52;
-            background: #2e3036;
-            color: #e5e7eb;
+            border-color: #3f3f46;
+            background: #09090b;
+            color: #f4f4f5;
         }
 
         .dark .term-modal-input:focus,
         .dark .term-modal-select:focus {
-            border-color: #22d3ee;
-            box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.16);
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
         }
 
         .dark .term-modal-input::placeholder {
-            color: #9ca3af;
+            color: #71717a;
         }
 
         .dark .term-modal-toggle {
-            background: #4b5563;
+            background: #52525b;
         }
 
         .dark .term-modal-btn {
-            border-color: #4a4c52;
-            background: #2d2f35;
-            color: #f3f4f6;
+            border-color: #3f3f46;
+            background: #27272a;
+            color: #f4f4f5;
+        }
+
+        .dark .term-modal-btn:hover {
+            background: #3f3f46;
         }
 
         .semester-badge {
@@ -282,6 +289,7 @@
     </style>
 
     <div class="space-y-6">
+
             <div class="flex items-center gap-2 text-sm text-zinc-400">
                 <span>Academic Terms</span>
                 <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -295,7 +303,7 @@
                 <button
                     type="button"
                     class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
-                    x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showTermModal = true"
+                    x-on:click="showTermModal = true; closeOpenActionMenus()"
                     wire:click="openCreateModal"
                 >
                     <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -384,14 +392,18 @@
                                                         Set Active
                                                     </button>
                                                 @endif
-                                                <button type="button" class="table-action-item table-action-item-info" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showTermModal = true" wire:click="openEditModal({{ $term->id }})">
+                                                <button
+                                                    type="button"
+                                                    class="table-action-item table-action-item-info" wire:click="openEditModal({{ $term->id }})"
+                                                    x-on:click="showTermModal = true; closeOpenActionMenus()"
+                                                >
                                                     <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                                     </svg>
                                                     Edit
                                                 </button>
                                                 @if (! $term->is_active)
-                                                    <button type="button" class="table-action-item table-action-item-danger" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showDeleteTermModal = true" wire:click="confirmDeleteTerm({{ $term->id }})">
+                                                    <button type="button" class="table-action-item table-action-item-danger" x-on:click="showDeleteTermModal = true; closeOpenActionMenus()" wire:click.stop.prevent="confirmDeleteTerm({{ $term->id }})">
                                                         <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                                         </svg>
@@ -419,31 +431,31 @@
             </section>
     </div>
 
-    <div x-show="showTermModal" x-cloak class="term-modal-backdrop" aria-hidden="{{ $showTermModal ? 'false' : 'true' }}">
-        <div class="term-modal" role="dialog" aria-modal="true" aria-labelledby="newTermModalTitle">
-            <div class="term-modal-header">
-                <h2 class="term-modal-title" id="newTermModalTitle">{{ $isEditing ? 'Edit Academic Term' : 'Create Academic Term' }}</h2>
-                <button type="button" class="term-modal-close" x-on:click="showTermModal = false" wire:click="closeTermModal" aria-label="Close modal">&times;</button>
-            </div>
+    <div x-show="showTermModal" x-cloak class="fixed inset-0 z-50 bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6" aria-hidden="false">
+        <div class="mx-auto flex min-h-full w-full max-w-3xl items-center">
+            <div class="w-full rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900" role="dialog" aria-modal="true" aria-labelledby="newTermModalTitle">
+                <div class="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
+                    <h2 class="text-lg font-bold text-zinc-900 dark:text-zinc-100" id="newTermModalTitle">{{ $isEditing ? 'Edit Academic Term' : 'Create Academic Term' }}</h2>
+                    <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showTermModal = false" wire:click="closeTermModal" aria-label="Close modal">&times;</button>
+                </div>
 
-            <div class="term-modal-body">
-                <form wire:submit="saveTerm">
-                    <div class="term-modal-grid">
-                        <div class="term-modal-field">
-                            <label class="term-modal-label" for="academicYearStart">Academic Year Start<span class="term-modal-label-required">*</span></label>
-                            <input class="term-modal-input" id="academicYearStart" type="number" placeholder="2025" wire:model="academicYearStart">
-                            @error('academicYearStart') <p class="text-xs text-rose-500">{{ $message }}</p> @enderror
+                <form wire:submit.prevent="saveTerm" class="space-y-4 px-5 py-4 sm:px-6">
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200" for="academicYearStart">Academic Year Start<span class="text-rose-500">*</span></label>
+                            <input id="academicYearStart" type="number" placeholder="2025" wire:model.defer="academicYearStart" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            @error('academicYearStart') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
 
-                        <div class="term-modal-field">
-                            <label class="term-modal-label" for="academicYearEnd">Academic Year End<span class="term-modal-label-required">*</span></label>
-                            <input class="term-modal-input" id="academicYearEnd" type="number" placeholder="2026" wire:model="academicYearEnd">
-                            @error('academicYearEnd') <p class="text-xs text-rose-500">{{ $message }}</p> @enderror
+                        <div>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200" for="academicYearEnd">Academic Year End<span class="text-rose-500">*</span></label>
+                            <input id="academicYearEnd" type="number" placeholder="2026" wire:model.defer="academicYearEnd" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            @error('academicYearEnd') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
 
-                        <div class="term-modal-field">
-                            <label class="term-modal-label" for="semester">Semester<span class="term-modal-label-required">*</span></label>
-                            <x-filter-dropdown
+                        <div class="relative">
+                            <x-form-dropdown
+                                label="Semester *"
                                 model="semester"
                                 :value="$semester"
                                 :options="[
@@ -453,32 +465,35 @@
                                     'Summer' => 'Summer',
                                 ]"
                             />
-                            @error('semester') <p class="text-xs text-rose-500">{{ $message }}</p> @enderror
+                            @error('semester') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
 
-                        <div class="term-modal-field">
-                            <label class="term-modal-label" for="startsOn">Starts On</label>
-                            <input class="term-modal-input" id="startsOn" type="date" wire:model="startsOn">
-                            @error('startsOn') <p class="text-xs text-rose-500">{{ $message }}</p> @enderror
+                        <div>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200" for="startsOn">Starts On</label>
+                            <input id="startsOn" type="date" wire:model.defer="startsOn" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            @error('startsOn') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
 
-                        <div class="term-modal-field">
-                            <label class="term-modal-label" for="endsOn">Ends On</label>
-                            <input class="term-modal-input" id="endsOn" type="date" wire:model="endsOn">
-                            @error('endsOn') <p class="text-xs text-rose-500">{{ $message }}</p> @enderror
+                        <div>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200" for="endsOn">Ends On</label>
+                            <input id="endsOn" type="date" wire:model.defer="endsOn" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            @error('endsOn') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
 
-                        <div class="term-modal-field">
-                            <label class="term-modal-label">&nbsp;</label>
-                            <div class="term-modal-toggle-row">
-                                <input class="term-modal-toggle" id="isActiveTerm" type="checkbox" wire:model="setAsActive">
-                                <label class="term-modal-label" for="isActiveTerm">Set as Active Term</label>
-                            </div>
+                        <div class="flex items-end">
+                            <label class="inline-flex items-center gap-3 text-sm font-semibold text-zinc-700 dark:text-zinc-200" for="isActiveTerm">
+                                <input id="isActiveTerm" type="checkbox" wire:model.defer="setAsActive" class="h-4 w-4 rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                                <span>Set as Active Term</span>
+                            </label>
                         </div>
                     </div>
 
-                    <div class="term-modal-actions">
-                        <button type="submit" class="term-modal-btn term-modal-btn-primary inline-flex items-center gap-2">
+                    <div class="flex items-center justify-end gap-2 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
+                        <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showTermModal = false" wire:click="closeTermModal">Cancel</button>
+                        @if (! $isEditing)
+                            <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" wire:click="saveTerm(true)">Create &amp; create another</button>
+                        @endif
+                        <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400">
                             @if ($isEditing)
                                 <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
@@ -491,26 +506,25 @@
                             @endif
                             <span>{{ $isEditing ? 'Update' : 'Create' }}</span>
                         </button>
-                        @if (! $isEditing)
-                            <button type="button" class="term-modal-btn" wire:click="saveTerm(true)">Create &amp; create another</button>
-                        @endif
-                        <button type="button" class="term-modal-btn" x-on:click="showTermModal = false" wire:click="closeTermModal">Cancel</button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
-
     <div x-show="showDeleteTermModal" x-cloak class="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/60 px-4">
-            <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Academic Term</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this academic term?</p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showDeleteTermModal = false" wire:click="cancelDeleteTerm">Cancel</button>
-                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedDeleteTerm">Delete</button>
-                </div>
+        <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Academic Term</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this academic term?</p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showDeleteTermModal = false" wire:click="cancelDeleteTerm">Cancel</button>
+                <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedDeleteTerm">Delete</button>
             </div>
+        </div>
     </div>
-
 </div>
+
+
+
+
+
 

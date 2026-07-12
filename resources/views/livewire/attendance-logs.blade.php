@@ -2,7 +2,7 @@
     $displayTimezone = \App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila');
 @endphp
 
-<div class="space-y-6">
+<div class="space-y-6" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Attendance Logs</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -17,6 +17,25 @@
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Track time in, time out, status, and recorder details.</p>
         </div>
         <div class="flex items-center gap-2">
+            @if ($selectedLogIds !== [])
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                    wire:click="exportSelectedCsv"
+                    wire:loading.attr="disabled"
+                    wire:target="exportSelectedCsv"
+                >
+                    Export Selected CSV ({{ count($selectedLogIds) }})
+                </button>
+                <a
+                    href="{{ $selectedPrintExportUrl }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                    Print Selected / PDF
+                </a>
+            @endif
             <button
                 type="button"
                 class="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
@@ -76,11 +95,13 @@
                 placeholder="Search name, code, email"
                 class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
             >
-            <x-filter-dropdown
-                model="termScope"
-                :value="$termScope"
-                :options="$termOptions"
-            />
+            @if ($canViewAcademicTermFilter)
+                <x-filter-dropdown
+                    model="termScope"
+                    :value="$termScope"
+                    :options="$termOptions"
+                />
+            @endif
             <x-filter-dropdown
                 model="statusFilter"
                 :value="$statusFilter"
@@ -112,6 +133,9 @@
             <table class="min-w-full text-sm">
                 <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
                     <tr>
+                        <th class="px-4 py-3 text-left">
+                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                        </th>
                         <th class="px-4 py-3 text-left">User Code</th>
                         <th class="px-4 py-3 text-left">Name</th>
                         <th class="px-4 py-3 text-left">Role</th>
@@ -144,6 +168,9 @@
                                 : ($isPositive ? 'grc-status-active' : 'grc-status-neutral');
 @endphp
                         <tr wire:key="attendance-log-row-{{ $log->id }}">
+                            <td class="px-4 py-3">
+                                <input type="checkbox" value="{{ $log->id }}" wire:model.live="selectedLogIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                            </td>
                             <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $log->user?->user_code ?? '-' }}</td>
                             <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">{{ $log->user?->name ?? '-' }}</td>
                             <td class="px-4 py-3">
@@ -180,7 +207,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="12" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No attendance logs found for the selected filters.</td>
+                            <td colspan="13" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No attendance logs found for the selected filters.</td>
                         </tr>
                     @endforelse
                 </tbody>

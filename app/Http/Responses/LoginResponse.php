@@ -21,6 +21,13 @@ class LoginResponse implements LoginResponseContract
             return redirect()->intended(route('employee.dashboard', absolute: false));
         }
 
+        if (
+            $user?->can('admin.panel.access')
+            || $user?->hasAnyRole(['superadmin', 'admin', 'department_head'])
+        ) {
+            return redirect()->intended(route('dashboard.admin', absolute: false));
+        }
+
         return redirect()->intended(config('fortify.home'));
     }
 }

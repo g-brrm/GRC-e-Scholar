@@ -18,7 +18,7 @@
     };
 @endphp
 
-<div class="space-y-6">
+<div class="space-y-6" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
     <div>
         <div>
             <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">My Attendance</h1>
@@ -44,7 +44,7 @@
                         @php
                             $duration = '--';
                             if ($log->time_in && $log->time_out) {
-                                $minutes = $log->time_in->diffInMinutes($log->time_out);
+                                $minutes = (int) $log->time_in->diffInMinutes($log->time_out);
                                 $duration = sprintf('%dh %02dm', intdiv($minutes, 60), $minutes % 60);
                             } elseif ($log->time_in) {
                                 $duration = 'In progress';

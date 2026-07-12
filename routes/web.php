@@ -7,16 +7,21 @@ use App\Livewire\AcademicYearSemester;
 use App\Livewire\Administrators;
 use App\Livewire\AttendanceLogs;
 use App\Livewire\AttendanceTerminal;
+use App\Livewire\CellGroupLeaders;
 use App\Livewire\Dashboard;
 use App\Livewire\Departments;
 use App\Livewire\DepartmentTerminalAccess;
 use App\Livewire\EmployeeAttendance;
 use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
+use App\Livewire\Pastors;
 use App\Livewire\Permissions;
 use App\Livewire\Roles;
 use App\Livewire\StudentAttendance;
 use App\Livewire\StudentDashboard;
+use App\Livewire\StudentFellowships;
+use App\Livewire\StudentGratisHours;
+use App\Livewire\StudentRenewal;
 use App\Livewire\Students;
 use App\Livewire\SystemSettings;
 use App\Livewire\UserAccess;
@@ -34,13 +39,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('dashboard', DashboardRedirectController::class)->name('dashboard');
     Route::livewire('admin-dashboard', Dashboard::class)
-        ->middleware('permission:admin.panel.access')
+        ->middleware('role_or_permission:superadmin|admin|department_head|admin.panel.access')
         ->name('dashboard.admin');
     Route::livewire('system-settings', SystemSettings::class)
-        ->middleware('permission:system_settings.manage')
+        ->middleware('role_or_permission:superadmin|system_settings.manage')
         ->name('system-settings');
     Route::livewire('academic-year-semester', AcademicYearSemester::class)
-        ->middleware('permission:academic_terms.manage')
+        ->middleware('role_or_permission:superadmin|admin|academic_terms.manage')
         ->name('academic-year-semester');
     Route::livewire('departments', Departments::class)
         ->middleware('permission:departments.manage')
@@ -63,17 +68,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('employees', Employees::class)
         ->middleware('permission:users.employees.manage')
         ->name('employees');
+    Route::livewire('cell-group-leaders', CellGroupLeaders::class)
+        ->middleware('permission:users.cell_group_leaders.manage')
+        ->name('cell-group-leaders');
+    Route::livewire('pastors', Pastors::class)
+        ->middleware('permission:users.pastors.manage')
+        ->name('pastors');
     Route::livewire('department-terminal-access', DepartmentTerminalAccess::class)
         ->middleware('permission:attendance.terminal.assign.department')
         ->name('department-terminal-access');
     Route::livewire('attendance-terminal', AttendanceTerminal::class)
-        ->middleware('permission:attendance_terminal.manage')
+        ->middleware('role_or_permission:superadmin|admin|attendance_terminal.manage|attendance.terminal.use')
         ->name('attendance-terminal');
     Route::livewire('attendance-logs', AttendanceLogs::class)
-        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
+        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department|attendance.logs.view.own')
         ->name('attendance-logs');
     Route::get('attendance-logs/print', AttendanceLogPrintController::class)
-        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
+        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department|attendance.logs.view.own')
         ->name('attendance-logs.print');
 
     Route::livewire('employee/dashboard', EmployeeDashboard::class)
@@ -88,6 +99,28 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('student/attendance', StudentAttendance::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.attendance');
+    Route::livewire('student/fellowships', StudentFellowships::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.fellowships');
+    Route::livewire('student/gratis-hours', StudentGratisHours::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.gratis-hours');
+    Route::livewire('student/renewal', StudentRenewal::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.renewal');
+
+    Route::livewire('portal/employee', EmployeeDashboard::class)
+        ->middleware(['role:employee', 'permission:portal.employee.access'])
+        ->name('portal.employee.dashboard');
+    Route::livewire('portal/employee/attendance', EmployeeAttendance::class)
+        ->middleware(['role:employee', 'permission:portal.employee.access'])
+        ->name('portal.employee.attendance');
+    Route::livewire('portal/student', StudentDashboard::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('portal.student.dashboard');
+    Route::livewire('portal/student/attendance', StudentAttendance::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('portal.student.attendance');
 });
 
 require __DIR__.'/settings.php';

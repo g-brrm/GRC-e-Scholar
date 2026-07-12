@@ -1,0 +1,225 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
+
+class BulkPermissionService
+{
+    /**
+     * Batch sync role permissions with single INSERT and single DELETE queries.
+     *
+     * Wrapped in a database transaction to ensure atomicity: if the INSERT succeeds
+     * but cache clearing or DELETE fails, the entire operation rolls back.
+     *
+     * @param  array<int, int>  $permissionIds
+     * @return array{attached: int, detached: int, total: int}
+     */
+    public function syncRolePermissions(int $roleId, array $permissionIds): array
+    {
+        return DB::transaction(function () use ($roleId, $permissionIds): array {
+            $permissionIds = array_map('intval', $permissionIds);
+            $existingIds = DB::table('role_has_permissions')
+                ->where('role_id', $roleId)
+                ->pluck('permission_id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all();
+
+            $toAttach = array_values(array_diff($permissionIds, $existingIds));
+            $toDetach = array_values(array_diff($existingIds, $permissionIds));
+
+            $attached = 0;
+            $detached = 0;
+
+            if ($toAttach !== []) {
+                $rows = collect($toAttach)
+                    ->map(fn (int $permissionId): array => [
+                        'permission_id' => $permissionId,
+                        'role_id' => $roleId,
+                    ])
+                    ->all();
+
+                DB::table('role_has_permissions')->insertOrIgnore($rows);
+                $attached = count($toAttach);
+            }
+
+            if ($toDetach !== []) {
+                $detached = DB::table('role_has_permissions')
+                    ->where('role_id', $roleId)
+                    ->whereIn('permission_id', $toDetach)
+                    ->delete();
+            }
+
+            $this->clearPermissionCache();
+
+            return [
+                'attached' => $attached,
+                'detached' => $detached,
+                'total' => count($permissionIds),
+            ];
+        });
+    }
+
+    /**
+     * Batch INSERT IGNORE permissions into a role.
+     *
+     * @return int Number of newly attached permissions
+     */
+    public function assignBulkRolePermissions(int $roleId, array $permissionIds): int
+    {
+        $permissionIds = array_map('intval', $permissionIds);
+
+        if ($permissionIds === []) {
+            return 0;
+        }
+
+        $rows = collect($permissionIds)
+            ->map(fn (int $permissionId): array => [
+                'permission_id' => $permissionId,
+                'role_id' => $roleId,
+            ])
+            ->all();
+
+        $attached = DB::table('role_has_permissions')->insertOrIgnore($rows);
+        $this->clearPermissionCache();
+
+        return $attached;
+    }
+
+    /**
+     * Batch DELETE permissions from a role.
+     *
+     * @return int Number of removed permissions
+     */
+    public function removeBulkRolePermissions(int $roleId, array $permissionIds): int
+    {
+        $permissionIds = array_map('intval', $permissionIds);
+
+        if ($permissionIds === []) {
+            return 0;
+        }
+
+        $removed = DB::table('role_has_permissions')
+            ->where('role_id', $roleId)
+            ->whereIn('permission_id', $permissionIds)
+            ->delete();
+
+        $this->clearPermissionCache();
+
+        return $removed;
+    }
+
+    /**
+     * Batch assign roles to a user.
+     *
+     * @return int Number of newly assigned roles
+     */
+    public function assignBulkUserRoles(int $userId, array $roleIds): int
+    {
+        $roleIds = array_map('intval', $roleIds);
+
+        if ($roleIds === []) {
+            return 0;
+        }
+
+        $rows = collect($roleIds)
+            ->map(fn (int $roleId): array => [
+                'role_id' => $roleId,
+                'model_type' => User::class,
+                'model_id' => $userId,
+            ])
+            ->all();
+
+        $assigned = DB::table('model_has_roles')->insertOrIgnore($rows);
+        $this->clearPermissionCache();
+
+        return $assigned;
+    }
+
+    /**
+     * Batch remove roles from a user.
+     *
+     * @return int Number of removed roles
+     */
+    public function removeBulkUserRoles(int $userId, array $roleIds): int
+    {
+        $roleIds = array_map('intval', $roleIds);
+
+        if ($roleIds === []) {
+            return 0;
+        }
+
+        $removed = DB::table('model_has_roles')
+            ->where('model_id', $userId)
+            ->where('model_type', User::class)
+            ->whereIn('role_id', $roleIds)
+            ->delete();
+
+        $this->clearPermissionCache();
+
+        return $removed;
+    }
+
+    /**
+     * Batch assign direct permissions to a user.
+     *
+     * @return int Number of newly assigned permissions
+     */
+    public function assignBulkUserDirectPermissions(int $userId, array $permissionIds): int
+    {
+        $permissionIds = array_map('intval', $permissionIds);
+
+        if ($permissionIds === []) {
+            return 0;
+        }
+
+        $rows = collect($permissionIds)
+            ->map(fn (int $permissionId): array => [
+                'permission_id' => $permissionId,
+                'model_type' => User::class,
+                'model_id' => $userId,
+            ])
+            ->all();
+
+        $assigned = DB::table('model_has_permissions')->insertOrIgnore($rows);
+        $this->clearPermissionCache();
+
+        return $assigned;
+    }
+
+    /**
+     * Batch remove direct permissions from a user.
+     *
+     * @return int Number of removed permissions
+     */
+    public function removeBulkUserDirectPermissions(int $userId, array $permissionIds): int
+    {
+        $permissionIds = array_map('intval', $permissionIds);
+
+        if ($permissionIds === []) {
+            return 0;
+        }
+
+        $removed = DB::table('model_has_permissions')
+            ->where('model_id', $userId)
+            ->where('model_type', User::class)
+            ->whereIn('permission_id', $permissionIds)
+            ->delete();
+
+        $this->clearPermissionCache();
+
+        return $removed;
+    }
+
+    /**
+     * Clear Spatie's permission cache so fresh data is loaded.
+     *
+     * forgetCachedPermissions() has been available since Spatie Permission v3+.
+     */
+    private function clearPermissionCache(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -19,6 +20,7 @@ use Spatie\Permission\Models\Role;
 class Administrators extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithPagination;
 
     private const ADMIN_ROLES = ['superadmin', 'admin', 'department_head'];
@@ -30,6 +32,11 @@ class Administrators extends Component
     public string $statusFilter = 'all';
 
     public string $roleFilter = 'all';
+
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedAdministratorIds = [];
 
     public bool $showAdminModal = false;
 
@@ -47,7 +54,7 @@ class Administrators extends Component
 
     public string $userCode = '';
 
-    public ?int $departmentId = null;
+    public string $departmentId = '';
 
     public string $status = 'active';
 
@@ -61,6 +68,8 @@ class Administrators extends Component
     public bool $showDeleteAdministratorModal = false;
 
     public ?int $pendingDeleteAdministratorId = null;
+
+    public bool $showDeleteSelectedAdministratorsModal = false;
 
     public function mount(): void
     {
@@ -80,6 +89,31 @@ class Administrators extends Component
     public function updatedRoleFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $value): void
+    {
+        $this->selectedAdministratorIds = $value ? $this->currentAdministratorIds() : [];
+    }
+
+    public function updatedSelectedAdministratorIds(): void
+    {
+        $currentIds = $this->currentAdministratorIds();
+        $this->selectedAdministratorIds = array_values(array_intersect($this->selectedAdministratorIds, $currentIds));
+        $this->selectPage = count($currentIds) > 0 && count($this->selectedAdministratorIds) === count($currentIds);
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->statusFilter = 'all';
+        $this->roleFilter = 'all';
+        $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['statusFilter', 'roleFilter'];
     }
 
     public function openCreateModal(): void
@@ -104,7 +138,7 @@ class Administrators extends Component
         $this->lastName = (string) $user->last_name;
         $this->email = (string) ($user->email ?? '');
         $this->userCode = (string) ($user->user_code ?? '');
-        $this->departmentId = $user->department_id;
+        $this->departmentId = $user->department_id === null ? '' : (string) $user->department_id;
         $this->status = (string) ($user->status ?? 'active');
         $this->selectedRoles = $user->roles
             ->pluck('id')
@@ -154,7 +188,7 @@ class Administrators extends Component
             ]))),
             'email' => $this->nullableString($validated['email']),
             'user_code' => trim($validated['userCode']),
-            'department_id' => $validated['departmentId'],
+            'department_id' => filled($validated['departmentId']) ? (int) $validated['departmentId'] : null,
             'status' => $validated['status'],
             'password_decision_required' => false,
             'password_decision_made_at' => now(),
@@ -186,6 +220,36 @@ class Administrators extends Component
 
         $this->closeAdminModal();
         $this->resetPage();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function saveAdministratorPayload(array $payload): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        $userId = (int) ($payload['id'] ?? 0);
+
+        $this->editingUserId = $userId > 0 ? $userId : null;
+        $this->isEditing = $this->editingUserId !== null;
+        $this->firstName = (string) ($payload['firstName'] ?? '');
+        $this->middleName = (string) ($payload['middleName'] ?? '');
+        $this->lastName = (string) ($payload['lastName'] ?? '');
+        $this->email = (string) ($payload['email'] ?? '');
+        $this->userCode = (string) ($payload['userCode'] ?? '');
+        $this->departmentId = filled($payload['departmentId'] ?? null) ? (string) $payload['departmentId'] : '';
+        $this->status = (string) ($payload['status'] ?? 'active');
+        $this->selectedRoles = collect($payload['selectedRoles'] ?? [])
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->filter(static fn (int $value): bool => $value > 0)
+            ->values()
+            ->all();
+        $this->password = (string) ($payload['password'] ?? '');
+        $this->password_confirmation = (string) ($payload['passwordConfirmation'] ?? '');
+
+        $this->showAdminModal = true;
+        $this->saveAdministrator();
     }
 
     public function deleteAdministrator(int $userId): void
@@ -232,6 +296,44 @@ class Administrators extends Component
         }
 
         $this->cancelDeleteAdministrator();
+    }
+
+    public function confirmDeleteSelectedAdministrators(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->selectedAdministratorIds === []) {
+            return;
+        }
+
+        $this->showDeleteSelectedAdministratorsModal = true;
+    }
+
+    public function cancelDeleteSelectedAdministrators(): void
+    {
+        $this->showDeleteSelectedAdministratorsModal = false;
+    }
+
+    public function proceedDeleteSelectedAdministrators(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->selectedAdministratorIds === []) {
+            $this->cancelDeleteSelectedAdministrators();
+
+            return;
+        }
+
+        User::query()
+            ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES))
+            ->whereKey($this->selectedAdministratorIds)
+            ->whereKeyNot(auth()->id())
+            ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
+            ->delete();
+
+        $this->clearSelection();
+        $this->cancelDeleteSelectedAdministrators();
+        $this->resetPage();
     }
 
     public function render(): View
@@ -312,7 +414,7 @@ class Administrators extends Component
         $this->lastName = '';
         $this->email = '';
         $this->userCode = '';
-        $this->departmentId = null;
+        $this->departmentId = '';
         $this->status = 'active';
         $this->selectedRoles = [];
         $this->password = '';
@@ -324,5 +426,23 @@ class Administrators extends Component
         $trimmed = trim($value);
 
         return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function currentAdministratorIds(): array
+    {
+        return $this->administratorsQuery()
+            ->limit($this->perPage)
+            ->pluck('id')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->all();
+    }
+
+    private function clearSelection(): void
+    {
+        $this->selectPage = false;
+        $this->selectedAdministratorIds = [];
     }
 }

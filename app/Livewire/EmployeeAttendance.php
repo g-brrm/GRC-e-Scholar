@@ -32,6 +32,7 @@ class EmployeeAttendance extends Component
                 ->latest('time_in')
                 ->paginate($this->perPage),
             'displayTimezone' => SystemSettings::string('app.display_timezone', 'Asia/Manila'),
+            'tablePollingIntervalSeconds' => SystemSettings::integer('app.table_polling_interval_seconds', 10, 5),
         ]);
     }
 

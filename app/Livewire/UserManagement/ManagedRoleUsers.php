@@ -3,26 +3,32 @@
 namespace App\Livewire\UserManagement;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\Department;
+use App\Models\ImportSession;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\ChunkedImportService;
+use App\Services\RoleUserImportService;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use PhpOffice\PhpSpreadsheet\Reader\Exception as SpreadsheetReaderException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 abstract class ManagedRoleUsers extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithFileUploads;
     use WithPagination;
 
@@ -36,15 +42,52 @@ abstract class ManagedRoleUsers extends Component
 
     public string $termScope = 'current';
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedUserIds = [];
+
     public string $toolbarMessage = '';
 
+    /** @var array<int, string> */
+    public array $importErrors = [];
+
     public bool $showImportModal = false;
+
+    // Chunked import progress tracking
+    public ?string $activeImportSessionUuid = null;
+
+    public string $activeImportStatus = 'idle';
+
+    public int $activeImportTotalChunks = 0;
+
+    public int $activeImportProcessedChunks = 0;
+
+    public int $activeImportTotalRows = 0;
+
+    public int $activeImportCreatedCount = 0;
+
+    public int $activeImportUpdatedCount = 0;
+
+    public int $activeImportSkippedCount = 0;
+
+    public int $activeImportFailedCount = 0;
+
+    /** @var array<int, array{chunk_index: int, status: string, created_count: int, updated_count: int, failed_count: int, errors: array|null}> */
+    public array $chunkStatuses = [];
+
+    /** @var array<int, string> */
+    public array $activeImportErrors = [];
+
+    public bool $showImportProgressModal = false;
 
     public mixed $importFile = null;
 
     public bool $showDeleteUserModal = false;
 
     public ?int $pendingDeleteUserId = null;
+
+    public bool $showDeleteSelectedUsersModal = false;
 
     public bool $showUserModal = false;
 
@@ -62,9 +105,9 @@ abstract class ManagedRoleUsers extends Component
 
     public string $userCode = '';
 
-    public ?int $departmentId = null;
+    public string $departmentId = '';
 
-    public ?int $addedAcademicTermId = null;
+    public string $addedAcademicTermId = '';
 
     public string $status = 'active';
 
@@ -83,7 +126,13 @@ abstract class ManagedRoleUsers extends Component
     public function mount(): void
     {
         $this->ensurePermissionAccess($this->requiredPermission());
-        $this->addedAcademicTermId = AcademicTerm::activeId();
+        $this->addedAcademicTermId = (string) (AcademicTerm::activeId() ?? '');
+
+        if (! $this->canViewAcademicTermFilter()) {
+            $this->termScope = 'current';
+        }
+
+        $this->checkInProgressImport();
     }
 
     public function updatedSearch(): void
@@ -103,7 +152,37 @@ abstract class ManagedRoleUsers extends Component
 
     public function updatedTermScope(): void
     {
+        if (! $this->canViewAcademicTermFilter()) {
+            $this->termScope = 'current';
+        }
+
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $value): void
+    {
+        $this->selectedUserIds = $value ? $this->currentUserIds() : [];
+    }
+
+    public function updatedSelectedUserIds(): void
+    {
+        $currentIds = $this->currentUserIds();
+        $this->selectedUserIds = array_values(array_intersect($this->selectedUserIds, $currentIds));
+        $this->selectPage = count($currentIds) > 0 && count($this->selectedUserIds) === count($currentIds);
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->statusFilter = 'all';
+        $this->departmentFilter = 'all';
+        $this->termScope = 'current';
+        $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['statusFilter', 'departmentFilter', 'termScope'];
     }
 
     public function openCreateModal(): void
@@ -128,8 +207,15 @@ abstract class ManagedRoleUsers extends Component
         $this->lastName = (string) $user->last_name;
         $this->email = (string) ($user->email ?? '');
         $this->userCode = (string) $user->user_code;
-        $this->departmentId = $user->department_id;
-        $this->addedAcademicTermId = $user->added_academic_term_id;
+        $this->departmentId = $user->department_id === null ? '' : (string) $user->department_id;
+
+        // Keep edit modal consistent even when legacy rows only have pivot term history.
+        $fallbackTermId = $user->academicTerms
+            ->sortByDesc(fn (AcademicTerm $term): int => $term->academic_year_start * 10_000 + $term->id)
+            ->first()?->id;
+
+        $selectedAddedTermId = $user->added_academic_term_id ?? $fallbackTermId;
+        $this->addedAcademicTermId = $selectedAddedTermId === null ? '' : (string) $selectedAddedTermId;
         $this->status = (string) ($user->status ?? 'active');
     }
 
@@ -150,6 +236,9 @@ abstract class ManagedRoleUsers extends Component
             ? User::query()->findOrFail($this->editingUserId)
             : new User;
 
+        $departmentId = filled($validated['departmentId']) ? (int) $validated['departmentId'] : null;
+        $addedAcademicTermId = filled($validated['addedAcademicTermId']) ? (int) $validated['addedAcademicTermId'] : null;
+
         $user->fill([
             'first_name' => trim($validated['firstName']),
             'middle_name' => $this->nullableString($validated['middleName']),
@@ -161,8 +250,8 @@ abstract class ManagedRoleUsers extends Component
             ]))),
             'email' => $this->nullableString($validated['email']),
             'user_code' => trim($validated['userCode']),
-            'department_id' => $validated['departmentId'],
-            'added_academic_term_id' => $validated['addedAcademicTermId'],
+            'department_id' => $departmentId,
+            'added_academic_term_id' => $addedAcademicTermId,
             'status' => $validated['status'],
             'password_decision_required' => false,
             'password_decision_made_at' => now(),
@@ -188,16 +277,42 @@ abstract class ManagedRoleUsers extends Component
             $user->assignRole($this->roleName());
         }
 
-        if ($validated['addedAcademicTermId'] !== null) {
+        if ($addedAcademicTermId !== null) {
             $existingTermIds = $user->academicTerms()->pluck('academic_terms.id')->all();
 
-            if (! in_array((int) $validated['addedAcademicTermId'], array_map('intval', $existingTermIds), true)) {
-                $user->academicTerms()->attach($validated['addedAcademicTermId']);
+            if (! in_array($addedAcademicTermId, array_map('intval', $existingTermIds), true)) {
+                $user->academicTerms()->attach($addedAcademicTermId);
             }
         }
 
         $this->closeUserModal();
         $this->resetPage();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function saveUserPayload(array $payload): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        $userId = (int) ($payload['id'] ?? 0);
+
+        $this->editingUserId = $userId > 0 ? $userId : null;
+        $this->isEditing = $this->editingUserId !== null;
+        $this->firstName = (string) ($payload['firstName'] ?? '');
+        $this->middleName = (string) ($payload['middleName'] ?? '');
+        $this->lastName = (string) ($payload['lastName'] ?? '');
+        $this->email = (string) ($payload['email'] ?? '');
+        $this->userCode = (string) ($payload['userCode'] ?? '');
+        $this->departmentId = filled($payload['departmentId'] ?? null) ? (string) $payload['departmentId'] : '';
+        $this->addedAcademicTermId = filled($payload['addedAcademicTermId'] ?? null) ? (string) $payload['addedAcademicTermId'] : '';
+        $this->status = (string) ($payload['status'] ?? 'active');
+        $this->password = (string) ($payload['password'] ?? '');
+        $this->password_confirmation = (string) ($payload['passwordConfirmation'] ?? '');
+
+        $this->showUserModal = true;
+        $this->saveUser();
     }
 
     public function deleteUser(int $userId): void
@@ -233,11 +348,48 @@ abstract class ManagedRoleUsers extends Component
         $this->cancelDeleteUser();
     }
 
+    public function confirmDeleteSelectedUsers(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->selectedUserIds === []) {
+            return;
+        }
+
+        $this->showDeleteSelectedUsersModal = true;
+    }
+
+    public function cancelDeleteSelectedUsers(): void
+    {
+        $this->showDeleteSelectedUsersModal = false;
+    }
+
+    public function proceedDeleteSelectedUsers(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->selectedUserIds === []) {
+            $this->cancelDeleteSelectedUsers();
+
+            return;
+        }
+
+        User::query()
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', $this->roleName()))
+            ->whereKey($this->selectedUserIds)
+            ->delete();
+
+        $this->clearSelection();
+        $this->cancelDeleteSelectedUsers();
+        $this->resetPage();
+    }
+
     public function importUsers(): void
     {
         $this->ensurePermissionAccess($this->requiredPermission());
         $this->resetValidation();
         $this->importFile = null;
+        $this->importErrors = [];
         $this->showImportModal = true;
     }
 
@@ -253,27 +405,150 @@ abstract class ManagedRoleUsers extends Component
         $this->ensurePermissionAccess($this->requiredPermission());
 
         $validated = $this->validate([
-            'importFile' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+            'importFile' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:20480'],
         ]);
 
         /** @var UploadedFile $importFile */
         $importFile = $validated['importFile'];
+        $importService = app(RoleUserImportService::class);
+        $chunkedService = app(ChunkedImportService::class);
 
-        [$headers, $rows] = $this->parseImportCsv($importFile);
-        $summary = $this->importRows($headers, $rows);
+        try {
+            // Quick row count estimate to decide sync vs chunked
+            $estimatedRows = $this->estimateRowCount($importFile);
 
-        $this->storeLatestImportStatus($summary);
-        $this->toolbarMessage = sprintf(
-            'Import finished for %s: %d created, %d updated, %d skipped, %d failed.',
-            strtolower($this->titleLabel()),
-            $summary['created'],
-            $summary['updated'],
-            $summary['skipped'],
-            $summary['failed']
-        );
+            if ($estimatedRows < 200) {
+                // Synchronous import for small files
+                $summary = $importService->import($this->roleName(), $importFile);
 
-        $this->closeImportModal();
-        $this->resetPage();
+                if ($summary['created'] === 0 && $summary['updated'] === 0 && $summary['failed'] > 0 && $summary['skipped'] === 0) {
+                    $this->importErrors = $summary['errors'];
+                    $this->storeLatestImportStatus($summary);
+                    $this->closeImportModal();
+                    $this->resetPage();
+
+                    $this->toolbarMessage = sprintf(
+                        'Import finished for %s: %d created, %d updated, %d skipped, %d failed.',
+                        strtolower($this->titleLabel()),
+                        $summary['created'],
+                        $summary['updated'],
+                        $summary['skipped'],
+                        $summary['failed']
+                    );
+
+                    return;
+                }
+
+                $this->storeLatestImportStatus($summary);
+                $this->importErrors = $summary['errors'];
+                $this->toolbarMessage = sprintf(
+                    'Import finished for %s: %d created, %d updated, %d skipped, %d failed.',
+                    strtolower($this->titleLabel()),
+                    $summary['created'],
+                    $summary['updated'],
+                    $summary['skipped'],
+                    $summary['failed']
+                );
+
+                $this->closeImportModal();
+                $this->resetPage();
+            } else {
+                // Chunked import for large files
+
+                // Warn if using sync queue which can timeout for large imports
+                $queueDriver = config('queue.default');
+                if ($queueDriver === 'sync' && $estimatedRows >= 500) {
+                    logger()->warning(
+                        'Large import queued with sync driver. This may cause request timeout. '.
+                        "Role: {$this->roleName()}, rows: {$estimatedRows}, chunks: ".intval(ceil($estimatedRows / 50))
+                    );
+                }
+
+                $result = $chunkedService->startChunkedImport(
+                    $this->roleName(),
+                    $importFile,
+                    auth()->id(),
+                );
+
+                if ($result['total_chunks'] === 0) {
+                    // No data rows — fall back to sync to get proper error
+                    $importService->import($this->roleName(), $importFile);
+
+                    return;
+                }
+
+                $this->activeImportSessionUuid = $result['session_uuid'];
+                $this->activeImportTotalChunks = $result['total_chunks'];
+                $this->activeImportTotalRows = $result['total_rows'];
+                $this->activeImportProcessedChunks = 0;
+                $this->activeImportCreatedCount = 0;
+                $this->activeImportUpdatedCount = 0;
+                $this->activeImportSkippedCount = 0;
+                $this->activeImportFailedCount = 0;
+                $this->activeImportStatus = 'processing';
+                $this->chunkStatuses = [];
+                $this->activeImportErrors = [];
+
+                $this->showImportModal = false;
+                $this->showImportProgressModal = true;
+
+                // Immediately poll once to populate UI state (important for sync queue / test mode)
+                $this->pollImportProgress();
+
+                // If session already completed (sync queue), set toolbar directly
+                $session = ImportSession::where('session_uuid', $result['session_uuid'])->first();
+                if ($session && $session->status === 'completed') {
+                    $summary = [
+                        'created' => $session->created_count,
+                        'updated' => $session->updated_count,
+                        'skipped' => $session->skipped_count,
+                        'failed' => $session->failed_count,
+                        'errors' => $this->activeImportErrors,
+                        'imported_at' => now()->toDateTimeString(),
+                        'performed_by' => auth()->user()->name ?? 'System',
+                    ];
+                    $this->storeLatestImportStatus($summary);
+                    $this->toolbarMessage = sprintf(
+                        'Import finished for %s: %d created, %d updated, %d skipped, %d failed.',
+                        strtolower($this->titleLabel()),
+                        $session->created_count,
+                        $session->updated_count,
+                        $session->skipped_count,
+                        $session->failed_count
+                    );
+                    $this->closeImportProgressModal();
+                }
+            }
+        } catch (\RuntimeException|SpreadsheetReaderException $exception) {
+            throw ValidationException::withMessages([
+                'importFile' => $exception->getMessage(),
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+            throw ValidationException::withMessages([
+                'importFile' => 'An unexpected error occurred during import: '.$exception->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Estimate row count from file to decide sync vs chunked.
+     * Uses file size as a heuristic. Files < ~100KB are treated as
+     * small (likely < 200 rows) and use synchronous import.
+     * Larger files use chunked background processing.
+     */
+    private function estimateRowCount(UploadedFile $file): int
+    {
+        $size = $file->getSize();
+
+        // Files >= 100KB are treated as large — chunked processing
+        if ($size !== false && $size >= 100 * 1024) {
+            return 500;
+        }
+
+        // Files < 100KB are treated as small — sync processing
+        // We don't need to count actual rows; file size is sufficient
+        return 100;
     }
 
     public function showLatestImportStatus(): void
@@ -298,42 +573,138 @@ abstract class ManagedRoleUsers extends Component
         );
     }
 
+    /**
+     * Poll import progress. Called via wire:poll.
+     */
+    public function pollImportProgress(): void
+    {
+        if ($this->activeImportSessionUuid === null) {
+            return;
+        }
+
+        $session = ImportSession::query()
+            ->where('session_uuid', $this->activeImportSessionUuid)
+            ->with(['chunks' => function ($q) {
+                $q->select('import_session_id', 'chunk_index', 'status', 'created_count', 'updated_count', 'skipped_count', 'failed_count', 'errors')
+                    ->orderBy('chunk_index');
+            }])
+            ->first();
+
+        if (! $session) {
+            return;
+        }
+
+        $this->activeImportProcessedChunks = $session->processed_chunks;
+        $this->activeImportCreatedCount = $session->created_count;
+        $this->activeImportUpdatedCount = $session->updated_count;
+        $this->activeImportSkippedCount = $session->skipped_count;
+        $this->activeImportFailedCount = $session->failed_count;
+
+        $this->chunkStatuses = $session->chunks->map(fn ($chunk) => [
+            'chunk_index' => $chunk->chunk_index,
+            'status' => $chunk->status,
+            'created_count' => $chunk->created_count,
+            'updated_count' => $chunk->updated_count,
+            'skipped_count' => $chunk->skipped_count,
+            'failed_count' => $chunk->failed_count,
+            'errors' => $chunk->errors,
+        ])->all();
+
+        // Collect all errors from chunks
+        $allErrors = [];
+        foreach ($session->chunks as $chunk) {
+            if (! empty($chunk->errors)) {
+                foreach ($chunk->errors as $err) {
+                    $allErrors[] = "Row {$err['row']}, column {$err['column']}: {$err['message']}";
+                }
+            }
+        }
+        $this->activeImportErrors = $allErrors;
+
+        if (in_array($session->status, ['completed', 'failed'], true)) {
+            $this->activeImportStatus = $session->status;
+
+            // Store final status in system setting
+            $summary = [
+                'created' => $session->created_count,
+                'updated' => $session->updated_count,
+                'skipped' => $session->skipped_count,
+                'failed' => $session->failed_count,
+                'errors' => array_slice($allErrors, 0, 50),
+                'imported_at' => now()->toDateTimeString(),
+                'performed_by' => auth()->user()->name ?? 'System',
+            ];
+            $this->storeLatestImportStatus($summary);
+            $this->toolbarMessage = sprintf(
+                'Import finished for %s: %d created, %d updated, %d skipped, %d failed.',
+                strtolower($this->titleLabel()),
+                $session->created_count,
+                $session->updated_count,
+                $session->skipped_count,
+                $session->failed_count
+            );
+        }
+    }
+
+    /**
+     * Check for in-progress session on page load and resume polling.
+     */
+    public function checkInProgressImport(): void
+    {
+        $inProgress = ImportSession::query()
+            ->where('user_id', auth()->id())
+            ->whereIn('status', ['processing'])
+            ->where('created_at', '>', now()->subHours(2))
+            ->latest()
+            ->first();
+
+        if ($inProgress) {
+            $this->activeImportSessionUuid = $inProgress->session_uuid;
+            $this->activeImportTotalChunks = $inProgress->total_chunks;
+            $this->activeImportTotalRows = $inProgress->total_rows;
+            $this->activeImportStatus = 'processing';
+            $this->showImportProgressModal = true;
+
+            // Immediately poll to get current state
+            $this->pollImportProgress();
+        }
+    }
+
+    public function closeImportProgressModal(): void
+    {
+        $this->showImportProgressModal = false;
+        $this->activeImportSessionUuid = null;
+        $this->activeImportStatus = 'idle';
+        $this->chunkStatuses = [];
+        $this->activeImportErrors = [];
+    }
+
+    /**
+     * Computed: whether an import is currently in progress.
+     */
+    public function getIsImportingProperty(): bool
+    {
+        return $this->activeImportSessionUuid !== null
+            && in_array($this->activeImportStatus, ['processing', 'pending'], true);
+    }
+
     public function dismissToolbarMessage(): void
     {
         $this->toolbarMessage = '';
     }
 
-    public function downloadTemplate(): StreamedResponse
+    public function downloadTemplate(): BinaryFileResponse
     {
         $this->ensurePermissionAccess($this->requiredPermission());
 
-        $roleName = $this->roleName();
-        $roleCode = strtoupper(Str::substr($roleName, 0, 3));
-        $fileName = $roleName.'-import-template.csv';
+        return app(RoleUserImportService::class)->downloadExcelTemplate($this->roleName());
+    }
 
-        $headers = ['first_name', 'middle_name', 'last_name', 'email', 'user_code', 'department', 'status', 'password'];
-        $exampleRows = [
-            ['Juan', 'Dela', 'Dela Cruz', $roleName.'.sample1@school.local', $roleCode.'-0001', 'IT Department', 'active', ''],
-            ['Maria', '', 'Santos', $roleName.'.sample2@school.local', $roleCode.'-0002', 'Registrar', 'inactive', ''],
-        ];
+    public function downloadCsvTemplate(): BinaryFileResponse
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
 
-        return response()->streamDownload(function () use ($headers, $exampleRows): void {
-            $stream = fopen('php://output', 'wb');
-
-            if ($stream === false) {
-                return;
-            }
-
-            fputcsv($stream, $headers);
-
-            foreach ($exampleRows as $row) {
-                fputcsv($stream, $row);
-            }
-
-            fclose($stream);
-        }, $fileName, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return app(RoleUserImportService::class)->downloadCsvTemplate($this->roleName());
     }
 
     public function downloadGuide(): StreamedResponse
@@ -344,30 +715,61 @@ abstract class ManagedRoleUsers extends Component
         $roleName = $this->roleName();
         $fileName = $roleName.'-upload-guide.txt';
 
-        $guideLines = [
-            'Upload Guide for '.$roleLabel,
-            '',
-            '1. Accepted file type in this module:',
-            '- CSV (.csv)',
-            '',
-            '2. Required columns:',
-            '- first_name',
-            '- last_name',
-            '- user_code',
-            '',
-            '3. Optional columns:',
-            '- email',
-            '- middle_name',
-            '- department',
-            '- status (active or inactive)',
-            '- password',
-            '',
-            '4. Notes:',
-            '- Keep the first row as headers.',
-            '- Keep user_code unique.',
-            '- Leave password blank if you want system-generated password on manual create.',
-            '- This guide button is for template reference while full import workflow is being migrated.',
-        ];
+        if ($roleName === 'student') {
+            $guideLines = [
+                'Upload Guide for '.$roleLabel,
+                '',
+                '1. Accepted file types:',
+                '- Excel (.xlsx, preferred)',
+                '- Excel 97-2003 (.xls)',
+                '- CSV (.csv)',
+                '',
+                '2. Required columns:',
+                '- STUDENT NUMBER (e.g., 2022-09-00862)',
+                '- Name (format: LASTNAME, FIRSTNAME MIDDLE)',
+                '  Example: DELA CRUZ, JUAN C.',
+                '',
+                '3. Optional columns:',
+                '- Year Level (1ST, 2ND, 3RD, 4TH, 5TH, or EXIT)',
+                '- Course/Program (must match an existing department name exactly)',
+                '- Scholarship Type (e.g., MLALAF, MLALAF-EXTENSION, INSTITUTIONAL)',
+                '',
+                '4. Notes:',
+                '- Keep the first row as headers.',
+                '- The Name column is parsed automatically: "LastName, FirstName MiddleName".',
+                '- Course/Program names must exactly match an existing Department/Course record.',
+                '- Invalid rows report the row number and column name that failed.',
+            ];
+        } else {
+            $guideLines = [
+                'Upload Guide for '.$roleLabel,
+                '',
+                '1. Accepted file types:',
+                '- Excel (.xlsx, preferred)',
+                '- Excel 97-2003 (.xls)',
+                '- CSV (.csv)',
+                '',
+                '2. Required columns:',
+                '- first_name',
+                '- last_name',
+                '- user_code',
+                '',
+                '3. Optional columns:',
+                '- email',
+                '- middle_name',
+                '- department',
+                '- status (active or inactive)',
+                '- password',
+                '',
+                '4. Notes:',
+                '- Keep the first row as headers.',
+                '- The download template includes sample rows and highlights required headers.',
+                '- Keep user_code unique within the file and across existing records.',
+                '- Department names must exactly match an existing department.',
+                '- Invalid rows report the row number and column name that failed.',
+                '- Leave password blank if you want a system-generated password for new users.',
+            ];
+        }
 
         $content = implode(PHP_EOL, $guideLines).PHP_EOL;
 
@@ -382,6 +784,7 @@ abstract class ManagedRoleUsers extends Component
     {
         return view('livewire.user-management.managed-role-users', [
             'records' => $this->filteredQuery()->simplePaginate($this->perPage),
+            'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
             'departmentOptions' => Department::query()->orderBy('name')->pluck('name', 'id')->toArray(),
             'academicTermOptions' => $this->academicTermOptions(),
             'moduleTitle' => $this->titleLabel(),
@@ -424,6 +827,16 @@ abstract class ManagedRoleUsers extends Component
 
     private function applyAcademicTermScope(Builder $query): Builder
     {
+        if (! $this->canViewAcademicTermFilter()) {
+            $termId = AcademicTerm::activeId();
+
+            if ($termId === null) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereHas('academicTerms', fn (Builder $termQuery): Builder => $termQuery->whereKey($termId));
+        }
+
         if ($this->termScope === 'all') {
             return $query;
         }
@@ -499,11 +912,23 @@ abstract class ManagedRoleUsers extends Component
         $this->lastName = '';
         $this->email = '';
         $this->userCode = '';
-        $this->departmentId = null;
-        $this->addedAcademicTermId = AcademicTerm::activeId();
+        $this->departmentId = '';
+        $this->addedAcademicTermId = (string) (AcademicTerm::activeId() ?? '');
         $this->status = 'active';
         $this->password = '';
         $this->password_confirmation = '';
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function currentUserIds(): array
+    {
+        return $this->filteredQuery()
+            ->limit($this->perPage)
+            ->pluck('id')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->all();
     }
 
     private function nullableString(string $value): ?string
@@ -524,213 +949,19 @@ abstract class ManagedRoleUsers extends Component
         return $termId > 0 ? $termId : null;
     }
 
-    /**
-     * @return array{0: array<int, string>, 1: array<int, array{line: int, values: array<int, string>}>}
-     */
-    private function parseImportCsv(UploadedFile $importFile): array
+    private function clearSelection(): void
     {
-        $stream = fopen($importFile->getRealPath(), 'rb');
+        $this->selectPage = false;
+        $this->selectedUserIds = [];
+    }
 
-        if ($stream === false) {
-            throw new \RuntimeException('Unable to read uploaded CSV file.');
-        }
-
-        $rawHeaders = fgetcsv($stream);
-
-        if ($rawHeaders === false || $rawHeaders === [null]) {
-            fclose($stream);
-            throw new \RuntimeException('CSV file is empty.');
-        }
-
-        $headers = collect($rawHeaders)
-            ->map(fn (mixed $header): string => Str::of((string) $header)
-                ->trim()
-                ->lower()
-                ->replace(' ', '_')
-                ->replace('-', '_')
-                ->toString())
-            ->values()
-            ->all();
-
-        $requiredHeaders = ['first_name', 'last_name', 'user_code'];
-
-        foreach ($requiredHeaders as $requiredHeader) {
-            if (! in_array($requiredHeader, $headers, true)) {
-                fclose($stream);
-                throw new \RuntimeException('CSV is missing required header: '.$requiredHeader);
-            }
-        }
-
-        /** @var array<int, array{line: int, values: array<int, string>}> $rows */
-        $rows = [];
-        $lineNumber = 1;
-
-        while (($row = fgetcsv($stream)) !== false) {
-            $lineNumber++;
-
-            $normalizedValues = collect($row)
-                ->map(fn (mixed $value): string => trim((string) $value))
-                ->all();
-
-            if (collect($normalizedValues)->every(fn (string $value): bool => $value === '')) {
-                continue;
-            }
-
-            $rows[] = [
-                'line' => $lineNumber,
-                'values' => $normalizedValues,
-            ];
-        }
-
-        fclose($stream);
-
-        return [$headers, $rows];
+    private function canViewAcademicTermFilter(): bool
+    {
+        return auth()->user()?->hasRole('superadmin') ?? false;
     }
 
     /**
-     * @param  array<int, string>  $headers
-     * @param  array<int, array{line: int, values: array<int, string>}>  $rows
-     * @return array{created: int, updated: int, skipped: int, failed: int}
-     */
-    private function importRows(array $headers, array $rows): array
-    {
-        $summary = [
-            'created' => 0,
-            'updated' => 0,
-            'skipped' => 0,
-            'failed' => 0,
-        ];
-
-        $activeAcademicTermId = AcademicTerm::activeId();
-
-        foreach ($rows as $row) {
-            $lineNumber = $row['line'];
-            $data = $this->rowToAssociativeData($headers, $row['values']);
-
-            $firstName = trim((string) ($data['first_name'] ?? ''));
-            $lastName = trim((string) ($data['last_name'] ?? ''));
-            $userCode = trim((string) ($data['user_code'] ?? ''));
-
-            if ($firstName === '' || $lastName === '' || $userCode === '') {
-                $summary['skipped']++;
-
-                continue;
-            }
-
-            $status = strtolower(trim((string) ($data['status'] ?? 'active')));
-
-            if (! in_array($status, ['active', 'inactive'], true)) {
-                $status = 'active';
-            }
-
-            $email = $this->nullableString((string) ($data['email'] ?? ''));
-            $departmentName = $this->nullableString((string) ($data['department'] ?? ''));
-            $middleName = $this->nullableString((string) ($data['middle_name'] ?? ''));
-            $password = $this->nullableString((string) ($data['password'] ?? ''));
-
-            try {
-                DB::transaction(function () use (
-                    &$summary,
-                    $activeAcademicTermId,
-                    $departmentName,
-                    $email,
-                    $firstName,
-                    $lastName,
-                    $middleName,
-                    $password,
-                    $status,
-                    $userCode
-                ): void {
-                    $user = User::query()->where('user_code', $userCode)->first();
-                    $isNewUser = $user === null;
-
-                    if ($user !== null && ! $user->hasRole($this->roleName())) {
-                        $summary['skipped']++;
-
-                        return;
-                    }
-
-                    $departmentId = $this->resolveDepartmentId($departmentName);
-
-                    if ($user === null) {
-                        $user = new User;
-                        $user->email_verified_at = now();
-                        $summary['created']++;
-                    } else {
-                        $summary['updated']++;
-                    }
-
-                    $user->fill([
-                        'first_name' => $firstName,
-                        'middle_name' => $middleName,
-                        'last_name' => $lastName,
-                        'email' => $email,
-                        'user_code' => $userCode,
-                        'department_id' => $departmentId,
-                        'status' => $status,
-                        'added_academic_term_id' => $activeAcademicTermId,
-                        'password_decision_required' => false,
-                        'password_decision_made_at' => now(),
-                    ]);
-
-                    if ($password !== null) {
-                        $user->password = Hash::make($password);
-                    } elseif ($isNewUser) {
-                        $user->password = Hash::make(UserPasswordGenerator::generate($lastName, $userCode));
-                    }
-
-                    $user->save();
-
-                    if (! $user->hasRole($this->roleName())) {
-                        $user->assignRole($this->roleName());
-                    }
-
-                    if ($activeAcademicTermId !== null) {
-                        $existingTermIds = $user->academicTerms()->pluck('academic_terms.id')->map(fn (mixed $id): int => (int) $id)->all();
-
-                        if (! in_array($activeAcademicTermId, $existingTermIds, true)) {
-                            $user->academicTerms()->attach($activeAcademicTermId);
-                        }
-                    }
-                });
-            } catch (\Throwable) {
-                $summary['failed']++;
-                report(new \RuntimeException('Import row failed at line '.$lineNumber));
-            }
-        }
-
-        return $summary;
-    }
-
-    /**
-     * @param  array<int, string>  $headers
-     * @param  array<int, string>  $values
-     * @return array<string, string>
-     */
-    private function rowToAssociativeData(array $headers, array $values): array
-    {
-        $row = [];
-
-        foreach ($headers as $index => $header) {
-            $row[$header] = $values[$index] ?? '';
-        }
-
-        return $row;
-    }
-
-    private function resolveDepartmentId(?string $departmentName): ?int
-    {
-        if ($departmentName === null) {
-            return null;
-        }
-
-        return Department::query()
-            ->whereRaw('LOWER(name) = ?', [Str::lower($departmentName)])
-            ->value('id');
-    }
-
-    /**
-     * @param  array{created: int, updated: int, skipped: int, failed: int}  $summary
+     * @param  array{created: int, updated: int, skipped: int, failed: int, errors?: array<int, string>}  $summary
      */
     private function storeLatestImportStatus(array $summary): void
     {
@@ -738,7 +969,10 @@ abstract class ManagedRoleUsers extends Component
         $performedBy = auth()->user()?->name ?? 'System';
 
         $payload = [
-            ...$summary,
+            'created' => (int) ($summary['created'] ?? 0),
+            'updated' => (int) ($summary['updated'] ?? 0),
+            'skipped' => (int) ($summary['skipped'] ?? 0),
+            'failed' => (int) ($summary['failed'] ?? 0),
             'performed_by' => $performedBy,
             'imported_at' => now()->format('Y-m-d h:i A'),
         ];

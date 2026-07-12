@@ -2,9 +2,6 @@
 
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
-
-uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -41,6 +38,8 @@ test('superadmin can access all superadmin modules', function () {
         'permissions',
         'students',
         'employees',
+        'cell-group-leaders',
+        'pastors',
         'department-terminal-access',
         'attendance-terminal',
         'attendance-logs',
@@ -64,6 +63,8 @@ test('non superadmin cannot access protected superadmin modules', function () {
         'administrators',
         'students',
         'employees',
+        'cell-group-leaders',
+        'pastors',
         'department-terminal-access',
         'attendance-terminal',
         'attendance-logs',
@@ -109,6 +110,8 @@ test('non superadmin cannot access protected superadmin modules', function () {
         'permissions',
         'students',
         'employees',
+        'cell-group-leaders',
+        'pastors',
         'attendance-terminal',
     ];
 
@@ -128,14 +131,25 @@ test('non superadmin cannot access protected superadmin modules', function () {
         'permissions',
         'students',
         'employees',
+        'cell-group-leaders',
+        'pastors',
         'department-terminal-access',
         'attendance-terminal',
-        'attendance-logs',
     ];
 
     foreach ($protectedRoutes as $routeName) {
         $this->actingAs($employee)
             ->get(route($routeName))
             ->assertForbidden();
+    }
+
+    $employeeAccessibleRoutes = [
+        'attendance-logs',
+    ];
+
+    foreach ($employeeAccessibleRoutes as $routeName) {
+        $this->actingAs($employee)
+            ->get(route($routeName))
+            ->assertOk();
     }
 });

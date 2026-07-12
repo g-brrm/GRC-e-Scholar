@@ -1,12 +1,127 @@
-﻿<div x-data="{
-    showAccessModal: $wire.entangle('showAccessModal'),
-    closeOpenActionMenus() {
-        document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
-            dropdown.removeAttribute('open');
-        });
-    },
-}" class="space-y-6">
-    <div x-effect="if (showAccessModal) { closeOpenActionMenus(); }"></div>
+<div
+    x-data="{
+        showAccessModal: $wire.entangle('showAccessModal'),
+        selectedRoles: $wire.entangle('selectedRoles').live,
+        selectedPermissions: $wire.entangle('selectedPermissions').live,
+        inheritedPermissionIds: $wire.entangle('inheritedPermissionIds').live,
+        rolePermissionMap: @js($rolePermissionMap),
+        permissionGroups: @js($permissionGroups),
+        initialRolesSnapshot: [],
+        initialPermissionsSnapshot: [],
+        closeOpenActionMenus() {
+            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
+                dropdown.removeAttribute('open');
+            });
+        },
+        normalizeRoleSelection() {
+            this.selectedRoles = [...new Set((this.selectedRoles ?? []).map((value) => Number(value)).filter((value) => value > 0))];
+        },
+        normalizePermissionSelection() {
+            this.selectedPermissions = [...new Set((this.selectedPermissions ?? []).map((value) => Number(value)).filter((value) => value > 0))];
+        },
+        refreshInheritedPermissions() {
+            const inherited = new Set();
+
+            (this.selectedRoles ?? []).map((value) => Number(value)).forEach((roleId) => {
+                (this.rolePermissionMap[String(roleId)] ?? []).forEach((permissionId) => inherited.add(Number(permissionId)));
+            });
+
+            this.inheritedPermissionIds = [...inherited];
+        },
+        captureSnapshot() {
+            this.initialRolesSnapshot = [...(this.selectedRoles ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
+            this.initialPermissionsSnapshot = [...(this.selectedPermissions ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
+        },
+        hasPendingChanges() {
+            const currentRoles = [...(this.selectedRoles ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
+            const currentPermissions = [...(this.selectedPermissions ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
+
+            return JSON.stringify(currentRoles) !== JSON.stringify(this.initialRolesSnapshot)
+                || JSON.stringify(currentPermissions) !== JSON.stringify(this.initialPermissionsSnapshot);
+        },
+        attemptCloseAccessModal() {
+            if (this.hasPendingChanges() && ! confirm('Discard unsaved access changes?')) {
+                return;
+            }
+
+            this.showAccessModal = false;
+            this.$wire.closeAccessModal();
+        },
+        isInherited(permissionId) {
+            return (this.inheritedPermissionIds ?? []).map((value) => Number(value)).includes(Number(permissionId));
+        },
+        isChecked(permissionId) {
+            const id = Number(permissionId);
+
+            return this.isInherited(id) || (this.selectedPermissions ?? []).map((value) => Number(value)).includes(id);
+        },
+        groupIds(groupKey) {
+            return (this.permissionGroups.find((group) => group.key === groupKey)?.ids ?? []).map((value) => Number(value));
+        },
+        eligibleGroupIds(groupKey) {
+            return this.groupIds(groupKey).filter((permissionId) => ! this.isInherited(permissionId));
+        },
+        setGroup(groupKey, shouldSelect) {
+            const ids = this.eligibleGroupIds(groupKey);
+            const selected = new Set((this.selectedPermissions ?? []).map((value) => Number(value)));
+
+            ids.forEach((permissionId) => {
+                if (shouldSelect) {
+                    selected.add(permissionId);
+                } else {
+                    selected.delete(permissionId);
+                }
+            });
+
+            this.selectedPermissions = [...selected];
+            this.normalizePermissionSelection();
+        },
+        setAllDirectPermissions(shouldSelect) {
+            const allDirectIds = this.permissionGroups
+                .flatMap((group) => group.ids.map((value) => Number(value)))
+                .filter((permissionId) => ! this.isInherited(permissionId));
+
+            if (! shouldSelect) {
+                this.selectedPermissions = (this.selectedPermissions ?? [])
+                    .map((value) => Number(value))
+                    .filter((permissionId) => this.isInherited(permissionId));
+
+                return;
+            }
+
+            const selected = new Set((this.selectedPermissions ?? []).map((value) => Number(value)));
+            allDirectIds.forEach((permissionId) => selected.add(permissionId));
+            this.selectedPermissions = [...selected];
+            this.normalizePermissionSelection();
+        },
+        selectedCount(groupKey = null) {
+            if (groupKey === null) {
+                return this.permissionGroups
+                    .flatMap((group) => group.ids)
+                    .filter((permissionId) => this.isChecked(permissionId))
+                    .length;
+            }
+
+            return this.groupIds(groupKey).filter((permissionId) => this.isChecked(permissionId)).length;
+        },
+        init() {
+            this.$watch('selectedRoles', () => {
+                this.normalizeRoleSelection();
+                this.refreshInheritedPermissions();
+            });
+
+            this.$watch('selectedPermissions', () => this.normalizePermissionSelection());
+
+            this.$watch('showAccessModal', (value) => {
+                if (value) {
+                    this.refreshInheritedPermissions();
+                    this.captureSnapshot();
+                }
+            });
+        },
+    }"
+    class="space-y-6"
+>
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>User Access</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -50,6 +165,9 @@
                 :value="$roleFilter"
                 :options="collect(['all' => 'All Roles'])->merge($roleFilterOptions)->all()"
             />
+            <div class="md:col-span-3">
+                <button type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800" wire:click="clearFilters">Clear Filters</button>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -63,6 +181,7 @@
                         <th class="px-4 py-3 text-left">Status</th>
                         <th class="px-4 py-3 text-left">Roles</th>
                         <th class="px-4 py-3 text-left">Direct Permissions</th>
+                        <th class="px-4 py-3 text-left">Updated</th>
                         <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
                     </tr>
                 </thead>
@@ -97,6 +216,7 @@
                                 </div>
                             </td>
                             <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $user->permissions_count }}</td>
+                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ optional($user->updated_at)->format('M d, Y h:i A') ?? '-' }}</td>
                             <td class="px-4 py-3">
                                 <details class="table-action-dropdown" name="user-access-actions">
                                     <summary class="table-action-trigger">
@@ -106,7 +226,12 @@
                                         </svg>
                                     </summary>
                                     <div class="table-action-menu">
-                                        <button type="button" class="table-action-item table-action-item-info" x-on:click="closeOpenActionMenus(); $el.closest('details.table-action-dropdown')?.removeAttribute('open'); showAccessModal = true" wire:click="openEditModal({{ $user->id }})">
+                                        <button
+                                            type="button"
+                                            class="table-action-item table-action-item-info"
+                                            x-on:click="showAccessModal = true; closeOpenActionMenus()"
+                                            wire:click="openEditModal({{ $user->id }})"
+                                        >
                                             <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                             </svg>
@@ -118,7 +243,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No users found.</td>
+                            <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No users found.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -134,10 +259,10 @@
             <div class="w-full max-w-6xl rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
                 <div class="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Edit User Access</h3>
-                    <button class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showAccessModal = false" wire:click="closeAccessModal">&times;</button>
+                    <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="attemptCloseAccessModal()">&times;</button>
                 </div>
 
-                <form wire:submit="saveAccess" class="space-y-4 px-5 py-4">
+                <form wire:submit.prevent="saveAccess" class="space-y-4 px-5 py-4">
                     <div class="grid gap-4 rounded-xl border border-zinc-200 p-4 md:grid-cols-2 dark:border-zinc-700">
                         <div>
                             <p class="text-xs uppercase tracking-wide text-zinc-500">Name</p>
@@ -163,11 +288,16 @@
 
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
-                            <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Roles</p>
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Roles</p>
+                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Inherited permissions auto-check below when you change roles.</p>
+                                </div>
+                            </div>
                             <div class="mt-2 grid max-h-72 gap-2 overflow-auto rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
                                 @foreach ($roleOptions as $roleId => $roleName)
-                                    <label class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">
-                                        <input type="checkbox" value="{{ $roleId }}" wire:model="selectedRoles" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                                    <label class="grc-permission-option">
+                                        <input type="checkbox" value="{{ $roleId }}" x-model="selectedRoles" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
                                         <span>{{ $roleName }}</span>
                                     </label>
                                 @endforeach
@@ -177,13 +307,49 @@
                         </div>
 
                         <div>
-                            <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Direct Permissions</p>
-                            <div class="mt-2 grid max-h-72 gap-2 overflow-auto rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
-                                @foreach ($permissionOptions as $permissionId => $permissionName)
-                                    <label class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">
-                                        <input type="checkbox" value="{{ $permissionId }}" wire:model="selectedPermissions" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                                        <span>{{ $permissionName }}</span>
-                                    </label>
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Effective Permissions</p>
+                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Locked items come from roles. Direct toggles only affect extra user-specific grants.</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" class="grc-matrix-toolbar-button" x-on:click="setAllDirectPermissions(true)" wire:click="selectAllDirectPermissions">Select All</button>
+                                    <button type="button" class="grc-matrix-toolbar-button" x-on:click="setAllDirectPermissions(false)" wire:click="clearAllDirectPermissions">Unselect All</button>
+                                </div>
+                            </div>
+                            <div class="mt-3 space-y-3">
+                                @foreach ($permissionGroups as $group)
+                                    <section class="grc-permission-group-card">
+                                        <div class="flex flex-col gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+                                            <div>
+                                                <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $group['label'] }}</p>
+                                                <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                                                    <span x-text="selectedCount('{{ $group['key'] }}')"></span> / {{ count($group['ids']) }} effective
+                                                </p>
+                                            </div>
+                                            <div class="flex items-center gap-2">
+                                                <button type="button" class="grc-matrix-toolbar-button" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectDirectPermissionGroup('{{ $group['key'] }}')">Select All</button>
+                                                <button type="button" class="grc-matrix-toolbar-button" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="clearDirectPermissionGroup('{{ $group['key'] }}')">Unselect All</button>
+                                            </div>
+                                        </div>
+                                        <div class="grid gap-2 px-4 py-4 md:grid-cols-2">
+                                            @foreach ($group['permissions'] as $permission)
+                                                <label class="grc-permission-option" :class="{ 'is-inherited': isInherited({{ $permission['id'] }}) }">
+                                                    <input
+                                                        type="checkbox"
+                                                        value="{{ $permission['id'] }}"
+                                                        x-model="selectedPermissions"
+                                                        :checked="isChecked({{ $permission['id'] }})"
+                                                        :disabled="isInherited({{ $permission['id'] }})"
+                                                        x-on:change="normalizePermissionSelection()"
+                                                        class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500"
+                                                    >
+                                                    <span>{{ $permission['name'] }}</span>
+                                                    <span x-show="isInherited({{ $permission['id'] }})" x-cloak class="grc-permission-pill">Role</span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    </section>
                                 @endforeach
                             </div>
                             @error('selectedPermissions.*') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
@@ -191,7 +357,7 @@
                     </div>
 
                     <div class="flex items-center justify-end gap-2">
-                        <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showAccessModal = false" wire:click="closeAccessModal">Cancel</button>
+                        <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="attemptCloseAccessModal()">Cancel</button>
                         <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400">
                             <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7l8-4Z" />
@@ -204,4 +370,5 @@
             </div>
     </div>
 </div>
+
 

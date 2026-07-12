@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Support\SystemSettings as SystemSettingsStore;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
@@ -12,6 +13,7 @@ use Livewire\Component;
 class SystemSettings extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
 
     public string $displayTimezone = 'Asia/Manila';
 
@@ -87,6 +89,11 @@ class SystemSettings extends Component
     public function dismissNotice(): void
     {
         $this->notice = null;
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['displayTimezone'];
     }
 
     public function render(): View

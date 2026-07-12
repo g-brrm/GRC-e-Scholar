@@ -30,43 +30,22 @@
 
         <div class="max-w-sm space-y-2">
             <label class="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">Academic Year & Semester</label>
-            <div x-data="{ open: false }" class="relative">
-                <button
-                    type="button"
-                    @click="open = !open"
-                    @keydown.escape.window="open = false"
-                    class="group flex h-10 w-full items-center justify-between rounded-xl border border-zinc-300 bg-white px-3 text-left shadow-sm transition hover:border-zinc-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
-                    :class="open ? 'ring-2 ring-sky-500/25 border-sky-500' : ''"
-                    aria-haspopup="listbox"
-                    :aria-expanded="open"
-                >
+            <details class="group relative">
+                <summary class="group flex h-10 w-full list-none items-center justify-between rounded-xl border border-zinc-300 bg-white px-3 text-left shadow-sm transition hover:border-zinc-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600">
                     <span class="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
                         {{ $selectedTermLabel }}
                     </span>
-                    <span class="ml-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500/70 transition group-hover:text-zinc-700 dark:text-zinc-400/70 dark:group-hover:text-zinc-200" :class="open ? 'text-zinc-700 dark:text-zinc-200' : ''">
-                        <svg
-                            aria-hidden="true"
-                            class="h-4 w-4 transition-transform duration-150"
-                            :class="open ? 'rotate-180' : ''"
-                            viewBox="0 0 20 20"
-                            fill="none"
-                        >
+                    <span class="ml-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500/70 transition group-hover:text-zinc-700 dark:text-zinc-400/70 dark:group-hover:text-zinc-200">
+                        <svg aria-hidden="true" class="h-4 w-4 transition-transform duration-150 group-open:rotate-180" viewBox="0 0 20 20" fill="none">
                             <path d="M6 8l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                         </svg>
                     </span>
-                </button>
+                </summary>
 
-                <div
-                    x-show="open"
-                    x-transition.origin.top
-                    @click.outside="open = false"
-                    class="absolute z-20 mt-2 w-full rounded-xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
-                    role="listbox"
-                    style="display: none;"
-                >
+                <div class="absolute z-20 mt-2 w-full rounded-xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900" role="listbox">
                     <button
                         type="button"
-                        @click="$wire.set('termScope', 'active'); open = false"
+                        wire:click="$set('termScope', 'active')"
                         class="term-option term-option-primary"
                         data-selected="{{ $termScope === 'active' ? 'true' : 'false' }}"
                     >
@@ -80,7 +59,7 @@
 
                     <button
                         type="button"
-                        @click="$wire.set('termScope', 'all'); open = false"
+                        wire:click="$set('termScope', 'all')"
                         class="term-option term-option-muted mt-1"
                         data-selected="{{ $termScope === 'all' ? 'true' : 'false' }}"
                     >
@@ -95,7 +74,7 @@
                     @foreach ($academicTerms as $term)
                         <button
                             type="button"
-                            @click="$wire.set('termScope', 'term:{{ $term['id'] }}'); open = false"
+                            wire:click="$set('termScope', 'term:{{ $term['id'] }}')"
                             class="term-option term-option-primary mt-1"
                             data-selected="{{ $termScope === 'term:'.$term['id'] ? 'true' : 'false' }}"
                             wire:key="term-option-{{ $term['id'] }}"
@@ -112,7 +91,7 @@
                         </button>
                     @endforeach
                 </div>
-            </div>
+            </details>
         </div>
 
         <h2 class="text-2xl font-bold text-zinc-900 dark:text-white">Dashboard Overview</h2>

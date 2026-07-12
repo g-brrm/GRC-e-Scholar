@@ -1,94 +1,150 @@
-@php
-    $timezone = $this->displayTimezone();
-    $statusLabel = trim((string) ($todayLog?->status ?? ''));
+@php use App\Enums\StudentStatus; @endphp
 
-    if ($statusLabel === '') {
-        $statusLabel = match (true) {
-            (bool) $todayLog?->time_out => 'Completed',
-            (bool) $todayLog?->time_in => 'In Progress',
-            default => 'No attendance yet',
-        };
-    }
+<div>
+    {{-- Breadcrumb --}}
+    <div class="flex items-center gap-2 text-sm text-zinc-400">
+        <span>Student</span>
+        <flux:icon.chevron-right class="size-4" />
+        <span class="text-zinc-900 dark:text-zinc-100">Dashboard</span>
+    </div>
 
-    $statusKey = \Illuminate\Support\Str::of($statusLabel)->lower()->toString();
-    $statusClass = match (true) {
-        \Illuminate\Support\Str::contains($statusKey, ['absent', 'invalid', 'missing', 'no time']) => 'grc-status-inactive',
-        \Illuminate\Support\Str::contains($statusKey, ['late', 'undertime']) => 'grc-status-inactive',
-        \Illuminate\Support\Str::contains($statusKey, ['progress']) => 'grc-status-neutral',
-        default => 'grc-status-active',
-    };
+    <div class="mt-4">
+        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Student Dashboard</h1>
+        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Your compliance summary for {{ $currentTermLabel ?? 'Current Term' }}</p>
+    </div>
 
-    $todayDuration = '--';
-    if ($todayLog?->time_in && $todayLog?->time_out) {
-        $minutes = $todayLog->time_in->diffInMinutes($todayLog->time_out);
-        $todayDuration = sprintf('%dh %02dm', intdiv($minutes, 60), $minutes % 60);
-    } elseif ($todayLog?->time_in) {
-        $todayDuration = 'In progress';
-    }
+    {{-- Compliance Status Cards --}}
+    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {{-- Gratis Hours Card --}}
+        <flux:card class="p-5">
+            <div class="flex items-start justify-between">
+                <div class="flex items-center gap-2">
+                    <flux:icon.clock class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours</span>
+                </div>
+                <flux:badge :color="StudentStatus::fromOrDefault($gratisStatus ?? 'not_started')->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($gratisStatus ?? 'not_started')->label() }}</flux:badge>
+            </div>
+            <div class="mt-4">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $totalGratisHours ?? 0 }}</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 40 hrs required</span>
+                </div>
+                <div class="mt-2 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div class="h-2 rounded-full {{ StudentStatus::fromOrDefault($gratisStatus ?? 'not_started')->progressColor() }}" style="width: {{ min(100, (($totalGratisHours ?? 0) / 40) * 100) }}%"></div>
+                </div>
+            </div>
+        </flux:card>
 
-    $latestTimestamp = $latestLog?->time_out ?? $latestLog?->time_in;
-@endphp
+        {{-- Fellowship Attendance Card --}}
+        <flux:card class="p-5">
+            <div class="flex items-start justify-between">
+                <div class="flex items-center gap-2">
+                    <flux:icon.user-group class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship</span>
+                </div>
+                <flux:badge :color="StudentStatus::fromOrDefault($fellowshipStatus ?? 'not_started')->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($fellowshipStatus ?? 'not_started')->label() }}</flux:badge>
+            </div>
+            <div class="mt-4">
+                @php $fellowshipPct = ($totalFellowshipEvents ?? 0) > 0 ? (($fellowshipAttended ?? 0) / ($totalFellowshipEvents ?? 1)) * 100 : 0; @endphp
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $fellowshipAttended ?? 0 }}/{{ $totalFellowshipEvents ?? 0 }}</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ number_format($fellowshipPct, 0) }}% attended</span>
+                </div>
+                <div class="mt-2 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div class="h-2 rounded-full {{ StudentStatus::fromOrDefault($fellowshipStatus ?? 'not_started')->progressColor() }}" style="width: {{ min(100, $fellowshipPct) }}%"></div>
+                </div>
+            </div>
+        </flux:card>
 
-<div class="space-y-6" wire:poll.visible.120s="refreshDashboard">
-    <div>
-        <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Student Dashboard</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Attendance summary and latest activity.</p>
+        {{-- Caregroup Attendance Card --}}
+        <flux:card class="p-5">
+            <div class="flex items-start justify-between">
+                <div class="flex items-center gap-2">
+                    <flux:icon.heart class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Caregroup</span>
+                </div>
+                <flux:badge :color="StudentStatus::fromOrDefault($caregroupStatus ?? 'not_started')->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($caregroupStatus ?? 'not_started')->label() }}</flux:badge>
+            </div>
+            <div class="mt-4">
+                @php $caregroupPct = ($totalCaregroupMeetings ?? 0) > 0 ? (($caregroupAttended ?? 0) / ($totalCaregroupMeetings ?? 1)) * 100 : 0; @endphp
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $caregroupAttended ?? 0 }}/{{ $totalCaregroupMeetings ?? 0 }}</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ number_format($caregroupPct, 0) }}% attended</span>
+                </div>
+                <div class="mt-2 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div class="h-2 rounded-full {{ StudentStatus::fromOrDefault($caregroupStatus ?? 'not_started')->progressColor() }}" style="width: {{ min(100, $caregroupPct) }}%"></div>
+                </div>
+            </div>
+        </flux:card>
+
+        {{-- Devotion Notebook Card --}}
+        <flux:card class="p-5">
+            <div class="flex items-start justify-between">
+                <div class="flex items-center gap-2">
+                    <flux:icon.book-open class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Devotion Notebook</span>
+                </div>
+                <flux:badge :color="StudentStatus::fromOrDefault($devotionStatus ?? 'not_started')->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($devotionStatus ?? 'not_started')->label() }}</flux:badge>
+            </div>
+            <div class="mt-4">
+                <p class="text-sm text-zinc-600 dark:text-zinc-300">{{ $devotionStatusDescription ?? 'No submission yet.' }}</p>
+            </div>
+        </flux:card>
+
+        {{-- Grade Slip Card --}}
+        <flux:card class="p-5">
+            <div class="flex items-start justify-between">
+                <div class="flex items-center gap-2">
+                    <flux:icon.academic-cap class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Grade Slip</span>
+                </div>
+                <flux:badge :color="StudentStatus::fromOrDefault($gradeSlipStatus ?? 'not_started')->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($gradeSlipStatus ?? 'not_started')->label() }}</flux:badge>
+            </div>
+            <div class="mt-4">
+                <p class="text-sm text-zinc-600 dark:text-zinc-300">{{ $gradeSlipStatusDescription ?? 'No submission yet.' }}</p>
+            </div>
+        </flux:card>
+    </div>
+
+    {{-- Upcoming Fellowship Schedules --}}
+    <div class="mt-8">
+        <h2 class="text-lg font-bold text-zinc-900 dark:text-white">Upcoming Fellowship Schedules</h2>
+        <div class="mt-3 space-y-2">
+            @forelse (($upcomingFellowshipSchedules ?? []) as $schedule)
+                <flux:card class="flex items-center justify-between p-4">
+                    <div class="flex items-center gap-3">
+                        <flux:icon.calendar class="size-5 text-zinc-500 dark:text-zinc-400" />
+                        <div>
+                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $schedule->title }}</p>
+                            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                                {{ \Carbon\Carbon::parse($schedule->scheduled_date)->format('M d, Y') }}
+                                @if ($schedule->start_time) &bull; {{ \Carbon\Carbon::parse($schedule->start_time)->format('g:i A') }} @endif
+                                @if ($schedule->location) &bull; {{ $schedule->location }} @endif
+                            </p>
+                        </div>
+                    </div>
+                </flux:card>
+            @empty
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">No upcoming fellowship schedules.</p>
+            @endforelse
         </div>
     </div>
 
-    <section class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">Today Status</p>
-                <h2 class="mt-1 text-2xl font-semibold text-zinc-900 dark:text-zinc-100">{{ $statusLabel }}</h2>
+    {{-- Renewal Eligibility --}}
+    <div x-cloak x-show="$wire.isEligibleForRenewal" class="mt-8">
+        <flux:card class="border-teal-500/30 bg-teal-500/5 p-5 dark:border-teal-400/20 dark:bg-teal-400/5">
+            <div class="flex items-center gap-3">
+                <flux:icon.sparkles class="size-6 text-teal-600 dark:text-teal-400" />
+                <div>
+                    <h3 class="text-base font-bold text-teal-800 dark:text-teal-200">You are eligible for renewal!</h3>
+                    <p class="mt-1 text-sm text-teal-600 dark:text-teal-300">All requirements are satisfied. You may now submit your renewal application.</p>
+                </div>
             </div>
-            <span class="grc-status-badge {{ $statusClass }}">
-                @if ($statusClass === 'grc-status-active')
-                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                    </svg>
-                @elseif ($statusClass === 'grc-status-inactive')
-                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                    </svg>
-                @endif
-                {{ $statusLabel }}
-            </span>
-        </div>
-        <div class="mt-4 grid gap-4 md:grid-cols-3">
-            <article class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-950">
-                <p class="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Time In</p>
-                <p class="mt-1 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                    {{ $todayLog?->time_in?->copy()->setTimezone($timezone)->format('h:i:s A') ?? '--:--:--' }}
-                </p>
-            </article>
-            <article class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-950">
-                <p class="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Time Out</p>
-                <p class="mt-1 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                    {{ $todayLog?->time_out?->copy()->setTimezone($timezone)->format('h:i:s A') ?? '--:--:--' }}
-                </p>
-            </article>
-            <article class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-950">
-                <p class="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Today Duration</p>
-                <p class="mt-1 text-lg font-semibold text-zinc-900 dark:text-zinc-100">{{ $todayDuration }}</p>
-            </article>
-        </div>
-    </section>
-
-    <div class="grid gap-4 md:grid-cols-2">
-        <article class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Total Attendance Days</p>
-            <p class="mt-2 text-3xl font-bold text-zinc-900 dark:text-zinc-100">{{ number_format($totalAttendanceDays) }}</p>
-        </article>
-        <article class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Latest Activity</p>
-            <p class="mt-2 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {{ $latestLog?->log_date?->format('M d, Y') ?? 'No logs yet' }}
-            </p>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                {{ $latestTimestamp?->copy()->setTimezone($timezone)->format('h:i:s A') ?? '--:--:--' }}
-            </p>
-        </article>
+            <div class="mt-4">
+                <flux:button variant="primary" href="{{ route('student.renewal') }}" wire:navigate>
+                    Proceed to Renewal
+                </flux:button>
+            </div>
+        </flux:card>
     </div>
 </div>

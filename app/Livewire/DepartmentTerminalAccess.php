@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
 use App\Support\SystemSettings;
@@ -16,6 +17,7 @@ use Livewire\WithPagination;
 class DepartmentTerminalAccess extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithPagination;
 
     private const DEFAULT_DEPARTMENT_DELEGATE_LIMIT = 2;
@@ -72,6 +74,11 @@ class DepartmentTerminalAccess extends Component
         $this->departmentFilter = 'all';
         $this->accessFilter = 'all';
         $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['statusFilter', 'departmentFilter', 'accessFilter'];
     }
 
     public function dismissNotice(): void
@@ -172,12 +179,25 @@ class DepartmentTerminalAccess extends Component
         $this->cancelAccessConfirmation();
     }
 
+    public function proceedAccessPayload(int $userId, string $action): void
+    {
+        $this->ensurePermissionAccess('attendance.terminal.assign.department');
+
+        $this->pendingAccessUserId = $userId;
+        $this->pendingAccessAction = $action;
+        $this->showAccessConfirmationModal = true;
+        $this->proceedAccessConfirmation();
+    }
+
     public function render(): View
     {
         return view('livewire.department-terminal-access', [
             'records' => $this->employeesQuery()->simplePaginate($this->perPage),
+            'canViewAllDepartments' => $this->canViewAllDepartments(),
             'departmentOptions' => $this->departmentOptions(),
             'departmentDelegateLimit' => $this->departmentDelegateLimit(),
+            'delegateCapLabel' => $this->delegateCapLabel(),
+            'isDepartmentDelegateCapReached' => $this->isDepartmentDelegateCapReached(),
         ]);
     }
 
@@ -327,6 +347,48 @@ class DepartmentTerminalAccess extends Component
             ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'employee'))
             ->whereHas('permissions', fn (Builder $permissionQuery): Builder => $permissionQuery->where('name', 'attendance.terminal.use'))
             ->count();
+    }
+
+    private function delegateCapLabel(): string
+    {
+        $limit = $this->departmentDelegateLimit();
+        $departmentId = $this->resolveScopedDepartmentId();
+
+        if ($departmentId === null) {
+            return "Delegates: 0/{$limit}";
+        }
+
+        $currentCount = $this->currentDepartmentDelegateCount($departmentId);
+        $departmentName = Department::query()->whereKey($departmentId)->value('name') ?: 'Department';
+
+        return "{$departmentName} Delegates: {$currentCount}/{$limit}";
+    }
+
+    private function isDepartmentDelegateCapReached(): bool
+    {
+        $departmentId = $this->resolveScopedDepartmentId();
+
+        if ($departmentId === null) {
+            return false;
+        }
+
+        return $this->currentDepartmentDelegateCount($departmentId) >= $this->departmentDelegateLimit();
+    }
+
+    private function resolveScopedDepartmentId(): ?int
+    {
+        $authUser = auth()->user();
+        $selectedDepartmentId = (int) (($this->departmentFilter !== 'all' ? $this->departmentFilter : null) ?: 0);
+
+        if ($selectedDepartmentId > 0 && $this->canViewAllDepartments()) {
+            return $selectedDepartmentId;
+        }
+
+        if ($authUser?->department_id !== null) {
+            return (int) $authUser->department_id;
+        }
+
+        return null;
     }
 
     private function flashNotice(string $type, string $message): void

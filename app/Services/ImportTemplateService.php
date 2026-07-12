@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Services;
+
+use App\Exports\ImportTemplateExport;
+use Illuminate\Support\Str;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class ImportTemplateService
+{
+    /**
+     * @var array<int, string>
+     */
+    public const GENERAL_REQUIRED_HEADERS = ['first_name', 'last_name', 'user_code'];
+
+    /**
+     * @var array<int, string>
+     */
+    public const GENERAL_OPTIONAL_HEADERS = ['middle_name', 'email', 'department', 'status', 'password'];
+
+    /**
+     * @var array<int, string>
+     */
+    public const STUDENT_REQUIRED_HEADERS = ['student_number', 'name'];
+
+    /**
+     * @var array<int, string>
+     */
+    public const STUDENT_OPTIONAL_HEADERS = ['year_level', 'course_program', 'scholarship_type'];
+
+    /**
+     * @return array<int, string>
+     */
+    public function templateHeaders(?string $context = null): array
+    {
+        if ($context === 'student') {
+            return [...self::STUDENT_REQUIRED_HEADERS, ...self::STUDENT_OPTIONAL_HEADERS];
+        }
+
+        return [...self::GENERAL_REQUIRED_HEADERS, ...self::GENERAL_OPTIONAL_HEADERS];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function requiredHeaders(?string $context = null): array
+    {
+        if ($context === 'student') {
+            return self::STUDENT_REQUIRED_HEADERS;
+        }
+
+        return self::GENERAL_REQUIRED_HEADERS;
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     */
+    public function templateRows(?string $context = null): array
+    {
+        $prefix = $context !== null
+            ? strtoupper(Str::substr($context, 0, 3))
+            : 'USR';
+
+        if ($context === 'student') {
+            // Order matches student headers: student_number, name, year_level, course_program, scholarship_type
+            return [
+                ['2025-01-00001', 'DELA CRUZ, JUAN C.', '1ST', 'BS-IT', 'MLALAF'],
+                ['2025-01-00002', 'SANTOS, MARIA', '2ND', 'BEED', 'MLALAF-EXTENSION'],
+            ];
+        }
+
+        // Order matches general headers: first_name, last_name, user_code, middle_name, email, department, status, password
+        return [
+            ['Juan', 'Dela Cruz', $prefix.'-0001', 'Dela', 'sample.'.$prefix.'.1@school.local', 'IT Department', 'active', ''],
+            ['Maria', 'Santos', $prefix.'-0002', '', 'sample.'.$prefix.'.2@school.local', 'Registrar', 'inactive', ''],
+        ];
+    }
+
+    public function templateExport(?string $context = null): ImportTemplateExport
+    {
+        return new ImportTemplateExport(
+            $this->templateHeaders($context),
+            $this->requiredHeaders($context),
+            $this->templateRows($context),
+        );
+    }
+
+    public function downloadExcelTemplate(string $filename, ?string $context = null): BinaryFileResponse
+    {
+        $extension = str_ends_with(strtolower($filename), '.xlsx') ? '' : '.xlsx';
+
+        return Excel::download(
+            $this->templateExport($context),
+            $filename.$extension,
+        );
+    }
+
+    public function downloadCsvTemplate(string $filename, ?string $context = null): BinaryFileResponse
+    {
+        $extension = str_ends_with(strtolower($filename), '.csv') ? '' : '.csv';
+
+        return Excel::download(
+            $this->templateExport($context),
+            $filename.$extension,
+            \Maatwebsite\Excel\Excel::CSV
+        );
+    }
+}

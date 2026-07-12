@@ -2,9 +2,6 @@
 
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
-
-uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);

@@ -1,12 +1,10 @@
 <?php
 
 use App\Models\AttendanceLog;
+use App\Models\Department;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
-
-uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -79,6 +77,17 @@ test('employee can access starter dashboard and attendance pages', function (): 
         ->assertSee('Personal attendance history');
 });
 
+test('employee dashboard hides my qr and my attendance shortcut modules for scanner flow', function (): void {
+    $employee = createEmployeePortalUser('Scanner Employee', 'EMP-1010', 'scanner.employee@grc-attendance.local');
+    $employee->givePermissionTo('attendance.terminal.use');
+
+    $this->actingAs($employee)
+        ->get(route('employee.dashboard'))
+        ->assertOk()
+        ->assertDontSee('My QR Code')
+        ->assertDontSee('My Attendance');
+});
+
 test('non employee user cannot access employee starter routes', function (): void {
     $admin = User::factory()->create([
         'first_name' => 'Portal',
@@ -117,6 +126,59 @@ test('employee visiting dashboard route is redirected to employee portal', funct
     $this->actingAs($employee)
         ->get(route('dashboard'))
         ->assertRedirect(route('employee.dashboard'));
+});
+
+test('employee with terminal-use permission sees attendance terminal module in sidebar', function (): void {
+    $employee = createEmployeePortalUser('Terminal Employee', 'EMP-1099', 'terminal.employee@grc-attendance.local');
+    $employee->givePermissionTo('attendance.terminal.use');
+
+    $this->actingAs($employee)
+        ->get(route('employee.dashboard'))
+        ->assertOk()
+        ->assertSee('Attendance Terminal')
+        ->assertSee(route('attendance-terminal', absolute: false));
+});
+
+test('employee with own logs permission can open attendance logs and sees only own records', function (): void {
+    $department = Department::query()->create([
+        'name' => 'Logs Test Department',
+    ]);
+
+    $employee = createEmployeePortalUser('Logs Employee', 'EMP-1100', 'logs.employee@grc-attendance.local');
+    $employee->department_id = $department->id;
+    $employee->save();
+
+    $otherEmployee = createEmployeePortalUser('Other Employee', 'EMP-1101', 'logs.other.employee@grc-attendance.local');
+    $otherEmployee->department_id = $department->id;
+    $otherEmployee->save();
+
+    AttendanceLog::query()->create([
+        'user_id' => $employee->id,
+        'academic_term_id' => null,
+        'log_date' => now()->toDateString(),
+        'time_in' => now()->startOfDay()->addHours(8),
+        'time_out' => now()->startOfDay()->addHours(17),
+        'status' => 'on_time',
+        'recorded_by' => $employee->id,
+        'method' => 'manual_entry',
+    ]);
+
+    AttendanceLog::query()->create([
+        'user_id' => $otherEmployee->id,
+        'academic_term_id' => null,
+        'log_date' => now()->toDateString(),
+        'time_in' => now()->startOfDay()->addHours(8),
+        'time_out' => now()->startOfDay()->addHours(17),
+        'status' => 'on_time',
+        'recorded_by' => $otherEmployee->id,
+        'method' => 'manual_entry',
+    ]);
+
+    $this->actingAs($employee)
+        ->get(route('attendance-logs'))
+        ->assertOk()
+        ->assertSee('Logs Employee')
+        ->assertDontSee('Other Employee');
 });
 
 test('student can access starter dashboard and attendance pages', function (): void {

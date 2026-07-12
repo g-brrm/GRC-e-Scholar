@@ -55,6 +55,7 @@ class Dashboard extends Component
 
     public function mount(): void
     {
+        $this->authorizeDashboardAccess();
         $this->refreshDashboardData();
     }
 
@@ -563,5 +564,16 @@ class Dashboard extends Component
         $termId = (int) str_replace('term:', '', $this->termScope);
 
         return $termId > 0 ? $termId : null;
+    }
+
+    private function authorizeDashboardAccess(): void
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user?->can('admin.panel.access')
+                || $user?->hasAnyRole(['superadmin', 'admin', 'department_head']),
+            403
+        );
     }
 }

@@ -3,7 +3,10 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\User;
+use App\Services\BulkPermissionService;
+use App\Support\PermissionMatrix;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -18,6 +21,7 @@ use Spatie\Permission\Models\Role;
 class UserAccess extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithPagination;
 
     public string $search = '';
@@ -48,6 +52,9 @@ class UserAccess extends Component
     /** @var array<int, int> */
     public array $selectedPermissions = [];
 
+    /** @var array<int, int> */
+    public array $inheritedPermissionIds = [];
+
     public function mount(): void
     {
         $this->ensureSuperAdminAccess();
@@ -66,6 +73,24 @@ class UserAccess extends Component
     public function updatedRoleFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedSelectedRoles(): void
+    {
+        $this->syncInheritedPermissionIds();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->statusFilter = 'all';
+        $this->roleFilter = 'all';
+        $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['statusFilter', 'roleFilter'];
     }
 
     public function openEditModal(int $userId): void
@@ -92,6 +117,7 @@ class UserAccess extends Component
             ->map(static fn (mixed $value): int => (int) $value)
             ->values()
             ->all();
+        $this->syncInheritedPermissionIds();
 
         $this->showAccessModal = true;
     }
@@ -103,6 +129,53 @@ class UserAccess extends Component
         $this->showAccessModal = false;
         $this->resetValidation();
         $this->resetEditState();
+    }
+
+    public function selectAllDirectPermissions(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->selectedPermissions = Permission::query()
+            ->orderBy('name')
+            ->pluck('id')
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->reject(fn (int $permissionId): bool => in_array($permissionId, $this->inheritedPermissionIds, true))
+            ->values()
+            ->all();
+    }
+
+    public function clearAllDirectPermissions(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->selectedPermissions = [];
+    }
+
+    public function selectDirectPermissionGroup(string $groupKey): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->selectedPermissions = collect([
+            ...$this->selectedPermissions,
+            ...$this->eligiblePermissionIdsForGroup($groupKey),
+        ])
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function clearDirectPermissionGroup(string $groupKey): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $groupIds = $this->eligiblePermissionIdsForGroup($groupKey);
+
+        $this->selectedPermissions = collect($this->selectedPermissions)
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->reject(static fn (int $permissionId): bool => in_array($permissionId, $groupIds, true))
+            ->values()
+            ->all();
     }
 
     public function saveAccess(): void
@@ -144,25 +217,85 @@ class UserAccess extends Component
             }
         }
 
-        $permissionNames = Permission::query()
-            ->whereIn('id', $validated['selectedPermissions'])
-            ->pluck('name')
+        // Keep role sync via Eloquent for Spatie's model events
+        $user->syncRoles($roleNames);
+
+        // Use batch operations for direct permissions (no N+1)
+        $currentDirectPermissionIds = $user->permissions()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $targetPermissionIds = collect($validated['selectedPermissions'])
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->diff($this->inheritedPermissionIds)
             ->values()
             ->all();
 
-        $user->syncRoles($roleNames);
-        $user->syncPermissions($permissionNames);
+        $toAdd = array_diff($targetPermissionIds, $currentDirectPermissionIds);
+        $toRemove = array_diff($currentDirectPermissionIds, $targetPermissionIds);
+
+        $bulkPermissionService = app(BulkPermissionService::class);
+        $userId = (int) $user->id;
+
+        if ($toRemove !== []) {
+            $bulkPermissionService->removeBulkUserDirectPermissions($userId, $toRemove);
+        }
+
+        if ($toAdd !== []) {
+            $bulkPermissionService->assignBulkUserDirectPermissions($userId, $toAdd);
+        }
 
         $this->closeAccessModal();
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function saveAccessPayload(array $payload): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $this->editingUserId = (int) ($payload['id'] ?? 0);
+        $this->editingUserName = (string) ($payload['name'] ?? '');
+        $this->editingUserCode = (string) ($payload['userCode'] ?? '-');
+        $this->editingUserEmail = (string) ($payload['email'] ?? '-');
+        $this->editingUserStatus = (string) ($payload['status'] ?? 'active');
+        $this->editingUserDepartment = (string) ($payload['department'] ?? '-');
+        $this->selectedRoles = collect($payload['selectedRoles'] ?? [])
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->filter(static fn (int $value): bool => $value > 0)
+            ->values()
+            ->all();
+        $this->selectedPermissions = collect($payload['selectedPermissions'] ?? [])
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->filter(static fn (int $value): bool => $value > 0)
+            ->values()
+            ->all();
+        $this->syncInheritedPermissionIds();
+
+        $this->showAccessModal = true;
+        $this->saveAccess();
+    }
+
     public function render(): View
     {
+        $roles = Role::query()
+            ->with('permissions:id')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $permissions = Permission::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         return view('livewire.user-access', [
             'users' => $this->usersQuery()->simplePaginate($this->perPage),
-            'roleOptions' => Role::query()->orderBy('name')->pluck('name', 'id')->toArray(),
-            'permissionOptions' => Permission::query()->orderBy('name')->pluck('name', 'id')->toArray(),
-            'roleFilterOptions' => Role::query()->orderBy('name')->pluck('name', 'name')->toArray(),
+            'roleOptions' => $roles->pluck('name', 'id')->toArray(),
+            'permissionOptions' => $permissions->pluck('name', 'id')->toArray(),
+            'permissionGroups' => app(PermissionMatrix::class)->groupedPermissions($permissions),
+            'rolePermissionMap' => app(PermissionMatrix::class)->rolePermissionMap($roles),
+            'roleFilterOptions' => $roles->pluck('name', 'name')->toArray(),
         ]);
     }
 
@@ -201,5 +334,39 @@ class UserAccess extends Component
         $this->editingUserDepartment = '';
         $this->selectedRoles = [];
         $this->selectedPermissions = [];
+        $this->inheritedPermissionIds = [];
+    }
+
+    private function syncInheritedPermissionIds(): void
+    {
+        if ($this->selectedRoles === []) {
+            $this->inheritedPermissionIds = [];
+
+            return;
+        }
+
+        $this->inheritedPermissionIds = Role::query()
+            ->with('permissions:id')
+            ->whereIn('id', $this->selectedRoles)
+            ->get()
+            ->flatMap(fn (Role $role) => $role->permissions->pluck('id'))
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function eligiblePermissionIdsForGroup(string $groupKey): array
+    {
+        return Permission::query()
+            ->where('name', 'like', $groupKey.'.%')
+            ->pluck('id')
+            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
+            ->reject(fn (int $permissionId): bool => in_array($permissionId, $this->inheritedPermissionIds, true))
+            ->values()
+            ->all();
     }
 }
