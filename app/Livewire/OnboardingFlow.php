@@ -183,10 +183,10 @@ class OnboardingFlow extends Component
         $this->redirectToDashboard($user);
     }
 
-    private function redirectToDashboard(?User $user): never
+    private function redirectToDashboard(?User $user): void
     {
         if ($user === null) {
-            redirect()->intended(route('dashboard', absolute: false));
+            $this->redirect(route('dashboard', absolute: false));
 
             return;
         }
