@@ -5,8 +5,10 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\LoginResponse;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -31,6 +33,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+        $this->configureAuthentication();
     }
 
     /**
@@ -69,6 +72,44 @@ class FortifyServiceProvider extends ServiceProvider
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
+        });
+    }
+
+    /**
+     * Configure custom authentication.
+     *
+     * Allows login via email OR user_code (student/employee ID).
+     * This is required because the login form accepts both.
+     */
+    private function configureAuthentication(): void
+    {
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $input = $request->input(Fortify::username());
+
+            if ($input === null) {
+                return null;
+            }
+
+            $password = $request->input('password');
+
+            // Try to find by email first
+            $user = User::query()->where('email', $input)->first();
+
+            // Fall back to user_code lookup (normalize: strip spaces/dashes for comparison)
+            if ($user === null) {
+                $normalized = str_replace([' ', '-'], '', $input);
+
+                $user = User::query()
+                    ->whereRaw("REPLACE(REPLACE(user_code, ' ', ''), '-', '') = ?", [$normalized])
+                    ->first();
+            }
+
+            // If found and password matches, return the user
+            if ($user !== null && Hash::check($password, $user->password)) {
+                return $user;
+            }
+
+            return null;
         });
     }
 }
