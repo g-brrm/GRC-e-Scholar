@@ -29,6 +29,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login')->name('home');
 
+Route::middleware(['auth'])->group(function () {
+    Route::livewire('onboarding', OnboardingFlow::class)->name('onboarding');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('profile/qr-code', [UserQrCodeController::class, 'mine'])
         ->name('profile.qr-code');

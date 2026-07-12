@@ -6,6 +6,7 @@ use App\Models\ImportChunk;
 use App\Models\ImportSession;
 use App\Models\User;
 use App\Services\RoleUserImportService;
+use App\Support\UserPasswordGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -263,8 +264,11 @@ class ProcessImportChunk implements ShouldQueue
                 $userId = $existingUser->id;
                 $updatedCount++;
             } else {
-                // Create new user
-                $password = Str::random(12);
+                // Create new user with generated default password
+                $password = UserPasswordGenerator::generate(
+                    $normalized['last_name'] ?? '',
+                    $userCode ?? '',
+                );
                 $userId = DB::table('users')->insertGetId([
                     'name' => trim(($normalized['first_name'] ?? '').' '.($normalized['last_name'] ?? '')),
                     'first_name' => $normalized['first_name'] ?? null,
@@ -277,6 +281,7 @@ class ProcessImportChunk implements ShouldQueue
                     'status' => $normalized['status'] ?? 'active',
                     'year_level' => $normalized['year_level'] ?? null,
                     'scholarship_type' => $normalized['scholarship_type'] ?? null,
+                    'password_decision_required' => true,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);

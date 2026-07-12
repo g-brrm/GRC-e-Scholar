@@ -483,14 +483,15 @@ class RoleUserImportService
 
                         if ($isNewUser) {
                             $user = new User;
-                            $user->email_verified_at = $now;
+                            // New users must complete onboarding:
+                            // email_verified_at stays null (OTP verification required),
+                            // password_decision_required = true (must retain/change password)
                         } else {
                             $user = User::query()->find($existingId);
 
                             if ($user === null) {
                                 $user = new User;
                                 $isNewUser = true;
-                                $user->email_verified_at = $now;
                             }
                         }
 
@@ -507,8 +508,8 @@ class RoleUserImportService
                             'year_level' => $data['year_level'] ?? null,
                             'scholarship_type' => $data['scholarship_type'] ?? null,
                             'added_academic_term_id' => $activeAcademicTermId,
-                            'password_decision_required' => false,
-                            'password_decision_made_at' => $now,
+                            'password_decision_required' => $isNewUser,
+                            'password_decision_made_at' => $isNewUser ? null : $now,
                         ]);
 
                         if ($data['password'] !== null) {

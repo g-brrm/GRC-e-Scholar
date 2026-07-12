@@ -13,6 +13,13 @@ class LoginResponse implements LoginResponseContract
         /** @var Request $request */
         $user = $request->user();
 
+        // ── Onboarding gate ──
+        // If the user still needs to complete onboarding (password_decision_required),
+        // redirect them to the onboarding flow regardless of role.
+        if ($user !== null && $user->password_decision_required) {
+            return redirect()->intended(route('onboarding', absolute: false));
+        }
+
         if ($user?->hasRole('student') && $user->can('portal.student.access')) {
             return redirect()->intended(route('student.dashboard', absolute: false));
         }

@@ -257,11 +257,15 @@ abstract class ManagedRoleUsers extends Component
             'password_decision_made_at' => now(),
         ]);
 
-        if (! $this->isEditing) {
-            $user->email_verified_at = now();
-        }
-
         $password = $this->nullableString($validated['password'] ?? '');
+
+        if (! $this->isEditing) {
+            // New users: null email_verified_at (OTP onboarding required)
+            // password will be generated below if not provided
+            $user->email_verified_at = null;
+            $user->password_decision_required = true;
+            $user->password_decision_made_at = null;
+        }
 
         if ($password === null && ! $this->isEditing) {
             $password = UserPasswordGenerator::generate($validated['lastName'], $validated['userCode']);
