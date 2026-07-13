@@ -58,7 +58,7 @@ class OnboardingFlow extends Component
     public function render()
     {
         return view('livewire.onboarding-flow')
-            ->layout('layouts.app');
+            ->layout('layouts.auth');
     }
 
     // ── Step 1: Password Choice ──
