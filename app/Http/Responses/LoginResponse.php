@@ -16,8 +16,13 @@ class LoginResponse implements LoginResponseContract
         // ── Onboarding gate ──
         // If the user still needs to complete onboarding (password_decision_required),
         // redirect them to the onboarding flow regardless of role.
+        // NOTE: Use redirect()->to() NOT redirect()->intended() here.
+        // intended() picks up the URL the user tried to access before login
+        // (e.g. /dashboard/admin stored by the auth middleware). That page
+        // is behind the 'verified' middleware, so a non-verified user would
+        // immediately be bounced to /email/verify, bypassing onboarding entirely.
         if ($user !== null && $user->password_decision_required) {
-            return redirect()->intended(route('onboarding', absolute: false));
+            return redirect()->to(route('onboarding', absolute: false));
         }
 
         if ($user?->hasRole('student') && $user->can('portal.student.access')) {
