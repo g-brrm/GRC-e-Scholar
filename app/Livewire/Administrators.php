@@ -190,8 +190,7 @@ class Administrators extends Component
             'user_code' => trim($validated['userCode']),
             'department_id' => filled($validated['departmentId']) ? (int) $validated['departmentId'] : null,
             'status' => $validated['status'],
-            'password_decision_required' => false,
-            'password_decision_made_at' => now(),
+            'onboarding_completed_at' => now(),
         ]);
 
         if (! $this->isEditing) {

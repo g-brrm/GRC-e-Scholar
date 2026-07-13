@@ -228,8 +228,7 @@ class LegacyDataImporter
                         'status' => in_array(($record['status'] ?? 'active'), ['active', 'inactive'], true) ? $record['status'] : 'active',
                         'email_verified_at' => $record['email_verified_at'] ?? now(),
                         'password' => $password,
-                        'password_decision_required' => false,
-                        'password_decision_made_at' => now(),
+                        'onboarding_completed_at' => now(),
                     ]
                 );
 

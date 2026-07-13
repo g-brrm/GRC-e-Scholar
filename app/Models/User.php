@@ -54,7 +54,22 @@ class User extends Authenticatable implements MustVerifyEmailContract
             'password' => 'hashed',
             'password_decision_required' => 'boolean',
             'password_decision_made_at' => 'datetime',
+            'onboarding_completed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Determine if the user needs to complete the onboarding wizard.
+     *
+     * Super admins and admins are exempt from onboarding.
+     */
+    public function needsOnboarding(): bool
+    {
+        if ($this->hasAnyRole(['superadmin', 'admin'])) {
+            return false;
+        }
+
+        return is_null($this->onboarding_completed_at);
     }
 
     protected static function booted(): void

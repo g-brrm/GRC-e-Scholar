@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\DisableBrowserCache;
+use App\Http\Middleware\EnsureOnboardingComplete;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,9 +18,17 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
+            'onboarding' => EnsureOnboardingComplete::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
+        ]);
+
+        // Apply onboarding gate to ALL environments — redirects users who
+        // haven't completed onboarding to the wizard. It safely short-circuits
+        // for unauthenticated users and /onboarding /logout paths.
+        $middleware->web(append: [
+            EnsureOnboardingComplete::class,
         ]);
 
         if (env('APP_ENV') === 'local') {

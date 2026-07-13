@@ -261,8 +261,7 @@ abstract class ManagedRoleUsers extends Component
             // New users: null email_verified_at (email verification required via onboarding)
             // password will be generated below if not provided
             $user->email_verified_at = null;
-            $user->password_decision_required = true;
-            $user->password_decision_made_at = null;
+            $user->onboarding_completed_at = null;
         }
 
         if ($password === null && ! $this->isEditing) {

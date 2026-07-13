@@ -511,8 +511,7 @@ class RoleUserImportService
                         ]);
 
                         // Set onboarding flags via direct assignment (not mass-assignable)
-                        $user->password_decision_required = $isNewUser;
-                        $user->password_decision_made_at = $isNewUser ? null : $now;
+                        $user->onboarding_completed_at = $isNewUser ? null : $now;
 
                         if ($data['password'] !== null) {
                             $user->password = Hash::make($data['password']);

@@ -21,7 +21,7 @@ test('unauthenticated user is redirected from onboarding to login', function () 
     $response->assertRedirect(route('login'));
 });
 
-test('user without password_decision_required is redirected from onboarding away', function () {
+test('user who completed onboarding is redirected from onboarding away', function () {
     $user = User::factory()->create();
 
     actingAs($user)
@@ -29,7 +29,7 @@ test('user without password_decision_required is redirected from onboarding away
         ->assertRedirect(); // should redirect to dashboard
 });
 
-test('user with password_decision_required sees the onboarding page', function () {
+test('user who needs onboarding sees the onboarding page', function () {
     $user = User::factory()->needsOnboarding()->create();
 
     $response = actingAs($user)->get(route('onboarding'));
@@ -38,7 +38,7 @@ test('user with password_decision_required sees the onboarding page', function (
     $response->assertSee('Welcome to GRC e-Scholar');
 });
 
-test('user with verified email and password_decision_required completes onboarding immediately', function () {
+test('user with verified email and needs onboarding completes onboarding immediately', function () {
     $user = User::factory()->needsOnboarding()->create([
         'email_verified_at' => now(),
     ]);
@@ -47,7 +47,7 @@ test('user with verified email and password_decision_required completes onboardi
 
     // Should redirect to dashboard since email is already verified
     $response->assertRedirect();
-    expect($user->fresh()->password_decision_required)->toBeFalse();
+    expect($user->fresh()->onboarding_completed_at)->not->toBeNull();
 });
 
 // ── Livewire component tests (password choice) ──
@@ -212,9 +212,8 @@ test('checkVerification redirects to dashboard when email is verified', function
     // Now check verification
     $component->call('checkVerification');
 
-    // After completeOnboarding, password_decision_made_at should be set
-    expect($user->fresh()->password_decision_required)->toBeFalse();
-    expect($user->fresh()->password_decision_made_at)->not->toBeNull();
+    // After completeOnboarding, onboarding_completed_at should be set
+    expect($user->fresh()->onboarding_completed_at)->not->toBeNull();
 });
 
 // ── Password decision for retain flow ──

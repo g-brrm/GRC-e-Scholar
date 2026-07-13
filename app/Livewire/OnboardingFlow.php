@@ -38,7 +38,7 @@ class OnboardingFlow extends Component
     public function mount(): void
     {
         $user = $this->user();
-        if ($user === null || ! $user->password_decision_required) {
+        if ($user === null || ! $user->needsOnboarding()) {
             $this->redirectToDashboard($user);
 
             return;
@@ -217,13 +217,12 @@ class OnboardingFlow extends Component
             $user->markEmailAsVerified();
         }
 
-        // 4. Mark onboarding complete
-        $user->password_decision_required = false;
-        $user->password_decision_made_at = now();
+        // 4. Mark onboarding complete (matching queueing-system pattern)
+        $user->onboarding_completed_at = now();
         $user->save();
 
         // 5. Re-authenticate the user so the session reflects email_verified_at
-        // and password_decision_required. Without this, the 'verified' middleware
+        // and onboarding_completed_at. Without this, the 'verified' middleware
         // on dashboard routes sees the stale session user and redirects to /email/verify.
         Auth::login($user);
 

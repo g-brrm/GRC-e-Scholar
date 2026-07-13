@@ -281,7 +281,7 @@ class ProcessImportChunk implements ShouldQueue
                     'status' => $normalized['status'] ?? 'active',
                     'year_level' => $normalized['year_level'] ?? null,
                     'scholarship_type' => $normalized['scholarship_type'] ?? null,
-                    'password_decision_required' => true,
+                    'onboarding_completed_at' => null,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
