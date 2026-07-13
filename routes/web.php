@@ -14,6 +14,7 @@ use App\Livewire\DepartmentTerminalAccess;
 use App\Livewire\EmployeeAttendance;
 use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
+use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
 use App\Livewire\Permissions;
 use App\Livewire\Roles;

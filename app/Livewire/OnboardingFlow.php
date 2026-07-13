@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 
@@ -158,7 +159,7 @@ class OnboardingFlow extends Component
     }
 
     /**
-     * Resend the verification email (rate-limited client-side).
+     * Resend the verification email (rate-limited: max 3 per 60 seconds).
      */
     public function resendVerification(): void
     {
@@ -173,6 +174,16 @@ class OnboardingFlow extends Component
 
             return;
         }
+
+        $rateLimitKey = 'resend-verification:'.$user->id;
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 3)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            $this->verifyMessage = "Please wait {$seconds} seconds before requesting another email.";
+
+            return;
+        }
+
+        RateLimiter::hit($rateLimitKey, 60);
 
         $user->sendEmailVerificationNotification();
 
@@ -195,7 +206,11 @@ class OnboardingFlow extends Component
         }
 
         // 2. Ensure email is set (already saved in submitEmail, but safeguard)
-        $user->email = $this->email;
+        // Only assign if the component has a non-empty value to prevent
+        // overwriting the user's existing email with empty string (H2 fix)
+        if (! empty($this->email)) {
+            $user->email = $this->email;
+        }
 
         // 3. Mark email as verified if not already
         if (! $user->hasVerifiedEmail()) {

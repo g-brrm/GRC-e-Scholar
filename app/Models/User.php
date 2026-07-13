@@ -33,8 +33,6 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'year_level',
         'scholarship_type',
         'password',
-        'password_decision_required',
-        'password_decision_made_at',
     ];
 
     protected $hidden = [

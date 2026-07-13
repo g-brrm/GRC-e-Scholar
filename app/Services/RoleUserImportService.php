@@ -508,9 +508,11 @@ class RoleUserImportService
                             'year_level' => $data['year_level'] ?? null,
                             'scholarship_type' => $data['scholarship_type'] ?? null,
                             'added_academic_term_id' => $activeAcademicTermId,
-                            'password_decision_required' => $isNewUser,
-                            'password_decision_made_at' => $isNewUser ? null : $now,
                         ]);
+
+                        // Set onboarding flags via direct assignment (not mass-assignable)
+                        $user->password_decision_required = $isNewUser;
+                        $user->password_decision_made_at = $isNewUser ? null : $now;
 
                         if ($data['password'] !== null) {
                             $user->password = Hash::make($data['password']);
