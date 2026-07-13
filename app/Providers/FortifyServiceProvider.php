@@ -96,11 +96,14 @@ class FortifyServiceProvider extends ServiceProvider
             $user = User::query()->where('email', $input)->first();
 
             // Fall back to user_code lookup (normalize: strip spaces/dashes for comparison)
+            // Wrap with LOWER() for cross-database compatibility: Fortify's
+            // ValidateLoginRequest lowercases the username, but SQLite uses
+            // case-sensitive string comparison while MySQL uses case-insensitive.
             if ($user === null) {
                 $normalized = str_replace([' ', '-'], '', $input);
 
                 $user = User::query()
-                    ->whereRaw("REPLACE(REPLACE(user_code, ' ', ''), '-', '') = ?", [$normalized])
+                    ->whereRaw("LOWER(REPLACE(REPLACE(user_code, ' ', ''), '-', '')) = ?", [$normalized])
                     ->first();
             }
 

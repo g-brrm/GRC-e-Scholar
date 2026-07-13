@@ -47,6 +47,17 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user needs to complete onboarding.
+     */
+    public function needsOnboarding(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'email_verified_at' => null,
+            'password_decision_required' => true,
+        ]);
+    }
+
+    /**
      * Indicate that the model has two-factor authentication configured.
      */
     public function withTwoFactor(): static

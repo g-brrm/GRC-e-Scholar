@@ -222,7 +222,12 @@ class OnboardingFlow extends Component
         $user->password_decision_made_at = now();
         $user->save();
 
-        // 5. Redirect to appropriate dashboard
+        // 5. Re-authenticate the user so the session reflects email_verified_at
+        // and password_decision_required. Without this, the 'verified' middleware
+        // on dashboard routes sees the stale session user and redirects to /email/verify.
+        Auth::login($user);
+
+        // 6. Redirect to appropriate dashboard
         $this->redirectToDashboard($user);
     }
 
