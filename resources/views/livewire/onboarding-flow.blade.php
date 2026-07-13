@@ -20,8 +20,8 @@
             </li>
             <li class="h-px w-8 bg-zinc-300 dark:bg-zinc-600"></li>
             <li class="flex items-center gap-1.5 {{ $step === 'email' ? 'text-sky-600' : 'text-zinc-400' }}">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'email' ? 'border-sky-500 bg-sky-500 text-white' : (in_array($step, ['otp', 'complete']) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
-                    @if (in_array($step, ['otp', 'complete']))
+                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'email' ? 'border-sky-500 bg-sky-500 text-white' : (in_array($step, ['verify', 'complete']) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
+                    @if (in_array($step, ['verify', 'complete']))
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m4.5 12.75 4.5 4.5 10.5-10.5" /></svg>
                     @else
                         2
@@ -30,8 +30,8 @@
                 Email
             </li>
             <li class="h-px w-8 bg-zinc-300 dark:bg-zinc-600"></li>
-            <li class="flex items-center gap-1.5 {{ $step === 'otp' ? 'text-sky-600' : 'text-zinc-400' }}">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'otp' ? 'border-sky-500 bg-sky-500 text-white' : ($step === 'complete' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
+            <li class="flex items-center gap-1.5 {{ $step === 'verify' ? 'text-sky-600' : 'text-zinc-400' }}">
+                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'verify' ? 'border-sky-500 bg-sky-500 text-white' : ($step === 'complete' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
                     @if ($step === 'complete')
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m4.5 12.75 4.5 4.5 10.5-10.5" /></svg>
                     @else
@@ -93,7 +93,7 @@
                 </flux:field>
             @else
                 <flux:heading class="mb-1">Verify your email</flux:heading>
-                <flux:subheading class="mb-6">Provide your active email address to receive a verification code.</flux:subheading>
+                <flux:subheading class="mb-6">Provide your active email address to receive a verification link.</flux:subheading>
             @endif
 
             <flux:field class="mb-6">
@@ -102,96 +102,54 @@
                 <flux:error name="email" />
             </flux:field>
 
-            <div class="flex items-center justify-end gap-3">
-                @if ($passwordChoice === 'retain')
-                    <flux:button variant="primary" wire:click="submitEmail" class="w-full sm:w-auto">
-                        Send Verification Code
-                    </flux:button>
-                @else
-                    <flux:button variant="primary" wire:click="submitEmail" class="w-full sm:w-auto" dusk="send-otp-btn">
-                        Send Verification Code
-                    </flux:button>
+            <div class="flex items-center justify-end">
+                <flux:button variant="primary" wire:click="submitEmail" class="w-full sm:w-auto">
+                    Send Verification Link
+                </flux:button>
+            </div>
+
+        @elseif ($step === 'verify')
+            {{-- STEP 3: Waiting for email verification (polling) --}}
+            <div class="py-4 text-center" wire:poll.5s="checkVerification">
+                {{-- Animated envelope icon --}}
+                <div class="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-900/30">
+                    <svg class="h-8 w-8 text-sky-600 dark:text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
+                    </svg>
+                </div>
+
+                <flux:heading class="mb-2">Check your email</flux:heading>
+                <flux:subheading class="mb-6">
+                    We sent a verification link to
+                    <strong class="text-zinc-900 dark:text-zinc-100">{{ $email }}</strong>.
+                    Click the link in the email to verify your account.
+                </flux:subheading>
+
+                {{-- Spinner + status message --}}
+                <div class="flex items-center justify-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+                    <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    <span>Waiting for verification...</span>
+                </div>
+
+                {{-- Success message after resend --}}
+                @if ($verifyMessage)
+                    <flux:callout variant="success" icon="check-circle" class="mt-4">
+                        {{ $verifyMessage }}
+                    </flux:callout>
                 @endif
-            </div>
 
-        @elseif ($step === 'otp')
-            {{-- STEP 3: OTP verification --}}
-            <flux:heading class="mb-1">Check your email</flux:heading>
-            <flux:subheading class="mb-6">
-                We sent a 6-digit verification code to
-                <strong class="text-zinc-900 dark:text-zinc-100">{{ $email }}</strong>.
-            </flux:subheading>
-
-            {{-- OTP error --}}
-            @if ($otpErrorMessage)
-                <flux:callout variant="danger" class="mb-4" icon="exclamation-circle">
-                    {{ $otpErrorMessage }}
-                </flux:callout>
-            @endif
-
-            {{-- OTP input --}}
-            <flux:field class="mb-4">
-                <flux:label>Verification Code</flux:label>
-                <div class="flex gap-2">
-                    <flux:input
-                        type="text"
-                        wire:model="otp"
-                        inputmode="numeric"
-                        pattern="[0-9]*"
-                        maxlength="6"
-                        placeholder="000000"
-                        class="text-center text-lg tracking-[0.5em] font-mono"
-                        autocomplete="one-time-code"
-                    />
+                {{-- Resend + back buttons --}}
+                <div class="mt-8 flex items-center justify-between gap-3">
+                    <flux:button variant="ghost" wire:click="backToEmail">
+                        Change email
+                    </flux:button>
+                    <flux:button variant="primary" wire:click="resendVerification">
+                        Resend Verification Email
+                    </flux:button>
                 </div>
-                <flux:error name="otp" />
-            </flux:field>
-
-            {{-- Resend / timer --}}
-            <div class="mb-4" x-data="{
-                secondsRemaining: @js($resendCooldown),
-                otpExpiresAt: @js($otpExpiresAt),
-                init() {
-                    if (this.otpExpiresAt > 0) { this.startTimer(); }
-                },
-                startTimer() {
-                    setInterval(() => {
-                        const remaining = Math.max(0, this.otpExpiresAt - Math.floor(Date.now() / 1000));
-                        this.secondsRemaining = remaining;
-                    }, 1000);
-                },
-                get canResend() { return this.secondsRemaining <= 0; },
-                get timeDisplay() {
-                    const m = Math.floor(this.secondsRemaining / 60);
-                    const s = this.secondsRemaining % 60;
-                    return `${m}:${s.toString().padStart(2, '0')}`;
-                }
-            }">
-                <div class="flex items-center justify-between text-sm">
-                    <span class="text-zinc-500">
-                        Code expires in
-                        <span x-text="timeDisplay" class="font-mono font-semibold text-zinc-700 dark:text-zinc-200">5:00</span>
-                    </span>
-                    <button
-                        type="button"
-                        wire:click="resendOtp"
-                        x-bind:disabled="!canResend"
-                        x-bind:class="canResend ? 'text-sky-600 hover:text-sky-500 dark:text-sky-400' : 'text-zinc-400 cursor-not-allowed'"
-                        class="text-sm font-semibold transition"
-                    >
-                        Resend Code
-                        <span x-show="!canResend" class="font-normal text-zinc-400">(<span x-text="timeDisplay"></span>)</span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-3">
-                <flux:button variant="ghost" wire:click="backToEmail">
-                    Change email
-                </flux:button>
-                <flux:button variant="primary" wire:click="verifyOtp" dusk="verify-otp-btn">
-                    Verify & Complete Setup
-                </flux:button>
             </div>
 
         @elseif ($step === 'complete')

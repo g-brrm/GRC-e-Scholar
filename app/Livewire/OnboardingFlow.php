@@ -3,7 +3,6 @@
 namespace App\Livewire;
 
 use App\Models\User;
-use App\Services\OtpService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -12,7 +11,7 @@ use Livewire\Component;
 class OnboardingFlow extends Component
 {
     // ── Step tracking ──
-    /** Which step the user is on: 'password', 'email', 'otp', 'complete' */
+    /** Which step the user is on: 'password', 'email', 'verify', 'complete' */
     public string $step = 'password';
 
     // ── Password step ──
@@ -25,16 +24,10 @@ class OnboardingFlow extends Component
     // ── Email step ──
     public string $email = '';
 
-    // ── OTP step ──
-    public string $otp = '';
+    // ── Verify step ──
+    public bool $verificationSent = false;
 
-    public int $otpExpiresAt = 0; // unix timestamp
-
-    public bool $otpSent = false;
-
-    public string $otpErrorMessage = '';
-
-    public int $resendCooldown = 0;
+    public string $verifyMessage = '';
 
     // ── Completion ──
     public string $statusMessage = '';
@@ -43,8 +36,14 @@ class OnboardingFlow extends Component
     {
         $user = $this->user();
         if ($user === null || ! $user->password_decision_required) {
-            // Already onboarded, redirect
             $this->redirectToDashboard($user);
+
+            return;
+        }
+
+        // If email already verified but onboarding not completed, complete it
+        if ($user->hasVerifiedEmail()) {
+            $this->completeOnboarding($user);
 
             return;
         }
@@ -88,48 +87,64 @@ class OnboardingFlow extends Component
             ],
         ]);
 
-        // Send OTP to the email
-        $this->sendOtp();
-        $this->step = 'otp';
+        $user = $this->user();
+
+        // Save the email immediately so the verification notification uses it
+        $user->email = $this->email;
+        $user->save();
+
+        // Send Laravel's built-in email verification notification
+        $user->sendEmailVerificationNotification();
+
+        $this->verificationSent = true;
+        $this->verifyMessage = '';
+        $this->step = 'verify';
     }
 
     public function backToEmail(): void
     {
         $this->step = 'email';
-        $this->otp = '';
-        $this->otpErrorMessage = '';
+        $this->verifyMessage = '';
     }
 
-    // ── Step 3: OTP Verification ──
+    // ── Step 3: Verify (polling-based) ──
 
-    public function verifyOtp(): void
+    /**
+     * Called by wire:poll to check if the user has verified their email.
+     */
+    public function checkVerification(): void
     {
-        $this->validate([
-            'otp' => ['required', 'string', 'size:6'],
-        ]);
-
         $user = $this->user();
 
-        /** @var OtpService $otpService */
-        $otpService = app(OtpService::class);
+        if ($user === null) {
+            return;
+        }
 
-        $result = $otpService->verifyOtp($user, $this->email, $this->otp);
+        if ($user->hasVerifiedEmail()) {
+            $this->completeOnboarding($user);
+        }
+    }
 
-        if (! $result['success']) {
-            $this->otpErrorMessage = $result['message'];
+    /**
+     * Resend the verification email (rate-limited client-side).
+     */
+    public function resendVerification(): void
+    {
+        $user = $this->user();
+
+        if ($user === null) {
+            return;
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            $this->completeOnboarding($user);
 
             return;
         }
 
-        $this->otpErrorMessage = '';
+        $user->sendEmailVerificationNotification();
 
-        // ── Onboarding complete: apply all changes ──
-        $this->completeOnboarding($user);
-    }
-
-    public function resendOtp(): void
-    {
-        $this->sendOtp();
+        $this->verifyMessage = 'Verification email resent! Please check your inbox.';
     }
 
     // ── Internal Helpers ──
@@ -138,25 +153,6 @@ class OnboardingFlow extends Component
     {
         /** @var User|null $user */
         return Auth::user();
-    }
-
-    private function sendOtp(): void
-    {
-        $user = $this->user();
-
-        /** @var OtpService $otpService */
-        $otpService = app(OtpService::class);
-
-        try {
-            $result = $otpService->sendOtp($user, $this->email);
-            $this->otpSent = true;
-            $this->otpExpiresAt = strtotime($result['expires_at']);
-            $this->otpErrorMessage = '';
-            $this->otp = '';
-            $this->resendCooldown = OtpService::RESEND_COOLDOWN_SECONDS;
-        } catch (\RuntimeException $e) {
-            $this->otpErrorMessage = $e->getMessage();
-        }
     }
 
     private function completeOnboarding(User $user): void
@@ -170,16 +166,21 @@ class OnboardingFlow extends Component
             $user->password = Hash::make($this->newPassword);
         }
 
-        // 2. Update email
+        // 2. Ensure email is set (already saved in submitEmail, but safeguard)
         $user->email = $this->email;
 
-        // 3. Mark onboarding complete
-        $user->email_verified_at = now();
+        // 3. Mark email as verified if not already (in case this path was reached
+        //    before the verification link was clicked, e.g., mount with pre-verified)
+        if (! $user->hasVerifiedEmail()) {
+            $user->markEmailAsVerified();
+        }
+
+        // 4. Mark onboarding complete
         $user->password_decision_required = false;
         $user->password_decision_made_at = now();
         $user->save();
 
-        // 4. Redirect to appropriate dashboard
+        // 5. Redirect to appropriate dashboard
         $this->redirectToDashboard($user);
     }
 
