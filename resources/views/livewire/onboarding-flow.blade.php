@@ -9,8 +9,9 @@
     <div class="mb-8">
         <ol class="flex items-center justify-center gap-2 text-xs font-medium">
             <li class="flex items-center gap-1.5 {{ $step === 'password' ? 'text-sky-600' : 'text-zinc-400' }}">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'password' ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-300 dark:border-zinc-600' }}">
-                    @if ($step !== 'password')
+                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs
+                    {{ $step === 'password' ? 'border-sky-500 bg-sky-500 text-white' : (in_array($step, ['email', 'verify', 'complete']) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
+                    @if (in_array($step, ['email', 'verify', 'complete']))
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m4.5 12.75 4.5 4.5 10.5-10.5" /></svg>
                     @else
                         1
@@ -20,7 +21,8 @@
             </li>
             <li class="h-px w-8 bg-zinc-300 dark:bg-zinc-600"></li>
             <li class="flex items-center gap-1.5 {{ $step === 'email' ? 'text-sky-600' : 'text-zinc-400' }}">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'email' ? 'border-sky-500 bg-sky-500 text-white' : (in_array($step, ['verify', 'complete']) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
+                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs
+                    {{ $step === 'email' ? 'border-sky-500 bg-sky-500 text-white' : (in_array($step, ['verify', 'complete']) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
                     @if (in_array($step, ['verify', 'complete']))
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m4.5 12.75 4.5 4.5 10.5-10.5" /></svg>
                     @else
@@ -31,7 +33,8 @@
             </li>
             <li class="h-px w-8 bg-zinc-300 dark:bg-zinc-600"></li>
             <li class="flex items-center gap-1.5 {{ $step === 'verify' ? 'text-sky-600' : 'text-zinc-400' }}">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs {{ $step === 'verify' ? 'border-sky-500 bg-sky-500 text-white' : ($step === 'complete' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
+                <span class="flex h-6 w-6 items-center justify-center rounded-full border text-xs
+                    {{ $step === 'verify' ? 'border-sky-500 bg-sky-500 text-white' : ($step === 'complete' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-300 dark:border-zinc-600') }}">
                     @if ($step === 'complete')
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m4.5 12.75 4.5 4.5 10.5-10.5" /></svg>
                     @else
@@ -45,8 +48,9 @@
 
     {{-- Card --}}
     <div class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        @if ($step === 'password')
-            {{-- STEP 1: Password choice --}}
+
+        @if ($step === 'password' && $passwordChoice === '')
+            {{-- STEP 1a: Initial choice cards --}}
             <flux:heading class="mb-1">Choose your password</flux:heading>
             <flux:subheading class="mb-6">You are using a system-generated password. Would you like to keep it or set a new one?</flux:subheading>
 
@@ -73,28 +77,48 @@
                 </button>
             </div>
 
+        @elseif ($step === 'password' && $passwordChoice === 'change')
+            {{-- STEP 1b: Inline change-password form --}}
+            <flux:heading class="mb-1">Change your password</flux:heading>
+            <flux:subheading class="mb-6">Enter your current password and choose a new one.</flux:subheading>
+
+            <flux:field class="mb-4">
+                <flux:label>Current Password</flux:label>
+                <flux:input type="password" wire:model="currentPassword" placeholder="Enter your current password" />
+                <flux:error name="currentPassword" />
+            </flux:field>
+
+            <flux:field class="mb-4">
+                <flux:label>New Password</flux:label>
+                <flux:input type="password" wire:model="newPassword" placeholder="At least 8 characters" />
+                <flux:error name="newPassword" />
+            </flux:field>
+
+            <flux:field class="mb-6">
+                <flux:label>Confirm New Password</flux:label>
+                <flux:input type="password" wire:model="newPasswordConfirmation" placeholder="Re-enter your new password" />
+                <flux:error name="newPasswordConfirmation" />
+            </flux:field>
+
+            <div class="flex items-center justify-between gap-3">
+                <flux:button variant="ghost" wire:click="backToPasswordChoice">
+                    Back to choices
+                </flux:button>
+                <flux:button variant="primary" wire:click="savePasswordDecision">
+                    Save Password Decision
+                </flux:button>
+            </div>
+
         @elseif ($step === 'email')
-            {{-- STEP 2: Email input (shown after password choice) --}}
-            @if ($passwordChoice === 'change')
-                {{-- Change password fields --}}
-                <flux:heading class="mb-1">Set a new password</flux:heading>
-                <flux:subheading class="mb-6">Enter a new password and then provide your email.</flux:subheading>
-
-                <flux:field class="mb-4">
-                    <flux:label>New Password</flux:label>
-                    <flux:input type="password" wire:model="newPassword" placeholder="At least 8 characters" />
-                    <flux:error name="newPassword" />
-                </flux:field>
-
-                <flux:field class="mb-6">
-                    <flux:label>Confirm New Password</flux:label>
-                    <flux:input type="password" wire:model="newPasswordConfirmation" placeholder="Re-enter your password" />
-                    <flux:error name="newPasswordConfirmation" />
-                </flux:field>
-            @else
-                <flux:heading class="mb-1">Verify your email</flux:heading>
-                <flux:subheading class="mb-6">Provide your active email address to receive a verification link.</flux:subheading>
-            @endif
+            {{-- STEP 2: Email input (always blank, no pre-fill) --}}
+            <flux:heading class="mb-1">
+                @if ($passwordChoice === 'change')
+                    Email verification
+                @else
+                    Verify your email
+                @endif
+            </flux:heading>
+            <flux:subheading class="mb-6">Provide your active email address to receive a verification link.</flux:subheading>
 
             <flux:field class="mb-6">
                 <flux:label>Email Address</flux:label>
@@ -111,7 +135,7 @@
         @elseif ($step === 'verify')
             {{-- STEP 3: Waiting for email verification (polling) --}}
             <div class="py-4 text-center" wire:poll.5s="checkVerification">
-                {{-- Animated envelope icon --}}
+                {{-- Envelope icon --}}
                 <div class="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-900/30">
                     <svg class="h-8 w-8 text-sky-600 dark:text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
@@ -125,7 +149,7 @@
                     Click the link in the email to verify your account.
                 </flux:subheading>
 
-                {{-- Spinner + status message --}}
+                {{-- Spinner + status --}}
                 <div class="flex items-center justify-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
                     <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />

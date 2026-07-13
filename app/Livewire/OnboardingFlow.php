@@ -17,6 +17,8 @@ class OnboardingFlow extends Component
     // ── Password step ──
     public string $passwordChoice = ''; // 'retain' | 'change'
 
+    public string $currentPassword = '';
+
     public string $newPassword = '';
 
     public string $newPasswordConfirmation = '';
@@ -48,10 +50,8 @@ class OnboardingFlow extends Component
             return;
         }
 
-        // Pre-fill email if user already has one
-        if (! empty($user->email)) {
-            $this->email = $user->email;
-        }
+        // Email field intentionally left blank — user must type their own email
+        $this->email = '';
     }
 
     public function render()
@@ -71,7 +71,39 @@ class OnboardingFlow extends Component
     public function chooseChange(): void
     {
         $this->passwordChoice = 'change';
+        // Stay on step 'password' — reveal the inline change form
+    }
+
+    public function savePasswordDecision(): void
+    {
+        $this->validate([
+            'currentPassword' => ['required', 'string'],
+            'newPassword' => ['required', 'string', 'min:8', 'confirmed:newPasswordConfirmation'],
+            'newPasswordConfirmation' => ['required'],
+        ]);
+
+        $user = $this->user();
+
+        // Verify current password
+        if (! Hash::check($this->currentPassword, $user->password)) {
+            $this->addError('currentPassword', 'Current password is incorrect.');
+
+            return;
+        }
+
+        // Save the new password immediately
+        $user->password = Hash::make($this->newPassword);
+        $user->save();
+
         $this->step = 'email';
+    }
+
+    public function backToPasswordChoice(): void
+    {
+        $this->passwordChoice = '';
+        $this->currentPassword = '';
+        $this->newPassword = '';
+        $this->newPasswordConfirmation = '';
     }
 
     // ── Step 2: Email Input ──
@@ -157,20 +189,15 @@ class OnboardingFlow extends Component
 
     private function completeOnboarding(User $user): void
     {
-        // 1. Handle password decision
-        if ($this->passwordChoice === 'change') {
-            $validated = $this->validateOnly('newPassword', [
-                'newPassword' => ['required', 'string', 'min:8', 'confirmed:newPasswordConfirmation'],
-                'newPasswordConfirmation' => ['required'],
-            ]);
+        // 1. Handle password decision (if not already saved in savePasswordDecision)
+        if ($this->passwordChoice === 'change' && ! empty($this->newPassword)) {
             $user->password = Hash::make($this->newPassword);
         }
 
         // 2. Ensure email is set (already saved in submitEmail, but safeguard)
         $user->email = $this->email;
 
-        // 3. Mark email as verified if not already (in case this path was reached
-        //    before the verification link was clicked, e.g., mount with pre-verified)
+        // 3. Mark email as verified if not already
         if (! $user->hasVerifiedEmail()) {
             $user->markEmailAsVerified();
         }
