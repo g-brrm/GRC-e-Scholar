@@ -306,7 +306,7 @@
                     x-on:click="showTermModal = true; closeOpenActionMenus()"
                     wire:click="openCreateModal"
                 >
-                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 2v3M16 2v3M4 9h16" />
                         <rect x="4" y="5" width="16" height="17" rx="2" ry="2" stroke-width="2" />
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13v6M9 16h6" />

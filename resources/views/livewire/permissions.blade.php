@@ -38,9 +38,8 @@
                 x-on:click="showPermissionModal = true; closeOpenActionMenus()"
                 wire:click="openCreateModal"
             >
-                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 14a5 5 0 0 1 0-7l2-2a5 5 0 0 1 7 7l-1 1" />
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 10a5 5 0 0 1 0 7l-2 2a5 5 0 0 1-7-7l1-1" />
+                <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z" />
                 </svg>
                 New Permission
             </button>

@@ -826,7 +826,7 @@ abstract class ManagedRoleUsers extends Component
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', $this->roleName()));
     }
 
-    private function applyAcademicTermScope(Builder $query): Builder
+    protected function applyAcademicTermScope(Builder $query): Builder
     {
         if (! $this->canViewAcademicTermFilter()) {
             $termId = AcademicTerm::activeId();

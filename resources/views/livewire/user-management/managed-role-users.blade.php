@@ -40,10 +40,10 @@ x-data="{
                     x-on:click="showUserModal = true; closeOpenActionMenus()"
                     wire:click="openCreateModal"
                 >
-                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 7.5v6m3-3h-6" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 19.5v-.75a4.5 4.5 0 0 0-9 0v.75" />
-                        <circle cx="10.5" cy="8.25" r="3" stroke-width="1.8" />
+                    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                        <circle cx="10" cy="7" r="4" stroke-width="2" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 8v6M16 11h6" />
                     </svg>
                     Add {{ rtrim($moduleTitle, 's') }}
                 </button>
@@ -53,9 +53,9 @@ x-data="{
                     x-on:click="showImportModal = true; closeOpenActionMenus()"
                     wire:click="importUsers"
                 >
-                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v12m0 0 4-4m-4 4-4-4" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5" />
+                    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5" />
                     </svg>
                     Import {{ $moduleTitle }}
                 </button>
@@ -159,7 +159,7 @@ x-data="{
                         </th>
                         <th class="px-4 py-3 text-left">Name</th>
                         <th class="px-4 py-3 text-left">Email</th>
-                        <th class="px-4 py-3 text-left">{{ match($roleName) { 'student' => 'Student Number', 'employee' => 'Employee ID', 'pastor' => 'Pastor ID', 'cell_group_leader' => 'Leader Code', default => 'User Code' } }}</th>
+                        <th class="px-4 py-3 text-left">{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</th>
                         <th class="px-4 py-3 text-left">Department</th>
                         <th class="px-4 py-3 text-left">Academic Term Added</th>
                         <th class="px-4 py-3 text-left">Academic Term History</th>
@@ -282,7 +282,7 @@ x-data="{
                             @error('email') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ match($roleName) { 'student' => 'Student Number', 'employee' => 'Employee ID', 'pastor' => 'Pastor ID', 'cell_group_leader' => 'Leader Code', default => 'User Code' } }}</label>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</label>
                             <input type="text" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('userCode') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
@@ -294,7 +294,7 @@ x-data="{
                                 label="Department"
                                 model="departmentId"
                                 :value="$departmentId"
-                                :options="collect(['' => 'No Department'])->merge($departmentOptions)->all()"
+                                :options="['' => 'No Department'] + $departmentOptions"
                             />
                             @error('departmentId') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
@@ -303,11 +303,10 @@ x-data="{
                                 label="Added In Academic Term"
                                 model="addedAcademicTermId"
                                 :value="$addedAcademicTermId"
-                                :options="collect(['' => 'No Academic Term'])->merge(
-                                    collect($academicTermOptions)
+:options="['' => 'No Academic Term'] + collect($academicTermOptions)
                                         ->filter(fn ($scopeLabel, $scopeValue) => str_starts_with((string) $scopeValue, 'term:'))
                                         ->mapWithKeys(fn ($scopeLabel, $scopeValue) => [str_replace('term:', '', (string) $scopeValue) => $scopeLabel])
-                                )->all()"
+                                        ->all()"
                             />
                             @error('addedAcademicTermId') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>

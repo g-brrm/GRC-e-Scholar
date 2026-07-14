@@ -123,7 +123,7 @@
                 x-on:click="showAdminModal = true; closeOpenActionMenus()"
                 wire:click="openCreateModal"
             >
-                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                     <circle cx="10" cy="7" r="4" stroke-width="2" />
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 8h4M21 6v4" />
@@ -182,7 +182,7 @@
                         </th>
                         <th class="px-4 py-3 text-left">Name</th>
                         <th class="px-4 py-3 text-left">Email</th>
-                        <th class="px-4 py-3 text-left">User Code</th>
+                        <th class="px-4 py-3 text-left">Employee ID</th>
                         <th class="px-4 py-3 text-left">Department</th>
                         <th class="px-4 py-3 text-left">Status</th>
                         <th class="px-4 py-3 text-left">Roles</th>
@@ -278,6 +278,12 @@
                 </div>
 
                 <form wire:submit.prevent="saveAdministrator" class="space-y-4 px-5 py-4 sm:px-6">
+                    @if (session('generated_password'))
+                        <div class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                            <strong>Temporary password:</strong> <code class="font-mono font-bold">{{ session('generated_password') }}</code>
+                            <span class="ml-1">Share this with the administrator. They can change it later.</span>
+                        </div>
+                    @endif
                     <div class="space-y-4">
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
@@ -304,7 +310,7 @@
                             @error('email') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">User Code</label>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Employee ID</label>
                             <input type="text" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('userCode') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
@@ -316,10 +322,12 @@
                                 label="Department"
                                 model="departmentId"
                                 :value="$departmentId"
-                                :options="collect(['' => 'No Department'])->merge($departmentOptions)->all()"
+                                :options="['' => 'No Department'] + $departmentOptions"
                             />
                             @error('departmentId') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
                         <div class="relative">
                             <x-form-dropdown
                                 label="Status"
@@ -349,7 +357,7 @@
 
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Password <span >{{ $isEditing ? '(Optional)' : '' }}</span></label>
+                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Password {{ $isEditing ? '(Optional)' : '(Optional - auto-generated if blank)' }}</label>
                             <input type="password" wire:model.defer="password" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('password') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>

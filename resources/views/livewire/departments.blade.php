@@ -39,7 +39,7 @@
                 x-on:click="showDepartmentModal = true; closeOpenActionMenus()"
                 wire:click="openCreateModal"
             >
-                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 21h18" />
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 21V7l7-4 7 4v14" />
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6M9 13h6" />
