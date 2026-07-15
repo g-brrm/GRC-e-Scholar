@@ -247,6 +247,41 @@ class NavigationService
                         'can' => 'users.pastors.manage',
                         'roles' => null,
                     ],
+                    [
+                        'label' => 'Fellowship Schedules',
+                        'route' => 'admin.fellowship-schedules',
+                        'icon' => 'calendar',
+                        'can' => 'fellowship.schedules.manage',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Gratis Hours',
+                        'route' => 'admin.gratis-hours',
+                        'icon' => 'clock',
+                        'can' => 'gratis.hours.manage',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Devotion Notebooks',
+                        'route' => 'admin.devotion-notebooks',
+                        'icon' => 'book-open',
+                        'can' => 'devotion.notebooks.review',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Grade Slips',
+                        'route' => 'admin.grade-slips',
+                        'icon' => 'academic-cap',
+                        'can' => 'grade.slips.verify',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Caregroup Attendance',
+                        'route' => 'admin.caregroup-attendance',
+                        'icon' => 'heart',
+                        'can' => 'caregroup.attendance.verify',
+                        'roles' => null,
+                    ],
                 ],
             ],
 
@@ -287,16 +322,15 @@ class NavigationService
             ],
 
             // ──────────────────────────────────────────────
-            // 8. Renewals — commented out until routes exist
+            // 8. Renewals
             // ──────────────────────────────────────────────
-            // Uncomment when renewal management routes are defined:
-            // [
-            //     'heading' => 'Renewals',
-            //     'items' => [
-            //         ['label' => 'Renewal Management', 'route' => 'renewal.windows', 'icon' => 'arrow-path-rounded-square', 'can' => 'renewal.window.manage'],
-            //         ['label' => 'Renewal Requests', 'route' => 'renewal.requests', 'icon' => 'document-check', 'can' => ['renewal.requests.review', 'renewal.requests.approve']],
-            //     ],
-            // ],
+            [
+                'heading' => 'Renewals',
+                'items' => [
+                    ['label' => 'Renewal Management', 'route' => 'admin.renewal-windows', 'icon' => 'arrow-path-rounded-square', 'can' => 'renewal.window.manage'],
+                    ['label' => 'Renewal Requests', 'route' => 'admin.renewal-requests', 'icon' => 'document-check', 'can' => ['renewal.requests.review', 'renewal.requests.approve']],
+                ],
+            ],
 
             // ──────────────────────────────────────────────
             // 9. Employee Tools

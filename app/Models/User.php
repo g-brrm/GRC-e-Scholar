@@ -32,6 +32,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'status',
         'year_level',
         'scholarship_type',
+        'managed_by',
         'password',
     ];
 
@@ -146,6 +147,16 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
+    }
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'managed_by');
+    }
+
+    public function managedStudents(): HasMany
+    {
+        return $this->hasMany(User::class, 'managed_by');
     }
 
     public function isActive(): bool

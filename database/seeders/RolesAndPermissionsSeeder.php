@@ -69,6 +69,13 @@ class RolesAndPermissionsSeeder extends Seeder
             'student.compliance.view',
             'student.fellowship.view',
             'student.gratis.view',
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'gratis.hours.manage',
+            'gratis.hours.verify',
+            'grade.slips.verify',
+            'devotion.notebooks.review',
+            'caregroup.attendance.verify',
         ];
 
         foreach ($permissions as $permissionName) {
@@ -108,6 +115,13 @@ class RolesAndPermissionsSeeder extends Seeder
             'student.compliance.view',
             'student.fellowship.view',
             'student.gratis.view',
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'gratis.hours.manage',
+            'gratis.hours.verify',
+            'grade.slips.verify',
+            'devotion.notebooks.review',
+            'caregroup.attendance.verify',
         ];
 
         $matrix = [
@@ -126,6 +140,8 @@ class RolesAndPermissionsSeeder extends Seeder
                 'qr.view.self',
                 'requirements.verify.group',
                 'scholar.compliance.view.department',
+                'devotion.notebooks.review',
+                'caregroup.attendance.verify',
             ],
             'pastor' => [
                 'profile.manage.self',
@@ -136,6 +152,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'requirements.verify.pastoral',
                 'scholar.compliance.view.department',
                 'renewal.requests.review',
+                'devotion.notebooks.review',
             ],
             'employee' => [
                 'profile.manage.self',

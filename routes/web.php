@@ -4,6 +4,8 @@ use App\Http\Controllers\AttendanceLogPrintController;
 use App\Http\Controllers\Portal\DashboardRedirectController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
+use App\Livewire\AdminCaregroupAttendance;
+use App\Livewire\AdminGradeSlips;
 use App\Livewire\Administrators;
 use App\Livewire\AttendanceLogs;
 use App\Livewire\AttendanceTerminal;
@@ -94,6 +96,31 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('attendance-logs/print', AttendanceLogPrintController::class)
         ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
         ->name('attendance-logs.print');
+
+    // === Renewal Management ===
+    Route::livewire('admin/renewal-windows', App\Livewire\RenewalWindows::class)
+        ->middleware('permission:renewal.window.manage')
+        ->name('admin.renewal-windows');
+    Route::livewire('admin/renewal-requests', App\Livewire\RenewalRequests::class)
+        ->middleware('permission:renewal.requests.review|renewal.requests.approve')
+        ->name('admin.renewal-requests');
+
+    // === Scholarship Compliance Admin ===
+    Route::livewire('admin/fellowship-schedules', App\Livewire\FellowshipSchedules::class)
+        ->middleware('permission:fellowship.schedules.manage')
+        ->name('admin.fellowship-schedules');
+    Route::livewire('admin/gratis-hours', App\Livewire\AdminGratisHours::class)
+        ->middleware('permission:gratis.hours.manage|gratis.hours.verify')
+        ->name('admin.gratis-hours');
+    Route::livewire('admin/devotion-notebooks', App\Livewire\AdminDevotionNotebooks::class)
+        ->middleware('permission:devotion.notebooks.review')
+        ->name('admin.devotion-notebooks');
+    Route::livewire('admin/grade-slips', App\Livewire\AdminGradeSlips::class)
+        ->middleware('permission:grade.slips.verify')
+        ->name('admin.grade-slips');
+    Route::livewire('admin/caregroup-attendance', App\Livewire\AdminCaregroupAttendance::class)
+        ->middleware('permission:caregroup.attendance.verify')
+        ->name('admin.caregroup-attendance');
 
     Route::livewire('employee/dashboard', EmployeeDashboard::class)
         ->middleware(['role:employee', 'permission:portal.employee.access'])
