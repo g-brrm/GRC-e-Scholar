@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\AuthorizesStudentAccess;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Services\StudentComplianceService;
@@ -12,6 +13,7 @@ use Livewire\Component;
 #[Title('Student Dashboard')]
 class StudentDashboard extends Component
 {
+    use AuthorizesStudentAccess;
     // --- Attendance properties (existing) ---
     public ?AttendanceLog $todayLog = null;
 
@@ -26,6 +28,8 @@ class StudentDashboard extends Component
     public string $gratisStatus = 'not_started';
 
     public int $totalGratisHours = 0;
+
+    public int $gratisRequiredHours = StudentComplianceService::MIN_GRATIS_HOURS;
 
     // Fellowship Attendance
     public string $fellowshipStatus = 'not_started';
@@ -174,13 +178,4 @@ class StudentDashboard extends Component
         return SystemSettings::string('app.display_timezone', 'Asia/Manila');
     }
 
-    private function authorizeStudentAccess(): void
-    {
-        $user = auth()->user();
-
-        abort_unless(
-            $user?->hasRole('student') && $user->can('portal.student.access'),
-            403
-        );
-    }
 }

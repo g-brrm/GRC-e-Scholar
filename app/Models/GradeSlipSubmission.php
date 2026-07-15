@@ -20,6 +20,7 @@ class GradeSlipSubmission extends Model
         'status',
         'verified_by',
         'verified_at',
+        'gwa',
     ];
 
     protected function casts(): array
@@ -27,6 +28,7 @@ class GradeSlipSubmission extends Model
         return [
             'submission_date' => 'date',
             'verified_at' => 'datetime',
+            'gwa' => 'decimal:2',
         ];
     }
 

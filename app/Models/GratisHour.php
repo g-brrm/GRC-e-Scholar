@@ -6,6 +6,7 @@ use Database\Factories\GratisHourFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class GratisHour extends Model
 {
@@ -19,6 +20,7 @@ class GratisHour extends Model
         'description',
         'verified_by',
         'verified_at',
+        'duty_type',
     ];
 
     protected function casts(): array
@@ -52,5 +54,35 @@ class GratisHour extends Model
     public function scopeForTerm($query, int $termId): void
     {
         $query->where('academic_term_id', $termId);
+    }
+
+    public function scopeOfType($query, string $type): void
+    {
+        $query->where('duty_type', $type);
+    }
+
+    public function scopeBeadleCredits($query): void
+    {
+        $query->where('duty_type', 'beadle_credit');
+    }
+
+    public function scopeRegularDuty($query): void
+    {
+        $query->where('duty_type', 'regular_duty');
+    }
+
+    public function scopeAdvanceDuty($query): void
+    {
+        $query->where('duty_type', 'advance_duty');
+    }
+
+    public function dutyTypeLabel(): string
+    {
+        return match ($this->duty_type) {
+            'regular_duty' => 'Regular Duty',
+            'advance_duty' => 'Advance Duty',
+            'beadle_credit' => 'Beadle Credit',
+            default => Str::headline($this->duty_type ?? ''),
+        };
     }
 }

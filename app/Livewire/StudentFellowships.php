@@ -6,38 +6,37 @@ use App\Models\AcademicTerm;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
-use Livewire\Component;
 
 #[Title('Fellowship Schedules')]
-class StudentFellowships extends Component
+class StudentFellowships extends StudentBaseComponent
 {
-    public function mount(): void
-    {
-        $this->authorizeStudentAccess();
-    }
+    public int $attended = 0;
+
+    public int $total = 0;
+
+    public string $fellowshipStatus = 'not_started';
+
+    public bool $isRequirementMet = false;
 
     public function render(): View
     {
-        $this->authorizeStudentAccess();
-
-        $service = app(StudentComplianceService::class);
         $termId = AcademicTerm::activeId();
 
+        if ($termId !== null) {
+            $user = auth()->user();
+            $service = app(StudentComplianceService::class);
+
+            $fellowship = $service->deriveFellowshipStatus($user, $termId);
+            $this->attended = $fellowship['attended'];
+            $this->total = $fellowship['total'];
+            $this->fellowshipStatus = $fellowship['status'];
+            $this->isRequirementMet = $fellowship['requirementMet'];
+
+            $schedules = $service->upcomingFellowshipSchedulesWithAttendance($user, $termId);
+        }
+
         return view('livewire.student-fellowships', [
-            'schedules' => $termId !== null
-                ? $service->upcomingFellowshipSchedules($termId)
-                : collect(),
-            'currentTermLabel' => AcademicTerm::active()?->label ?? 'No Active Term',
+            'schedules' => $schedules ?? collect(),
         ]);
-    }
-
-    private function authorizeStudentAccess(): void
-    {
-        $user = auth()->user();
-
-        abort_unless(
-            $user?->hasRole('student') && $user->can('portal.student.access'),
-            403
-        );
     }
 }

@@ -11,9 +11,44 @@
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
     </div>
 
-    <div class="mt-6">
-        @if ($existingRequest)
-            {{-- Already submitted --}}
+    <div class="mt-6 space-y-6">
+        @if ($existingRequest?->isApproved())
+            {{-- Approved --}}
+            <flux:card class="border-emerald-500/30 bg-emerald-500/5 p-6 dark:border-emerald-400/20 dark:bg-emerald-400/5">
+                <div class="flex items-center gap-3">
+                    <flux:icon.check-circle class="size-6 text-emerald-600 dark:text-emerald-400" />
+                    <div>
+                        <h3 class="text-base font-bold text-emerald-800 dark:text-emerald-200">Renewal Approved</h3>
+                        <p class="mt-1 text-sm text-emerald-600 dark:text-emerald-300">
+                            Your renewal request has been approved.
+                        </p>
+                    </div>
+                </div>
+            </flux:card>
+
+            {{-- Detail grid --}}
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <flux:card class="p-4">
+                    <div class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Selected Renewal Date</div>
+                    <div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">
+                        {{ $existingRequest->selected_renewal_date?->format('M d, Y') ?? 'N/A' }}
+                    </div>
+                </flux:card>
+                <flux:card class="p-4">
+                    <div class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Voucher</div>
+                    <div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">
+                        {{ $existingRequest->voucher ?? 'N/A' }}
+                    </div>
+                </flux:card>
+                <flux:card class="p-4">
+                    <div class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Control Number</div>
+                    <div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">
+                        {{ $existingRequest->control_number ?? 'N/A' }}
+                    </div>
+                </flux:card>
+            </div>
+        @elseif ($existingRequest)
+            {{-- Submitted (not yet approved) --}}
             <flux:card class="border-blue-500/30 bg-blue-500/5 p-6 dark:border-blue-400/20 dark:bg-blue-400/5">
                 <div class="flex items-center gap-3">
                     <flux:icon.document-text class="size-6 text-blue-600 dark:text-blue-400" />
@@ -29,7 +64,7 @@
                     </div>
                 </div>
             </flux:card>
-        @elseif ($isEligible)
+        @elseif ($isAllComplete)
             {{-- Eligible --}}
             <flux:card class="border-teal-500/30 bg-teal-500/5 p-6 dark:border-teal-400/20 dark:bg-teal-400/5">
                 <div class="flex items-center gap-3">
@@ -37,11 +72,19 @@
                     <div>
                         <h3 class="text-base font-bold text-teal-800 dark:text-teal-200">You are eligible for renewal!</h3>
                         <p class="mt-1 text-sm text-teal-600 dark:text-teal-300">
-                            All requirements have been satisfied. Click below to submit your renewal application.
+                            All requirements have been satisfied. Select your preferred renewal date below.
                         </p>
                     </div>
                 </div>
-                <div class="mt-4">
+                <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end">
+                    <div class="w-full sm:w-64">
+                        <flux:input
+                            type="date"
+                            wire:model="selectedRenewalDate"
+                            label="Preferred Renewal Date"
+                            min="{{ $minDate }}"
+                        />
+                    </div>
                     <flux:button variant="primary" wire:click="submitRenewal">
                         Submit Renewal Application
                     </flux:button>
@@ -55,16 +98,42 @@
                     <div>
                         <h3 class="text-base font-bold text-amber-800 dark:text-amber-200">Not Yet Eligible</h3>
                         <p class="mt-1 text-sm text-amber-600 dark:text-amber-300">
-                            You have not yet satisfied all renewal requirements. Please complete all compliance items on your dashboard first.
+                            You have not yet satisfied all renewal requirements. Complete all items below to proceed.
                         </p>
                     </div>
                 </div>
-                <div class="mt-4">
-                    <flux:button variant="primary" href="{{ route('student.dashboard') }}" wire:navigate>
-                        Back to Dashboard
-                    </flux:button>
-                </div>
             </flux:card>
+
+            {{-- Compliance checklist --}}
+            <div class="space-y-3">
+                <h4 class="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Compliance Checklist</h4>
+                @foreach ($checklist as $item)
+                    <flux:card class="flex items-center gap-4 p-4">
+                        <div class="flex-shrink-0">
+                            @if ($item['isComplete'])
+                                <flux:icon.check-circle class="size-5 text-emerald-500" />
+                            @else
+                                <flux:icon.x-circle class="size-5 text-red-500" />
+                            @endif
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-medium text-zinc-900 dark:text-white">{{ $item['label'] }}</p>
+                        </div>
+                        <div class="flex-shrink-0">
+                            @if ($item['isComplete'])
+                                <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">Complete</span>
+                            @else
+                                <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Not Yet</span>
+                            @endif
+                        </div>
+                        <div class="flex-shrink-0">
+                            <flux:button variant="ghost" size="sm" href="{{ route($item['route']) }}" wire:navigate>
+                                Go
+                            </flux:button>
+                        </div>
+                    </flux:card>
+                @endforeach
+            </div>
         @endif
     </div>
 </div>

@@ -27,10 +27,10 @@
             <div class="mt-4">
                 <div class="flex items-baseline justify-between">
                     <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $totalGratisHours ?? 0 }}</span>
-                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 40 hrs required</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 60 hrs required</span>
                 </div>
                 <div class="mt-2 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div class="h-2 rounded-full {{ StudentStatus::fromOrDefault($gratisStatus ?? 'not_started')->progressColor() }}" style="width: {{ min(100, (($totalGratisHours ?? 0) / 40) * 100) }}%"></div>
+                    <div class="h-2 rounded-full {{ StudentStatus::fromOrDefault($gratisStatus ?? 'not_started')->progressColor() }}" style="width: {{ min(100, (($totalGratisHours ?? 0) / $gratisRequiredHours) * 100) }}%"></div>
                 </div>
             </div>
         </flux:card>

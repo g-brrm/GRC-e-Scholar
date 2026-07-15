@@ -17,6 +17,9 @@ class RenewalRequest extends Model
         'academic_term_id',
         'renewal_window_id',
         'status',
+        'selected_renewal_date',
+        'voucher',
+        'control_number',
         'reviewed_by',
         'reviewed_at',
         'notes',
@@ -25,6 +28,7 @@ class RenewalRequest extends Model
     protected function casts(): array
     {
         return [
+            'selected_renewal_date' => 'date',
             'reviewed_at' => 'datetime',
         ];
     }
@@ -47,6 +51,22 @@ class RenewalRequest extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->status === 'approved';
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            'draft' => 'Draft',
+            'submitted' => 'Pending Approval',
+            'approved' => 'Approved',
+            'rejected' => 'Rejected',
+            default => 'Unknown',
+        };
     }
 
     public function scopeForCurrentUser($query): void

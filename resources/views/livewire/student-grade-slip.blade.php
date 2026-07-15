@@ -1,0 +1,135 @@
+@php use App\Enums\StudentStatus; @endphp
+
+<div>
+    {{-- Breadcrumb --}}
+    <div class="flex items-center gap-2 text-sm text-zinc-400">
+        <span>Student</span>
+        <flux:icon.chevron-right class="size-4" />
+        <span class="text-zinc-900 dark:text-zinc-100">Grade Slip</span>
+    </div>
+
+    <div class="mt-4">
+        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Grade Slip</h1>
+        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
+    </div>
+
+    {{-- Section A: Status Summary Card --}}
+    <div class="mt-6">
+        <flux:card class="p-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <flux:icon.academic-cap class="size-6 text-zinc-500 dark:text-zinc-400" />
+                    <div>
+                        <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Grade Slip Submission</p>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">Submit your grade slip for verification</p>
+                    </div>
+                </div>
+                <flux:badge :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
+                    {{ StudentStatus::fromOrDefault($status)->label() }}
+                </flux:badge>
+            </div>
+
+            {{-- Status description --}}
+            <p class="mt-4 text-sm text-zinc-600 dark:text-zinc-300">{{ $description }}</p>
+
+            {{-- Current GWA when verified --}}
+            @if ($status === 'complete' && $existingSubmission && $existingSubmission->gwa)
+                <div class="mt-4 flex items-baseline gap-2">
+                    <span class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Current GWA:</span>
+                    <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ number_format($existingSubmission->gwa, 2) }}</span>
+                </div>
+            @endif
+        </flux:card>
+    </div>
+
+    {{-- Section B: Submission Details Card --}}
+    @if ($status !== 'not_started' && $existingSubmission)
+        <div class="mt-6">
+            <flux:card class="p-6">
+                <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Submission Details</h3>
+
+                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">General Weighted Average</p>
+                        <p class="mt-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                            {{ $existingSubmission->gwa ? number_format($existingSubmission->gwa, 2) : '—' }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">Submission Date</p>
+                        <p class="mt-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                            {{ $existingSubmission->submission_date?->format('M d, Y') ?? '—' }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">Status</p>
+                        <p class="mt-1">
+                            <flux:badge :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
+                                {{ StudentStatus::fromOrDefault($status)->label() }}
+                            </flux:badge>
+                        </p>
+                    </div>
+                </div>
+
+                {{-- Rejection reason --}}
+                @if ($status === 'rejected')
+                    <div class="mt-4 rounded-md bg-red-50 p-3 dark:bg-red-500/10">
+                        <div class="flex items-start gap-2">
+                            <flux:icon.exclamation-triangle class="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                            <p class="text-sm text-red-700 dark:text-red-300">{{ $description }}</p>
+                        </div>
+                    </div>
+                @endif
+            </flux:card>
+        </div>
+    @endif
+
+    {{-- Section C: Upload / Resubmit Form Card --}}
+    @if ($status === 'not_started' || $status === 'rejected')
+        <div class="mt-6">
+            <flux:card class="p-6">
+                <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {{ $status === 'rejected' ? 'Resubmit Grade Slip' : 'Upload Grade Slip' }}
+                </h3>
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    Upload your grade slip for verification. Accepted formats: PDF, JPG, PNG (max 10 MB).
+                </p>
+
+                <form
+                    wire:submit="{{ $status === 'rejected' ? 'reSubmitGradeSlip' : 'submitGradeSlip' }}"
+                    class="mt-4 space-y-4"
+                >
+                    {{-- GWA input --}}
+                    <flux:input
+                        wire:model="gwa"
+                        label="General Weighted Average (GWA)"
+                        placeholder="e.g. 1.75"
+                        type="text"
+                        inputmode="decimal"
+                    />
+                    @error('gwa')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+
+                    {{-- File picker --}}
+                    <flux:input
+                        wire:model="file"
+                        type="file"
+                        label="Grade Slip File"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                    />
+                    @error('file')
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+
+                    {{-- Submit button --}}
+                    <div class="flex justify-end">
+                        <flux:button variant="primary" type="submit" wire:loading.attr="disabled">
+                            {{ $status === 'rejected' ? 'Resubmit' : 'Submit' }}
+                        </flux:button>
+                    </div>
+                </form>
+            </flux:card>
+        </div>
+    @endif
+</div>

@@ -13,8 +13,9 @@
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
     </div>
 
+    {{-- Section A & B: Side-by-side cards --}}
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {{-- Summary Card --}}
+        {{-- Section A: Summary Card --}}
         <flux:card class="p-6">
             <div class="flex items-center gap-2">
                 <flux:icon.clock class="size-5 text-zinc-500 dark:text-zinc-400" />
@@ -25,12 +26,12 @@
             <div class="mt-6">
                 <div class="flex items-baseline justify-between">
                     <span class="text-4xl font-bold text-zinc-900 dark:text-white">{{ $totalGratisHours }}</span>
-                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 40 hrs required</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ $requiredHours }} hrs required</span>
                 </div>
                 <div class="mt-3 h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
                     <div
                         class="h-3 rounded-full {{ StudentStatus::fromOrDefault($gratisStatus)->progressColor() }}"
-                        style="width: {{ min(100, (($totalGratisHours ?? 0) / 40) * 100) }}%"
+                        style="width: {{ min(100, (($totalGratisHours ?? 0) / $requiredHours) * 100) }}%"
                     ></div>
                 </div>
                 <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -39,23 +40,93 @@
             </div>
         </flux:card>
 
-        {{-- Info Card --}}
+        {{-- Section B: Breakdown Card --}}
         <flux:card class="p-6">
-            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Requirements</h3>
-            <ul class="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
-                <li class="flex items-start gap-2">
-                    <flux:icon.check-circle class="mt-0.5 size-4 text-emerald-500" />
-                    <span>Complete at least <strong>40 hours</strong> of gratis service per term.</span>
-                </li>
-                <li class="flex items-start gap-2">
-                    <flux:icon.check-circle class="mt-0.5 size-4 text-emerald-500" />
-                    <span>Hours must be <strong>verified</strong> by a department approver.</span>
-                </li>
-                <li class="flex items-start gap-2">
-                    <flux:icon.check-circle class="mt-0.5 size-4 text-emerald-500" />
-                    <span>Only verified hours count toward renewal eligibility.</span>
-                </li>
-            </ul>
+            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Duty Type Breakdown</h3>
+
+            {{-- Regular Duty --}}
+            <div class="mt-4">
+                <div class="flex items-center justify-between text-sm">
+                    <span class="font-medium text-zinc-900 dark:text-zinc-100">Regular Duty</span>
+                    <span class="text-zinc-500 dark:text-zinc-400">{{ (int) $regularDuty['hours'] }} hrs ({{ (int) $regularDuty['verifiedHours'] }} verified)</span>
+                </div>
+                <div class="mt-1 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div
+                        class="h-2 rounded-full bg-blue-500"
+                        style="width: {{ $totalGratisHours > 0 ? min(100, ($regularDuty['hours'] / $totalGratisHours) * 100) : 0 }}%"
+                    ></div>
+                </div>
+            </div>
+
+            {{-- Advance Duty --}}
+            <div class="mt-3">
+                <div class="flex items-center justify-between text-sm">
+                    <span class="font-medium text-zinc-900 dark:text-zinc-100">Advance Duty</span>
+                    <span class="text-zinc-500 dark:text-zinc-400">{{ (int) $advanceDuty['hours'] }} hrs ({{ (int) $advanceDuty['verifiedHours'] }} verified)</span>
+                </div>
+                <div class="mt-1 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div
+                        class="h-2 rounded-full bg-amber-500"
+                        style="width: {{ $totalGratisHours > 0 ? min(100, ($advanceDuty['hours'] / $totalGratisHours) * 100) : 0 }}%"
+                    ></div>
+                </div>
+            </div>
+
+            {{-- Beadle Credits --}}
+            <div class="mt-3">
+                <div class="flex items-center justify-between text-sm">
+                    <span class="font-medium text-zinc-900 dark:text-zinc-100">Beadle Credits</span>
+                    <span class="text-zinc-500 dark:text-zinc-400">{{ (int) $beadleCredits['hours'] }} hrs ({{ (int) $beadleCredits['verifiedHours'] }} verified)</span>
+                </div>
+                <div class="mt-1 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div
+                        class="h-2 rounded-full bg-indigo-500"
+                        style="width: {{ $totalGratisHours > 0 ? min(100, ($beadleCredits['hours'] / $totalGratisHours) * 100) : 0 }}%"
+                    ></div>
+                </div>
+            </div>
+        </flux:card>
+    </div>
+
+    {{-- Section C: Entries Table --}}
+    <div class="mt-6">
+        <flux:card class="p-6">
+            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h3>
+
+            <div class="mt-4 overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
+                        <tr>
+                            <th class="px-4 py-3 text-left">Date</th>
+                            <th class="px-4 py-3 text-left">Hours</th>
+                            <th class="px-4 py-3 text-left">Duty Type</th>
+                            <th class="px-4 py-3 text-left">Description</th>
+                            <th class="px-4 py-3 text-left">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                        @forelse ($entries as $entry)
+                            <tr>
+                                <td class="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{{ $entry->created_at->format('M d, Y') }}</td>
+                                <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ (int) $entry->hours }}</td>
+                                <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $entry->dutyTypeLabel() }}</td>
+                                <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $entry->description }}</td>
+                                <td class="px-4 py-3">
+                                    @if ($entry->verified_at)
+                                        <flux:badge color="emerald" size="sm">Verified</flux:badge>
+                                    @else
+                                        <flux:badge color="amber" size="sm">Pending</flux:badge>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No gratis hours entries yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </flux:card>
     </div>
 </div>
