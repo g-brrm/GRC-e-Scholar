@@ -286,7 +286,65 @@ class NavigationService
             ],
 
             // ──────────────────────────────────────────────
-            // 7. Attendance
+            // 7. Review Queues
+            // ──────────────────────────────────────────────
+            [
+                'heading' => 'Review Queues',
+                'items' => [
+                    [
+                        'label' => 'Fellowship Attendance',
+                        'route' => 'admin.queues.fellowship-attendance',
+                        'icon' => 'clipboard-document-check',
+                        'can' => ['requirements.verify.group', 'fellowship.attendance.manage'],
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Caregroup Attendance',
+                        'route' => 'admin.queues.caregroup-attendance',
+                        'icon' => 'heart',
+                        'can' => 'caregroup.attendance.verify',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Devotion Notebooks',
+                        'route' => 'admin.queues.devotion-notebooks',
+                        'icon' => 'book-open',
+                        'can' => 'devotion.notebooks.review',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Grade Slips',
+                        'route' => 'admin.queues.grade-slips',
+                        'icon' => 'academic-cap',
+                        'can' => 'grade.slips.verify',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Advance Duty',
+                        'route' => 'admin.queues.advance-duty',
+                        'icon' => 'arrow-trending-up',
+                        'can' => 'duty.advance.approve',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Beadle Credits',
+                        'route' => 'admin.queues.beadle-credits',
+                        'icon' => 'credit-card',
+                        'can' => 'beadle.credits.approve',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Renewal Approvals',
+                        'route' => 'admin.queues.renewal-approvals',
+                        'icon' => 'document-check',
+                        'can' => ['renewal.requests.review', 'renewal.requests.approve'],
+                        'roles' => null,
+                    ],
+                ],
+            ],
+
+            // ──────────────────────────────────────────────
+            // 8. Attendance
             // ──────────────────────────────────────────────
             [
                 'heading' => 'Attendance',
@@ -322,7 +380,7 @@ class NavigationService
             ],
 
             // ──────────────────────────────────────────────
-            // 8. Renewals
+            // 9. Renewals
             // ──────────────────────────────────────────────
             [
                 'heading' => 'Renewals',
@@ -333,7 +391,7 @@ class NavigationService
             ],
 
             // ──────────────────────────────────────────────
-            // 9. Employee Tools
+            // 10. Employee Tools
             // ──────────────────────────────────────────────
             [
                 'heading' => 'Employee Tools',

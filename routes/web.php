@@ -29,6 +29,13 @@ use App\Livewire\StudentCaregroup;
 use App\Livewire\StudentGradeSlip;
 use App\Livewire\StudentRenewal;
 use App\Livewire\Students;
+use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
+use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
+use App\Livewire\ReviewQueues\DevotionNotebookQueue;
+use App\Livewire\ReviewQueues\GradeSlipQueue;
+use App\Livewire\ReviewQueues\AdvanceDutyQueue;
+use App\Livewire\ReviewQueues\BeadleCreditQueue;
+use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\SystemSettings;
 use App\Livewire\UserAccess;
 use Illuminate\Support\Facades\Route;
@@ -121,6 +128,29 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('admin/caregroup-attendance', App\Livewire\AdminCaregroupAttendance::class)
         ->middleware('permission:caregroup.attendance.verify')
         ->name('admin.caregroup-attendance');
+
+    // === Review Queues ===
+    Route::livewire('admin/queues/fellowship-attendance', FellowshipAttendanceQueue::class)
+        ->middleware('permission:requirements.verify.group|fellowship.attendance.manage')
+        ->name('admin.queues.fellowship-attendance');
+    Route::livewire('admin/queues/caregroup-attendance', CaregroupAttendanceQueue::class)
+        ->middleware('permission:caregroup.attendance.verify')
+        ->name('admin.queues.caregroup-attendance');
+    Route::livewire('admin/queues/devotion-notebooks', DevotionNotebookQueue::class)
+        ->middleware('permission:devotion.notebooks.review')
+        ->name('admin.queues.devotion-notebooks');
+    Route::livewire('admin/queues/grade-slips', GradeSlipQueue::class)
+        ->middleware('permission:grade.slips.verify')
+        ->name('admin.queues.grade-slips');
+    Route::livewire('admin/queues/advance-duty', AdvanceDutyQueue::class)
+        ->middleware('permission:duty.advance.approve')
+        ->name('admin.queues.advance-duty');
+    Route::livewire('admin/queues/beadle-credits', BeadleCreditQueue::class)
+        ->middleware('permission:beadle.credits.approve')
+        ->name('admin.queues.beadle-credits');
+    Route::livewire('admin/queues/renewal-approvals', RenewalApprovalQueue::class)
+        ->middleware('permission:renewal.requests.review|renewal.requests.approve')
+        ->name('admin.queues.renewal-approvals');
 
     Route::livewire('employee/dashboard', EmployeeDashboard::class)
         ->middleware(['role:employee', 'permission:portal.employee.access'])
