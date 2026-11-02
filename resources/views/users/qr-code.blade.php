@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $targetUser->name }} QR Code</title>
     @fonts
+    @vite(['resources/css/app.css'])
     <script>
         (() => {
             const appearance = window.localStorage.getItem('flux.appearance') || 'system';
@@ -16,33 +17,33 @@
     </script>
     <style>
         :root {
-            --background: #f6f8fb;
+            --background: #e8e8e8;
             --card: #ffffff;
-            --card-border: #dde5ef;
-            --text: #0f172a;
-            --muted: #64748b;
-            --surface: #f8fafc;
-            --primary: #0d6efd;
-            --primary-hover: #0b5ed7;
+            --card-border: #e5e7eb;
+            --text: #18181b;
+            --muted: #71717a;
+            --surface: #fafaf9;
+            --primary: #ab0a0a;
+            --primary-hover: #8a0707;
             font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
             color-scheme: light;
         }
 
         .dark {
-            --background: #09090b;
-            --card: #18181b;
-            --card-border: #27272a;
+            --background: #0a0a0a;
+            --card: #171717;
+            --card-border: #404040;
             --text: #fafafa;
-            --muted: #a1a1aa;
-            --surface: #111113;
-            --primary: #0d6efd;
-            --primary-hover: #2563eb;
+            --muted: #a3a3a3;
+            --surface: #262626;
+            --primary: #b91c1c;
+            --primary-hover: #991b1b;
             color-scheme: dark;
         }
 
         body {
             margin: 0;
-            background: var(--background);
+            background: var(--background) !important;
             color: var(--text);
             height: 100dvh;
             overflow: hidden;
@@ -69,8 +70,8 @@
             max-height: calc(100dvh - clamp(20px, 4vh, 40px));
             background: var(--card);
             border: 1px solid var(--card-border);
-            border-radius: 28px;
-            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.1);
+            border-radius: 12px;
+            box-shadow: none;
             padding: clamp(20px, 3vh, 32px);
             box-sizing: border-box;
             display: flex;
@@ -78,37 +79,39 @@
         }
 
         .dark .qr-card {
-            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+            box-shadow: none;
         }
 
         .qr-badge {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            height: 32px;
-            padding: 8px 14px;
+            justify-content: center;
+            gap: 0;
+            min-height: 0;
+            height: auto;
+            padding: 4px 9px;
             width: fit-content;
             max-width: 100%;
             align-self: flex-start;
-            border-radius: 999px;
-            background: #eaf2ff;
-            color: #0d6efd;
-            font-size: 13px;
-            font-weight: 700;
+            border: 0;
+            border-radius: 6px;
+            background: rgba(171, 10, 10, 0.12);
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 1;
             letter-spacing: 0.02em;
             text-transform: uppercase;
             box-sizing: border-box;
         }
 
         .dark .qr-badge {
-            background: rgba(13, 110, 253, 0.18);
-            color: #3b82f6;
+            background: rgba(212, 52, 52, 0.15);
+            color: #d43434;
         }
 
         .qr-badge svg {
-            width: 16px;
-            height: 16px;
-            flex: 0 0 16px;
+            display: none;
         }
 
         .qr-name {
@@ -130,9 +133,9 @@
             width: 100%;
             height: clamp(240px, 38vh, 360px);
             margin-top: clamp(14px, 2vh, 24px);
-            border-radius: 20px;
+            border-radius: 12px;
             padding: clamp(16px, 2vh, 24px);
-            border: 1px solid #d9e2ef;
+            border: 1px solid var(--card-border);
             background: var(--surface);
             box-sizing: border-box;
             display: flex;
@@ -142,8 +145,8 @@
         }
 
         .dark .qr-panel {
-            border-color: #27272a;
-            background: rgba(17, 17, 19, 0.95);
+            border-color: #404040;
+            background: #262626;
         }
 
         .qr-frame {
@@ -177,7 +180,7 @@
             position: absolute;
             width: 22px;
             height: 22px;
-            border-color: #0d6efd;
+            border-color: var(--primary);
             border-style: solid;
             pointer-events: none;
             box-sizing: border-box;
@@ -234,7 +237,7 @@
             margin-top: clamp(12px, 1.6vh, 18px);
             margin-bottom: clamp(12px, 1.6vh, 18px);
             border: 0;
-            border-top: 1px dashed #dde5ef;
+            border-top: 1px dashed var(--card-border);
         }
 
         .dark .qr-divider {
@@ -251,12 +254,12 @@
         .qr-btn {
             height: 48px;
             padding: 0 22px;
-            border-radius: 12px;
-            font-size: 15px;
+            border-radius: 8px;
+            font-size: 14px;
             font-weight: 700;
-            border: 1px solid #cbd5e1;
-            background: #ffffff;
-            color: #0f172a;
+            border: 1px solid var(--card-border);
+            background: var(--card);
+            color: var(--text);
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -267,8 +270,8 @@
         }
 
         .dark .qr-btn {
-            background: #111113;
-            border-color: #3f3f46;
+            background: #171717;
+            border-color: #404040;
             color: #fafafa;
         }
 
@@ -480,10 +483,7 @@
 <body class="qr-page">
     <main class="qr-layout">
         <section class="qr-card">
-            <span class="qr-badge">
-                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path d="M2 2h6v6H2V2Zm1.5 1.5v3h3v-3h-3ZM12 2h6v6h-6V2Zm1.5 1.5v3h3v-3h-3ZM2 12h6v6H2v-6Zm1.5 1.5v3h3v-3h-3ZM11 11h2v2h-2v-2Zm3 0h1v1h-1v-1Zm2 0h2v2h-2v-2Zm-5 3h1v1h-1v-1Zm2 0h3v1h-3v-1Zm4 0h1v3h-1v-3Zm-6 2h2v2h-2v-2Zm3 1h2v1h-2v-1Z" />
-                </svg>
+            <span class="grc-tag qr-badge">
                 <span>Attendance QR</span>
             </span>
 
@@ -505,7 +505,7 @@
             </div>
 
             <div class="user-code-block">
-                <div class="user-code-label">User Code</div>
+                <div class="user-code-label">Employee ID</div>
                 <div class="user-code-value">{{ $targetUser->user_code ?: 'USR-UNKNOWN' }}</div>
             </div>
 

@@ -24,7 +24,8 @@ test('authenticated users can visit the dashboard', function () {
 
     $this->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Attendance Trend (Last 14 Days)')
+        ->assertSee('System Overview')
+        ->assertSee('Today', false)
         ->assertSee('Attendance trend chart');
 });
 

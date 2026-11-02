@@ -3,6 +3,7 @@
 namespace App\Livewire\UserManagement;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\Department;
@@ -11,12 +12,14 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\ChunkedImportService;
 use App\Services\RoleUserImportService;
+use App\Services\SecurityAuditService;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -28,6 +31,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 abstract class ManagedRoleUsers extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use HandlesFilterDropdowns;
     use WithFileUploads;
     use WithPagination;
@@ -189,7 +193,7 @@ abstract class ManagedRoleUsers extends Component
     {
         $this->ensurePermissionAccess($this->requiredPermission());
         $this->resetForm();
-        $this->showUserModal = true;
+        $this->showOnlyModal('showUserModal');
         $this->isEditing = false;
     }
 
@@ -201,7 +205,7 @@ abstract class ManagedRoleUsers extends Component
 
         $this->editingUserId = $user->id;
         $this->isEditing = true;
-        $this->showUserModal = true;
+        $this->showOnlyModal('showUserModal');
         $this->firstName = (string) $user->first_name;
         $this->middleName = (string) ($user->middle_name ?? '');
         $this->lastName = (string) $user->last_name;
@@ -274,6 +278,10 @@ abstract class ManagedRoleUsers extends Component
 
         $user->save();
 
+        if (! $this->isEditing && $password !== null && blank($validated['password'] ?? null)) {
+            session()->flash('generated_password', $password);
+        }
+
         if (! $user->hasRole($this->roleName())) {
             $user->assignRole($this->roleName());
         }
@@ -285,6 +293,14 @@ abstract class ManagedRoleUsers extends Component
                 $user->academicTerms()->attach($addedAcademicTermId);
             }
         }
+
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            $this->isEditing ? 'user_updated' : 'user_created',
+            auth()->user(),
+            $user,
+            ['role' => $this->roleName()],
+        );
 
         $this->closeUserModal();
         $this->resetPage();
@@ -312,7 +328,7 @@ abstract class ManagedRoleUsers extends Component
         $this->password = (string) ($payload['password'] ?? '');
         $this->password_confirmation = (string) ($payload['passwordConfirmation'] ?? '');
 
-        $this->showUserModal = true;
+        $this->showOnlyModal('showUserModal');
         $this->saveUser();
     }
 
@@ -321,7 +337,21 @@ abstract class ManagedRoleUsers extends Component
         $this->ensurePermissionAccess($this->requiredPermission());
 
         $user = $this->baseQuery()->findOrFail($userId);
+
+        if ($user->id === auth()->id()) {
+            throw ValidationException::withMessages([
+                'user' => 'You cannot delete your own account.',
+            ]);
+        }
+
         $user->delete();
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            'user_deleted',
+            auth()->user(),
+            $user,
+            ['role' => $this->roleName()],
+        );
         $this->resetPage();
     }
 
@@ -329,7 +359,7 @@ abstract class ManagedRoleUsers extends Component
     {
         $this->ensurePermissionAccess($this->requiredPermission());
         $this->pendingDeleteUserId = $userId;
-        $this->showDeleteUserModal = true;
+        $this->showOnlyModal('showDeleteUserModal');
     }
 
     public function cancelDeleteUser(): void
@@ -357,7 +387,7 @@ abstract class ManagedRoleUsers extends Component
             return;
         }
 
-        $this->showDeleteSelectedUsersModal = true;
+        $this->showOnlyModal('showDeleteSelectedUsersModal');
     }
 
     public function cancelDeleteSelectedUsers(): void
@@ -375,10 +405,23 @@ abstract class ManagedRoleUsers extends Component
             return;
         }
 
-        User::query()
+        $deletableIds = User::query()
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', $this->roleName()))
             ->whereKey($this->selectedUserIds)
-            ->delete();
+            ->whereKeyNot(auth()->id())
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if ($deletableIds !== []) {
+            User::query()->whereKey($deletableIds)->delete();
+            app(SecurityAuditService::class)->record(
+                'user_management',
+                'users_bulk_deleted',
+                auth()->user(),
+                context: ['user_ids' => $deletableIds, 'role' => $this->roleName()],
+            );
+        }
 
         $this->clearSelection();
         $this->cancelDeleteSelectedUsers();
@@ -391,7 +434,7 @@ abstract class ManagedRoleUsers extends Component
         $this->resetValidation();
         $this->importFile = null;
         $this->importErrors = [];
-        $this->showImportModal = true;
+        $this->showOnlyModal('showImportModal');
     }
 
     public function closeImportModal(): void
@@ -491,7 +534,7 @@ abstract class ManagedRoleUsers extends Component
                 $this->activeImportErrors = [];
 
                 $this->showImportModal = false;
-                $this->showImportProgressModal = true;
+                $this->showOnlyModal('showImportProgressModal');
 
                 // Immediately poll once to populate UI state (important for sync queue / test mode)
                 $this->pollImportProgress();
@@ -664,7 +707,7 @@ abstract class ManagedRoleUsers extends Component
             $this->activeImportTotalChunks = $inProgress->total_chunks;
             $this->activeImportTotalRows = $inProgress->total_rows;
             $this->activeImportStatus = 'processing';
-            $this->showImportProgressModal = true;
+            $this->showOnlyModal('showImportProgressModal');
 
             // Immediately poll to get current state
             $this->pollImportProgress();
@@ -784,7 +827,7 @@ abstract class ManagedRoleUsers extends Component
     public function render(): View
     {
         return view('livewire.user-management.managed-role-users', [
-            'records' => $this->filteredQuery()->simplePaginate($this->perPage),
+            'records' => $this->filteredQuery()->paginate($this->perPage),
             'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
             'departmentOptions' => Department::query()->orderBy('name')->pluck('name', 'id')->toArray(),
             'academicTermOptions' => $this->academicTermOptions(),
@@ -889,7 +932,7 @@ abstract class ManagedRoleUsers extends Component
             'departmentId' => ['nullable', Rule::exists('departments', 'id')],
             'addedAcademicTermId' => ['nullable', Rule::exists('academic_terms', 'id')],
             'status' => ['required', Rule::in(['active', 'inactive'])],
-            'password' => ['nullable', 'string', 'min:8', 'same:password_confirmation'],
+            'password' => ['nullable', 'string', Password::default(), 'same:password_confirmation'],
             'password_confirmation' => ['nullable', 'string', 'min:8'],
         ];
     }

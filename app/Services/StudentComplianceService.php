@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\DevotionNotebook;
 use App\Models\FellowshipSchedule;
 use App\Models\RenewalWindow;
 use App\Models\User;

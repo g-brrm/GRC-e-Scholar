@@ -20,6 +20,8 @@ class StudentRenewal extends StudentBaseComponent
 
     public string $minDate = '';
 
+    public bool $hasActiveRenewalWindow = false;
+
     public $existingRequest = null;
 
     public function render(): View
@@ -34,10 +36,15 @@ class StudentRenewal extends StudentBaseComponent
         $this->existingRequest = null;
         $this->isAllComplete = false;
         $this->minDate = now()->format('Y-m-d');
+        $this->hasActiveRenewalWindow = false;
 
         if ($termId !== null) {
             $this->checklist = $service->complianceChecklist($user, $termId);
             $this->isAllComplete = collect($this->checklist)->every(fn ($item) => $item['isComplete']);
+            $this->hasActiveRenewalWindow = RenewalWindow::query()
+                ->where('academic_term_id', $termId)
+                ->active()
+                ->exists();
 
             $this->existingRequest = RenewalRequest::query()
                 ->where('user_id', $user->id)
@@ -85,10 +92,16 @@ class StudentRenewal extends StudentBaseComponent
             ->active()
             ->first();
 
+        if ($window === null) {
+            $this->addError('renewalWindow', 'Renewal applications are currently closed.');
+
+            return;
+        }
+
         RenewalRequest::query()->create([
             'user_id' => $user->id,
             'academic_term_id' => $termId,
-            'renewal_window_id' => $window?->id,
+            'renewal_window_id' => $window->id,
             'status' => 'submitted',
             'selected_renewal_date' => $this->selectedRenewalDate,
         ]);

@@ -7,12 +7,12 @@ use App\Services\ReviewQueueService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Beadle Credit Approvals')]
+#[Title('Beadle Credit Approval Queue')]
 class BeadleCreditQueue extends ReviewQueue
 {
     protected function queueTitle(): string
     {
-        return 'Beadle Credit Approvals';
+        return 'Beadle Credit Approval Queue';
     }
 
     protected function queueDescription(): string

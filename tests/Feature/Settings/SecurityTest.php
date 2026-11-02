@@ -87,6 +87,29 @@ test('password can be updated', function () {
     expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
 });
 
+test('password update rotates the remember token and clears login lockout state', function () {
+    $user = User::factory()->create([
+        'password' => Hash::make('password'),
+        'remember_token' => 'old-token',
+        'failed_login_attempts' => 3,
+        'locked_until' => now()->addMinutes(10),
+    ]);
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::settings.security')
+        ->set('current_password', 'password')
+        ->set('password', 'new-password')
+        ->set('password_confirmation', 'new-password')
+        ->call('updatePassword');
+
+    $freshUser = $user->refresh();
+
+    expect($freshUser->remember_token)->not->toBe('old-token')
+        ->and($freshUser->failed_login_attempts)->toBe(0)
+        ->and($freshUser->locked_until)->toBeNull();
+});
+
 test('correct password must be provided to update password', function () {
     $user = User::factory()->create([
         'password' => Hash::make('password'),

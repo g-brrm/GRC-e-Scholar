@@ -1,0 +1,353 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Actions\Teams\CreateTeam;
+use App\Enums\TeamRole;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Models\Team;
+use App\Models\TeamMembership;
+use App\Models\User;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Title('Teams')]
+class Teams extends Component
+{
+    use HandlesFilterDropdowns;
+    use WithPagination;
+
+    public string $search = '';
+
+    public string $typeFilter = 'all';
+
+    public string $membershipFilter = 'all';
+
+    public string $ownerFilter = 'all';
+
+    public int $perPage = 10;
+
+    public bool $showTeamModal = false;
+
+    public bool $isEditing = false;
+
+    public ?int $editingTeamId = null;
+
+    public string $teamName = '';
+
+    public ?int $selectedTeamId = null;
+
+    public string $memberId = '';
+
+    public string $memberRole = TeamRole::Member->value;
+
+    public function mount(): void
+    {
+        $this->ensureAccess();
+    }
+
+    public function render(): View
+    {
+        $selectedTeam = $this->selectedTeam();
+        $teamMembers = $selectedTeam?->members()
+            ->orderBy('name')
+            ->get()
+            ->map(fn (User $member): array => [
+                'id' => $member->id,
+                'name' => $member->name,
+                'email' => $member->email,
+                'role' => $member->pivot->role instanceof TeamRole
+                    ? $member->pivot->role->value
+                    : (string) $member->pivot->role,
+            ])
+            ->all() ?? [];
+
+        $availableMembers = User::query()
+            ->where('status', 'active')
+            ->when(
+                $selectedTeam,
+                fn (Builder $query): Builder => $query->whereDoesntHave(
+                    'teams',
+                    fn (Builder $teamQuery): Builder => $teamQuery->whereKey($selectedTeam->id),
+                ),
+            )
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+
+        return view('livewire.teams', [
+            'teams' => $this->teamsQuery()->paginate($this->perPage),
+            'selectedTeam' => $selectedTeam,
+            'teamMembers' => $teamMembers,
+            'availableMembers' => $availableMembers,
+            'memberRoles' => TeamRole::assignable(),
+            'teamStats' => [
+                ['label' => 'Total Teams', 'value' => Team::query()->count(), 'icon' => 'user-group', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+                ['label' => 'Teams With Members', 'value' => Team::query()->has('members')->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                ['label' => 'Empty Teams', 'value' => Team::query()->doesntHave('members')->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                ['label' => 'Unique Members', 'value' => TeamMembership::query()->distinct()->count('user_id'), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
+            ],
+            'userTeamIds' => auth()->user()->teams()->pluck('teams.id')->map(fn (mixed $id): int => (int) $id)->all(),
+        ]);
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedTypeFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedMembershipFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedOwnerFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['typeFilter', 'membershipFilter', 'ownerFilter'];
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->typeFilter = 'all';
+        $this->membershipFilter = 'all';
+        $this->ownerFilter = 'all';
+        $this->resetPage();
+    }
+
+    public function openCreateModal(): void
+    {
+        $this->ensureAccess();
+        $this->resetTeamForm();
+        $this->showTeamModal = true;
+    }
+
+    public function openEditModal(int $teamId): void
+    {
+        $this->ensureAccess();
+
+        $team = Team::query()->findOrFail($teamId);
+
+        $this->editingTeamId = $team->id;
+        $this->teamName = $team->name;
+        $this->isEditing = true;
+        $this->showTeamModal = true;
+    }
+
+    public function closeTeamModal(): void
+    {
+        $this->ensureAccess();
+        $this->showTeamModal = false;
+        $this->resetValidation();
+        $this->resetTeamForm();
+    }
+
+    public function createTeam(): void
+    {
+        $this->ensureAccess();
+        $validated = $this->validate($this->teamRules());
+
+        app(CreateTeam::class)->handle(auth()->user(), trim($validated['teamName']));
+
+        $this->closeTeamModal();
+        $this->resetPage();
+        $this->dispatch('toast', message: 'Team created successfully.', type: 'success');
+    }
+
+    public function saveTeam(): void
+    {
+        $this->ensureAccess();
+        $wasEditing = $this->isEditing;
+        $validated = $this->validate($this->teamRules());
+
+        if ($this->editingTeamId === null) {
+            app(CreateTeam::class)->handle(auth()->user(), trim($validated['teamName']));
+        } else {
+            Team::query()->findOrFail($this->editingTeamId)->update([
+                'name' => trim($validated['teamName']),
+            ]);
+        }
+
+        $this->closeTeamModal();
+        $this->resetPage();
+        $this->dispatch('toast', message: $wasEditing ? 'Team updated successfully.' : 'Team created successfully.', type: 'success');
+    }
+
+    public function manageMembers(int $teamId): void
+    {
+        $this->ensureAccess();
+        Team::query()->findOrFail($teamId);
+
+        $this->selectedTeamId = $teamId;
+        $this->memberId = '';
+        $this->memberRole = TeamRole::Member->value;
+        $this->resetValidation();
+    }
+
+    public function closeMembers(): void
+    {
+        $this->ensureAccess();
+        $this->selectedTeamId = null;
+        $this->memberId = '';
+        $this->resetValidation();
+    }
+
+    public function addMember(): void
+    {
+        $this->ensureAccess();
+        $team = $this->selectedTeamOrFail();
+        $validated = $this->validate([
+            'memberId' => ['required', 'integer', 'exists:users,id'],
+            'memberRole' => ['required', Rule::enum(TeamRole::class)],
+        ]);
+        $memberRole = TeamRole::from($validated['memberRole']);
+
+        if ($memberRole === TeamRole::Owner) {
+            abort(422, 'The owner role is reserved for team creation.');
+        }
+
+        $member = User::query()
+            ->whereKey((int) $validated['memberId'])
+            ->where('status', 'active')
+            ->first();
+
+        if ($member === null) {
+            $this->addError('memberId', 'Select an active user.');
+
+            return;
+        }
+
+        if ($team->members()->whereKey($member->id)->exists()) {
+            $this->addError('memberId', 'That user is already on this team.');
+
+            return;
+        }
+
+        $team->members()->attach($member->id, ['role' => $memberRole->value]);
+        $this->memberId = '';
+        $this->dispatch('toast', message: 'Team member added.', type: 'success');
+    }
+
+    public function updateMemberRole(int $userId, string $role): void
+    {
+        $this->ensureAccess();
+        $team = $this->selectedTeamOrFail();
+        $teamRole = TeamRole::tryFrom($role);
+
+        if ($teamRole === null || $teamRole === TeamRole::Owner) {
+            abort(422, 'That team role cannot be assigned.');
+        }
+
+        $membership = $team->memberships()->where('user_id', $userId)->firstOrFail();
+
+        if ($membership->role === TeamRole::Owner) {
+            abort(422, 'The team owner role cannot be changed.');
+        }
+
+        $membership->update(['role' => $teamRole->value]);
+        $this->dispatch('toast', message: 'Team member role updated.', type: 'success');
+    }
+
+    public function removeMember(int $userId): void
+    {
+        $this->ensureAccess();
+        $team = $this->selectedTeamOrFail();
+        $membership = $team->memberships()->where('user_id', $userId)->firstOrFail();
+
+        if ($membership->role === TeamRole::Owner) {
+            abort(422, 'The team owner cannot be removed.');
+        }
+
+        User::query()->whereKey($userId)->where('current_team_id', $team->id)->update([
+            'current_team_id' => null,
+        ]);
+        $membership->delete();
+        $this->dispatch('toast', message: 'Team member removed.', type: 'success');
+    }
+
+    public function switchTeam(int $teamId): void
+    {
+        $this->ensureAccess();
+        $team = Team::query()->findOrFail($teamId);
+
+        abort_unless(auth()->user()->switchTeam($team), 403);
+
+        $this->dispatch('toast', message: 'Current team switched.', type: 'success');
+    }
+
+    /**
+     * @return Builder<Team>
+     */
+    private function teamsQuery(): Builder
+    {
+        return Team::query()
+            ->with(['owner:id,name,email'])
+            ->withCount('members')
+            ->when($this->search !== '', function (Builder $query): void {
+                $search = '%'.trim($this->search).'%';
+                $query->where(function (Builder $teamQuery) use ($search): void {
+                    $teamQuery->where('name', 'like', $search)
+                        ->orWhere('slug', 'like', $search);
+                });
+            })
+            ->when($this->typeFilter === 'personal', fn (Builder $query): Builder => $query->where('is_personal', true))
+            ->when($this->typeFilter === 'shared', fn (Builder $query): Builder => $query->where('is_personal', false))
+            ->when($this->membershipFilter === 'with-members', fn (Builder $query): Builder => $query->has('members'))
+            ->when($this->membershipFilter === 'without-members', fn (Builder $query): Builder => $query->doesntHave('members'))
+            ->when($this->ownerFilter === 'with-owner', fn (Builder $query): Builder => $query->whereHas('owner'))
+            ->when($this->ownerFilter === 'without-owner', fn (Builder $query): Builder => $query->whereDoesntHave('owner'))
+            ->orderBy('name');
+    }
+
+    private function selectedTeam(): ?Team
+    {
+        return $this->selectedTeamId === null
+            ? null
+            : Team::query()->with('owner')->find($this->selectedTeamId);
+    }
+
+    private function selectedTeamOrFail(): Team
+    {
+        return Team::query()->findOrFail($this->selectedTeamId);
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function teamRules(): array
+    {
+        return [
+            'teamName' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('teams', 'name')->ignore($this->editingTeamId),
+            ],
+        ];
+    }
+
+    private function ensureAccess(): void
+    {
+        abort_unless(auth()->user()?->can('teams.manage') ?? false, 403);
+    }
+
+    private function resetTeamForm(): void
+    {
+        $this->isEditing = false;
+        $this->editingTeamId = null;
+        $this->teamName = '';
+    }
+}

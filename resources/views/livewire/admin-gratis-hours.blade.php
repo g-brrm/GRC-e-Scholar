@@ -2,13 +2,8 @@
     x-data="{
         showModal: $wire.entangle('showModal'),
         showDeleteModal: $wire.entangle('showDeleteModal'),
-        closeOpenActionMenus() {
-            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
-                dropdown.removeAttribute('open');
-            });
-        },
     }"
-    class="space-y-6"
+    class="admin-page"
 >
     <style>
         .gh-filters {
@@ -49,7 +44,6 @@
         .gh-badge {
             display: inline-flex !important;
             align-items: center !important;
-            gap: 4px !important;
             border-radius: 6px !important;
             padding: 2px 8px !important;
             font-size: 12px !important;
@@ -144,7 +138,7 @@
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
-        <span>Gratis Hours</span>
+        <span>Gratis Hours Management</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
@@ -159,27 +153,23 @@
                 {{ $currentTerm?->label ?? 'No active term' }}
             </p>
         </div>
-        <button
+        <flux:button
             type="button"
+            size="sm"
+            variant="primary"
+            icon="plus"
+            x-on:click="showModal = true"
             wire:click="openCreateModal"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
         >
-            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.5v15m7.5-7.5h-15" />
-            </svg>
             <span>Add Entry</span>
-        </button>
+        </flux:button>
     </div>
 
     {{-- Main Section --}}
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hour Entries</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Manage and verify student gratis hour entries.</p>
-        </header>
-
+    <section class="admin-card admin-card-pad mt-4 border-white/10">
+        <div class="admin-filters-label">Filters</div>
         {{-- Filters --}}
-        <div class="border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <div>
             <div class="gh-filters">
                 <input
                     type="text"
@@ -210,147 +200,93 @@
                 />
             </div>
         </div>
-
-        {{-- Table --}}
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Student Name</th>
-                        <th class="px-4 py-3 text-left">Code</th>
-                        <th class="px-4 py-3 text-right">Hours</th>
-                        <th class="px-4 py-3 text-left">Duty Type</th>
-                        <th class="px-4 py-3 text-left">Description</th>
-                        <th class="px-4 py-3 text-center">Verified</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    @forelse ($entries as $entry)
-                        <tr wire:key="gh-row-{{ $entry->id }}">
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">
-                                {{ $entry->user?->name ?? 'Deleted User' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
-                                {{ $entry->user?->user_code ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-right font-semibold text-zinc-900 dark:text-zinc-100">
-                                {{ number_format((float) $entry->hours, 2) }}
-                            </td>
-                            <td class="px-4 py-3">
-                                <span class="gh-duty-badge gh-duty-{{ $entry->duty_type }}">
-                                    {{ $entry->dutyTypeLabel() }}
-                                </span>
-                            </td>
-                            <td class="max-w-xs truncate px-4 py-3 text-zinc-500 dark:text-zinc-400">
-                                {{ $entry->description ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                @if ($entry->verified_at)
-                                    <span class="gh-badge gh-badge-verified">
-                                        <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                        </svg>
-                                        <span>Verified</span>
-                                    </span>
-                                @else
-                                    <span class="gh-badge gh-badge-unverified">
-                                        <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                                        </svg>
-                                        <span>Unverified</span>
-                                    </span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    @if ($entry->verified_at)
-                                        <button
-                                            type="button"
-                                            wire:click="unverifyEntry({{ $entry->id }})"
-                                            class="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-semibold text-amber-600 transition hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-900/20"
-                                            title="Remove verification"
-                                        >
-                                            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                            </svg>
-                                            <span>Unverify</span>
-                                        </button>
-                                    @else
-                                        <button
-                                            type="button"
-                                            wire:click="verifyEntry({{ $entry->id }})"
-                                            class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-600 transition hover:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                                            title="Verify entry"
-                                        >
-                                            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                            </svg>
-                                            <span>Verify</span>
-                                        </button>
-                                    @endif
-                                    <button
-                                        type="button"
-                                        wire:click="openEditModal({{ $entry->id }})"
-                                        class="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                                        title="Edit entry"
-                                    >
-                                        <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
-                                        </svg>
-                                        <span>Edit</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        wire:click="confirmDelete({{ $entry->id }})"
-                                        class="inline-flex items-center gap-1 rounded-lg border border-rose-300 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-700 dark:text-rose-400 dark:hover:bg-rose-900/20"
-                                        title="Delete entry"
-                                    >
-                                        <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                        </svg>
-                                        <span>Delete</span>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                                No gratis hour entries found.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $entries->links() }}
-        </div>
     </section>
 
+        {{-- Table --}}
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="overflow-x-auto scrollbar-hide">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Student Name</flux:table.column>
+                        <flux:table.column>Code</flux:table.column>
+                        <flux:table.column align="end">Hours</flux:table.column>
+                        <flux:table.column>Duty Type</flux:table.column>
+                        <flux:table.column>Description</flux:table.column>
+                        <flux:table.column align="center">Verified</flux:table.column>
+                        <flux:table.column>Actions</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
+                    @forelse ($entries as $entry)
+                        <flux:table.row wire:key="gh-row-{{ $entry->id }}">
+                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
+                                {{ $entry->user?->name ?? 'Deleted User' }}
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                {{ $entry->user?->user_code ?? '-' }}
+                            </flux:table.cell>
+                            <flux:table.cell align="end" class="font-semibold text-zinc-900 dark:text-zinc-100">
+                                {{ number_format((float) $entry->hours, 2) }}
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <span class="grc-tag gh-duty-badge gh-duty-{{ $entry->duty_type }}">
+                                    {{ $entry->dutyTypeLabel() }}
+                                </span>
+                            </flux:table.cell>
+                            <flux:table.cell class="max-w-xs truncate">
+                                {{ $entry->description ?? '-' }}
+                            </flux:table.cell>
+                            <flux:table.cell align="center">
+                                @if ($entry->verified_at)
+                                    <span class="grc-tag gh-badge gh-badge-verified">Verified</span>
+                                @else
+                                    <span class="grc-tag gh-badge gh-badge-unverified">Unverified</span>
+                                @endif
+                            </flux:table.cell>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        @if ($entry->verified_at)
+                                            <flux:menu.item wire:click="unverifyEntry({{ $entry->id }})" icon="x-circle">Unverify</flux:menu.item>
+                                        @else
+                                            <flux:menu.item wire:click="verifyEntry({{ $entry->id }})" icon="check-circle">Verify</flux:menu.item>
+                                        @endif
+                                        <flux:menu.item wire:click="openEditModal({{ $entry->id }})" icon="pencil-square">Edit</flux:menu.item>
+                                        <flux:menu.item wire:click="confirmDelete({{ $entry->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="7" class="py-0">
+                                <x-attendance-empty-state icon="clock" title="No gratis hour entries found." />
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </div>
+
+        <x-attendance-pagination
+            :paginator="$entries"
+            class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
+        />
+    </div>
+
     {{-- Create/Edit Modal --}}
-    <div x-show="showModal" x-cloak class="fixed inset-0 z-50 bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6">
-        <div class="mx-auto flex min-h-full w-full max-w-2xl items-center">
-            <div class="w-full rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+    <div x-show="showModal" x-cloak class="grc-modal-backdrop z-50">
+        <div class="grc-modal-frame mx-auto max-w-2xl">
+            <div class="grc-modal-shell">
                 {{-- Modal Header --}}
-                <div class="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="grc-modal-header">
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">
                         {{ $editingEntryId !== null ? 'Edit Entry' : 'Add Entry' }}
                     </h3>
-                    <button
-                        type="button"
-                        class="text-2xl leading-none text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-                        x-on:click="showModal = false"
-                        wire:click="closeModal"
-                    >
-                        &times;
-                    </button>
                 </div>
 
                 {{-- Modal Body --}}
-                <div class="space-y-5 px-5 py-4 sm:px-6">
+                <div class="grc-modal-body space-y-5">
                     {{-- User Selector --}}
                     <div>
                         <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
@@ -429,6 +365,7 @@
                             wire:model="description"
                             placeholder="Optional notes about this entry..."
                             rows="3"
+                            maxlength="1000"
                             class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         ></textarea>
                         @error('description')
@@ -438,66 +375,54 @@
                 </div>
 
                 {{-- Modal Footer --}}
-                <div class="flex items-center justify-end gap-2 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
-                    <button
+                <div class="grc-modal-footer">
+                    <flux:button
                         type="button"
-                        class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200"
+                        variant="ghost"
                         x-on:click="showModal = false"
                         wire:click="closeModal"
                     >
                         Cancel
-                    </button>
-                    <button
+                    </flux:button>
+                    <flux:button
+                        variant="primary"
                         type="button"
                         wire:click="save"
-                        class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
                     >
                         <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
                         </svg>
                         <span>{{ $editingEntryId !== null ? 'Update' : 'Save' }}</span>
-                    </button>
+                    </flux:button>
                 </div>
             </div>
         </div>
     </div>
 
     {{-- Delete Confirmation Modal --}}
-    <div x-show="showDeleteModal" x-cloak class="fixed inset-0 z-50 bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6">
-        <div class="mx-auto flex min-h-full w-full max-w-md items-center">
-            <div class="w-full rounded-2xl border border-zinc-300 bg-white p-6 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="flex items-center gap-3">
-                    <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-rose-500/15">
-                        <svg class="size-5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Delete Entry</h3>
-                        <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                            Are you sure you want to delete this gratis hour entry? This action cannot be undone.
-                        </p>
-                    </div>
-                </div>
+    <div x-show="showDeleteModal" x-cloak class="grc-modal-backdrop z-50">
+        <div class="grc-modal-frame mx-auto max-w-md">
+            <div class="grc-modal-shell grc-modal-confirm-shell">
+                <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Delete Entry</h3>
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                    Are you sure you want to delete this gratis hour entry? This action cannot be undone.
+                </p>
                 <div class="mt-6 flex items-center justify-end gap-2">
-                    <button
+                    <flux:button
                         type="button"
-                        class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200"
+                        variant="ghost"
                         x-on:click="showDeleteModal = false"
                         wire:click="$set('showDeleteModal', false)"
                     >
                         Cancel
-                    </button>
-                    <button
+                    </flux:button>
+                    <flux:button
+                        variant="danger"
                         type="button"
                         wire:click="proceedDelete"
-                        class="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500"
                     >
-                        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                        </svg>
                         <span>Delete</span>
-                    </button>
+                    </flux:button>
                 </div>
             </div>
         </div>

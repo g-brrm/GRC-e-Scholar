@@ -1,13 +1,8 @@
 <div
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
-        closeOpenActionMenus() {
-            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
-                dropdown.removeAttribute('open');
-            });
-        },
     }"
-    class="space-y-6"
+    class="admin-page"
 >
     <style>
         .review-filters {
@@ -134,7 +129,7 @@
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
-        <span>Devotion Notebooks</span>
+        <span>Devotion Notebook Records</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
@@ -144,7 +139,7 @@
     {{-- Page Header --}}
     <div class="flex items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Devotion Notebook Review</h1>
+            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Devotion Notebook Records</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 {{ $currentTerm?->label ?? 'No active term' }}
             </p>
@@ -152,13 +147,9 @@
     </div>
 
     {{-- Filters --}}
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Students</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Review and verify student devotion notebook submissions.</p>
-        </header>
-
-        <div class="border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+    <section class="admin-card admin-card-pad mt-4 border-white/10">
+        <div class="admin-filters-label">Filters</div>
+        <div>
             <div class="review-filters">
                 <input
                     type="text"
@@ -179,41 +170,41 @@
                 />
             </div>
         </div>
+    </section>
 
         {{-- Table --}}
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Student Name</th>
-                        <th class="px-4 py-3 text-left">Code</th>
-                        <th class="px-4 py-3 text-left">Department</th>
-                        <th class="px-4 py-3 text-center">Month 1</th>
-                        <th class="px-4 py-3 text-center">Month 2</th>
-                        <th class="px-4 py-3 text-center">Month 3</th>
-                        <th class="px-4 py-3 text-center">Month 4</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="overflow-x-auto scrollbar-hide">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Student Name</flux:table.column>
+                        <flux:table.column>Code</flux:table.column>
+                        <flux:table.column>Department</flux:table.column>
+                        <flux:table.column align="center">Month 1</flux:table.column>
+                        <flux:table.column align="center">Month 2</flux:table.column>
+                        <flux:table.column align="center">Month 3</flux:table.column>
+                        <flux:table.column align="center">Month 4</flux:table.column>
+                        <flux:table.column>Actions</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($students as $student)
-                        <tr wire:key="student-row-{{ $student->id }}">
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">
+                        <flux:table.row wire:key="student-row-{{ $student->id }}">
+                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $student->name }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 {{ $student->user_code ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 {{ $student->department?->name ?? '-' }}
-                            </td>
+                            </flux:table.cell>
                             @foreach (range(1, 4) as $monthNum)
                                 @php
                                     $notebook = $student->devotionNotebooks->firstWhere('month_number', $monthNum);
                                     $monthStatus = $notebook?->status ?? 'not_started';
                                 @endphp
-                                <td class="px-4 py-3 text-center">
-                                    <span class="devotion-badge devotion-badge-{{ $monthStatus }}">
+                                <flux:table.cell align="center">
+                                    <span class="grc-tag devotion-badge devotion-badge-{{ $monthStatus }}">
                                         {{ match($monthStatus) {
                                             'approved' => 'Approved',
                                             'rejected' => 'Rejected',
@@ -221,59 +212,47 @@
                                             default => '--',
                                         } }}
                                     </span>
-                                </td>
+                                </flux:table.cell>
                             @endforeach
-                            <td class="px-4 py-3 text-center">
-                                <button
-                                    type="button"
-                                    wire:click="openReviewModal({{ $student->id }})"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/20 dark:text-sky-400 dark:hover:bg-sky-500/20"
-                                >
-                                    <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7Z" />
-                                    </svg>
-                                    <span>Review</span>
-                                </button>
-                            </td>
-                        </tr>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item wire:click="openReviewModal({{ $student->id }})" icon="eye">Review</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="8" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                                No students found.
-                            </td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="8" class="py-0">
+                                <x-attendance-empty-state icon="book-open" title="No students found." />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
+                </flux:table.rows>
+            </flux:table>
         </div>
 
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $students->links() }}
-        </div>
-    </section>
+        <x-attendance-pagination
+            :paginator="$students"
+            class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
+        />
+    </div>
 
     {{-- Review Modal --}}
-    <div x-show="showReviewModal" x-cloak class="fixed inset-0 z-50 bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6">
-        <div class="mx-auto flex min-h-full w-full max-w-3xl items-center">
-            <div class="w-full rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+    <div x-show="showReviewModal" x-cloak class="grc-modal-backdrop z-50">
+        <div class="grc-modal-frame mx-auto max-w-3xl">
+            <div class="grc-modal-shell">
                 {{-- Modal Header --}}
-                <div class="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="grc-modal-header">
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">
                         Review Devotion Notebooks
                     </h3>
-                    <button
-                        type="button"
-                        class="text-2xl leading-none text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-                        x-on:click="showReviewModal = false"
-                        wire:click="closeReviewModal"
-                    >
-                        &times;
-                    </button>
                 </div>
 
                 {{-- Modal Body --}}
-                <div class="space-y-4 px-5 py-4 sm:px-6">
+                <div class="grc-modal-body space-y-4">
                     @if ($studentMonths === [])
                         <p class="py-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
                             No devotion notebook data available.
@@ -291,7 +270,7 @@
                                         <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                                             Month {{ $monthData['month'] }}
                                         </span>
-                                        <span class="devotion-badge devotion-badge-{{ $status }}">
+                                        <span class="grc-tag devotion-badge devotion-badge-{{ $status }}">
                                             {{ match($status) {
                                                 'approved' => 'Approved',
                                                 'rejected' => 'Rejected',
@@ -341,49 +320,55 @@
                                                     wire:model="rejectionReason"
                                                     placeholder="Enter rejection reason..."
                                                     rows="2"
+                                                    maxlength="1000"
                                                     class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                                 ></textarea>
                                                 @error('rejectionReason')
                                                     <p class="text-xs text-rose-500">{{ $message }}</p>
                                                 @enderror
                                                 <div class="flex items-center gap-2">
-                                                    <button
+                                                    <flux:button
+                                                        size="xs"
+                                                        variant="danger"
                                                         type="button"
                                                         wire:click="rejectMonth({{ $submission->id }})"
-                                                        class="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
                                                     >
+                                                        <flux:icon.x-circle class="size-3.5 shrink-0" />
                                                         Confirm Reject
-                                                    </button>
-                                                    <button
+                                                    </flux:button>
+                                                    <flux:button
+                                                        size="xs"
+                                                        variant="outline"
                                                         type="button"
                                                         wire:click="cancelRejection"
-                                                        class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                                     >
                                                         Cancel
-                                                    </button>
+                                                    </flux:button>
                                                 </div>
                                             </div>
                                         @else
-                                            <button
+                                            <flux:button
+                                                size="xs"
+                                                variant="primary"
                                                 type="button"
                                                 wire:click="approveMonth({{ $submission->id }})"
-                                                class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                                             >
                                                 <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
                                                 </svg>
                                                 <span>Approve</span>
-                                            </button>
-                                            <button
+                                            </flux:button>
+                                            <flux:button
+                                                size="xs"
+                                                variant="danger"
                                                 type="button"
                                                 wire:click="prepareRejection({{ $submission->id }}, {{ $monthData['month'] }})"
-                                                class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-700 dark:text-rose-400 dark:hover:bg-rose-900/20"
                                             >
                                                 <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
                                                 </svg>
                                                 <span>Reject</span>
-                                            </button>
+                                            </flux:button>
                                         @endif
                                     </div>
                                 @endif
@@ -393,15 +378,15 @@
                 </div>
 
                 {{-- Modal Footer --}}
-                <div class="flex items-center justify-end border-t border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
-                    <button
+                <div class="grc-modal-footer">
+                    <flux:button
                         type="button"
-                        class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200"
+                        variant="ghost"
                         x-on:click="showReviewModal = false"
                         wire:click="closeReviewModal"
                     >
                         Close
-                    </button>
+                    </flux:button>
                 </div>
             </div>
         </div>

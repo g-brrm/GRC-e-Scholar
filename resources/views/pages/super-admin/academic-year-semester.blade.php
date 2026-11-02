@@ -260,21 +260,23 @@
         .action-dropdown {
             position: relative;
             display: inline-block;
+            vertical-align: middle;
         }
 
         .action-trigger {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            justify-content: space-between;
-            width: 118px;
-            height: 32px;
-            padding: 0 10px;
-            border-radius: 10px;
+            justify-content: flex-start;
+            gap: 6px;
+            width: auto;
+            height: 24px;
+            padding: 0 8px;
+            border-radius: 6px;
             border: 1px solid #cbd5e1;
             background: #ffffff;
             color: #0f172a;
-            font-size: 14px;
-            font-weight: 600;
+            font-size: 12px;
+            font-weight: 500;
             line-height: 1;
             cursor: pointer;
             list-style: none;
@@ -285,6 +287,12 @@
             -webkit-appearance: none;
             -moz-appearance: none;
             -webkit-tap-highlight-color: transparent;
+        }
+
+        .action-trigger svg {
+            order: -1;
+            width: 12px;
+            height: 12px;
         }
 
         .action-dropdown[open] .action-trigger {
@@ -466,22 +474,19 @@
                                 <th class="px-4 py-3 text-left">Starts on</th>
                                 <th class="px-4 py-3 text-left">Ends on</th>
                                 <th class="px-4 py-3 text-left">Active</th>
-                                <th class="px-4 py-3 text-left">Actions</th>
+                                <th class="px-4 py-3 text-center">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
                             <tr>
                                 <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">2026-2027</td>
                                 <td class="px-4 py-3">
-                                    <span class="semester-badge inline-flex rounded border px-2 py-1 text-xs font-semibold">1st Semester</span>
+                                    <span class="grc-tag semester-badge inline-flex rounded border px-2 py-1 text-xs font-semibold">1st Semester</span>
                                 </td>
                                 <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">-</td>
                                 <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">-</td>
                                 <td class="px-4 py-3">
-                                    <span class="active-badge inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none">
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                                        </svg>
+                                    <span class="grc-tag active-badge inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none">
                                         <span>Active</span>
                                     </span>
                                 </td>
@@ -489,8 +494,10 @@
                                     <details class="action-dropdown" name="term-actions">
                                         <summary class="action-trigger">
                                             <span>Actions</span>
-                                            <svg class="h-4 w-4 transition group-open:rotate-180" style="color:#9ca3af;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                                <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.51a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
+                                            <svg class="h-4 w-4" style="color:#9ca3af;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                <circle cx="5" cy="10" r="1.5" />
+                                                <circle cx="10" cy="10" r="1.5" />
+                                                <circle cx="15" cy="10" r="1.5" />
                                             </svg>
                                         </summary>
 
@@ -509,12 +516,12 @@
                             <tr>
                                 <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">2025-2026</td>
                                 <td class="px-4 py-3">
-                                    <span class="semester-badge inline-flex rounded border px-2 py-1 text-xs font-semibold">2nd Semester</span>
+                                    <span class="grc-tag semester-badge inline-flex rounded border px-2 py-1 text-xs font-semibold">2nd Semester</span>
                                 </td>
                                 <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">-</td>
                                 <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">-</td>
                                 <td class="px-4 py-3">
-                                    <span class="inactive-badge inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none">
+                                    <span class="grc-tag inactive-badge inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none">
                                         <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                                             <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
                                         </svg>
@@ -525,8 +532,10 @@
                                     <details class="action-dropdown" name="term-actions">
                                         <summary class="action-trigger">
                                             <span>Actions</span>
-                                            <svg class="h-4 w-4 transition group-open:rotate-180" style="color:#9ca3af;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                                <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.51a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
+                                            <svg class="h-4 w-4" style="color:#9ca3af;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                <circle cx="5" cy="10" r="1.5" />
+                                                <circle cx="10" cy="10" r="1.5" />
+                                                <circle cx="15" cy="10" r="1.5" />
                                             </svg>
                                         </summary>
 

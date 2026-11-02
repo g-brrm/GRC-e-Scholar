@@ -8,15 +8,34 @@ class UserPasswordGenerator
      * Generate a cryptographically random temporary password for newly
      * imported users.
      *
-     * Uses a prefix + random hex to prevent predictable password attacks
-     * (C-001 audit finding: old formula used lastname+user_code which are
-     * quasi-public and enable credential stuffing).
+     * Identity fields are intentionally ignored so temporary passwords cannot
+     * be guessed from a name or user code.
      */
     public static function generate(?string $lastName = null, ?string $userCode = null): string
     {
-        // 12 characters of hex = 48 bits of entropy
-        $random = bin2hex(random_bytes(6));
+        $characters = array_merge(
+            [self::randomCharacter('ABCDEFGHIJKLMNOPQRSTUVWXYZ')],
+            [self::randomCharacter('abcdefghijklmnopqrstuvwxyz')],
+            [self::randomCharacter('0123456789')],
+            [self::randomCharacter('!@#$%^&*()-_=+')],
+        );
 
-        return 'Tmp'.$random;
+        $pool = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+';
+
+        while (count($characters) < 20) {
+            $characters[] = self::randomCharacter($pool);
+        }
+
+        for ($index = count($characters) - 1; $index > 0; $index--) {
+            $swapIndex = random_int(0, $index);
+            [$characters[$index], $characters[$swapIndex]] = [$characters[$swapIndex], $characters[$index]];
+        }
+
+        return implode('', $characters);
+    }
+
+    private static function randomCharacter(string $pool): string
+    {
+        return $pool[random_int(0, strlen($pool) - 1)];
     }
 }

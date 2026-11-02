@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ImportChunk extends Model
 {
+    public $timestamps = false;
+
     protected $fillable = [
         'import_session_id',
         'chunk_index',

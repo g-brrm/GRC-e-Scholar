@@ -3,75 +3,61 @@
         showReviewModal: $wire.entangle('showReviewModal'),
         approvalAction: $wire.entangle('approvalAction'),
     }"
-    class="space-y-6"
+    class="admin-page"
 >
-    {{-- Breadcrumb --}}
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Renewal Requests</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">List</span>
-    </div>
-
     {{-- Page Header --}}
-    <div class="flex items-center justify-between gap-4">
+    <div class="admin-header">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Renewal Requests</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Review and process student renewal applications.</p>
+            <flux:heading>Renewal Request Records</flux:heading>
+            <flux:subheading>Review and process student renewal applications.</flux:subheading>
         </div>
     </div>
 
-    {{-- Table Card --}}
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Renewal Applications</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Submitted renewal requests from students.</p>
-        </header>
+    <flux:separator class="mb-2" />
 
-        {{-- Filter Search Row --}}
-        <div class="grid gap-3 border-b border-zinc-200 px-5 py-3 md:grid-cols-3 lg:grid-cols-4 dark:border-zinc-800">
-            <input
-                type="text"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search student name or code..."
-                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
-            >
-            <x-filter-dropdown
-                model="statusFilter"
-                :value="$statusFilter"
-                :options="[
-                    'all' => 'All Statuses',
-                    'submitted' => 'Submitted',
-                    'approved' => 'Approved',
-                    'rejected' => 'Rejected',
-                ]"
-            />
-            <x-filter-dropdown
-                model="termFilter"
-                :value="$termFilter"
-                :options="$termOptions"
-            />
+    <section class="admin-card admin-card-pad border-white/10">
+        <div class="admin-filters-label">Filters</div>
+        <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div class="grid flex-1 gap-3 md:grid-cols-3">
+                <flux:input
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search student name or code..."
+                    size="sm"
+                    class="w-full"
+                />
+                <x-filter-dropdown
+                    model="statusFilter"
+                    :value="$statusFilter"
+                    :options="[
+                        'all' => 'All Statuses',
+                        'submitted' => 'Submitted',
+                        'approved' => 'Approved',
+                        'rejected' => 'Rejected',
+                    ]"
+                />
+                <x-filter-dropdown
+                    model="termFilter"
+                    :value="$termFilter"
+                    :options="$termOptions"
+                />
+            </div>
+
+            <flux:button type="button" wire:click="clearFilters" size="sm" variant="outline" icon="x-mark">Clear Filters</flux:button>
         </div>
+    </section>
 
-        <div class="border-b border-zinc-200 px-5 py-2 dark:border-zinc-800">
-            <button type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800" wire:click="clearFilters">Clear Filters</button>
-        </div>
-
-        {{-- Table --}}
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Student Name</th>
-                        <th class="px-4 py-3 text-left">Student Code</th>
-                        <th class="px-4 py-3 text-left">Academic Term</th>
-                        <th class="px-4 py-3 text-left">Date Submitted</th>
-                        <th class="px-4 py-3 text-left">Status</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <div class="admin-card admin-table-panel">
+        <div class="overflow-x-auto scrollbar-hide">
+            <flux:table id="renewal-requests-table" class="min-w-[850px] sm:min-w-0">
+                <flux:table.columns>
+                    <flux:table.column>Student Name</flux:table.column>
+                    <flux:table.column>Student Code</flux:table.column>
+                    <flux:table.column>Academic Term</flux:table.column>
+                    <flux:table.column>Date Submitted</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
+                    <flux:table.column>Actions</flux:table.column>
+                </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($requests as $request)
                         @php
                             $statusColors = [
@@ -82,69 +68,51 @@
                             ];
                             $statusColor = $statusColors[$request->status] ?? 'zinc';
                         @endphp
-                        <tr wire:key="renewal-request-row-{{ $request->id }}">
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">
-                                {{ $request->user?->name ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                        <flux:table.row wire:key="renewal-request-row-{{ $request->id }}" data-key="{{ $request->id }}">
+                            <flux:table.cell data-col="student" class="min-w-0">
+                                <span class="block min-w-0 truncate font-medium">{{ $request->user?->name ?? '-' }}</span>
+                            </flux:table.cell>
+                            <flux:table.cell data-col="student_code">
                                 {{ $request->user?->user_code ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell data-col="term">
                                 {{ $request->academicTerm?->label ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell data-col="submitted" class="whitespace-nowrap">
                                 {{ $request->created_at?->format('M d, Y h:i A') ?? '-' }}
-                            </td>
-                            <td class="px-4 py-3">
-                                <flux:badge :color="$statusColor" size="sm">
-                                    {{ $request->statusLabel() }}
-                                </flux:badge>
-                            </td>
-                            <td class="px-4 py-3">
-                                @if ($request->status === 'submitted')
-                                    <button
-                                        type="button"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-400"
-                                        wire:click="openReviewModal({{ $request->id }})"
-                                    >
-                                        <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                        </svg>
-                                        Review
-                                    </button>
-                                @else
-                                    <button
-                                        type="button"
-                                        class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                                        wire:click="openReviewModal({{ $request->id }})"
-                                    >
-                                        <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                        </svg>
-                                        View
-                                    </button>
-                                @endif
-                            </td>
-                        </tr>
+                            </flux:table.cell>
+                            <flux:table.cell data-col="status">
+                                <flux:badge class="grc-tag" size="sm" :color="$statusColor">{{ $request->statusLabel() }}</flux:badge>
+                            </flux:table.cell>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item
+                                            wire:click="openReviewModal({{ $request->id }})"
+                                            x-on:click="showReviewModal = true"
+                                            icon="eye"
+                                        >{{ $request->status === 'submitted' ? 'Review' : 'View' }}</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="6" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No renewal requests found for the selected filters.</td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="6" class="py-0">
+                                <x-attendance-empty-state icon="arrow-path" title="No renewal requests found for the selected filters." />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
+                </flux:table.rows>
+            </flux:table>
         </div>
 
-        {{-- Pagination --}}
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $requests->links() }}
-        </div>
-    </section>
+        <x-attendance-pagination :paginator="$requests" />
+    </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="renewal-request-review" :show="$showReviewModal" focusable class="max-w-3xl">
+    <flux:modal name="renewal-request-review" wire:model="showReviewModal" :closable="false" class="grc-modal-shell w-full max-w-[95vw] sm:max-w-3xl">
         @if ($reviewingRequestId)
             @php
                 $reviewRequest = \App\Models\RenewalRequest::query()
@@ -248,16 +216,13 @@
                                     <div class="mt-3 space-y-3">
                                         {{-- Approve Button --}}
                                         @if ($this->canApprove())
-                                            <button
+                                            <flux:button
                                                 type="button"
-                                                class="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                                                variant="primary"
+                                                icon="check-circle"
+                                                class="w-full justify-center"
                                                 x-on:click="approvalAction = (approvalAction === 'approve' ? '' : 'approve')"
-                                            >
-                                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                                    <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                                                </svg>
-                                                Approve
-                                            </button>
+                                            >Approve</flux:button>
                                         @endif
 
                                         {{-- Approve Fields --}}
@@ -265,61 +230,53 @@
                                             <div>
                                                 <flux:field>
                                                     <flux:label>Voucher Number</flux:label>
-                                                    <flux:input type="text" wire:model.defer="voucher" placeholder="Enter voucher number" />
+                                                    <flux:input type="text" wire:model.defer="voucher" maxlength="100" placeholder="Enter voucher number" />
                                                     <flux:error name="voucher" />
                                                 </flux:field>
                                             </div>
                                             <div>
                                                 <flux:field>
                                                     <flux:label>Control Number</flux:label>
-                                                    <flux:input type="text" wire:model.defer="controlNumber" placeholder="Enter control number" />
+                                                    <flux:input type="text" wire:model.defer="controlNumber" maxlength="100" placeholder="Enter control number" />
                                                     <flux:error name="controlNumber" />
                                                 </flux:field>
                                             </div>
-                                            <button
+                                            <flux:button
                                                 type="button"
-                                                class="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                                                variant="primary"
+                                                icon="check-circle"
+                                                class="w-full justify-center"
                                                 wire:click="approveRequest"
                                                 wire:loading.attr="disabled"
-                                            >
-                                                Confirm Approval
-                                            </button>
+                                            >Confirm Approval</flux:button>
                                         </div>
 
                                         {{-- Reject Button --}}
-                                        <button
+                                        <flux:button
                                             type="button"
-                                            class="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-700 dark:bg-transparent dark:text-rose-400 dark:hover:bg-rose-950"
+                                            variant="outline"
+                                            icon="x-circle"
+                                            class="w-full justify-center"
                                             x-on:click="approvalAction = (approvalAction === 'reject' ? '' : 'reject')"
-                                        >
-                                            <svg class="h-4 w-4 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                            </svg>
-                                            Reject
-                                        </button>
+                                        >Reject</flux:button>
 
                                         {{-- Reject Fields --}}
                                         <div x-show="approvalAction === 'reject'" x-cloak class="space-y-3">
                                             <div>
                                                 <flux:field>
                                                     <flux:label>Reason for Rejection</flux:label>
-                                                    <textarea
-                                                        wire:model.defer="notes"
-                                                        rows="3"
-                                                        class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                                        placeholder="Explain why the request is being rejected..."
-                                                    ></textarea>
+                                                    <flux:textarea wire:model.defer="notes" rows="3" maxlength="1000" placeholder="Explain why the request is being rejected..." />
                                                     <flux:error name="notes" />
                                                 </flux:field>
                                             </div>
-                                            <button
+                                            <flux:button
                                                 type="button"
-                                                class="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500"
+                                                variant="danger"
+                                                icon="x-circle"
+                                                class="w-full justify-center"
                                                 wire:click="rejectRequest"
                                                 wire:loading.attr="disabled"
-                                            >
-                                                Confirm Rejection
-                                            </button>
+                                            >Confirm Rejection</flux:button>
                                         </div>
                                     </div>
                                 @endif
@@ -329,7 +286,7 @@
 
                     <div class="flex justify-end gap-2">
                         <flux:modal.close>
-                            <flux:button variant="filled" type="button" wire:click="closeReviewModal">
+                                <flux:button variant="filled" type="button" wire:click="closeReviewModal" x-on:click="showReviewModal = false">
                                 Close
                             </flux:button>
                         </flux:modal.close>

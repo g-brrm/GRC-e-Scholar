@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
 use App\Models\DevotionNotebook;
 use App\Models\FellowshipAttendance;
@@ -105,9 +104,14 @@ class ReviewQueueService
 
     private function applyGroupScope(Builder $query, ?User $actor): void
     {
+        if ($actor?->hasRole('cell_group_leader')) {
+            $query->whereIn('user_id', $actor->managedStudents()->pluck('id'));
+
+            return;
+        }
+
         if ($actor && $actor->managedStudents()->exists()) {
-            $managedIds = $actor->managedStudents()->pluck('id');
-            $query->whereIn('user_id', $managedIds);
+            $query->whereIn('user_id', $actor->managedStudents()->pluck('id'));
         }
     }
 }

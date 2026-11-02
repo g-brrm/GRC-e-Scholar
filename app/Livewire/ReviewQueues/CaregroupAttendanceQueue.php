@@ -7,12 +7,12 @@ use App\Services\ReviewQueueService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Caregroup Attendance')]
+#[Title('Caregroup Attendance Verification')]
 class CaregroupAttendanceQueue extends ReviewQueue
 {
     protected function queueTitle(): string
     {
-        return 'Caregroup Attendance';
+        return 'Caregroup Attendance Verification';
     }
 
     protected function queueDescription(): string
@@ -44,6 +44,14 @@ class CaregroupAttendanceQueue extends ReviewQueue
     }
 
     protected function approveUpdateData($item): array
+    {
+        return [
+            'verified_by' => auth()->id(),
+            'verified_at' => now(),
+        ];
+    }
+
+    protected function rejectUpdateData($item): array
     {
         return [
             'verified_by' => auth()->id(),

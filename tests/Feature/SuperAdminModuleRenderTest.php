@@ -32,7 +32,7 @@ test('superadmin can load optimized modules', function (string $routeName, strin
 })->with([
     ['administrators', 'Administrator Accounts'],
     ['user-access', 'Access Assignment Matrix'],
-    ['departments', 'Department List'],
+    ['departments', 'Departments'],
     ['roles', 'Role List'],
     ['permissions', 'Permission List'],
     ['department-terminal-access', 'Employee Delegates'],

@@ -22,6 +22,33 @@
         model: @js($model),
         selectedValue: @js($selectedValue),
         selectedLabel: @js($selectedLabel),
+        menuStyle: '',
+        toggle() {
+            this.open = ! this.open;
+
+            if (this.open) {
+                this.$dispatch('grc-filter-open', this.$root);
+                this.$nextTick(() => requestAnimationFrame(() => this.positionMenu()));
+            }
+        },
+        positionMenu() {
+            const trigger = this.$refs.trigger;
+            const menu = this.$refs.menu;
+
+            if (!trigger || !menu) {
+                return;
+            }
+
+            const rect = trigger.getBoundingClientRect();
+            const menuHeight = Math.min(menu.scrollHeight || 240, 240);
+            const gap = 8;
+            const opensAbove = window.innerHeight - rect.bottom < menuHeight + gap
+                && rect.top > menuHeight + gap;
+            const top = opensAbove ? rect.top - menuHeight - gap : rect.bottom + gap;
+            const left = Math.min(Math.max(8, rect.left), window.innerWidth - rect.width - 8);
+
+            this.menuStyle = `top: ${Math.max(8, top)}px; left: ${left}px; width: ${rect.width}px;`;
+        },
         choose(value, label) {
             this.selectedValue = value;
             this.selectedLabel = label;
@@ -29,13 +56,17 @@
         },
     }"
     x-bind:class="{ 'is-open': open }"
+    x-on:grc-filter-open.window="if ($event.detail !== $el) open = false"
     x-on:keydown.escape.window="open = false"
+    x-on:resize.window="if (open) positionMenu()"
+    x-on:scroll.window="if (open) positionMenu()"
     x-on:click.outside="open = false"
 >
     <button
         type="button"
         class="grc-filter-trigger"
-        x-on:click.stop="open = !open"
+        x-ref="trigger"
+        x-on:click.stop="toggle()"
         x-bind:aria-expanded="open.toString()"
         aria-haspopup="listbox"
     >
@@ -48,6 +79,8 @@
     <div
         x-cloak
         x-show="open"
+        x-ref="menu"
+        x-bind:style="menuStyle"
         class="grc-filter-menu"
         role="listbox"
     >

@@ -7,12 +7,12 @@ use App\Services\ReviewQueueService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Grade Slip Review')]
+#[Title('Grade Slip Verification Queue')]
 class GradeSlipQueue extends ReviewQueue
 {
     protected function queueTitle(): string
     {
-        return 'Grade Slip Review';
+        return 'Grade Slip Verification Queue';
     }
 
     protected function queueDescription(): string

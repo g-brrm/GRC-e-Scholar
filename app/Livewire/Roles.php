@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Services\BulkPermissionService;
 use App\Support\PermissionMatrix;
 use Illuminate\Contracts\View\View;
@@ -19,6 +20,7 @@ use Spatie\Permission\Models\Role;
 class Roles extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use WithPagination;
 
     public string $search = '';
@@ -78,7 +80,7 @@ class Roles extends Component
         $this->ensureSuperAdminAccess();
         $this->resetForm();
 
-        $this->showRoleModal = true;
+        $this->showOnlyModal('showRoleModal');
         $this->isEditing = false;
     }
 
@@ -90,7 +92,7 @@ class Roles extends Component
 
         $this->editingRoleId = $role->id;
         $this->isEditing = true;
-        $this->showRoleModal = true;
+        $this->showOnlyModal('showRoleModal');
         $this->name = (string) $role->name;
         $this->guardName = (string) $role->guard_name;
         $this->selectedPermissions = $role->permissions
@@ -195,7 +197,7 @@ class Roles extends Component
             ->values()
             ->all();
 
-        $this->showRoleModal = true;
+        $this->showOnlyModal('showRoleModal');
         $this->saveRole();
     }
 
@@ -220,7 +222,7 @@ class Roles extends Component
     {
         $this->ensureSuperAdminAccess();
         $this->pendingDeleteRoleId = $roleId;
-        $this->showDeleteRoleModal = true;
+        $this->showOnlyModal('showDeleteRoleModal');
     }
 
     public function confirmDeleteSelectedRoles(): void
@@ -231,7 +233,7 @@ class Roles extends Component
             return;
         }
 
-        $this->showDeleteSelectedRolesModal = true;
+        $this->showOnlyModal('showDeleteSelectedRolesModal');
     }
 
     public function cancelDeleteRole(): void
@@ -283,7 +285,7 @@ class Roles extends Component
             ->get(['id', 'name']);
 
         return view('livewire.roles', [
-            'roles' => $this->rolesQuery()->simplePaginate($this->perPage),
+            'roles' => $this->rolesQuery()->paginate($this->perPage),
             'permissionOptions' => $permissions->pluck('name', 'id')->toArray(),
             'permissionGroups' => app(PermissionMatrix::class)->groupedPermissions($permissions),
         ]);

@@ -178,7 +178,7 @@ class AttendanceLogs extends Component
     public function render(): View
     {
         return view('livewire.attendance-logs', [
-            'logs' => $this->filteredLogsQuery()->simplePaginate($this->perPage),
+            'logs' => $this->filteredLogsQuery()->paginate($this->perPage),
             'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
             'departmentOptions' => $this->departmentOptions(),
             'roleOptions' => $this->roleOptions(),
@@ -545,7 +545,6 @@ class AttendanceLogs extends Component
             $user?->can('attendance_logs.manage')
                 || $user?->can('attendance.logs.view.all')
                 || $user?->can('attendance.logs.view.department')
-                || $user?->can('attendance.logs.view.own')
                 || $user?->hasAnyRole(['superadmin', 'admin', 'department_head']),
             403
         );
@@ -568,30 +567,9 @@ class AttendanceLogs extends Component
             || $user?->hasRole('department_head');
     }
 
-    private function hasOwnLogsAccess(): bool
-    {
-        $user = auth()->user();
-
-        return $user?->can('attendance.logs.view.own') ?? false;
-    }
-
     private function applyAccessScope(Builder $query): void
     {
         if ($this->hasGlobalLogsAccess()) {
-            return;
-        }
-
-        if ($this->hasOwnLogsAccess()) {
-            $userId = auth()->id();
-
-            if ($userId === null) {
-                $query->whereRaw('1 = 0');
-
-                return;
-            }
-
-            $query->where('user_id', $userId);
-
             return;
         }
 

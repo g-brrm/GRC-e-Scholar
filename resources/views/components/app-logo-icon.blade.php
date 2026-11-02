@@ -1,1 +1,1 @@
-<img src="{{ asset('logo/attendance_logo.png') }}" alt="Attendance Logo" {{ $attributes }} />
+<img src="{{ asset('logo/attendance_logo.png') }}" alt="GRC e-Scholar Logo" {{ $attributes }} />

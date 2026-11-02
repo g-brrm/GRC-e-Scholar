@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\AttendanceLog;
-use App\Models\Department;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -139,46 +138,12 @@ test('employee with terminal-use permission sees attendance terminal module in s
         ->assertSee(route('attendance-terminal', absolute: false));
 });
 
-test('employee with own logs permission can open attendance logs and sees only own records', function (): void {
-    $department = Department::query()->create([
-        'name' => 'Logs Test Department',
-    ]);
-
+test('employee cannot access admin attendance logs page', function (): void {
     $employee = createEmployeePortalUser('Logs Employee', 'EMP-1100', 'logs.employee@grc-attendance.local');
-    $employee->department_id = $department->id;
-    $employee->save();
-
-    $otherEmployee = createEmployeePortalUser('Other Employee', 'EMP-1101', 'logs.other.employee@grc-attendance.local');
-    $otherEmployee->department_id = $department->id;
-    $otherEmployee->save();
-
-    AttendanceLog::query()->create([
-        'user_id' => $employee->id,
-        'academic_term_id' => null,
-        'log_date' => now()->toDateString(),
-        'time_in' => now()->startOfDay()->addHours(8),
-        'time_out' => now()->startOfDay()->addHours(17),
-        'status' => 'on_time',
-        'recorded_by' => $employee->id,
-        'method' => 'manual_entry',
-    ]);
-
-    AttendanceLog::query()->create([
-        'user_id' => $otherEmployee->id,
-        'academic_term_id' => null,
-        'log_date' => now()->toDateString(),
-        'time_in' => now()->startOfDay()->addHours(8),
-        'time_out' => now()->startOfDay()->addHours(17),
-        'status' => 'on_time',
-        'recorded_by' => $otherEmployee->id,
-        'method' => 'manual_entry',
-    ]);
 
     $this->actingAs($employee)
         ->get(route('attendance-logs'))
-        ->assertOk()
-        ->assertSee('Logs Employee')
-        ->assertDontSee('Other Employee');
+        ->assertForbidden();
 });
 
 test('student can access starter dashboard and attendance pages', function (): void {
@@ -199,7 +164,7 @@ test('student can access starter dashboard and attendance pages', function (): v
         ->get(route('student.dashboard'))
         ->assertOk()
         ->assertSee('Student Dashboard')
-        ->assertSee('Today Status');
+        ->assertSee('Gratis Hours');
 
     $this->actingAs($student)
         ->get(route('student.attendance'))

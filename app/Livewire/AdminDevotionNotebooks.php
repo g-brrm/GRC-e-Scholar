@@ -9,13 +9,13 @@ use App\Models\User;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use RuntimeException;
 
-#[Title('Devotion Notebook Review')]
+#[Title('Devotion Notebook Records')]
 class AdminDevotionNotebooks extends Component
 {
     use EnsuresSuperAdminAccess;
@@ -63,16 +63,11 @@ class AdminDevotionNotebooks extends Component
     {
         $termId = $this->resolveTermId();
 
-        $students = User::query()
-            ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'student'))
+        $students = $this->studentQuery()
             ->with([
                 'department:id,name',
-                'devotionNotebooks' => fn (Builder $q): Builder => $q->where('academic_term_id', $termId),
+                'devotionNotebooks' => fn (Relation $q): Relation => $q->where('academic_term_id', $termId),
             ])
-            ->when(
-                auth()->user()->hasRole('cell_group_leader'),
-                fn (Builder $q): Builder => $q->where('managed_by', auth()->id()),
-            )
             ->when(
                 $this->search !== '',
                 fn (Builder $q): Builder => $q->where(function (Builder $inner): void {
@@ -106,7 +101,7 @@ class AdminDevotionNotebooks extends Component
                 },
             )
             ->orderBy('name')
-            ->simplePaginate($this->perPage);
+            ->paginate($this->perPage);
 
         $currentTerm = AcademicTerm::find($termId);
 
@@ -120,7 +115,7 @@ class AdminDevotionNotebooks extends Component
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');
 
-        $user = User::query()->findOrFail($userId);
+        $user = $this->studentQuery()->findOrFail($userId);
         $termId = $this->resolveTermId();
 
         $this->studentMonths = app(StudentComplianceService::class)
@@ -146,7 +141,7 @@ class AdminDevotionNotebooks extends Component
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');
 
-        $notebook = DevotionNotebook::query()->findOrFail($notebookId);
+        $notebook = $this->notebookQuery()->findOrFail($notebookId);
         $notebook->update([
             'status' => 'approved',
             'verified_by' => auth()->id(),
@@ -162,18 +157,21 @@ class AdminDevotionNotebooks extends Component
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');
 
-        if (trim($this->rejectionReason) === '') {
-            throw ValidationException::withMessages([
-                'rejectionReason' => 'A rejection reason is required.',
-            ]);
-        }
+        $this->rejectionReason = trim($this->rejectionReason);
+        $validated = $this->validate([
+            'rejectionReason' => ['required', 'string', 'max:1000'],
+        ], [
+            'rejectionReason.required' => 'A rejection reason is required.',
+        ]);
 
-        $notebook = DevotionNotebook::query()->findOrFail($notebookId);
+        $notebook = $this->notebookQuery()
+            ->where('status', 'pending')
+            ->findOrFail($notebookId);
         $notebook->update([
             'status' => 'rejected',
             'verified_by' => auth()->id(),
             'verified_at' => now(),
-            'rejection_reason' => trim($this->rejectionReason),
+            'rejection_reason' => $validated['rejectionReason'],
         ]);
 
         $this->resetReviewAction();
@@ -182,6 +180,9 @@ class AdminDevotionNotebooks extends Component
 
     public function prepareRejection(int $notebookId, int $month): void
     {
+        $this->ensurePermissionAccess('devotion.notebooks.review');
+        $this->notebookQuery()->findOrFail($notebookId);
+
         $this->action = 'reject';
         $this->reviewingNotebookId = $notebookId;
         $this->reviewingMonth = $month;
@@ -199,7 +200,7 @@ class AdminDevotionNotebooks extends Component
             return;
         }
 
-        $user = User::query()->findOrFail($this->reviewingUserId);
+        $user = $this->studentQuery()->findOrFail($this->reviewingUserId);
         $termId = $this->resolveTermId();
 
         $this->studentMonths = app(StudentComplianceService::class)
@@ -222,5 +223,24 @@ class AdminDevotionNotebooks extends Component
 
         return AcademicTerm::activeId()
             ?? throw new RuntimeException('No active academic term found.');
+    }
+
+    private function studentQuery(): Builder
+    {
+        $query = User::query()
+            ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'student'));
+
+        if (auth()->user()?->hasRole('cell_group_leader')) {
+            $query->where('managed_by', auth()->id());
+        }
+
+        return $query;
+    }
+
+    private function notebookQuery(): Builder
+    {
+        return DevotionNotebook::query()
+            ->whereIn('user_id', $this->studentQuery()->select('id'))
+            ->where('academic_term_id', $this->resolveTermId());
     }
 }

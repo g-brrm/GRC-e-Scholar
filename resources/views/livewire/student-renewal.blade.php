@@ -1,4 +1,4 @@
-<div>
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -64,7 +64,7 @@
                     </div>
                 </div>
             </flux:card>
-        @elseif ($isAllComplete)
+        @elseif ($isAllComplete && $hasActiveRenewalWindow)
             {{-- Eligible --}}
             <flux:card class="border-teal-500/30 bg-teal-500/5 p-6 dark:border-teal-400/20 dark:bg-teal-400/5">
                 <div class="flex items-center gap-3">
@@ -80,14 +80,33 @@
                     <div class="w-full sm:w-64">
                         <flux:input
                             type="date"
+                            required
                             wire:model="selectedRenewalDate"
                             label="Preferred Renewal Date"
                             min="{{ $minDate }}"
                         />
                     </div>
-                    <flux:button variant="primary" wire:click="submitRenewal">
+                    <flux:button variant="primary" wire:click="submitRenewal" icon="paper-airplane">
                         Submit Renewal Application
                     </flux:button>
+                </div>
+                @error('renewalWindow')
+                    <p class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </flux:card>
+        @elseif ($isAllComplete)
+            <flux:card class="border-amber-500/30 bg-amber-500/5 p-6 dark:border-amber-400/20 dark:bg-amber-400/5">
+                <div class="flex items-center gap-3">
+                    <flux:icon.clock class="size-6 text-amber-600 dark:text-amber-400" />
+                    <div>
+                        <h3 class="text-base font-bold text-amber-800 dark:text-amber-200">Renewal Window Closed</h3>
+                        <p class="mt-1 text-sm text-amber-600 dark:text-amber-300">
+                            Your requirements are complete, but renewal applications are not currently open.
+                        </p>
+                        @error('renewalWindow')
+                            <p class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
             </flux:card>
         @else
@@ -121,13 +140,13 @@
                         </div>
                         <div class="flex-shrink-0">
                             @if ($item['isComplete'])
-                                <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">Complete</span>
+                                <span class="grc-tag inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">Complete</span>
                             @else
-                                <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Not Yet</span>
+                                <span class="grc-tag inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Not Yet</span>
                             @endif
                         </div>
                         <div class="flex-shrink-0">
-                            <flux:button variant="ghost" size="sm" href="{{ route($item['route']) }}" wire:navigate>
+                            <flux:button variant="ghost" size="sm" icon="arrow-right" href="{{ route($item['route']) }}" wire:navigate>
                                 Go
                             </flux:button>
                         </div>

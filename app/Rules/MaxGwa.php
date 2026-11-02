@@ -7,9 +7,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 
 class MaxGwa implements ValidationRule
 {
-    public function __construct(protected float $max = 2.50)
-    {
-    }
+    public function __construct(protected float $max = 2.50) {}
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {

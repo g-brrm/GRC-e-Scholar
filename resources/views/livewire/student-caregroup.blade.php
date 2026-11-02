@@ -1,6 +1,6 @@
 @php use App\Enums\StudentStatus; @endphp
 
-<div>
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -19,7 +19,7 @@
             <div class="flex items-center gap-2">
                 <flux:icon.heart class="size-5 text-zinc-500 dark:text-zinc-400" />
                 <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Caregroup Attendance</span>
-                <flux:badge :color="StudentStatus::fromOrDefault($caregroupStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($caregroupStatus)->label() }}</flux:badge>
+                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($caregroupStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($caregroupStatus)->label() }}</flux:badge>
             </div>
 
             <div class="mt-6">
@@ -49,21 +49,19 @@
     </div>
 
     {{-- Section B: Attendance History Table --}}
-    <section class="mt-6 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Meeting Date</th>
-                        <th class="px-4 py-3 text-left">Attended</th>
-                        <th class="px-4 py-3 text-left">Verification Status</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <section class="admin-card mt-6">
+        <div class="admin-table-panel">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Meeting Date</flux:table.column>
+                        <flux:table.column>Attended</flux:table.column>
+                        <flux:table.column>Verification Status</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($attendanceRecords as $record)
-                        <tr>
-                            <td class="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{{ $record->meeting_date?->format('M d, Y') ?? '-' }}</td>
-                            <td class="px-4 py-3">
+                        <flux:table.row>
+                            <flux:table.cell class="font-medium text-zinc-900 dark:text-zinc-100">{{ $record->meeting_date?->format('M d, Y') ?? '-' }}</flux:table.cell>
+                            <flux:table.cell>
                                 @if ($record->attended)
                                     <svg class="h-5 w-5 text-emerald-500" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                                         <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
@@ -73,26 +71,28 @@
                                         <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
                                     </svg>
                                 @endif
-                            </td>
-                            <td class="px-4 py-3">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 @if ($record->attended)
                                     @if ($record->verified_at)
-                                        <flux:badge color="emerald" size="sm">Verified</flux:badge>
+                                        <flux:badge class="grc-tag" color="emerald" size="sm">Verified</flux:badge>
                                     @else
-                                        <flux:badge color="amber" size="sm">Unverified</flux:badge>
+                                        <flux:badge class="grc-tag" color="amber" size="sm">Unverified</flux:badge>
                                     @endif
                                 @else
-                                    <flux:badge color="zinc" size="sm">Not Attended</flux:badge>
+                                    <flux:badge class="grc-tag" color="zinc" size="sm">Not Attended</flux:badge>
                                 @endif
-                            </td>
-                        </tr>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="3" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No caregroup attendance records yet.</td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="3" class="py-0">
+                                <x-attendance-empty-state icon="user-group" title="No caregroup attendance records yet." />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
+                </flux:table.rows>
+            </flux:table>
         </div>
     </section>
 </div>

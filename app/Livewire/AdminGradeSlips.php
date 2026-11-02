@@ -14,7 +14,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use RuntimeException;
 
-#[Title('Grade Slip Review')]
+#[Title('Grade Slip Records')]
 class AdminGradeSlips extends Component
 {
     use EnsuresSuperAdminAccess;
@@ -84,7 +84,7 @@ class AdminGradeSlips extends Component
             )
             ->orderByDesc('submission_date')
             ->orderByDesc('id')
-            ->simplePaginate($this->perPage);
+            ->paginate($this->perPage);
 
         $currentTerm = AcademicTerm::find($termId);
 
@@ -121,13 +121,18 @@ class AdminGradeSlips extends Component
     {
         $this->ensurePermissionAccess('grade.slips.verify');
 
-        $submission = GradeSlipSubmission::query()->findOrFail($this->reviewingSubmissionId);
+        $this->notes = trim($this->notes);
+        $validated = $this->validate([
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $submission = $this->pendingSubmission();
 
         $submission->update([
             'status' => 'verified',
             'verified_by' => auth()->id(),
             'verified_at' => now(),
-            'notes' => $this->notes !== '' ? $this->notes : null,
+            'notes' => $validated['notes'] !== '' ? $validated['notes'] : null,
         ]);
 
         $this->closeReviewModal();
@@ -138,23 +143,37 @@ class AdminGradeSlips extends Component
     {
         $this->ensurePermissionAccess('grade.slips.verify');
 
-        if (trim($this->notes) === '') {
-            throw ValidationException::withMessages([
-                'notes' => 'A rejection reason is required.',
-            ]);
-        }
+        $this->notes = trim($this->notes);
+        $validated = $this->validate([
+            'notes' => ['required', 'string', 'max:1000'],
+        ], [
+            'notes.required' => 'A rejection reason is required.',
+        ]);
 
-        $submission = GradeSlipSubmission::query()->findOrFail($this->reviewingSubmissionId);
+        $submission = $this->pendingSubmission();
 
         $submission->update([
             'status' => 'rejected',
             'verified_by' => auth()->id(),
             'verified_at' => now(),
-            'notes' => trim($this->notes),
+            'notes' => $validated['notes'],
         ]);
 
         $this->closeReviewModal();
         $this->dispatch('toast', message: 'Grade slip rejected.', type: 'warning');
+    }
+
+    private function pendingSubmission(): GradeSlipSubmission
+    {
+        if ($this->reviewingSubmissionId === null) {
+            throw ValidationException::withMessages([
+                'reviewingSubmissionId' => 'Select a pending grade slip before taking action.',
+            ]);
+        }
+
+        return GradeSlipSubmission::query()
+            ->where('status', 'pending')
+            ->findOrFail($this->reviewingSubmissionId);
     }
 
     private function resolveTermId(): int

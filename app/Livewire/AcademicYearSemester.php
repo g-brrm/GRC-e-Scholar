@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,6 +19,7 @@ use Livewire\WithPagination;
 class AcademicYearSemester extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use WithPagination;
 
     public string $search = '';
@@ -71,7 +73,7 @@ class AcademicYearSemester extends Component
         $this->resetModalState();
         $this->resetForm();
 
-        $this->showTermModal = true;
+        $this->showOnlyModal('showTermModal');
         $this->isEditing = false;
     }
 
@@ -89,7 +91,7 @@ class AcademicYearSemester extends Component
 
         $this->editingTermId = $term->id;
         $this->isEditing = true;
-        $this->showTermModal = true;
+        $this->showOnlyModal('showTermModal');
 
         $this->academicYearStart = $term->academic_year_start;
         $this->academicYearEnd = $term->academic_year_end;
@@ -153,7 +155,7 @@ class AcademicYearSemester extends Component
         if ($createAnother) {
             $this->cancelDeleteTerm();
             $this->resetForm();
-            $this->showTermModal = true;
+            $this->showOnlyModal('showTermModal');
             $this->isEditing = false;
 
             return;
@@ -180,7 +182,7 @@ class AcademicYearSemester extends Component
         $this->endsOn = filled($payload['endsOn'] ?? null) ? (string) $payload['endsOn'] : null;
         $this->setAsActive = (bool) ($payload['setAsActive'] ?? false);
 
-        $this->showTermModal = true;
+        $this->showOnlyModal('showTermModal');
         $this->saveTerm($createAnother);
     }
 
@@ -234,7 +236,7 @@ class AcademicYearSemester extends Component
         $this->showTermModal = false;
         $this->resetValidation();
         $this->pendingDeleteTermId = $termId;
-        $this->showDeleteTermModal = true;
+        $this->showOnlyModal('showDeleteTermModal');
     }
 
     public function cancelDeleteTerm(): void

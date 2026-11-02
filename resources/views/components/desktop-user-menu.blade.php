@@ -1,19 +1,31 @@
+@props(['showTeam' => true])
+
 <flux:dropdown position="bottom" align="start">
-    <flux:sidebar.profile
-        :name="auth()->user()->name"
-        :initials="auth()->user()->initials()"
-        icon:trailing="chevrons-up-down"
-        data-test="sidebar-menu-button"
-    />
+    <button type="button" class="group flex w-full items-center rounded-lg p-1 hover:bg-zinc-800/5 dark:hover:bg-white/10" data-test="sidebar-menu-button">
+        <flux:avatar :src="auth()->user()->avatarUrl()" :initials="auth()->user()->initials()" size="sm" />
+        <div class="in-data-flux-sidebar-collapsed-desktop:hidden mx-2 grid flex-1 text-start text-sm leading-tight">
+            <span class="truncate font-medium text-zinc-500 group-hover:text-zinc-800 dark:text-white/80 dark:group-hover:text-white">{{ auth()->user()->name }}</span>
+            @if($showTeam && auth()->user()->currentTeam)
+                <span class="truncate text-xs text-zinc-400 dark:text-zinc-500">{{ auth()->user()->currentTeamDisplayName() }}</span>
+            @endif
+        </div>
+        <flux:icon name="chevrons-up-down" variant="micro" class="in-data-flux-sidebar-collapsed-desktop:hidden ms-auto size-4 text-zinc-400 group-hover:text-zinc-800 dark:text-white/80 dark:group-hover:text-white" />
+    </button>
 
     <flux:menu>
         <div class="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
             <flux:avatar
+                :src="auth()->user()->avatarUrl()"
                 :name="auth()->user()->name"
                 :initials="auth()->user()->initials()"
             />
             <div class="grid flex-1 text-start text-sm leading-tight">
-                <flux:heading class="truncate">{{ auth()->user()->name }}</flux:heading>
+                <flux:heading class="truncate flex items-center gap-1.5">
+                    {{ auth()->user()->name }}
+                    @if(auth()->user()->hasRole('superadmin'))
+                        <span class="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[0.55rem] font-semibold leading-none text-[#AB0A0A] dark:bg-red-900/30 dark:text-red-400">Protected</span>
+                    @endif
+                </flux:heading>
                 <flux:text class="truncate">{{ auth()->user()->email }}</flux:text>
             </div>
         </div>

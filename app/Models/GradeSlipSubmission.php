@@ -21,6 +21,7 @@ class GradeSlipSubmission extends Model
         'verified_by',
         'verified_at',
         'gwa',
+        'notes',
     ];
 
     protected function casts(): array

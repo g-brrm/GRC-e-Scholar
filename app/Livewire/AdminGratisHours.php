@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\GratisHour;
@@ -10,6 +11,7 @@ use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -19,6 +21,7 @@ use RuntimeException;
 class AdminGratisHours extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use HandlesFilterDropdowns;
     use WithPagination;
 
@@ -52,7 +55,7 @@ class AdminGratisHours extends Component
 
     public function mount(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureAnyPermissionAccess(['gratis.hours.manage', 'gratis.hours.verify']);
     }
 
     public function updatedSearch(): void
@@ -114,7 +117,7 @@ class AdminGratisHours extends Component
                 ),
             )
             ->orderByDesc('created_at')
-            ->simplePaginate($this->perPage);
+            ->paginate($this->perPage);
 
         $students = [];
         if ($this->showModal) {
@@ -144,12 +147,16 @@ class AdminGratisHours extends Component
 
     public function openCreateModal(): void
     {
+        $this->ensurePermissionAccess('gratis.hours.manage');
+
         $this->resetForm();
-        $this->showModal = true;
+        $this->showOnlyModal('showModal');
     }
 
     public function openEditModal(int $id): void
     {
+        $this->ensurePermissionAccess('gratis.hours.manage');
+
         $entry = GratisHour::query()->findOrFail($id);
 
         $this->editingEntryId = $entry->id;
@@ -157,7 +164,7 @@ class AdminGratisHours extends Component
         $this->hours = (string) $entry->hours;
         $this->description = (string) ($entry->description ?? '');
         $this->dutyType = $entry->duty_type ?? 'regular_duty';
-        $this->showModal = true;
+        $this->showOnlyModal('showModal');
     }
 
     public function closeModal(): void
@@ -169,7 +176,7 @@ class AdminGratisHours extends Component
 
     public function save(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('gratis.hours.manage');
 
         $validated = $this->validate([
             'userId' => ['required', 'integer', Rule::exists('users', 'id')],
@@ -177,6 +184,17 @@ class AdminGratisHours extends Component
             'description' => ['nullable', 'string', 'max:1000'],
             'dutyType' => ['required', Rule::in(['regular_duty', 'advance_duty', 'beadle_credit'])],
         ]);
+
+        $isStudent = User::query()
+            ->whereKey($validated['userId'])
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
+            ->exists();
+
+        if (! $isStudent) {
+            throw ValidationException::withMessages([
+                'userId' => 'Select a student account.',
+            ]);
+        }
 
         $termId = AcademicTerm::activeId()
             ?? throw new RuntimeException('No active academic term found.');
@@ -206,6 +224,8 @@ class AdminGratisHours extends Component
 
     public function verifyEntry(int $id): void
     {
+        $this->ensurePermissionAccess('gratis.hours.verify');
+
         $entry = GratisHour::query()->findOrFail($id);
 
         if ($entry->duty_type === 'advance_duty') {
@@ -224,6 +244,8 @@ class AdminGratisHours extends Component
 
     public function unverifyEntry(int $id): void
     {
+        $this->ensurePermissionAccess('gratis.hours.verify');
+
         $entry = GratisHour::query()->findOrFail($id);
 
         $entry->update([
@@ -236,13 +258,15 @@ class AdminGratisHours extends Component
 
     public function confirmDelete(int $id): void
     {
+        $this->ensurePermissionAccess('gratis.hours.manage');
+
         $this->pendingDeleteEntryId = $id;
-        $this->showDeleteModal = true;
+        $this->showOnlyModal('showDeleteModal');
     }
 
     public function proceedDelete(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('gratis.hours.manage');
 
         if ($this->pendingDeleteEntryId !== null) {
             $entry = GratisHour::query()->findOrFail($this->pendingDeleteEntryId);

@@ -7,12 +7,12 @@ use App\Services\ReviewQueueService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Advance Duty Approvals')]
+#[Title('Advance Duty Approval Queue')]
 class AdvanceDutyQueue extends ReviewQueue
 {
     protected function queueTitle(): string
     {
-        return 'Advance Duty Approvals';
+        return 'Advance Duty Approval Queue';
     }
 
     protected function queueDescription(): string

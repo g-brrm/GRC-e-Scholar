@@ -1,5 +1,17 @@
 <?php
 
+// Bacon QR Code requires iconv; mbstring is the available UTF-8 conversion fallback here.
+if (! function_exists('iconv') && function_exists('mb_convert_encoding')) {
+    function iconv(string $fromEncoding, string $toEncoding, string $string): string|false
+    {
+        try {
+            return mb_convert_encoding($string, $toEncoding, $fromEncoding);
+        } catch (ValueError) {
+            return false;
+        }
+    }
+}
+
 use App\Http\Middleware\DisableBrowserCache;
 use App\Http\Middleware\EnsureOnboardingComplete;
 use Illuminate\Foundation\Application;

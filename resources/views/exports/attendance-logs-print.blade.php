@@ -95,7 +95,7 @@
     <table>
         <thead>
             <tr>
-                <th>User Code</th>
+                <th>Employee ID</th>
                 <th>Name</th>
                 <th>Role</th>
                 <th>Department</th>

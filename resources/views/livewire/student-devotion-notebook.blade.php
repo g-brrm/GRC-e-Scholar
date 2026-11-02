@@ -1,6 +1,6 @@
 @php use App\Enums\StudentStatus; @endphp
 
-<div>
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -24,7 +24,7 @@
                         <p class="text-xs text-zinc-500 dark:text-zinc-400">Submit your monthly devotion notebook for verification</p>
                     </div>
                 </div>
-                <flux:badge :color="StudentStatus::fromOrDefault($overallStatus)->badgeColor()" size="sm">
+                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($overallStatus)->badgeColor()" size="sm">
                     {{ StudentStatus::fromOrDefault($overallStatus)->label() }}
                 </flux:badge>
             </div>
@@ -64,7 +64,7 @@
                 <div class="flex items-start justify-between">
                     <div class="flex items-center gap-2">
                         <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Month {{ $monthData['month'] }}</span>
-                        <flux:badge :color="StudentStatus::fromOrDefault($monthData['status'])->badgeColor()" size="sm">
+                        <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($monthData['status'])->badgeColor()" size="sm">
                             {{ StudentStatus::fromOrDefault($monthData['status'])->label() }}
                         </flux:badge>
                     </div>
@@ -81,11 +81,11 @@
 
                 <div class="mt-4">
                     @if ($monthData['status'] === 'not_started')
-                        <flux:button wire:click="openUploadModal({{ $monthData['month'] }})" size="sm" variant="primary">
+                        <flux:button wire:click="openUploadModal({{ $monthData['month'] }})" size="sm" variant="primary" icon="arrow-up-tray">
                             Upload
                         </flux:button>
                     @elseif ($monthData['status'] === 'rejected')
-                        <flux:button wire:click="openUploadModal({{ $monthData['month'] }})" size="sm" variant="primary">
+                        <flux:button wire:click="openUploadModal({{ $monthData['month'] }})" size="sm" variant="primary" icon="arrow-up-tray">
                             Re-upload
                         </flux:button>
                     @elseif ($monthData['status'] === 'pending')
@@ -99,7 +99,7 @@
     </div>
 
     {{-- Section C: Upload Modal --}}
-    <flux:modal name="devotion-upload" :show="$showUploadModal" focusable class="max-w-lg">
+    <flux:modal name="devotion-upload" :show="$showUploadModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
         <form wire:submit="uploadDevotion" class="space-y-6">
             <div>
                 <flux:heading size="lg">
@@ -113,6 +113,7 @@
             <flux:input
                 wire:model="file"
                 type="file"
+                required
                 label="Devotion Notebook File"
                 accept=".pdf,.jpg,.jpeg,.png"
             />
@@ -127,7 +128,7 @@
                         Cancel
                     </flux:button>
                 </flux:modal.close>
-                <flux:button variant="primary" type="submit" wire:loading.attr="disabled">
+                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" icon="arrow-up-tray">
                     Upload
                 </flux:button>
             </div>

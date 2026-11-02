@@ -8,14 +8,14 @@ use App\Services\StudentComplianceService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Renewal Approvals')]
+#[Title('Renewal Approval Queue')]
 class RenewalApprovalQueue extends ReviewQueue
 {
     public array $studentChecklist = [];
 
     protected function queueTitle(): string
     {
-        return 'Renewal Approvals';
+        return 'Renewal Approval Queue';
     }
 
     protected function queueDescription(): string
@@ -25,7 +25,7 @@ class RenewalApprovalQueue extends ReviewQueue
 
     protected function accessPermissions(): array
     {
-        return ['renewal.requests.review'];
+        return ['renewal.requests.review', 'renewal.requests.approve'];
     }
 
     protected function approvePermissions(): array

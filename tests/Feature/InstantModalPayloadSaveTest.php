@@ -456,12 +456,13 @@ test('user access role changes sync inherited permissions without creating direc
         ->call('openEditModal', $user->id)
         ->set('selectedRoles', [$employeeRole->id]);
 
-    expect($component->get('inheritedPermissionIds'))->toContain($portalEmployeePermission->id, $attendanceOwnPermission->id);
+    expect($component->get('inheritedPermissionIds'))->toContain($portalEmployeePermission->id);
+    expect($component->get('inheritedPermissionIds'))->not->toContain($attendanceOwnPermission->id);
     expect($component->get('selectedPermissions'))->toBe([]);
 
     $component->call('selectDirectPermissionGroup', 'attendance');
 
-    expect($component->get('selectedPermissions'))->not->toContain($attendanceOwnPermission->id);
+    expect($component->get('selectedPermissions'))->toContain($attendanceOwnPermission->id);
 
     $component->call('clearDirectPermissionGroup', 'attendance');
     $component->call('saveAccess');

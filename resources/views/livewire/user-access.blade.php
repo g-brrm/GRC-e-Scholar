@@ -8,11 +8,6 @@
         permissionGroups: @js($permissionGroups),
         initialRolesSnapshot: [],
         initialPermissionsSnapshot: [],
-        closeOpenActionMenus() {
-            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
-                dropdown.removeAttribute('open');
-            });
-        },
         normalizeRoleSelection() {
             this.selectedRoles = [...new Set((this.selectedRoles ?? []).map((value) => Number(value)).filter((value) => value > 0))];
         },
@@ -120,146 +115,130 @@
             });
         },
     }"
-    class="space-y-6"
+    class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>User Access</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">List</span>
+    <div>
+        <flux:breadcrumbs>
+            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
+            <flux:breadcrumbs.item>User Access</flux:breadcrumbs.item>
+        </flux:breadcrumbs>
+
+        <div class="mt-4 flex items-center gap-3">
+            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
+                <flux:icon name="key" class="size-5" />
+            </div>
+            <flux:heading size="xl">User Access</flux:heading>
+        </div>
+        <flux:text class="mt-2 max-w-3xl">Update user roles and direct permission grants.</flux:text>
     </div>
 
-    <div class="flex items-center justify-between gap-4">
-        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">User Access</h1>
-    </div>
+    <div class="admin-page">
+        <div class="admin-header">
+            <div class="flex flex-wrap items-center gap-2 w-full">
+                <flux:input wire:model.live.debounce.300ms="search" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
+            </div>
+        </div>
+
+        <flux:separator class="mb-6" />
 
     @error('user')
         <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
     @enderror
 
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Access Assignment Matrix</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Update user roles and direct permission grants.</p>
-        </header>
-
-        <div class="grid gap-3 border-b border-zinc-200 px-5 py-3 md:grid-cols-3 dark:border-zinc-800">
-            <input
-                type="text"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search name, code, email"
-                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-            >
-            <x-filter-dropdown
-                model="statusFilter"
-                :value="$statusFilter"
-                :options="[
-                    'all' => 'All Status',
-                    'active' => 'Active',
-                    'inactive' => 'Inactive',
-                ]"
-            />
-            <x-filter-dropdown
-                model="roleFilter"
-                :value="$roleFilter"
-                :options="collect(['all' => 'All Roles'])->merge($roleFilterOptions)->all()"
-            />
-            <div class="md:col-span-3">
-                <button type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800" wire:click="clearFilters">Clear Filters</button>
+        <section class="admin-card admin-card-pad mt-4 border-white/10">
+            <span class="sr-only">Access Assignment Matrix</span>
+            <div class="admin-filters-label">Filters</div>
+            <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
+                <div class="grid flex-1 gap-3 md:grid-cols-2">
+                    <x-filter-dropdown
+                        model="statusFilter"
+                        :value="$statusFilter"
+                        :options="[
+                            'all' => 'All Status',
+                            'active' => 'Active',
+                            'inactive' => 'Inactive',
+                        ]"
+                    />
+                    <x-filter-dropdown
+                        model="roleFilter"
+                        :value="$roleFilter"
+                        :options="collect(['all' => 'All Roles'])->merge($roleFilterOptions)->all()"
+                    />
+                </div>
+                <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
             </div>
-        </div>
+        </section>
 
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Name</th>
-                        <th class="px-4 py-3 text-left">User Code</th>
-                        <th class="px-4 py-3 text-left">Email</th>
-                        <th class="px-4 py-3 text-left">Department</th>
-                        <th class="px-4 py-3 text-left">Status</th>
-                        <th class="px-4 py-3 text-left">Roles</th>
-                        <th class="px-4 py-3 text-left">Direct Permissions</th>
-                        <th class="px-4 py-3 text-left">Updated</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div class="admin-card admin-table-panel mt-4">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Name</flux:table.column>
+                        <flux:table.column>Employee ID</flux:table.column>
+                        <flux:table.column>Email</flux:table.column>
+                        <flux:table.column>Department</flux:table.column>
+                        <flux:table.column>Status</flux:table.column>
+                        <flux:table.column>Roles</flux:table.column>
+                        <flux:table.column>Direct Permissions</flux:table.column>
+                        <flux:table.column>Updated</flux:table.column>
+                        <flux:table.column>Actions</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($users as $user)
-                        <tr wire:key="access-row-{{ $user->id }}">
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">{{ $user->name }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $user->user_code ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $user->email ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $user->department?->name ?? '-' }}</td>
-                            <td class="px-4 py-3">
-                                <span class="grc-status-badge {{ ($user->status ?? 'active') === 'active' ? 'grc-status-active' : 'grc-status-inactive' }}">
-                                    @if (($user->status ?? 'active') === 'active')
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                                        </svg>
-                                    @else
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                        </svg>
-                                    @endif
+                        <flux:table.row wire:key="access-row-{{ $user->id }}">
+                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $user->name }}</flux:table.cell>
+                            <flux:table.cell>{{ $user->user_code ?? '-' }}</flux:table.cell>
+                            <flux:table.cell>{{ $user->email ?? '-' }}</flux:table.cell>
+                            <flux:table.cell>{{ $user->department?->name ?? '-' }}</flux:table.cell>
+                            <flux:table.cell>
+                                <span class="grc-tag grc-status-badge {{ ($user->status ?? 'active') === 'active' ? 'grc-status-active' : 'grc-status-inactive' }}">
                                     {{ ucfirst($user->status ?? 'active') }}
                                 </span>
-                            </td>
-                            <td class="px-4 py-3">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 <div class="flex flex-wrap gap-1">
                                     @forelse ($user->roles as $role)
-                                        <span class="grc-role-badge">{{ $role->name }}</span>
+                                        <span class="grc-tag grc-role-badge">{{ $role->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">No role</span>
                                     @endforelse
                                 </div>
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $user->permissions_count }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ optional($user->updated_at)->format('M d, Y h:i A') ?? '-' }}</td>
-                            <td class="px-4 py-3">
-                                <details class="table-action-dropdown" name="user-access-actions">
-                                    <summary class="table-action-trigger">
-                                        <span>Actions</span>
-                                        <svg class="table-action-trigger-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.51a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
-                                        </svg>
-                                    </summary>
-                                    <div class="table-action-menu">
-                                        <button
-                                            type="button"
-                                            class="table-action-item table-action-item-info"
-                                            x-on:click="showAccessModal = true; closeOpenActionMenus()"
+                            </flux:table.cell>
+                            <flux:table.cell>{{ $user->permissions_count }}</flux:table.cell>
+                            <flux:table.cell>{{ optional($user->updated_at)->format('M d, Y h:i A') ?? '-' }}</flux:table.cell>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item
+                                            x-on:click="showAccessModal = true"
                                             wire:click="openEditModal({{ $user->id }})"
-                                        >
-                                            <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                            </svg>
-                                            Edit Access
-                                        </button>
-                                    </div>
-                                </details>
-                            </td>
-                        </tr>
+                                            icon="pencil-square"
+                                        >Edit Access</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No users found.</td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="9" class="py-0">
+                                <x-attendance-empty-state icon="users" title="No users found." />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
-        </div>
+                </flux:table.rows>
+            </flux:table>
 
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $users->links() }}
+        <x-attendance-pagination
+            :paginator="$users"
+            class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
+        />
         </div>
-    </section>
+    </div>
 
-    <div x-show="showAccessModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/55 px-4">
-            <div class="w-full max-w-6xl rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+    <div x-show="showAccessModal" x-cloak class="grc-modal-backdrop z-50">
+            <div class="grc-modal-shell max-w-6xl">
+                <div class="grc-modal-header">
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Edit User Access</h3>
-                    <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="attemptCloseAccessModal()">&times;</button>
                 </div>
 
                 <form wire:submit.prevent="saveAccess" class="space-y-4 px-5 py-4">
@@ -269,7 +248,7 @@
                             <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $editingUserName }}</p>
                         </div>
                         <div>
-                            <p class="text-xs uppercase tracking-wide text-zinc-500">User Code</p>
+                            <p class="text-xs uppercase tracking-wide text-zinc-500">Employee ID</p>
                             <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $editingUserCode }}</p>
                         </div>
                         <div>
@@ -290,7 +269,7 @@
                         <div>
                             <div class="flex items-center justify-between gap-3">
                                 <div>
-                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Roles</p>
+                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Roles <span class="text-rose-500" aria-hidden="true">*</span></p>
                                     <p class="text-xs text-zinc-500 dark:text-zinc-400">Inherited permissions auto-check below when you change roles.</p>
                                 </div>
                             </div>
@@ -313,8 +292,8 @@
                                     <p class="text-xs text-zinc-500 dark:text-zinc-400">Locked items come from roles. Direct toggles only affect extra user-specific grants.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <button type="button" class="grc-matrix-toolbar-button" x-on:click="setAllDirectPermissions(true)" wire:click="selectAllDirectPermissions">Select All</button>
-                                    <button type="button" class="grc-matrix-toolbar-button" x-on:click="setAllDirectPermissions(false)" wire:click="clearAllDirectPermissions">Unselect All</button>
+                                    <flux:button type="button" size="xs" variant="outline" icon="check" x-on:click="setAllDirectPermissions(true)" wire:click="selectAllDirectPermissions">Select All</flux:button>
+                                    <flux:button type="button" size="xs" variant="outline" icon="x-mark" x-on:click="setAllDirectPermissions(false)" wire:click="clearAllDirectPermissions">Unselect All</flux:button>
                                 </div>
                             </div>
                             <div class="mt-3 space-y-3">
@@ -328,8 +307,8 @@
                                                 </p>
                                             </div>
                                             <div class="flex items-center gap-2">
-                                                <button type="button" class="grc-matrix-toolbar-button" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectDirectPermissionGroup('{{ $group['key'] }}')">Select All</button>
-                                                <button type="button" class="grc-matrix-toolbar-button" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="clearDirectPermissionGroup('{{ $group['key'] }}')">Unselect All</button>
+                                                <flux:button type="button" size="xs" variant="outline" icon="check" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectDirectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" icon="x-mark" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="clearDirectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
                                             </div>
                                         </div>
                                         <div class="grid gap-2 px-4 py-4 md:grid-cols-2">
@@ -345,7 +324,7 @@
                                                         class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500"
                                                     >
                                                     <span>{{ $permission['name'] }}</span>
-                                                    <span x-show="isInherited({{ $permission['id'] }})" x-cloak class="grc-permission-pill">Role</span>
+                                                    <span x-show="isInherited({{ $permission['id'] }})" x-cloak class="grc-tag grc-permission-pill">Role</span>
                                                 </label>
                                             @endforeach
                                         </div>
@@ -356,15 +335,15 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2">
-                        <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="attemptCloseAccessModal()">Cancel</button>
-                        <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400">
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="ghost" x-on:click="attemptCloseAccessModal()">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary">
                             <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7l8-4Z" />
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 12 2 2 4-4" />
                             </svg>
                             <span>Save Access</span>
-                        </button>
+                        </flux:button>
                     </div>
                 </form>
             </div>

@@ -18,7 +18,7 @@
     };
 @endphp
 
-<div class="space-y-6" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
+<div class="admin-page" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
     <div>
         <div>
             <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">My Attendance</h1>
@@ -26,20 +26,18 @@
         </div>
     </div>
 
-    <section class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Date</th>
-                        <th class="px-4 py-3 text-left">Time In</th>
-                        <th class="px-4 py-3 text-left">Time Out</th>
-                        <th class="px-4 py-3 text-left">Duration</th>
-                        <th class="px-4 py-3 text-left">Status</th>
-                        <th class="px-4 py-3 text-left">Method</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <section class="admin-card">
+        <div class="admin-table-panel">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Date</flux:table.column>
+                        <flux:table.column>Time In</flux:table.column>
+                        <flux:table.column>Time Out</flux:table.column>
+                        <flux:table.column>Duration</flux:table.column>
+                        <flux:table.column>Status</flux:table.column>
+                        <flux:table.column>Method</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($attendanceLogs as $log)
                         @php
                             $duration = '--';
@@ -56,41 +54,33 @@
                             }
                             $statusClass = $resolveStatusTone($log->status, $log->time_in, $log->time_out);
                         @endphp
-                        <tr>
-                            <td class="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{{ $log->log_date?->format('M d, Y') ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $log->time_in?->copy()->setTimezone($displayTimezone)->format('h:i:s A') ?? '--:--:--' }}</td>
-                            <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $log->time_out?->copy()->setTimezone($displayTimezone)->format('h:i:s A') ?? '--:--:--' }}</td>
-                            <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $duration }}</td>
-                            <td class="px-4 py-3">
-                                <span class="grc-status-badge {{ $statusClass }}">
-                                    @if ($statusClass === 'grc-status-active')
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                                        </svg>
-                                    @elseif ($statusClass === 'grc-status-inactive')
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                        </svg>
-                                    @endif
+                        <flux:table.row>
+                            <flux:table.cell class="font-medium text-zinc-900 dark:text-zinc-100">{{ $log->log_date?->format('M d, Y') ?? '-' }}</flux:table.cell>
+                            <flux:table.cell class="text-zinc-600">{{ $log->time_in?->copy()->setTimezone($displayTimezone)->format('h:i:s A') ?? '--:--:--' }}</flux:table.cell>
+                            <flux:table.cell class="text-zinc-600">{{ $log->time_out?->copy()->setTimezone($displayTimezone)->format('h:i:s A') ?? '--:--:--' }}</flux:table.cell>
+                            <flux:table.cell class="text-zinc-600">{{ $duration }}</flux:table.cell>
+                            <flux:table.cell>
+                                <span class="grc-tag grc-status-badge {{ $statusClass }}">
                                     {{ $statusLabel }}
                                 </span>
-                            </td>
-                            <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">
+                            </flux:table.cell>
+                            <flux:table.cell class="text-zinc-600">
                                 {{ \Illuminate\Support\Str::of((string) ($log->method ?? 'manual_entry'))->replace('_', ' ')->headline() }}
-                            </td>
-                        </tr>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="6" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No attendance records yet.</td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="6" class="py-0">
+                                <x-attendance-empty-state icon="clipboard-document-list" title="No attendance records yet." />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
+                </flux:table.rows>
+            </flux:table>
         </div>
-        @if ($attendanceLogs->hasPages())
-            <div class="border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
-                {{ $attendanceLogs->links() }}
-            </div>
-        @endif
+        <x-attendance-pagination
+            :paginator="$attendanceLogs"
+            class="border-t border-zinc-200 px-4 py-3 dark:border-zinc-800"
+        />
     </section>
 </div>

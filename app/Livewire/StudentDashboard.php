@@ -14,6 +14,7 @@ use Livewire\Component;
 class StudentDashboard extends Component
 {
     use AuthorizesStudentAccess;
+
     // --- Attendance properties (existing) ---
     public ?AttendanceLog $todayLog = null;
 
@@ -177,5 +178,4 @@ class StudentDashboard extends Component
     {
         return SystemSettings::string('app.display_timezone', 'Asia/Manila');
     }
-
 }

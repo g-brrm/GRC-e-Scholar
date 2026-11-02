@@ -6,7 +6,9 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\AcademicTerm;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -15,14 +17,25 @@ abstract class ReviewQueue extends Component
     use EnsuresSuperAdminAccess, WithPagination;
 
     public string $search = '';
+
+    public string $statusFilter = 'all';
+
     public string $termFilter = 'current';
+
     public int $perPage = 15;
+
     public bool $showReviewModal = false;
+
     public ?int $reviewingItemId = null;
+
     public mixed $reviewingItem = null;
+
     public string $action = '';
+
     public string $rejectionReason = '';
+
     public string $voucher = '';
+
     public string $controlNumber = '';
 
     public function mount(): void
@@ -57,15 +70,21 @@ abstract class ReviewQueue extends Component
             $query->where($this->statusField(), $this->statusFilter);
         }
 
-        $items = $query->orderByDesc('created_at')->simplePaginate($this->perPage);
+        $items = $query->orderByDesc('created_at')->paginate($this->perPage);
 
-        return view($this->queueView(), ['items' => $items]);
+        return view($this->queueView(), [
+            'items' => $items,
+            'currentTerm' => AcademicTerm::find($termId),
+        ]);
     }
 
     public function openReview(int $id): void
     {
         $this->ensureAnyPermissionAccess($this->accessPermissions());
-        $this->reviewingItem = (new ($this->modelClass()))->with($this->reviewWith())->findOrFail($id);
+
+        $this->reviewingItem = $this->queryPendingItems($this->resolveTermId())
+            ->with($this->reviewWith())
+            ->findOrFail($id);
         $this->reviewingItemId = $id;
         $this->showReviewModal = true;
     }
@@ -87,10 +106,13 @@ abstract class ReviewQueue extends Component
     public function approve(): void
     {
         $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $item = $this->reviewingItemForAction();
+
         if ($extraRules = $this->extraFieldRules()) {
             $this->validate($extraRules);
         }
-        $this->reviewingItem->update($this->approveUpdateData($this->reviewingItem));
+
+        $item->update($this->approveUpdateData($item));
         $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
         $this->closeReview();
     }
@@ -108,14 +130,36 @@ abstract class ReviewQueue extends Component
     public function reject(): void
     {
         $this->ensureAnyPermissionAccess($this->rejectPermissions());
+        $item = $this->reviewingItemForAction();
         $requirement = $this->rejectReasonRequirement();
         if ($requirement === 'required') {
             $this->validate(['rejectionReason' => 'required|string|max:1000']);
         }
-        $data = $this->rejectUpdateData($this->reviewingItem);
-        $this->reviewingItem->update($data);
+        $data = $this->rejectUpdateData($item);
+        $item->update($data);
         $this->dispatch('toast', message: $this->rejectToastMessage(), type: 'warning');
         $this->closeReview();
+    }
+
+    protected function reviewingItemForAction(): Model
+    {
+        if ($this->reviewingItemId === null) {
+            throw ValidationException::withMessages([
+                'reviewingItemId' => 'Select a pending record before taking action.',
+            ]);
+        }
+
+        $item = $this->queryPendingItems($this->resolveTermId())->find($this->reviewingItemId);
+
+        if (! $item instanceof Model) {
+            throw ValidationException::withMessages([
+                'reviewingItemId' => 'This record is no longer pending or is outside your access scope.',
+            ]);
+        }
+
+        $this->reviewingItem = $item;
+
+        return $item;
     }
 
     protected function resolveTermId(): ?int
@@ -126,6 +170,7 @@ abstract class ReviewQueue extends Component
         if ($this->termFilter === 'all') {
             return null;
         }
+
         return (int) $this->termFilter;
     }
 
@@ -135,7 +180,7 @@ abstract class ReviewQueue extends Component
 
     abstract protected function accessPermissions(): array;
 
-    abstract protected function queryPendingItems(int $termId): Builder;
+    abstract protected function queryPendingItems(?int $termId): Builder;
 
     abstract protected function modelClass(): string;
 

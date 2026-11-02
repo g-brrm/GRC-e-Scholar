@@ -2,10 +2,10 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\HasStudentFileUpload;
 use App\Models\AcademicTerm;
 use App\Models\DevotionNotebook;
 use App\Services\StudentComplianceService;
-use App\Livewire\Concerns\HasStudentFileUpload;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
 use Livewire\WithFileUploads;
@@ -27,6 +27,8 @@ class StudentDevotionNotebook extends StudentBaseComponent
 
     public function render(): View
     {
+        $this->authorizeStudentAccess();
+
         $service = app(StudentComplianceService::class);
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
@@ -41,13 +43,32 @@ class StudentDevotionNotebook extends StudentBaseComponent
 
     public function openUploadModal(int $month): void
     {
+        $this->authorizeStudentAccess();
+
+        abort_unless(
+            $month >= 1 && $month <= StudentComplianceService::MAX_DEVOTION_MONTHS,
+            422,
+            'Invalid devotion notebook month.'
+        );
+
         $this->uploadMonth = $month;
         $this->showUploadModal = true;
     }
 
     public function uploadDevotion(): void
     {
-        $this->validate($this->studentFileRules());
+        $this->authorizeStudentAccess();
+
+        $this->validate(array_merge(
+            $this->studentFileRules(),
+            [
+                'uploadMonth' => [
+                    'required',
+                    'integer',
+                    'between:1,'.StudentComplianceService::MAX_DEVOTION_MONTHS,
+                ],
+            ],
+        ));
 
         $user = auth()->user();
         $termId = AcademicTerm::activeId();

@@ -2,11 +2,11 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\HasStudentFileUpload;
 use App\Models\AcademicTerm;
 use App\Models\GradeSlipSubmission;
 use App\Rules\MaxGwa;
 use App\Services\StudentComplianceService;
-use App\Livewire\Concerns\HasStudentFileUpload;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
 use Livewire\WithFileUploads;
@@ -28,6 +28,8 @@ class StudentGradeSlip extends StudentBaseComponent
 
     public function render(): View
     {
+        $this->authorizeStudentAccess();
+
         $service = app(StudentComplianceService::class);
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
@@ -49,6 +51,8 @@ class StudentGradeSlip extends StudentBaseComponent
 
     public function submitGradeSlip(): void
     {
+        $this->authorizeStudentAccess();
+
         $this->validate(array_merge(
             $this->studentFileRules(),
             [
@@ -88,6 +92,8 @@ class StudentGradeSlip extends StudentBaseComponent
 
     public function reSubmitGradeSlip(): void
     {
+        $this->authorizeStudentAccess();
+
         if ($this->existingSubmission === null || $this->existingSubmission->status !== 'rejected') {
             abort(403, 'You can only resubmit a rejected grade slip.');
         }

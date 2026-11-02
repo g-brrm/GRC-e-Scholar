@@ -7,6 +7,9 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use App\Services\SecurityAuditService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -57,9 +60,22 @@ new #[Title('Security settings')] class extends Component {
             throw $e;
         }
 
-        Auth::user()->update([
+        $user = Auth::user();
+        $user->forceFill([
             'password' => $validated['password'],
-        ]);
+            'remember_token' => Str::random(60),
+            'failed_login_attempts' => 0,
+            'locked_until' => null,
+        ])->save();
+
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $user->getAuthIdentifier())
+                ->where('id', '!=', session()->getId())
+                ->delete();
+        }
+
+        app(SecurityAuditService::class)->record('auth', 'password_changed', $user, $user);
 
         $this->reset('current_password', 'password', 'password_confirmation');
 
@@ -119,7 +135,7 @@ new #[Title('Security settings')] class extends Component {
             />
 
             <div class="flex items-center gap-4">
-                <flux:button variant="primary" type="submit" data-test="update-password-button">
+                <flux:button variant="primary" type="submit" icon="check" data-test="update-password-button">
                     {{ __('Save') }}
                 </flux:button>
             </div>
@@ -140,6 +156,7 @@ new #[Title('Security settings')] class extends Component {
                             <div class="flex justify-start">
                                 <flux:button
                                     variant="danger"
+                                    icon="x-circle"
                                     wire:click="disable"
                                 >
                                     {{ __('Disable 2FA') }}
@@ -157,6 +174,7 @@ new #[Title('Security settings')] class extends Component {
                             <flux:modal.trigger name="two-factor-setup-modal">
                                 <flux:button
                                     variant="primary"
+                                    icon="shield-check"
                                     wire:click="$dispatch('start-two-factor-setup')"
                                 >
                                     {{ __('Enable 2FA') }}

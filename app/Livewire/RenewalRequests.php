@@ -9,11 +9,12 @@ use App\Models\RenewalRequest;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-#[Title('Renewal Requests')]
+#[Title('Renewal Request Records')]
 class RenewalRequests extends Component
 {
     use EnsuresSuperAdminAccess;
@@ -78,6 +79,8 @@ class RenewalRequests extends Component
 
     public function openReviewModal(int $requestId): void
     {
+        $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
+
         $request = RenewalRequest::query()
             ->with(['user:id,name,user_code', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
             ->findOrFail($requestId);
@@ -105,18 +108,18 @@ class RenewalRequests extends Component
     {
         $this->ensurePermissionAccess('renewal.requests.approve');
 
-        $this->validate([
+        $validated = $this->validate([
             'voucher' => 'required|string|max:100',
             'controlNumber' => 'required|string|max:100',
         ]);
 
-        $request = RenewalRequest::query()->findOrFail($this->reviewingRequestId);
+        $request = $this->pendingReviewRequest();
         $request->update([
             'status' => 'approved',
             'reviewed_by' => auth()->id(),
             'reviewed_at' => now(),
-            'voucher' => $this->voucher,
-            'control_number' => $this->controlNumber,
+            'voucher' => trim($validated['voucher']),
+            'control_number' => trim($validated['controlNumber']),
         ]);
 
         $this->closeReviewModal();
@@ -125,16 +128,19 @@ class RenewalRequests extends Component
 
     public function rejectRequest(): void
     {
-        $this->validate([
-            'notes' => 'required|string|min:1',
+        $this->ensurePermissionAccess('renewal.requests.review');
+
+        $this->notes = trim($this->notes);
+        $validated = $this->validate([
+            'notes' => 'required|string|max:1000',
         ]);
 
-        $request = RenewalRequest::query()->findOrFail($this->reviewingRequestId);
+        $request = $this->pendingReviewRequest();
         $request->update([
             'status' => 'rejected',
             'reviewed_by' => auth()->id(),
             'reviewed_at' => now(),
-            'notes' => $this->notes,
+            'notes' => $validated['notes'],
         ]);
 
         $this->closeReviewModal();
@@ -149,7 +155,7 @@ class RenewalRequests extends Component
     public function render(): View
     {
         return view('livewire.renewal-requests', [
-            'requests' => $this->filteredQuery()->simplePaginate($this->perPage),
+            'requests' => $this->filteredQuery()->paginate($this->perPage),
             'termOptions' => $this->termOptions(),
         ]);
     }
@@ -179,6 +185,19 @@ class RenewalRequests extends Component
                 fn (Builder $query): Builder => $query->where('academic_term_id', (int) str_replace('term:', '', $this->termFilter))
             )
             ->orderByDesc('created_at');
+    }
+
+    private function pendingReviewRequest(): RenewalRequest
+    {
+        if ($this->reviewingRequestId === null) {
+            throw ValidationException::withMessages([
+                'reviewingRequestId' => 'Select a submitted renewal request before taking action.',
+            ]);
+        }
+
+        return RenewalRequest::query()
+            ->where('status', 'submitted')
+            ->findOrFail($this->reviewingRequestId);
     }
 
     /**

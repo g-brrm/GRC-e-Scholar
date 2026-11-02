@@ -246,7 +246,7 @@ class RoleUserImportService
         $this->existingEmailMap = [];
 
         foreach ($existingUsers as $user) {
-            $codeKey = Str::lower($user->user_code);
+            $codeKey = User::normalizeUserCode($user->user_code);
             $this->existingUserCodesToIdMap[$codeKey] = $user->id;
 
             if ($user->email !== null) {
@@ -312,13 +312,14 @@ class RoleUserImportService
             $errors[] = $this->formatError($lineNumber, 'last_name', 'The last_name column is required.');
         }
 
-        $userCodeKey = Str::lower((string) ($data['user_code'] ?? ''));
+        $userCodeValue = Str::lower(trim((string) ($data['user_code'] ?? '')));
+        $userCodeKey = User::normalizeUserCode($userCodeValue);
         if ($userCodeKey === '') {
             $errors[] = $this->formatError($lineNumber, 'user_code', 'The user_code column is required.');
         }
 
         // Validate employee ID format: GRCMMYY-XXX
-        if ($userCodeKey !== '' && $roleName === 'employee' && ! preg_match('/^GRC(0[1-9]|1[0-2])\d{2}-\d{3}$/', $userCodeKey)) {
+        if ($userCodeValue !== '' && $roleName === 'employee' && ! preg_match('/^grc(0[1-9]|1[0-2])\d{2}-\d{3}$/', $userCodeValue)) {
             $errors[] = $this->formatError($lineNumber, 'employee_id', 'Invalid employee ID format. Expected: GRCMMYY-XXX (e.g., GRC0726-001).');
         }
 
@@ -441,7 +442,7 @@ class RoleUserImportService
 
                 // Track user_code for duplicate detection across ALL rows,
                 // even ones that fail other validation (matching ImportValidationService behavior)
-                $userCodeLower = Str::lower($normalizedData['user_code']);
+                $userCodeLower = User::normalizeUserCode($normalizedData['user_code']);
                 if ($userCodeLower !== '') {
                     $seenUserCodes[] = $userCodeLower;
                 }
@@ -475,7 +476,7 @@ class RoleUserImportService
 
                     foreach ($validRows as $validRow) {
                         $data = $validRow['data'];
-                        $userCodeKey = Str::lower($data['user_code']);
+                        $userCodeKey = User::normalizeUserCode($data['user_code']);
 
                         // Use cached user ID if exists
                         $existingId = $this->existingUserCodesToIdMap[$userCodeKey] ?? null;

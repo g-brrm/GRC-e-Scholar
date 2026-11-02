@@ -7,12 +7,12 @@ use App\Services\ReviewQueueService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Fellowship Attendance')]
+#[Title('Fellowship Attendance Verification')]
 class FellowshipAttendanceQueue extends ReviewQueue
 {
     protected function queueTitle(): string
     {
-        return 'Fellowship Attendance';
+        return 'Fellowship Attendance Verification';
     }
 
     protected function queueDescription(): string

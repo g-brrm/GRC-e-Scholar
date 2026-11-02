@@ -154,7 +154,8 @@ new class extends Component {
 
 <flux:modal
     name="two-factor-setup-modal"
-    class="max-w-md md:min-w-md"
+    :closable="false"
+    class="grc-modal-shell max-w-md md:min-w-md"
     @close="closeModal"
 >
         <div class="space-y-6">
@@ -203,6 +204,7 @@ new class extends Component {
                     <div class="flex items-center space-x-3">
                         <flux:button
                             variant="outline"
+                            icon="arrow-left"
                             class="flex-1"
                             wire:click="resetVerification"
                         >
@@ -211,6 +213,7 @@ new class extends Component {
 
                         <flux:button
                             variant="primary"
+                            icon="shield-check"
                             class="flex-1"
                             wire:click="confirmTwoFactor"
                             x-bind:disabled="$wire.code.length < 6"
@@ -247,6 +250,7 @@ new class extends Component {
                     <flux:button
                         :disabled="$errors->has('setupData')"
                         variant="primary"
+                        icon="arrow-right"
                         class="w-full"
                         wire:click="showVerificationIfNecessary"
                     >
@@ -291,7 +295,9 @@ new class extends Component {
                                 />
 
                                 <button
+                                    type="button"
                                     @click="copy()"
+                                    aria-label="{{ __('Copy setup key') }}"
                                     class="px-3 transition-colors border-l cursor-pointer border-stone-200 dark:border-stone-600"
                                 >
                                     <flux:icon.document-duplicate x-show="!copied" variant="outline"></flux:icon>
@@ -306,5 +312,13 @@ new class extends Component {
                     </div>
                 </div>
             @endif
+
+            <div class="flex justify-end border-t border-stone-200 pt-4 dark:border-stone-700">
+                <flux:modal.close>
+                    <flux:button variant="filled" type="button" wire:click="closeModal">
+                        {{ __('Cancel') }}
+                    </flux:button>
+                </flux:modal.close>
+            </div>
         </div>
 </flux:modal>

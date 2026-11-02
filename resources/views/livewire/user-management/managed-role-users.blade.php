@@ -5,13 +5,8 @@ x-data="{
         showDeleteUserModal: $wire.entangle('showDeleteUserModal'),
         showDeleteSelectedUsersModal: $wire.entangle('showDeleteSelectedUsersModal'),
         showImportProgressModal: $wire.entangle('showImportProgressModal'),
-        closeOpenActionMenus() {
-            document.querySelectorAll('details.table-action-dropdown[open]').forEach((dropdown) => {
-                dropdown.removeAttribute('open');
-            });
-        },
     }"
-    class="space-y-6"
+    class="admin-page"
 >
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>{{ $moduleTitle }}</span>
@@ -21,68 +16,67 @@ x-data="{
         <span class="text-zinc-900 dark:text-zinc-100">List</span>
     </div>
 
+    @if (session('generated_password'))
+        <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <strong>Temporary password:</strong>
+            <code class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold dark:bg-emerald-950/60">{{ session('generated_password') }}</code>
+            <span class="ml-1">Share it securely. It will not be shown again.</span>
+        </div>
+    @endif
+
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $moduleTitle }}</h1>
         <div class="w-full sm:w-auto">
             <div class="flex w-full flex-nowrap items-center justify-start gap-2 overflow-x-auto pb-1 sm:w-auto sm:justify-end">
                 @if ($selectedUserIds !== [])
-                    <button
+                    <flux:button
                         type="button"
-                        class="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500"
+                        size="sm"
+                        variant="danger"
+                        icon="trash"
                         wire:click="confirmDeleteSelectedUsers"
                     >
-                        Delete Selected ({{ count($selectedUserIds) }})
-                    </button>
+                        <span>Delete Selected ({{ count($selectedUserIds) }})</span>
+                    </flux:button>
                 @endif
-                <button
+                <flux:button
                     type="button"
-                    class="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
-                    x-on:click="showUserModal = true; closeOpenActionMenus()"
+                    size="sm"
+                    variant="primary"
+                    icon="user-plus"
+                    x-on:click="showUserModal = true"
                     wire:click="openCreateModal"
                 >
-                    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                        <circle cx="10" cy="7" r="4" stroke-width="2" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 8v6M16 11h6" />
-                    </svg>
                     Add {{ rtrim($moduleTitle, 's') }}
-                </button>
-                <button
+                </flux:button>
+                <flux:button
                     type="button"
-                    class="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-400"
-                    x-on:click="showImportModal = true; closeOpenActionMenus()"
+                    size="sm"
+                    variant="primary"
+                    icon="arrow-up-tray"
+                    x-on:click="showImportModal = true"
                     wire:click="importUsers"
                 >
-                    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v12m0 0 4-4m-4 4-4-4" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5" />
-                    </svg>
                     Import {{ $moduleTitle }}
-                </button>
-                <button
+                </flux:button>
+                <flux:button
                     type="button"
-                    class="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:border-zinc-600"
+                    size="sm"
+                    variant="outline"
+                    icon="arrow-path"
                     wire:click="showLatestImportStatus"
                 >
-                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12a9 9 0 0 1 15.3-6.3L21 8.4" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 3v5.4h-5.4" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 12a9 9 0 0 1-15.3 6.3L3 15.6" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 21v-5.4h5.4" />
-                    </svg>
                     Latest Import Status
-                </button>
-                <button
+                </flux:button>
+                <flux:button
                     type="button"
-                    class="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:border-zinc-600"
+                    size="sm"
+                    variant="outline"
+                    icon="book-open"
                     wire:click="downloadGuide"
                 >
-                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 19.5V6.75" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3.75 6.75c1.2-.9 2.55-1.35 4.05-1.35 1.5 0 2.9.45 4.2 1.35 1.3-.9 2.7-1.35 4.2-1.35 1.5 0 2.85.45 4.05 1.35V19.5c-1.2-.9-2.55-1.35-4.05-1.35-1.5 0-2.9.45-4.2 1.35-1.3-.9-2.7-1.35-4.2-1.35-1.5 0-2.85.45-4.05 1.35V6.75Z" />
-                    </svg>
                     Download Guide
-                </button>
+                </flux:button>
             </div>
         </div>
     </div>
@@ -90,7 +84,7 @@ x-data="{
     @if ($toolbarMessage !== '')
         <div class="flex items-center justify-between gap-3 rounded-xl border border-amber-400/45 bg-amber-500/10 px-4 py-2 text-sm text-amber-200">
             <span>{{ $toolbarMessage }}</span>
-            <button type="button" class="font-semibold text-amber-100 hover:text-white" wire:click="dismissToolbarMessage">Dismiss</button>
+            <flux:button type="button" size="xs" variant="ghost" wire:click="dismissToolbarMessage">Dismiss</flux:button>
         </div>
     @endif
 
@@ -111,13 +105,10 @@ x-data="{
         </div>
     @endif
 
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">{{ $moduleTitle }} List</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Manage {{ strtolower($moduleTitle) }} records and term membership.</p>
-        </header>
-
-        <div class="grid gap-3 border-b border-zinc-200 px-5 py-3 md:grid-cols-4 dark:border-zinc-800">
+    <section class="admin-card admin-card-pad mt-4 border-white/10">
+        <div class="admin-filters-label">Filters</div>
+        <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div class="grid flex-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             <input
                 type="text"
                 wire:model.live.debounce.300ms="search"
@@ -145,114 +136,92 @@ x-data="{
                     :options="$academicTermOptions"
                 />
             @endif
-            <div class="md:col-span-4">
-                <button type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800" wire:click="clearFilters">Clear Filters</button>
             </div>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">
-                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                        </th>
-                        <th class="px-4 py-3 text-left">Name</th>
-                        <th class="px-4 py-3 text-left">Email</th>
-                        <th class="px-4 py-3 text-left">{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</th>
-                        <th class="px-4 py-3 text-left">Department</th>
-                        <th class="px-4 py-3 text-left">Academic Term Added</th>
-                        <th class="px-4 py-3 text-left">Academic Term History</th>
-                        <th class="px-4 py-3 text-left">Status</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    @forelse ($records as $record)
-                        <tr wire:key="{{ $roleName }}-row-{{ $record->id }}">
-                            <td class="px-4 py-3">
-                                <input type="checkbox" value="{{ $record->id }}" wire:model.live="selectedUserIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                            </td>
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">{{ $record->name }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $record->email ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $record->user_code }}</td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">{{ $record->department?->name ?? '-' }}</td>
-                            <td class="px-4 py-3">
-                                <span class="grc-academic-term-badge">
-                                    {{ $record->addedAcademicTerm?->label ?? '-' }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
-                                {{ $record->academicTerms->sortByDesc('academic_year_start')->map(fn ($term) => $term->label)->join(', ') ?: '-' }}
-                            </td>
-                            <td class="px-4 py-3">
-                                <span class="grc-status-badge {{ $record->status === 'active' ? 'grc-status-active' : 'grc-status-inactive' }}">
-                                    @if ($record->status === 'active')
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                                        </svg>
-                                    @else
-                                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                        </svg>
-                                    @endif
-                                    {{ ucfirst($record->status) }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <details class="table-action-dropdown" name="{{ $roleName }}-actions">
-                                    <summary class="table-action-trigger">
-                                        <span>Actions</span>
-                                        <svg class="table-action-trigger-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.51a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" />
-                                        </svg>
-                                    </summary>
-                                    <div class="table-action-menu">
-                                        <a href="{{ route('users.qr.show', $record) }}" target="_blank" class="table-action-item table-action-item-success">
-                                            <flux:icon.qr-code class="table-action-item-icon" />
-                                            QR Code
-                                        </a>
-                                        <button
-                                            type="button"
-                                            class="table-action-item table-action-item-info"
-                                            x-on:click="showUserModal = true; closeOpenActionMenus()"
-                                            wire:click="openEditModal({{ $record->id }})"
-                                        >
-                                            <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                            </svg>
-                                            Edit
-                                        </button>
-                                        <button type="button" class="table-action-item table-action-item-danger" x-on:click="showDeleteUserModal = true; closeOpenActionMenus()" wire:click="confirmDeleteUser({{ $record->id }})">
-                                            <svg class="table-action-item-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                            Delete
-                                        </button>
-                                    </div>
-                                </details>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No records found.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $records->links() }}
+            <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
         </div>
     </section>
 
-    <div x-show="showUserModal" x-cloak class="fixed inset-0 z-50 bg-zinc-950/55 px-3 py-4 sm:px-4 sm:py-6">
-        <div class="mx-auto flex min-h-full w-full max-w-3xl items-center">
-            <div class="w-full rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="flex items-center justify-between border-b border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="overflow-x-auto scrollbar-hide">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>
+                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                        </flux:table.column>
+                        <flux:table.column>Name</flux:table.column>
+                        <flux:table.column>Email</flux:table.column>
+                        <flux:table.column>{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</flux:table.column>
+                        <flux:table.column>Department</flux:table.column>
+                        <flux:table.column data-col="academic-term-added">Academic Term Added</flux:table.column>
+                        <flux:table.column>Academic Term History</flux:table.column>
+                        <flux:table.column>Status</flux:table.column>
+                        <flux:table.column>Actions</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
+                    @forelse ($records as $record)
+                        <flux:table.row wire:key="{{ $roleName }}-row-{{ $record->id }}">
+                            <flux:table.cell>
+                                <input type="checkbox" value="{{ $record->id }}" wire:model.live="selectedUserIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                            </flux:table.cell>
+                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $record->name }}</flux:table.cell>
+                            <flux:table.cell>{{ $record->email ?? '-' }}</flux:table.cell>
+                            <flux:table.cell>{{ $record->user_code }}</flux:table.cell>
+                            <flux:table.cell>{{ $record->department?->name ?? '-' }}</flux:table.cell>
+                            <flux:table.cell data-col="academic-term-added">
+                                <span class="grc-tag grc-academic-term-badge">
+                                    {{ $record->addedAcademicTerm?->label ?? '-' }}
+                                </span>
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                {{ $record->academicTerms->sortByDesc('academic_year_start')->map(fn ($term) => $term->label)->join(', ') ?: '-' }}
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <span class="grc-tag grc-status-badge {{ $record->status === 'active' ? 'grc-status-active' : 'grc-status-inactive' }}">
+                                    {{ ucfirst($record->status) }}
+                                </span>
+                            </flux:table.cell>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item :href="route('users.qr.show', $record)" target="_blank" icon="qr-code">QR Code</flux:menu.item>
+                                        <flux:menu.item
+                                            x-on:click="showUserModal = true"
+                                            wire:click="openEditModal({{ $record->id }})"
+                                            icon="pencil-square"
+                                        >Edit</flux:menu.item>
+                                        <flux:menu.item
+                                            x-on:click="showDeleteUserModal = true"
+                                            wire:click="confirmDeleteUser({{ $record->id }})"
+                                            icon="trash"
+                                            variant="danger"
+                                        >Delete</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="9" class="py-0">
+                                <x-attendance-empty-state icon="users" title="No records found." />
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </div>
+
+        <x-attendance-pagination
+            :paginator="$records"
+            class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
+        />
+    </div>
+
+    <div x-show="showUserModal" x-cloak class="grc-modal-backdrop z-50">
+        <div class="grc-modal-frame mx-auto max-w-3xl">
+            <div class="grc-modal-shell">
+                <div class="grc-modal-header">
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100" >{{ $isEditing ? 'Edit '.rtrim($moduleTitle, 's') : 'Create '.rtrim($moduleTitle, 's') }}</h3>
-                    <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showUserModal = false" wire:click="closeUserModal">&times;</button>
                 </div>
 
                 <form wire:submit.prevent="saveUser" class="space-y-4 px-5 py-4 sm:px-6">
@@ -260,17 +229,17 @@ x-data="{
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">First Name</label>
-                            <input type="text" wire:model.defer="firstName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" required maxlength="255" wire:model.defer="firstName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('firstName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Middle Name</label>
-                            <input type="text" wire:model.defer="middleName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" maxlength="255" wire:model.defer="middleName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('middleName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Last Name</label>
-                            <input type="text" wire:model.defer="lastName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" required maxlength="255" wire:model.defer="lastName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('lastName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -278,12 +247,12 @@ x-data="{
                     <div class="grid gap-4 md:grid-cols-2">
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Email</label>
-                            <input type="email" wire:model.defer="email" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="email" maxlength="255" wire:model.defer="email" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('email') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</label>
-                            <input type="text" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="text" required maxlength="255" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('userCode') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -317,6 +286,7 @@ x-data="{
                                 label="Status"
                                 model="status"
                                 :value="$status"
+                                required
                                 :options="[
                                     'active' => 'Active',
                                     'inactive' => 'Inactive',
@@ -327,22 +297,22 @@ x-data="{
                     </div>
 
                     <div class="grid gap-4 md:grid-cols-2">
-                        <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Password {{ $isEditing ? '(Optional)' : '(Optional - auto-generated if blank)' }}</label>
-                            <input type="password" wire:model.defer="password" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                        <div class="min-w-0">
+                            <label class="block min-h-10 text-sm font-semibold text-zinc-700 dark:text-zinc-200">Password {{ $isEditing ? '(Optional)' : '(Optional - auto-generated if blank)' }}</label>
+                            <flux:input type="password" wire:model.defer="password" autocomplete="new-password" viewable class="mt-1" />
                             @error('password') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
-                        <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Confirm Password</label>
-                            <input type="password" wire:model.defer="password_confirmation" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                        <div class="min-w-0">
+                            <label class="block min-h-10 text-sm font-semibold text-zinc-700 dark:text-zinc-200">Confirm Password</label>
+                            <flux:input type="password" wire:model.defer="password_confirmation" autocomplete="new-password" viewable class="mt-1" />
                             @error('password_confirmation') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700 sm:px-6">
-                        <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showUserModal = false" wire:click="closeUserModal">Cancel</button>
-                        <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400">
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="ghost" x-on:click="showUserModal = false" wire:click="closeUserModal">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary">
                             @if ($isEditing)
                                 <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
@@ -354,7 +324,7 @@ x-data="{
                                 </svg>
                             @endif
                             <span>{{ $isEditing ? 'Update' : 'Create' }} {{ rtrim($moduleTitle, 's') }}</span>
-                        </button>
+                        </flux:button>
                     </div>
                 </form>
             </div>
@@ -395,12 +365,11 @@ x-data="{
         }"
         x-show="showImportModal"
         x-cloak
-        class="fixed inset-0 z-[65] flex items-center justify-center bg-zinc-950/60 px-4"
+        class="grc-modal-backdrop z-[65]"
     >
-            <div class="w-full max-w-2xl rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+            <div class="grc-modal-shell max-w-2xl">
+                <div class="grc-modal-header">
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Import {{ $moduleTitle }}</h3>
-                    <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showImportModal = false" wire:click="closeImportModal">&times;</button>
                 </div>
 
                 <form wire:submit.prevent="processImport" class="space-y-4 px-5 py-4">
@@ -500,13 +469,13 @@ x-data="{
                         <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Accepted: .xlsx, .xls, .csv</p>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 border-t border-zinc-200 px-5 py-4 dark:border-zinc-700">
-                        <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showImportModal = false" wire:click="closeImportModal">Cancel</button>
-                        <button
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="ghost" x-on:click="showImportModal = false" wire:click="closeImportModal">Cancel</flux:button>
+                        <flux:button
                             type="submit"
+                            variant="primary"
                             wire:loading.attr="disabled"
                             wire:target="importFile"
-                            class="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {{-- Default state --}}
                             <span wire:loading.remove.inline-flex wire:target="importFile" class="inline-flex items-center gap-2">
@@ -523,7 +492,7 @@ x-data="{
                                 </svg>
                                 Uploading file&hellip;
                             </span>
-                        </button>
+                        </flux:button>
                     </div>
 </form>
             </div>
@@ -536,13 +505,13 @@ x-data="{
         }"
         x-show="showImportProgressModal"
         x-cloak
-        class="fixed inset-0 z-[65] flex items-center justify-center bg-zinc-950/60 px-4"
+        class="grc-modal-backdrop z-[65]"
     >
             <div
                 wire:poll.2s="pollImportProgress"
-                class="w-full max-w-2xl rounded-2xl border border-zinc-300 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+                class="grc-modal-shell max-w-2xl"
             >
-                <div class="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+                <div class="grc-modal-header">
                     <div class="flex items-center gap-3">
                         @if ($activeImportStatus === 'processing')
                             <svg class="h-5 w-5 animate-spin text-sky-500" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -568,12 +537,9 @@ x-data="{
                             @endif
                         </h3>
                     </div>
-                    @if ($activeImportStatus !== 'processing')
-                        <button type="button" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100" x-on:click="showImportProgressModal = false" wire:click="closeImportProgressModal">&times;</button>
-                    @endif
                 </div>
 
-                <div class="space-y-4 px-5 py-4">
+                <div class="grc-modal-body space-y-4">
                     {{-- Progress bar --}}
                     <div>
                         <div class="flex items-center justify-between text-sm">
@@ -681,32 +647,36 @@ x-data="{
                 </div>
 
                 {{-- Footer --}}
-                <div class="flex items-center justify-end border-t border-zinc-200 px-5 py-4 dark:border-zinc-700">
-                    <button type="button" class="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-400" x-on:click="showImportProgressModal = false" wire:click="closeImportProgressModal">
+                <div class="grc-modal-footer">
+                    <flux:button type="button" variant="primary" x-on:click="showImportProgressModal = false" wire:click="closeImportProgressModal">
                         {{ $activeImportStatus === 'processing' ? 'Close & Continue in Background' : 'Dismiss' }}
-                    </button>
+                    </flux:button>
                 </div>
             </div>
     </div>
 
-    <div x-show="showDeleteUserModal" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/60 px-4">
-            <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+    <div x-show="showDeleteUserModal" x-cloak class="grc-modal-backdrop z-[60]">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
                 <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete {{ rtrim($moduleTitle, 's') }}</h3>
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this {{ strtolower(rtrim($moduleTitle, 's')) }}?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showDeleteUserModal = false" wire:click="cancelDeleteUser">Cancel</button>
-                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedDeleteUser">Delete</button>
+                    <flux:button type="button" variant="ghost" x-on:click="showDeleteUserModal = false" wire:click="cancelDeleteUser">Cancel</flux:button>
+                    <flux:button type="button" variant="danger" wire:click="proceedDeleteUser">
+                        <span>Delete</span>
+                    </flux:button>
                 </div>
             </div>
     </div>
 
-    <div x-show="showDeleteSelectedUsersModal" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/60 px-4">
-            <div class="w-full max-w-md rounded-2xl border border-zinc-300 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+    <div x-show="showDeleteSelectedUsersModal" x-cloak class="grc-modal-backdrop z-[60]">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
                 <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected {{ $moduleTitle }}</h3>
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedUserIds) }} selected {{ strtolower($moduleTitle) }}?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
-                    <button type="button" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200" x-on:click="showDeleteSelectedUsersModal = false" wire:click="cancelDeleteSelectedUsers">Cancel</button>
-                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500" wire:click="proceedDeleteSelectedUsers">Delete Selected</button>
+                    <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedUsersModal = false" wire:click="cancelDeleteSelectedUsers">Cancel</flux:button>
+                    <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedUsers">
+                        <span>Delete Selected</span>
+                    </flux:button>
                 </div>
             </div>
     </div>

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
 use App\Models\User;
@@ -15,10 +16,11 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use RuntimeException;
 
-#[Title('Caregroup Attendance')]
+#[Title('Caregroup Attendance Records')]
 class AdminCaregroupAttendance extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use WithPagination;
 
     public string $search = '';
@@ -55,13 +57,8 @@ class AdminCaregroupAttendance extends Component
         $termId = AcademicTerm::activeId()
             ?? throw new RuntimeException('No active academic term found.');
 
-        $students = User::query()
-            ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'student'))
+        $students = $this->studentQuery()
             ->with('department:id,name')
-            ->when(
-                auth()->user()->hasRole('cell_group_leader'),
-                fn (Builder $q): Builder => $q->where('managed_by', auth()->id()),
-            )
             ->when(
                 $this->search !== '',
                 fn (Builder $q): Builder => $q->where(function (Builder $inner): void {
@@ -72,7 +69,7 @@ class AdminCaregroupAttendance extends Component
                 }),
             )
             ->orderBy('name')
-            ->simplePaginate($this->perPage);
+            ->paginate($this->perPage);
 
         $service = app(StudentComplianceService::class);
 
@@ -88,7 +85,7 @@ class AdminCaregroupAttendance extends Component
 
         $selectedStudent = null;
         if ($this->selectedUserId !== null) {
-            $selectedStudent = User::query()
+            $selectedStudent = $this->studentQuery()
                 ->with('department:id,name')
                 ->find($this->selectedUserId);
         }
@@ -105,12 +102,15 @@ class AdminCaregroupAttendance extends Component
 
     public function selectStudent(int $userId): void
     {
+        $this->ensurePermissionAccess('caregroup.attendance.verify');
+
         $termId = AcademicTerm::activeId()
             ?? throw new RuntimeException('No active academic term found.');
 
+        $this->studentQuery()->findOrFail($userId);
         $this->selectedUserId = $userId;
 
-        $this->studentRecords = CaregroupAttendance::query()
+        $this->studentRecords = $this->attendanceQuery()
             ->where('user_id', $userId)
             ->where('academic_term_id', $termId)
             ->with('verifier:id,name')
@@ -127,10 +127,13 @@ class AdminCaregroupAttendance extends Component
 
     public function openRecordModal(int $userId): void
     {
+        $this->ensurePermissionAccess('caregroup.attendance.verify');
+        $this->studentQuery()->findOrFail($userId);
+
         $this->recordingUserId = $userId;
         $this->meetingDate = now()->toDateString();
         $this->attended = true;
-        $this->showRecordModal = true;
+        $this->showOnlyModal('showRecordModal');
     }
 
     public function saveRecord(): void
@@ -150,6 +153,8 @@ class AdminCaregroupAttendance extends Component
                 'recordingUserId' => 'No student selected.',
             ]);
         }
+
+        $this->studentQuery()->findOrFail($this->recordingUserId);
 
         CaregroupAttendance::query()->create([
             'user_id' => $this->recordingUserId,
@@ -176,7 +181,7 @@ class AdminCaregroupAttendance extends Component
     {
         $this->ensurePermissionAccess('caregroup.attendance.verify');
 
-        $record = CaregroupAttendance::query()->findOrFail($attendanceId);
+        $record = $this->attendanceQuery()->findOrFail($attendanceId);
 
         $record->update([
             'verified_by' => auth()->id(),
@@ -192,13 +197,32 @@ class AdminCaregroupAttendance extends Component
 
     public function showHistory(int $userId): void
     {
+        $this->ensurePermissionAccess('caregroup.attendance.verify');
         $this->selectedUserId = $userId;
         $this->selectStudent($userId);
-        $this->showHistoryModal = true;
+        $this->showOnlyModal('showHistoryModal');
     }
 
     public function closeHistoryModal(): void
     {
         $this->showHistoryModal = false;
+    }
+
+    private function studentQuery(): Builder
+    {
+        $query = User::query()
+            ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'student'));
+
+        if (auth()->user()?->hasRole('cell_group_leader')) {
+            $query->where('managed_by', auth()->id());
+        }
+
+        return $query;
+    }
+
+    private function attendanceQuery(): Builder
+    {
+        return CaregroupAttendance::query()
+            ->whereIn('user_id', $this->studentQuery()->select('id'));
     }
 }

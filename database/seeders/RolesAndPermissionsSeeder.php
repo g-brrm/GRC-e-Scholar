@@ -48,6 +48,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'users.pastors.manage',
             'users.admins.manage',
             'departments.manage',
+            'teams.manage',
             'roles.manage',
             'permissions.manage',
             'user_access.manage',
@@ -98,6 +99,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'users.pastors.manage',
             'users.admins.manage',
             'departments.manage',
+            'teams.manage',
             'academic_terms.manage',
             'attendance_terminal.manage',
             'attendance_logs.manage',
@@ -157,13 +159,11 @@ class RolesAndPermissionsSeeder extends Seeder
             'employee' => [
                 'profile.manage.self',
                 'qr.view.self',
-                'attendance.logs.view.own',
                 'portal.employee.access',
             ],
             'student' => [
                 'profile.manage.self',
                 'qr.view.self',
-                'attendance.logs.view.own',
                 'portal.student.access',
             ],
         ];

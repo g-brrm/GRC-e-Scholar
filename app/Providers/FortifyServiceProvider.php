@@ -6,6 +6,8 @@ use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\LoginResponse;
 use App\Models\User;
+use App\Services\LoginSecurityService;
+use App\Services\SecurityAuditService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -17,6 +19,8 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
+    private const DUMMY_PASSWORD_HASH = '$2y$12$vv8NhtPdo9LwR0FCygIPsOLbUK22CHvzG8WsO8SlMo0f5KVb1jZSm';
+
     /**
      * Register any application services.
      */
@@ -69,9 +73,15 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $identifier = Str::lower(trim((string) $request->input(Fortify::username())));
 
-            return Limit::perMinute(5)->by($throttleKey);
+            if (! str_contains($identifier, '@')) {
+                $identifier = User::normalizeUserCode($identifier);
+            }
+
+            $throttleKey = Str::transliterate($identifier.'|'.$request->ip());
+
+            return Limit::perMinute((int) config('security.login.max_attempts', 5))->by($throttleKey);
         });
     }
 
@@ -84,35 +94,76 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureAuthentication(): void
     {
         Fortify::authenticateUsing(function (Request $request): ?User {
-            $input = $request->input(Fortify::username());
+            $input = trim((string) $request->input(Fortify::username()));
 
-            if ($input === null) {
+            if ($input === '') {
                 return null;
             }
 
-            $password = $request->input('password');
+            $password = (string) $request->input('password');
+            $security = app(LoginSecurityService::class);
+            $normalizedEmail = Str::lower($input);
 
-            // Try to find by email first
-            $user = User::query()->where('email', $input)->first();
+            $emailMatches = User::query()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+                ->limit(2)
+                ->get();
 
-            // Fall back to user_code lookup (normalize: strip spaces/dashes for comparison)
-            // Wrap with LOWER() for cross-database compatibility: Fortify's
-            // ValidateLoginRequest lowercases the username, but SQLite uses
-            // case-sensitive string comparison while MySQL uses case-insensitive.
+            if ($emailMatches->count() > 1) {
+                app(SecurityAuditService::class)->record('auth', 'login_denied_ambiguous_identifier');
+
+                return null;
+            }
+
+            $user = $emailMatches->first();
+
             if ($user === null) {
-                $normalized = str_replace([' ', '-'], '', $input);
+                $normalized = User::normalizeUserCode($input);
 
-                $user = User::query()
+                $codeMatches = User::query()
                     ->whereRaw("LOWER(REPLACE(REPLACE(user_code, ' ', ''), '-', '')) = ?", [$normalized])
-                    ->first();
+                    ->limit(2)
+                    ->get();
+
+                if ($codeMatches->count() > 1) {
+                    app(SecurityAuditService::class)->record('auth', 'login_denied_ambiguous_identifier');
+
+                    return null;
+                }
+
+                $user = $codeMatches->first();
             }
 
-            // If found and password matches, return the user
-            if ($user !== null && Hash::check($password, $user->password)) {
-                return $user;
+            $passwordMatches = Hash::check(
+                $password,
+                $user?->password ?? self::DUMMY_PASSWORD_HASH,
+            );
+
+            if ($user === null) {
+                return null;
             }
 
-            return null;
+            if ($security->isLocked($user)) {
+                $security->recordDenied($user, 'locked');
+
+                return null;
+            }
+
+            if (! $passwordMatches) {
+                $security->recordFailedAttempt($user, $request->ip());
+
+                return null;
+            }
+
+            if (! $user->isActive()) {
+                $security->recordDenied($user, 'inactive');
+
+                return null;
+            }
+
+            $security->recordSuccessfulLogin($user, $request->ip());
+
+            return $user;
         });
     }
 }

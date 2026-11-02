@@ -1,6 +1,6 @@
 @php use App\Enums\StudentStatus; @endphp
 
-<div>
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -19,7 +19,7 @@
             <div class="flex items-center gap-2">
                 <flux:icon.calendar class="size-5 text-zinc-500 dark:text-zinc-400" />
                 <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship Attendance</span>
-                <flux:badge :color="StudentStatus::fromOrDefault($fellowshipStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($fellowshipStatus)->label() }}</flux:badge>
+                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($fellowshipStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($fellowshipStatus)->label() }}</flux:badge>
             </div>
 
             <div class="mt-6">
@@ -61,11 +61,11 @@
                     $isPast = $schedule->scheduled_date->isPast();
                 @endphp
                 @if ($isPast && $attendance?->attended)
-                    <flux:badge color="emerald" size="sm">Attended</flux:badge>
+                    <flux:badge class="grc-tag" color="emerald" size="sm">Attended</flux:badge>
                 @elseif ($isPast && !$attendance?->attended)
-                    <flux:badge color="rose" size="sm">Missed</flux:badge>
+                    <flux:badge class="grc-tag" color="rose" size="sm">Missed</flux:badge>
                 @else
-                    <flux:badge color="zinc" size="sm">Upcoming</flux:badge>
+                    <flux:badge class="grc-tag" color="zinc" size="sm">Upcoming</flux:badge>
                 @endif
             </flux:card>
         @empty

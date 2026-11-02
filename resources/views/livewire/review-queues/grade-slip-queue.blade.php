@@ -2,7 +2,7 @@
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
     }"
-    class="space-y-6"
+    class="admin-page"
 >
     <style>
         .faq-filters {
@@ -97,13 +97,13 @@
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">Grade Slip Review</span>
+        <span class="text-zinc-900 dark:text-zinc-100">Grade Slip Verification Queue</span>
     </div>
 
     {{-- Page Header --}}
     <div class="flex items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Grade Slip Review</h1>
+            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Grade Slip Verification Queue</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 {{ $currentTerm?->label ?? 'No active term' }}
             </p>
@@ -111,9 +111,9 @@
     </div>
 
     {{-- Main Section --}}
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Pending Verifications</h2>
+    <section class="admin-card mt-4">
+        <header class="admin-card-head">
+            <h2 class="admin-card-title">Pending Verifications</h2>
             <p class="text-sm text-zinc-500 dark:text-zinc-400">Review and verify grade slip submissions.</p>
         </header>
 
@@ -141,31 +141,32 @@
         </div>
 
         {{-- Table --}}
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Student Name</th>
-                        <th class="px-4 py-3 text-left">Code</th>
-                        <th class="px-4 py-3 text-center">GWA</th>
-                        <th class="px-4 py-3 text-center">Status</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    </section>
+
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="overflow-x-auto scrollbar-hide">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Student Name</flux:table.column>
+                        <flux:table.column>Code</flux:table.column>
+                        <flux:table.column align="center">GWA</flux:table.column>
+                        <flux:table.column align="center">Status</flux:table.column>
+                        <flux:table.column>Actions</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($items as $item)
                         @php
                             $gwa = $item->gwa;
                             $gwaPass = !is_null($gwa) && $gwa <= 2.50;
                         @endphp
-                        <tr wire:key="gsq-row-{{ $item->id }}">
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">
+                        <flux:table.row wire:key="gsq-row-{{ $item->id }}">
+                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $item->user?->name ?? '—' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 {{ $item->user?->user_code ?? '—' }}
-                            </td>
-                            <td class="px-4 py-3 text-center">
+                            </flux:table.cell>
+                            <flux:table.cell align="center">
                                 @if (!is_null($gwa))
                                     <span class="font-semibold {{ $gwaPass ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
                                         {{ number_format($gwa, 2) }}
@@ -173,52 +174,45 @@
                                 @else
                                     <span class="text-zinc-400 dark:text-zinc-500">—</span>
                                 @endif
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <span class="gs-badge gs-badge-{{ $item->status }}">
+                            </flux:table.cell>
+                            <flux:table.cell align="center">
+                                <span class="grc-tag gs-badge gs-badge-{{ $item->status }}">
                                     {{ ucfirst($item->status) }}
                                 </span>
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <button
-                                    type="button"
-                                    wire:click="openReview({{ $item->id }})"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-600 transition hover:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                                >
-                                    <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
-                                    <span>Review</span>
-                                </button>
-                            </td>
-                        </tr>
+                            </flux:table.cell>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="5" class="px-4 py-12 text-center">
-                                <svg class="mx-auto size-12 text-zinc-300 dark:text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859M12 3v8.25m0 0-3-3m3 3 3-3" />
-                                </svg>
-                                <p class="mt-3 text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                                    All grade slip submissions are reviewed.
-                                </p>
-                                <p class="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-                                    No pending submissions to verify at this time.
-                                </p>
-                            </td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="5" class="py-0">
+                                <x-attendance-empty-state
+                                    icon="document-text"
+                                    title="All grade slip submissions are reviewed."
+                                    description="No pending submissions to verify at this time."
+                                />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
+                </flux:table.rows>
+            </flux:table>
         </div>
 
         {{-- Pagination --}}
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $items->links() }}
-        </div>
-    </section>
+        <x-attendance-pagination
+            :paginator="$items"
+            class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
+        />
+    </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="grade-slip-review" :show="$showReviewModal" focusable class="max-w-4xl">
+    <flux:modal name="grade-slip-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-4xl">
         @if ($reviewingItem)
             @php
                 $filePath = $reviewingItem->file_path;
@@ -326,17 +320,11 @@
                                 <p class="mt-1 flex items-center gap-2 text-2xl font-bold {{ $gwaPass ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
                                     {{ number_format($gwa, 2) }}
                                     @if ($gwaPass)
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                                            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                            </svg>
+                                        <span class="grc-tag inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                                             Pass
                                         </span>
                                     @else
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                                            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
-                                            </svg>
+                                        <span class="grc-tag inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
                                             Fail
                                         </span>
                                     @endif
@@ -366,7 +354,7 @@
 
                         {{-- Status Badge --}}
                         <div>
-                            <span class="gs-badge gs-badge-{{ $reviewingItem->status }}">
+                            <span class="grc-tag gs-badge gs-badge-{{ $reviewingItem->status }}">
                                 {{ ucfirst($reviewingItem->status) }}
                             </span>
                         </div>
@@ -404,6 +392,7 @@
                                     wire:model="rejectionReason"
                                     placeholder="Enter the reason for rejection..."
                                     rows="3"
+                                    maxlength="1000"
                                     class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                 ></textarea>
                                 @error('rejectionReason')
@@ -413,27 +402,29 @@
 
                             {{-- Action Buttons --}}
                             <div class="flex items-center gap-2 pt-1">
-                                <button
+                                <flux:button
+                                    size="sm"
+                                    variant="primary"
                                     type="button"
                                     wire:click="approve"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
                                 >
                                     <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
                                     </svg>
                                     <span>Verify</span>
-                                </button>
+                                </flux:button>
 
-                                <button
+                                <flux:button
+                                    size="sm"
+                                    variant="danger"
                                     type="button"
                                     wire:click="prepareRejection"
-                                    class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-700 dark:text-rose-400 dark:hover:bg-rose-900/20"
                                 >
                                     <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
                                     </svg>
                                     <span>Reject</span>
-                                </button>
+                                </flux:button>
                             </div>
                         @endif
                     </div>
@@ -442,7 +433,7 @@
 
             <div class="mt-6 flex justify-end">
                 <flux:modal.close>
-                    <flux:button variant="filled" type="button" wire:click="closeReviewModal">
+                    <flux:button variant="filled" type="button" wire:click="closeReview">
                         Close
                     </flux:button>
                 </flux:modal.close>

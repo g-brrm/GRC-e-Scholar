@@ -2,7 +2,7 @@
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
     }"
-    class="space-y-6"
+    class="admin-page"
 >
     <style>
         .faq-filters {
@@ -60,13 +60,13 @@
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">Beadle Credit Approvals</span>
+        <span class="text-zinc-900 dark:text-zinc-100">Beadle Credit Approval Queue</span>
     </div>
 
     {{-- Page Header --}}
     <div class="flex items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Beadle Credit Approvals</h1>
+            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Beadle Credit Approval Queue</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 {{ $currentTerm?->label ?? 'No active term' }}
             </p>
@@ -74,9 +74,9 @@
     </div>
 
     {{-- Main Section --}}
-    <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Pending Approvals</h2>
+    <section class="admin-card mt-4">
+        <header class="admin-card-head">
+            <h2 class="admin-card-title">Pending Approvals</h2>
             <p class="text-sm text-zinc-500 dark:text-zinc-400">Review and approve beadle credit submissions by students.</p>
         </header>
 
@@ -93,76 +93,70 @@
         </div>
 
         {{-- Table --}}
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                    <tr>
-                        <th class="px-4 py-3 text-left">Student Name</th>
-                        <th class="px-4 py-3 text-left">Code</th>
-                        <th class="px-4 py-3 text-center">Credits/Hours</th>
-                        <th class="px-4 py-3 text-left">Description</th>
-                        <th class="px-4 py-3 text-left">Date</th>
-                        <th class="px-4 py-3 text-center uppercase tracking-wide">Action</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    </section>
+
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="overflow-x-auto scrollbar-hide">
+            <flux:table class="min-w-full text-sm">
+                <flux:table.columns>
+                        <flux:table.column>Student Name</flux:table.column>
+                        <flux:table.column>Code</flux:table.column>
+                        <flux:table.column align="center">Credits/Hours</flux:table.column>
+                        <flux:table.column>Description</flux:table.column>
+                        <flux:table.column>Date</flux:table.column>
+                        <flux:table.column>Actions</flux:table.column>
+                    </flux:table.columns>
+                <flux:table.rows>
                     @forelse ($items as $item)
-                        <tr wire:key="bcq-row-{{ $item->id }}">
-                            <td class="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">
+                        <flux:table.row wire:key="bcq-row-{{ $item->id }}">
+                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $item->user?->name ?? '—' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 {{ $item->user?->user_code ?? '—' }}
-                            </td>
-                            <td class="px-4 py-3 text-center text-zinc-500 dark:text-zinc-400">
-                                {{ $item->credits ? number_format($item->credits, 2) : ($item->hours ? number_format($item->hours, 2) : '—') }}
-                            </td>
-                            <td class="max-w-xs truncate px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell align="center">
+                            {{ $item->hours ? number_format($item->hours, 2) : '—' }}
+                            </flux:table.cell>
+                            <flux:table.cell class="max-w-xs truncate">
                                 {{ $item->description ?? '—' }}
-                            </td>
-                            <td class="px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 {{ $item->created_at?->format('M d, Y') ?? '—' }}
-                            </td>
-                            <td class="px-4 py-3 text-center">
-                                <button
-                                    type="button"
-                                    wire:click="openReview({{ $item->id }})"
-                                    class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-600 transition hover:bg-emerald-500/20 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
-                                >
-                                    <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
-                                    <span>Review</span>
-                                </button>
-                            </td>
-                        </tr>
+                            </flux:table.cell>
+                            <flux:table.cell data-col="actions">
+                                <flux:dropdown position="bottom">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
+                        </flux:table.row>
                     @empty
-                        <tr>
-                            <td colspan="6" class="px-4 py-12 text-center">
-                                <svg class="mx-auto size-12 text-zinc-300 dark:text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859M12 3v8.25m0 0-3-3m3 3 3-3" />
-                                </svg>
-                                <p class="mt-3 text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                                    No pending beadle credit approvals.
-                                </p>
-                                <p class="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-                                    All submitted requests have been reviewed.
-                                </p>
-                            </td>
-                        </tr>
+                        <flux:table.row>
+                            <flux:table.cell colspan="6" class="py-0">
+                                <x-attendance-empty-state
+                                    icon="credit-card"
+                                    title="No pending beadle credit approvals."
+                                    description="All submitted requests have been reviewed."
+                                />
+                            </flux:table.cell>
+                        </flux:table.row>
                     @endforelse
-                </tbody>
-            </table>
+                </flux:table.rows>
+            </flux:table>
         </div>
 
         {{-- Pagination --}}
-        <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            {{ $items->links() }}
-        </div>
-    </section>
+        <x-attendance-pagination
+            :paginator="$items"
+            class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
+        />
+    </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="beadle-credit-review" :show="$showReviewModal" focusable class="max-w-lg">
+    <flux:modal name="beadle-credit-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
         @if ($reviewingItem)
             <div class="space-y-5">
                 <div>
@@ -192,7 +186,7 @@
                     <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
                         <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Credits/Hours</p>
                         <p class="mt-1 text-base font-bold text-zinc-900 dark:text-zinc-100">
-                            {{ $reviewingItem->credits ? number_format($reviewingItem->credits, 2) : ($reviewingItem->hours ? number_format($reviewingItem->hours, 2) : '—') }}
+                            {{ $reviewingItem->hours ? number_format($reviewingItem->hours, 2) : '—' }}
                         </p>
                     </div>
 
@@ -215,22 +209,23 @@
 
                 {{-- Approve Button --}}
                 <div class="pt-2">
-                    <button
+                    <flux:button
+                        variant="primary"
                         type="button"
                         x-on:click="if (confirm('Are you sure you want to approve this beadle credit submission?')) $wire.approve()"
-                        class="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                        class="w-full"
                     >
                         <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
                         </svg>
                         <span>Approve</span>
-                    </button>
+                    </flux:button>
                 </div>
             </div>
 
             <div class="mt-6 flex justify-end">
                 <flux:modal.close>
-                    <flux:button variant="filled" type="button" wire:click="closeReviewModal">
+                    <flux:button variant="filled" type="button" wire:click="closeReview">
                         Close
                     </flux:button>
                 </flux:modal.close>

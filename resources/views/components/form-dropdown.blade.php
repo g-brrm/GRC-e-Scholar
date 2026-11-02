@@ -4,6 +4,7 @@
     'options' => [],
     'placeholder' => 'Select an option',
     'value' => null,
+    'required' => false,
 ])
 
 @php
@@ -18,7 +19,12 @@
 @endphp
 
 <div {{ $attributes->except('class') }} class="{{ $attributes->get('class') }}">
-    <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ $label }}</label>
+    <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">
+        {{ $label }}
+        @if ($required)
+            <span class="text-rose-500" aria-hidden="true">*</span>
+        @endif
+    </label>
 
     <div
         class="grc-filter-dropdown mt-1"
@@ -31,6 +37,7 @@
             emptyOptionLabel: @js($normalizedOptions[''] ?? ''),
             selectedValue: @js($selectedValue),
             selectedLabel: @js($selectedLabel),
+            menuStyle: '',
             normalizeValue(value) {
                 return value === null || value === undefined ? '' : String(value);
             },
@@ -60,17 +67,47 @@
                     this.$wire.set(this.model, normalizedValue);
                 }
             },
+            toggle() {
+                this.open = ! this.open;
+
+                if (this.open) {
+                    this.$dispatch('grc-filter-open', this.$root);
+                    this.$nextTick(() => requestAnimationFrame(() => this.positionMenu()));
+                }
+            },
+            positionMenu() {
+                const trigger = this.$refs.trigger;
+                const menu = this.$refs.menu;
+
+                if (!trigger || !menu) {
+                    return;
+                }
+
+                const rect = trigger.getBoundingClientRect();
+                const menuHeight = Math.min(menu.scrollHeight || 240, 240);
+                const gap = 8;
+                const opensAbove = window.innerHeight - rect.bottom < menuHeight + gap
+                    && rect.top > menuHeight + gap;
+                const top = opensAbove ? rect.top - menuHeight - gap : rect.bottom + gap;
+                const left = Math.min(Math.max(8, rect.left), window.innerWidth - rect.width - 8);
+
+                this.menuStyle = `top: ${Math.max(8, top)}px; left: ${left}px; width: ${rect.width}px;`;
+            },
         }"
         x-bind:class="{ 'is-open': open }"
+        x-on:grc-filter-open.window="if ($event.detail !== $el) open = false"
         x-init="syncFromWire()"
         x-effect="syncFromWire()"
         x-on:keydown.escape.window="open = false"
+        x-on:resize.window="if (open) positionMenu()"
+        x-on:scroll.window="if (open) positionMenu()"
         x-on:click.outside="open = false"
     >
         <button
             type="button"
             class="grc-filter-trigger"
-            x-on:click.stop="open = !open"
+            x-ref="trigger"
+            x-on:click.stop="toggle()"
             x-bind:aria-expanded="open.toString()"
             aria-haspopup="listbox"
         >
@@ -83,6 +120,8 @@
         <div
             x-cloak
             x-show="open"
+            x-ref="menu"
+            x-bind:style="menuStyle"
             class="grc-filter-menu"
             role="listbox"
         >

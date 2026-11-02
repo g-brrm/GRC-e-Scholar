@@ -114,24 +114,36 @@ class ProcessImportChunk implements ShouldQueue
             return;
         }
 
-        // Warm caches for this chunk's user_code set
+        $isStudentFormat = $session->role_name === 'student';
+        $isEmployeeFormat = $session->role_name === 'employee';
+
+        // Warm caches for this chunk's identifier set.
         $userCodes = collect($rows)
-            ->map(fn ($r) => $r['user_code'] ?? null)
+            ->map(function (array $row) use ($isStudentFormat, $isEmployeeFormat): ?string {
+                $values = is_array($row['values'] ?? null) ? $row['values'] : $row;
+
+                return $isStudentFormat
+                    ? ($values['student_number'] ?? null)
+                    : ($isEmployeeFormat
+                        ? ($values['employee_id'] ?? null)
+                        : ($values['user_code'] ?? null));
+            })
             ->filter()
             ->unique()
             ->values()
             ->all();
 
-        $isStudentFormat = $session->role_name === 'student';
-        $isEmployeeFormat = $session->role_name === 'employee';
-
         // Warm caches
         $departmentMap = $this->buildDepartmentMap();
         $existingUsers = $this->buildExistingUserMap($userCodes);
+        $existingUserIds = collect($existingUsers)
+            ->map(static fn (object $user): int => (int) $user->id)
+            ->values()
+            ->all();
         $roleId = $this->getRoleId($session->role_name);
-        $existingRoleUserIds = $this->buildExistingRoleUserMap($roleId, array_keys($existingUsers));
+        $existingRoleUserIds = $this->buildExistingRoleUserMap($roleId, $existingUserIds);
         $termId = $this->getActiveTermId();
-        $existingTermUserIds = $this->buildExistingTermUserMap($termId, array_keys($existingUsers));
+        $existingTermUserIds = $this->buildExistingTermUserMap($termId, $existingUserIds);
 
         $createdCount = 0;
         $updatedCount = 0;
@@ -143,19 +155,21 @@ class ProcessImportChunk implements ShouldQueue
 
         foreach ($rows as $rowIndex => $row) {
             $lineNumber = ($row['line'] ?? $rowIndex + 1);
+            $values = is_array($row['values'] ?? null) ? $row['values'] : $row;
 
             // Normalize row data
             $normalized = match (true) {
-                $isStudentFormat => $this->normalizeStudentRow($row),
-                $isEmployeeFormat => $this->normalizeEmployeeRow($row),
-                default => $this->normalizeGeneralRow($row),
+                $isStudentFormat => $this->normalizeStudentRow($values),
+                $isEmployeeFormat => $this->normalizeEmployeeRow($values),
+                default => $this->normalizeGeneralRow($values),
             };
 
             $userCode = $normalized['user_code'] ?? null;
+            $userCodeKey = User::normalizeUserCode($userCode);
 
             // Validate required fields
             if ($isStudentFormat) {
-                if (empty($normalized['name'])) {
+                if (empty($normalized['first_name']) || empty($normalized['last_name'])) {
                     $errors[] = [
                         'row' => $lineNumber,
                         'column' => 'name',
@@ -200,7 +214,7 @@ class ProcessImportChunk implements ShouldQueue
             }
 
             // Duplicate within file check
-            if (in_array($userCode, $seenUserCodes, true)) {
+            if (in_array($userCodeKey, $seenUserCodes, true)) {
                 $column = $isStudentFormat ? 'student_number' : ($isEmployeeFormat ? 'employee_id' : 'user_code');
                 $errors[] = [
                     'row' => $lineNumber,
@@ -211,7 +225,7 @@ class ProcessImportChunk implements ShouldQueue
 
                 continue;
             }
-            $seenUserCodes[] = $userCode;
+            $seenUserCodes[] = $userCodeKey;
 
             // Check department
             $departmentId = null;
@@ -247,7 +261,7 @@ class ProcessImportChunk implements ShouldQueue
             }
 
             // Check if user already exists
-            $existingUser = $existingUsers[$userCode] ?? null;
+            $existingUser = $existingUsers[$userCodeKey] ?? null;
 
             if ($existingUser) {
                 // Update existing user
@@ -288,7 +302,7 @@ class ProcessImportChunk implements ShouldQueue
                 $createdCount++;
 
                 // Add to local cache so subsequent rows in same chunk see it
-                $existingUsers[$userCode] = (object) ['id' => $userId];
+                $existingUsers[$userCodeKey] = (object) ['id' => $userId];
             }
 
             // Role assignment (only for new users or if not already assigned)
@@ -511,7 +525,7 @@ class ProcessImportChunk implements ShouldQueue
         $users = User::query()->whereIn('user_code', $userCodes)->select(['id', 'user_code', 'first_name', 'middle_name', 'last_name', 'department_id', 'status', 'year_level', 'scholarship_type'])->get();
 
         foreach ($users as $user) {
-            $map[$user->user_code] = $user;
+            $map[User::normalizeUserCode($user->user_code)] = $user;
         }
 
         return $map;

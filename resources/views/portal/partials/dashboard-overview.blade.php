@@ -62,21 +62,22 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex items-center rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                    <span class="grc-tag inline-flex items-center rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
                         {{ now()->format('l, F d, Y') }}
                     </span>
-                    <span class="inline-flex items-center rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                    <span class="grc-tag inline-flex items-center rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs font-semibold text-white">
                         {{ $momentumLabel }}
                     </span>
-                    <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold {{ $todayStatusClass }}">
+                    <span class="grc-tag inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold {{ $todayStatusClass }}">
                         {{ $todayStatusLabel }}
                     </span>
                     <a
                         href="{{ $qrRoute }}"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex items-center rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs font-semibold text-white hover:bg-white/25"
+                        class="inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs font-semibold text-white hover:bg-white/25"
                     >
+                        <flux:icon.qr-code class="size-3.5" />
                         Open QR Pass
                     </a>
                 </div>
@@ -138,7 +139,7 @@
 
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Current Status</p>
-                <span class="mt-2 inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold {{ $todayStatusClass }}">
+                <span class="grc-tag mt-2 inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold {{ $todayStatusClass }}">
                     {{ $todayStatusLabel }}
                 </span>
             </div>

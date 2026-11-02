@@ -1,6 +1,6 @@
 @php use App\Enums\StudentStatus; @endphp
 
-<div>
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -20,7 +20,7 @@
             <div class="flex items-center gap-2">
                 <flux:icon.clock class="size-5 text-zinc-500 dark:text-zinc-400" />
                 <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Total Submitted</span>
-                <flux:badge :color="StudentStatus::fromOrDefault($gratisStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($gratisStatus)->label() }}</flux:badge>
+                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($gratisStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($gratisStatus)->label() }}</flux:badge>
             </div>
 
             <div class="mt-6">
@@ -94,38 +94,38 @@
             <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h3>
 
             <div class="mt-4 overflow-x-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                        <tr>
-                            <th class="px-4 py-3 text-left">Date</th>
-                            <th class="px-4 py-3 text-left">Hours</th>
-                            <th class="px-4 py-3 text-left">Duty Type</th>
-                            <th class="px-4 py-3 text-left">Description</th>
-                            <th class="px-4 py-3 text-left">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                <flux:table class="min-w-full text-sm">
+                    <flux:table.columns>
+                            <flux:table.column>Date</flux:table.column>
+                            <flux:table.column>Hours</flux:table.column>
+                            <flux:table.column>Duty Type</flux:table.column>
+                            <flux:table.column>Description</flux:table.column>
+                            <flux:table.column>Status</flux:table.column>
+                        </flux:table.columns>
+                    <flux:table.rows>
                         @forelse ($entries as $entry)
-                            <tr>
-                                <td class="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{{ $entry->created_at->format('M d, Y') }}</td>
-                                <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ (int) $entry->hours }}</td>
-                                <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $entry->dutyTypeLabel() }}</td>
-                                <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">{{ $entry->description }}</td>
-                                <td class="px-4 py-3">
+                            <flux:table.row>
+                                <flux:table.cell class="font-medium text-zinc-900 dark:text-zinc-100">{{ $entry->created_at->format('M d, Y') }}</flux:table.cell>
+                                <flux:table.cell class="text-zinc-600">{{ (int) $entry->hours }}</flux:table.cell>
+                                <flux:table.cell class="text-zinc-600">{{ $entry->dutyTypeLabel() }}</flux:table.cell>
+                                <flux:table.cell class="text-zinc-600">{{ $entry->description }}</flux:table.cell>
+                                <flux:table.cell>
                                     @if ($entry->verified_at)
-                                        <flux:badge color="emerald" size="sm">Verified</flux:badge>
+                                        <flux:badge class="grc-tag" color="emerald" size="sm">Verified</flux:badge>
                                     @else
-                                        <flux:badge color="amber" size="sm">Pending</flux:badge>
+                                        <flux:badge class="grc-tag" color="amber" size="sm">Pending</flux:badge>
                                     @endif
-                                </td>
-                            </tr>
+                                </flux:table.cell>
+                            </flux:table.row>
                         @empty
-                            <tr>
-                                <td colspan="5" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No gratis hours entries yet.</td>
-                            </tr>
+                            <flux:table.row>
+                                <flux:table.cell colspan="5" class="py-0">
+                                    <x-attendance-empty-state icon="clock" title="No gratis hours entries yet." />
+                                </flux:table.cell>
+                            </flux:table.row>
                         @endforelse
-                    </tbody>
-                </table>
+                    </flux:table.rows>
+                </flux:table>
             </div>
         </flux:card>
     </div>

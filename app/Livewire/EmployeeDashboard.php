@@ -79,8 +79,7 @@ class EmployeeDashboard extends Component
             || $user?->can('attendance_terminal.manage')
             || $user?->hasAnyRole(['superadmin', 'admin', 'department_head']);
 
-        $this->canViewAttendanceLogs = $user?->can('attendance.logs.view.own')
-            || $user?->can('attendance.logs.view.department')
+        $this->canViewAttendanceLogs = $user?->can('attendance.logs.view.department')
             || $user?->can('attendance.logs.view.all')
             || $user?->can('attendance_logs.manage')
             || $user?->hasAnyRole(['superadmin', 'admin', 'department_head']);

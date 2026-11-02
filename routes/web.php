@@ -5,7 +5,9 @@ use App\Http\Controllers\Portal\DashboardRedirectController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
 use App\Livewire\AdminCaregroupAttendance;
+use App\Livewire\AdminDevotionNotebooks;
 use App\Livewire\AdminGradeSlips;
+use App\Livewire\AdminGratisHours;
 use App\Livewire\Administrators;
 use App\Livewire\AttendanceLogs;
 use App\Livewire\AttendanceTerminal;
@@ -16,27 +18,31 @@ use App\Livewire\DepartmentTerminalAccess;
 use App\Livewire\EmployeeAttendance;
 use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
+use App\Livewire\FellowshipSchedules;
 use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
 use App\Livewire\Permissions;
-use App\Livewire\Roles;
-use App\Livewire\StudentAttendance;
-use App\Livewire\StudentDashboard;
-use App\Livewire\StudentFellowships;
-use App\Livewire\StudentGratisHours;
-use App\Livewire\StudentDevotionNotebook;
-use App\Livewire\StudentCaregroup;
-use App\Livewire\StudentGradeSlip;
-use App\Livewire\StudentRenewal;
-use App\Livewire\Students;
-use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
-use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
-use App\Livewire\ReviewQueues\DevotionNotebookQueue;
-use App\Livewire\ReviewQueues\GradeSlipQueue;
+use App\Livewire\RenewalRequests;
+use App\Livewire\RenewalWindows;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
 use App\Livewire\ReviewQueues\BeadleCreditQueue;
+use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
+use App\Livewire\ReviewQueues\DevotionNotebookQueue;
+use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
+use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
+use App\Livewire\Roles;
+use App\Livewire\StudentAttendance;
+use App\Livewire\StudentCaregroup;
+use App\Livewire\StudentDashboard;
+use App\Livewire\StudentDevotionNotebook;
+use App\Livewire\StudentFellowships;
+use App\Livewire\StudentGradeSlip;
+use App\Livewire\StudentGratisHours;
+use App\Livewire\StudentRenewal;
+use App\Livewire\Students;
 use App\Livewire\SystemSettings;
+use App\Livewire\Teams;
 use App\Livewire\UserAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -67,6 +73,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('departments', Departments::class)
         ->middleware('permission:departments.manage')
         ->name('departments');
+    Route::livewire('teams', Teams::class)
+        ->middleware('permission:teams.manage')
+        ->name('teams');
     Route::livewire('administrators', Administrators::class)
         ->middleware('permission:users.admins.manage')
         ->name('administrators');
@@ -105,27 +114,27 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('attendance-logs.print');
 
     // === Renewal Management ===
-    Route::livewire('admin/renewal-windows', App\Livewire\RenewalWindows::class)
+    Route::livewire('admin/renewal-windows', RenewalWindows::class)
         ->middleware('permission:renewal.window.manage')
         ->name('admin.renewal-windows');
-    Route::livewire('admin/renewal-requests', App\Livewire\RenewalRequests::class)
+    Route::livewire('admin/renewal-requests', RenewalRequests::class)
         ->middleware('permission:renewal.requests.review|renewal.requests.approve')
         ->name('admin.renewal-requests');
 
     // === Scholarship Compliance Admin ===
-    Route::livewire('admin/fellowship-schedules', App\Livewire\FellowshipSchedules::class)
+    Route::livewire('admin/fellowship-schedules', FellowshipSchedules::class)
         ->middleware('permission:fellowship.schedules.manage')
         ->name('admin.fellowship-schedules');
-    Route::livewire('admin/gratis-hours', App\Livewire\AdminGratisHours::class)
+    Route::livewire('admin/gratis-hours', AdminGratisHours::class)
         ->middleware('permission:gratis.hours.manage|gratis.hours.verify')
         ->name('admin.gratis-hours');
-    Route::livewire('admin/devotion-notebooks', App\Livewire\AdminDevotionNotebooks::class)
+    Route::livewire('admin/devotion-notebooks', AdminDevotionNotebooks::class)
         ->middleware('permission:devotion.notebooks.review')
         ->name('admin.devotion-notebooks');
-    Route::livewire('admin/grade-slips', App\Livewire\AdminGradeSlips::class)
+    Route::livewire('admin/grade-slips', AdminGradeSlips::class)
         ->middleware('permission:grade.slips.verify')
         ->name('admin.grade-slips');
-    Route::livewire('admin/caregroup-attendance', App\Livewire\AdminCaregroupAttendance::class)
+    Route::livewire('admin/caregroup-attendance', AdminCaregroupAttendance::class)
         ->middleware('permission:caregroup.attendance.verify')
         ->name('admin.caregroup-attendance');
 

@@ -8,14 +8,14 @@ use App\Services\StudentComplianceService;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 
-#[Title('Devotion Notebook Review')]
+#[Title('Devotion Notebook Approval Queue')]
 class DevotionNotebookQueue extends ReviewQueue
 {
     public array $studentMonths = [];
 
     protected function queueTitle(): string
     {
-        return 'Devotion Notebook Review';
+        return 'Devotion Notebook Approval Queue';
     }
 
     protected function queueDescription(): string

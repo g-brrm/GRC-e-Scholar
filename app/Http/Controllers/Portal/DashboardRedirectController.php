@@ -27,6 +27,14 @@ class DashboardRedirectController extends Controller
             return redirect()->route('dashboard.admin');
         }
 
+        if ($user?->hasRole('cell_group_leader') && $user->can('caregroup.attendance.verify')) {
+            return redirect()->route('admin.queues.caregroup-attendance');
+        }
+
+        if ($user?->hasRole('pastor') && $user->can('renewal.requests.review')) {
+            return redirect()->route('admin.queues.renewal-approvals');
+        }
+
         abort(403, 'No dashboard access assigned to this account.');
     }
 }

@@ -1,6 +1,6 @@
 @php use App\Enums\StudentStatus; @endphp
 
-<div>
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -24,7 +24,7 @@
                         <p class="text-xs text-zinc-500 dark:text-zinc-400">Submit your grade slip for verification</p>
                     </div>
                 </div>
-                <flux:badge :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
+                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
                     {{ StudentStatus::fromOrDefault($status)->label() }}
                 </flux:badge>
             </div>
@@ -64,7 +64,7 @@
                     <div>
                         <p class="text-xs text-zinc-500 dark:text-zinc-400">Status</p>
                         <p class="mt-1">
-                            <flux:badge :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
+                            <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
                                 {{ StudentStatus::fromOrDefault($status)->label() }}
                             </flux:badge>
                         </p>
@@ -104,7 +104,11 @@
                         wire:model="gwa"
                         label="General Weighted Average (GWA)"
                         placeholder="e.g. 1.75"
-                        type="text"
+                        type="number"
+                        required
+                        min="1.00"
+                        max="5.00"
+                        step="0.01"
                         inputmode="decimal"
                     />
                     @error('gwa')
@@ -115,6 +119,7 @@
                     <flux:input
                         wire:model="file"
                         type="file"
+                        required
                         label="Grade Slip File"
                         accept=".pdf,.jpg,.jpeg,.png"
                     />
@@ -124,7 +129,7 @@
 
                     {{-- Submit button --}}
                     <div class="flex justify-end">
-                        <flux:button variant="primary" type="submit" wire:loading.attr="disabled">
+                        <flux:button variant="primary" type="submit" wire:loading.attr="disabled" icon="document-arrow-up">
                             {{ $status === 'rejected' ? 'Resubmit' : 'Submit' }}
                         </flux:button>
                     </div>

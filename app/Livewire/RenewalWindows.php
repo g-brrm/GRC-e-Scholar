@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
 use App\Models\RenewalWindow;
 use Illuminate\Contracts\View\View;
@@ -15,6 +16,7 @@ use Livewire\WithPagination;
 class RenewalWindows extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use WithPagination;
 
     public bool $showModal = false;
@@ -39,7 +41,7 @@ class RenewalWindows extends Component
 
     public function mount(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('renewal.window.manage');
     }
 
     public function render(): View
@@ -48,7 +50,7 @@ class RenewalWindows extends Component
             'windows' => RenewalWindow::query()
                 ->with('academicTerm')
                 ->orderByDesc('created_at')
-                ->simplePaginate($this->perPage),
+                ->paginate($this->perPage),
             'academicTerms' => AcademicTerm::query()
                 ->orderByDesc('academic_year_start')
                 ->orderByDesc('id')
@@ -63,12 +65,14 @@ class RenewalWindows extends Component
     public function openCreateModal(): void
     {
         $this->resetForm();
-        $this->showModal = true;
+        $this->showOnlyModal('showModal');
         $this->isEditing = false;
     }
 
     public function openEditModal(int $id): void
     {
+        $this->ensurePermissionAccess('renewal.window.manage');
+
         $window = RenewalWindow::query()->with('academicTerm')->findOrFail($id);
 
         $this->editingWindowId = $window->id;
@@ -78,7 +82,7 @@ class RenewalWindows extends Component
         $this->closesAt = $window->closes_at?->format('Y-m-d\TH:i') ?? '';
         $this->isActive = $window->is_active;
 
-        $this->showModal = true;
+        $this->showOnlyModal('showModal');
     }
 
     public function closeModal(): void
@@ -90,7 +94,7 @@ class RenewalWindows extends Component
 
     public function save(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('renewal.window.manage');
 
         $validated = $this->validate($this->rules());
 
@@ -115,15 +119,15 @@ class RenewalWindows extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('renewal.window.manage');
 
         $this->pendingDeleteId = $id;
-        $this->showDeleteModal = true;
+        $this->showOnlyModal('showDeleteModal');
     }
 
     public function proceedDelete(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('renewal.window.manage');
 
         if ($this->pendingDeleteId !== null) {
             RenewalWindow::query()->findOrFail($this->pendingDeleteId)->delete();

@@ -38,6 +38,7 @@ class NavigationService
      *
      * Each item:
      *   - label:  string          (translation key)
+     *   - title:  string|null     (optional full label for the item tooltip)
      *   - route:  string          (named route – must exist in routes/web.php)
      *   - routes: string[]|null   (optional extra route names that should mark this item as "current")
      *   - icon:   string          (Flux UI icon name)
@@ -174,6 +175,13 @@ class NavigationService
                         'roles' => null,
                     ],
                     [
+                        'label' => 'Teams',
+                        'route' => 'teams',
+                        'icon' => 'user-group',
+                        'can' => 'teams.manage',
+                        'roles' => null,
+                    ],
+                    [
                         'label' => 'Administrators',
                         'route' => 'administrators',
                         'icon' => 'shield-check',
@@ -255,28 +263,32 @@ class NavigationService
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Gratis Hours',
+                        'label' => 'Gratis Management',
+                        'title' => 'Gratis Hours Management',
                         'route' => 'admin.gratis-hours',
                         'icon' => 'clock',
                         'can' => 'gratis.hours.manage',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Devotion Notebooks',
+                        'label' => 'Devotion Records',
+                        'title' => 'Devotion Notebook Records',
                         'route' => 'admin.devotion-notebooks',
                         'icon' => 'book-open',
                         'can' => 'devotion.notebooks.review',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Grade Slips',
+                        'label' => 'Grade Slip Records',
+                        'title' => 'Grade Slip Records',
                         'route' => 'admin.grade-slips',
                         'icon' => 'academic-cap',
                         'can' => 'grade.slips.verify',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Caregroup Attendance',
+                        'label' => 'Caregroup Records',
+                        'title' => 'Caregroup Attendance Records',
                         'route' => 'admin.caregroup-attendance',
                         'icon' => 'heart',
                         'can' => 'caregroup.attendance.verify',
@@ -292,49 +304,56 @@ class NavigationService
                 'heading' => 'Review Queues',
                 'items' => [
                     [
-                        'label' => 'Fellowship Attendance',
+                        'label' => 'Fellowship Verify',
+                        'title' => 'Fellowship Attendance Verification',
                         'route' => 'admin.queues.fellowship-attendance',
                         'icon' => 'clipboard-document-check',
                         'can' => ['requirements.verify.group', 'fellowship.attendance.manage'],
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Caregroup Attendance',
+                        'label' => 'Caregroup Verify',
+                        'title' => 'Caregroup Attendance Verification',
                         'route' => 'admin.queues.caregroup-attendance',
                         'icon' => 'heart',
                         'can' => 'caregroup.attendance.verify',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Devotion Notebooks',
+                        'label' => 'Devotion Queue',
+                        'title' => 'Devotion Notebook Approval Queue',
                         'route' => 'admin.queues.devotion-notebooks',
                         'icon' => 'book-open',
                         'can' => 'devotion.notebooks.review',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Grade Slips',
+                        'label' => 'Grade Slip Queue',
+                        'title' => 'Grade Slip Verification Queue',
                         'route' => 'admin.queues.grade-slips',
                         'icon' => 'academic-cap',
                         'can' => 'grade.slips.verify',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Advance Duty',
+                        'label' => 'Advance Duty Queue',
+                        'title' => 'Advance Duty Approval Queue',
                         'route' => 'admin.queues.advance-duty',
                         'icon' => 'arrow-trending-up',
                         'can' => 'duty.advance.approve',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Beadle Credits',
+                        'label' => 'Beadle Credit Queue',
+                        'title' => 'Beadle Credit Approval Queue',
                         'route' => 'admin.queues.beadle-credits',
                         'icon' => 'credit-card',
                         'can' => 'beadle.credits.approve',
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Renewal Approvals',
+                        'label' => 'Renewal Queue',
+                        'title' => 'Renewal Approval Queue',
                         'route' => 'admin.queues.renewal-approvals',
                         'icon' => 'document-check',
                         'can' => ['renewal.requests.review', 'renewal.requests.approve'],
@@ -386,7 +405,7 @@ class NavigationService
                 'heading' => 'Renewals',
                 'items' => [
                     ['label' => 'Renewal Management', 'route' => 'admin.renewal-windows', 'icon' => 'arrow-path-rounded-square', 'can' => 'renewal.window.manage'],
-                    ['label' => 'Renewal Requests', 'route' => 'admin.renewal-requests', 'icon' => 'document-check', 'can' => ['renewal.requests.review', 'renewal.requests.approve']],
+                    ['label' => 'Renewal Records', 'title' => 'Renewal Request Records', 'route' => 'admin.renewal-requests', 'icon' => 'document-check', 'can' => ['renewal.requests.review', 'renewal.requests.approve']],
                 ],
             ],
 
