@@ -93,7 +93,7 @@
         <flux:card class="p-6">
             <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h3>
 
-            <div class="mt-4 overflow-x-auto">
+            <div class="mt-4 overflow-x-auto" data-responsive-table="cards">
                 <flux:table class="min-w-full text-sm">
                     <flux:table.columns>
                             <flux:table.column>Date</flux:table.column>

@@ -11,10 +11,16 @@ trait HasStudentFileUpload
         return ['file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240'];
     }
 
-    protected function deleteOldStudentFile(?string $filePath, string $disk = 'public'): void
+    protected function deleteOldStudentFile(?string $filePath): void
     {
-        if ($filePath && Storage::disk($disk)->exists($filePath)) {
-            Storage::disk($disk)->delete($filePath);
+        if (! $filePath) {
+            return;
+        }
+
+        foreach (['local', 'public'] as $disk) {
+            if (Storage::disk($disk)->exists($filePath)) {
+                Storage::disk($disk)->delete($filePath);
+            }
         }
     }
 }

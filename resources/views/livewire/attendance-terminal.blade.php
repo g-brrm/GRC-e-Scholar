@@ -807,11 +807,11 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto rounded-xl border" style="border-color: var(--terminal-border);">
+            <div class="overflow-x-auto rounded-xl border" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
                 <table class="terminal-activity-table min-w-[1120px] w-full border-separate border-spacing-0 text-[13px]">
                     <thead style="background-color: var(--terminal-table-head);">
                         <tr>
-                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Employee ID</th>
+                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Student ID</th>
                             <th class="h-11 w-[170px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Name</th>
                             <th class="h-11 w-[110px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Action</th>
                             <th class="h-11 w-[100px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Role</th>

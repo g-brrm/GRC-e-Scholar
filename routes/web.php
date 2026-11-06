@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AttendanceLogPrintController;
 use App\Http\Controllers\Portal\DashboardRedirectController;
+use App\Http\Controllers\ScholarshipDocumentController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
 use App\Livewire\AdminCaregroupAttendance;
@@ -32,6 +33,9 @@ use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
 use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\Roles;
+use App\Livewire\ScholarshipDashboard;
+use App\Livewire\ScholarshipScannerAssignments;
+use App\Livewire\ScholarshipScholars;
 use App\Livewire\StudentAttendance;
 use App\Livewire\StudentCaregroup;
 use App\Livewire\StudentDashboard;
@@ -59,11 +63,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('users.qr.show');
     Route::get('users/{user}/qr-code/download', [UserQrCodeController::class, 'download'])
         ->name('users.qr.download');
+    Route::get('scholarship/documents/{type}/{document}', [ScholarshipDocumentController::class, 'show'])
+        ->whereIn('type', ['grade-slip', 'devotion-notebook'])
+        ->name('scholarship.documents.file');
 
     Route::get('dashboard', DashboardRedirectController::class)->name('dashboard');
     Route::livewire('admin-dashboard', Dashboard::class)
         ->middleware('role_or_permission:superadmin|admin|department_head|admin.panel.access')
         ->name('dashboard.admin');
+    Route::livewire('scholarship-dashboard', ScholarshipDashboard::class)
+        ->middleware('permission:scholarship.dashboard.access')
+        ->name('scholarship.dashboard');
+    Route::livewire('scholarship/scholars', ScholarshipScholars::class)
+        ->middleware('permission:scholarship.scholars.view')
+        ->name('scholarship.scholars');
+    Route::livewire('scholarship/scanners', ScholarshipScannerAssignments::class)
+        ->middleware('permission:scholarship.scanners.manage')
+        ->name('scholarship.scanners');
     Route::livewire('system-settings', SystemSettings::class)
         ->middleware('role_or_permission:superadmin|system_settings.manage')
         ->name('system-settings');
@@ -115,7 +131,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // === Renewal Management ===
     Route::livewire('admin/renewal-windows', RenewalWindows::class)
-        ->middleware('permission:renewal.window.manage')
+        ->middleware('permission:renewal.window.view|renewal.window.manage')
         ->name('admin.renewal-windows');
     Route::livewire('admin/renewal-requests', RenewalRequests::class)
         ->middleware('permission:renewal.requests.review|renewal.requests.approve')

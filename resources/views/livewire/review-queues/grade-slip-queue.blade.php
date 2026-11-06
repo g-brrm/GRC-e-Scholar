@@ -248,7 +248,7 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 10v6m0 0-3-3m3 3 3-3m2 8H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
                                     </svg>
                                     <a
-                                        href="{{ Storage::url($filePath) }}"
+                                        href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $reviewingItem->id]) }}"
                                         target="_blank"
                                         class="gs-file-link"
                                     >
@@ -260,12 +260,12 @@
                                 </div>
                             @elseif ($isImage)
                                 <a
-                                    href="{{ Storage::url($filePath) }}"
+                                    href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $reviewingItem->id]) }}"
                                     target="_blank"
                                     class="block"
                                 >
                                     <img
-                                        src="{{ Storage::url($filePath) }}"
+                                        src="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $reviewingItem->id]) }}"
                                         alt="Grade slip"
                                         class="max-h-64 w-full rounded-lg object-contain"
                                     >
@@ -276,7 +276,7 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 10v6m0 0-3-3m3 3 3-3m2 8H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
                                     </svg>
                                     <a
-                                        href="{{ Storage::url($filePath) }}"
+                                        href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $reviewingItem->id]) }}"
                                         target="_blank"
                                         class="gs-file-link"
                                     >

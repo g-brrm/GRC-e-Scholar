@@ -59,7 +59,7 @@
             <p class="mt-1 text-sm text-gray-600">Your entries will appear here once attendance starts getting logged.</p>
         </section>
     @else
-        <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg">
+        <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg" data-responsive-table="cards">
             <div class="overflow-x-auto">
                 <table class="min-w-full">
                     <thead class="bg-gradient-to-r from-cyan-50 to-teal-50">

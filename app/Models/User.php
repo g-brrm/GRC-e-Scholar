@@ -74,7 +74,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
      */
     public function needsOnboarding(): bool
     {
-        if ($this->hasAnyRole(['superadmin', 'admin'])) {
+        if ($this->hasAnyRole(['superadmin', 'admin', 'scholarship_head', 'scholarship_assistant'])) {
             return false;
         }
 
@@ -149,6 +149,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function scannedAttendanceLogs(): HasMany
     {
         return $this->hasMany(AttendanceLog::class, 'scanner_user_id');
+    }
+
+    public function scholarshipScannerAssignments(): HasMany
+    {
+        return $this->hasMany(ScholarshipScannerAssignment::class);
     }
 
     public function qrTokens(): HasMany

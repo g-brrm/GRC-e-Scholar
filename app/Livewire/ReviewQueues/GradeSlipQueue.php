@@ -40,7 +40,7 @@ class GradeSlipQueue extends ReviewQueue
         return [
             'user:id,name,user_code,department_id',
             'user.department:id,name',
-            'academicTerm:id,label',
+            'academicTerm:id,academic_year_start,academic_year_end,semester',
         ];
     }
 

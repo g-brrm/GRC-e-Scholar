@@ -13,7 +13,7 @@ class InitializeSuperAdminTeamSeeder extends Seeder
     public function run(): void
     {
         $team = Team::query()->updateOrCreate(
-            ['slug' => 'super-admin-team'],
+            ['slug' => Team::SUPER_ADMIN_TEAM_SLUG],
             [
                 'name' => 'Super Admin Team',
                 'is_personal' => true,

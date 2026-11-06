@@ -87,6 +87,30 @@ test('employee dashboard hides my qr and my attendance shortcut modules for scan
         ->assertDontSee('My Attendance');
 });
 
+test('employee scanner tables label scanned scholar codes as student IDs', function (): void {
+    $employee = createEmployeePortalUser('Scanner Employee', 'EMP-1011', 'scanner.student-id@grc-attendance.local');
+    $employee->givePermissionTo('attendance.terminal.use');
+
+    AttendanceLog::query()->create([
+        'user_id' => createStudentPortalUser('Scholar Student', 'STU-1011', 'scholar.student-id@grc-attendance.local')->id,
+        'academic_term_id' => null,
+        'log_date' => now()->toDateString(),
+        'time_in' => now()->startOfDay()->addHours(8),
+        'recorded_by' => $employee->id,
+        'method' => 'manual_id_entry',
+    ]);
+
+    $this->actingAs($employee)
+        ->get(route('employee.dashboard'))
+        ->assertOk()
+        ->assertSee('Student ID');
+
+    $this->actingAs($employee)
+        ->get(route('attendance-terminal'))
+        ->assertOk()
+        ->assertSee('Student ID');
+});
+
 test('non employee user cannot access employee starter routes', function (): void {
     $admin = User::factory()->create([
         'first_name' => 'Portal',

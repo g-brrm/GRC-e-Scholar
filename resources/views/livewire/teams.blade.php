@@ -1,6 +1,7 @@
 <div
     x-data="{
         showTeamModal: $wire.entangle('showTeamModal'),
+        showTeamImportModal: $wire.entangle('showTeamImportModal'),
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
     data-team-management
@@ -40,6 +41,17 @@
                 type="button"
                 size="sm"
                 variant="primary"
+                icon="arrow-up-tray"
+                x-on:click="showTeamImportModal = true"
+                wire:click="openTeamImportModal"
+                class="w-full sm:w-[160px] justify-center"
+            >
+                Upload Team List
+            </flux:button>
+            <flux:button
+                type="button"
+                size="sm"
+                variant="primary"
                 icon="plus"
                 x-on:click="showTeamModal = true"
                 wire:click="openCreateModal"
@@ -49,6 +61,26 @@
             </flux:button>
         </div>
     </div>
+
+    @if ($teamImportMessage !== '')
+        <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
+            {{ $teamImportMessage }}
+        </div>
+    @endif
+
+    @if ($teamImportErrors !== [])
+        <div class="rounded-xl border border-rose-400/45 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-100">
+            <div class="flex items-center justify-between gap-3">
+                <p class="font-semibold">Team list import errors</p>
+                <span class="text-xs uppercase tracking-wide">{{ count($teamImportErrors) }} issue{{ count($teamImportErrors) === 1 ? '' : 's' }}</span>
+            </div>
+            <ul class="mt-3 space-y-1 text-xs">
+                @foreach (collect($teamImportErrors)->take(12) as $errorMessage)
+                    <li>{{ $errorMessage }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     <flux:separator class="mb-6" />
 
@@ -335,6 +367,70 @@
                         </flux:button>
                         <flux:button type="submit" variant="primary">
                             {{ $isEditing ? 'Save Changes' : 'Create Team' }}
+                        </flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div
+        x-show="showTeamImportModal"
+        x-cloak
+        class="grc-modal-backdrop z-[65]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="team-import-modal-title"
+    >
+        <div class="grc-modal-frame mx-auto max-w-2xl">
+            <div class="grc-modal-shell">
+                <div class="grc-modal-header">
+                    <h3 id="team-import-modal-title" class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Upload Team List</h3>
+                </div>
+
+                <form wire:submit.prevent="processTeamImport" class="grc-modal-body space-y-5">
+                    <div class="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <p>Upload an Excel or CSV file with these required columns:</p>
+                        <p class="font-mono text-xs text-zinc-900 dark:text-zinc-100">team_name, student_number, student_name</p>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">The student number and name must match an existing student account. Existing teams are reused; duplicate memberships are skipped.</p>
+                    </div>
+
+                    <div class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
+                        Example: <code>IT Scholars, STU-001, Ian Tongol</code>
+                    </div>
+
+                    <div>
+                        <label for="team-import-file" class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Team list file</label>
+                        <input
+                            id="team-import-file"
+                            type="file"
+                            wire:model="teamImportFile"
+                            accept=".xlsx,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                            class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 file:mr-3 file:rounded file:border-0 file:bg-sky-100 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-sky-700 hover:file:bg-sky-200 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:file:bg-sky-900/40 dark:file:text-sky-200"
+                        >
+                        @error('teamImportFile')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Accepted: .xlsx, .xls, .csv. Maximum size: 20 MB.</p>
+                    </div>
+
+                    <div class="grc-modal-footer">
+                        <flux:button
+                            type="button"
+                            variant="filled"
+                            x-on:click="showTeamImportModal = false"
+                            wire:click="closeTeamImportModal"
+                        >
+                            Cancel
+                        </flux:button>
+                        <flux:button
+                            type="submit"
+                            variant="primary"
+                            wire:loading.attr="disabled"
+                            wire:target="processTeamImport"
+                        >
+                            <span wire:loading.remove wire:target="processTeamImport">Import Team List</span>
+                            <span wire:loading wire:target="processTeamImport">Importing...</span>
                         </flux:button>
                     </div>
                 </form>

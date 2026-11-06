@@ -4,6 +4,67 @@ const closeAllTableActionMenus = () => {
     });
 };
 
+const responsiveCardTableContainerSelector = '.admin-table-panel:not([data-responsive-table="scroll"]), [data-responsive-table="cards"]';
+const responsiveCardTableSelector = `${responsiveCardTableContainerSelector} table`;
+let responsiveTableLabelsStarted = false;
+
+const hydrateResponsiveTableLabels = (root = document) => {
+    const tables = [];
+
+    if (root instanceof Element && root.matches(responsiveCardTableSelector)) {
+        tables.push(root);
+    }
+
+    tables.push(...root.querySelectorAll(responsiveCardTableSelector));
+
+    [...new Set(tables)].forEach((table) => {
+        const headers = Array.from(table.querySelectorAll(':scope > thead > tr > th'));
+
+        if (headers.length === 0) {
+            return;
+        }
+
+        table.querySelectorAll(':scope > tbody > tr').forEach((row) => {
+            let headerIndex = 0;
+
+            Array.from(row.children)
+                .filter((cell) => cell.matches('[data-flux-cell], td'))
+                .forEach((cell) => {
+                    const columnSpan = Number(cell.getAttribute('colspan') || 1);
+                    const header = headers[headerIndex];
+
+                    if (columnSpan === 1 && header && !cell.hasAttribute('data-column-label')) {
+                        const label = header.textContent.replace(/\s+/g, ' ').trim();
+
+                        if (label !== '') {
+                            cell.setAttribute('data-column-label', label);
+                        }
+                    }
+
+                    headerIndex += columnSpan;
+                });
+        });
+    });
+};
+
+const startResponsiveTableLabels = () => {
+    if (responsiveTableLabelsStarted) {
+        return;
+    }
+
+    responsiveTableLabelsStarted = true;
+    hydrateResponsiveTableLabels();
+
+    document.addEventListener('livewire:navigated', () => hydrateResponsiveTableLabels());
+
+    if (window.Livewire && typeof window.Livewire.hook === 'function') {
+        window.Livewire.hook('morphed', ({ el }) => hydrateResponsiveTableLabels(el));
+    }
+};
+
+document.addEventListener('DOMContentLoaded', startResponsiveTableLabels, { once: true });
+document.addEventListener('livewire:initialized', startResponsiveTableLabels, { once: true });
+
 const viewportPadding = 12;
 
 const positionTableActionMenu = (dropdown) => {

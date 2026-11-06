@@ -7,6 +7,7 @@ use App\Models\AcademicTerm;
 use App\Models\DevotionNotebook;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\WithFileUploads;
 
@@ -74,26 +75,46 @@ class StudentDevotionNotebook extends StudentBaseComponent
         $termId = AcademicTerm::activeId();
         abort_if($termId === null, 400, 'No active academic term.');
 
-        $ext = $this->file->getClientOriginalExtension();
-        $filePath = $this->file->storeAs(
-            "devotion-notebooks/{$termId}/{$user->id}/",
-            "month-{$this->uploadMonth}.{$ext}",
-            'public'
+        $existingNotebook = DevotionNotebook::query()
+            ->where('user_id', $user->id)
+            ->where('academic_term_id', $termId)
+            ->where('month_number', $this->uploadMonth)
+            ->first();
+
+        if ($existingNotebook !== null && $existingNotebook->status !== 'rejected') {
+            throw ValidationException::withMessages([
+                'file' => 'This month is already submitted. Re-uploading is available only after rejection.',
+            ]);
+        }
+
+        if ($existingNotebook !== null) {
+            $this->deleteOldStudentFile($existingNotebook->file_path);
+        }
+
+        $filePath = $this->file->store(
+            "devotion-notebooks/{$termId}/{$user->id}",
+            'local',
         );
 
-        DevotionNotebook::updateOrCreate(
-            [
+        $data = [
+            'submission_date' => now(),
+            'file_path' => $filePath,
+            'status' => 'pending',
+            'rejection_reason' => null,
+            'verified_by' => null,
+            'verified_at' => null,
+        ];
+
+        if ($existingNotebook !== null) {
+            $existingNotebook->update($data);
+        } else {
+            DevotionNotebook::query()->create([
                 'user_id' => $user->id,
                 'academic_term_id' => $termId,
                 'month_number' => $this->uploadMonth,
-            ],
-            [
-                'submission_date' => now(),
-                'file_path' => $filePath,
-                'status' => 'pending',
-                'rejection_reason' => null,
-            ]
-        );
+                ...$data,
+            ]);
+        }
 
         // Refresh data
         $service = app(StudentComplianceService::class);

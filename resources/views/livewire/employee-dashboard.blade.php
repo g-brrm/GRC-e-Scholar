@@ -128,7 +128,7 @@
         <div class="overflow-x-auto">
             <flux:table class="min-w-[760px] text-sm">
                 <flux:table.columns>
-                    <flux:table.column>Employee ID</flux:table.column>
+                    <flux:table.column>Student ID</flux:table.column>
                     <flux:table.column>Name</flux:table.column>
                     <flux:table.column>Department</flux:table.column>
                     <flux:table.column>Action</flux:table.column>

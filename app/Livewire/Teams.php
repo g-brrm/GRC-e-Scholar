@@ -8,17 +8,24 @@ use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\TeamRosterImportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use PhpOffice\PhpSpreadsheet\Reader\Exception as SpreadsheetReaderException;
 
 #[Title('Teams')]
 class Teams extends Component
 {
     use HandlesFilterDropdowns;
+    use WithFileUploads;
     use WithPagination;
 
     public string $search = '';
@@ -33,6 +40,8 @@ class Teams extends Component
 
     public bool $showTeamModal = false;
 
+    public bool $showTeamImportModal = false;
+
     public bool $isEditing = false;
 
     public ?int $editingTeamId = null;
@@ -45,6 +54,13 @@ class Teams extends Component
 
     public string $memberRole = TeamRole::Member->value;
 
+    public mixed $teamImportFile = null;
+
+    public string $teamImportMessage = '';
+
+    /** @var array<int, string> */
+    public array $teamImportErrors = [];
+
     public function mount(): void
     {
         $this->ensureAccess();
@@ -53,9 +69,18 @@ class Teams extends Component
     public function render(): View
     {
         $selectedTeam = $this->selectedTeam();
-        $teamMembers = $selectedTeam?->members()
-            ->orderBy('name')
-            ->get()
+        $teamMembersQuery = $selectedTeam?->members()->orderBy('name');
+
+        if ($teamMembersQuery !== null && $this->isScholarshipStaff()) {
+            $teamMembersQuery->whereDoesntHave(
+                'roles',
+                fn (Builder $query): Builder => $query
+                    ->where('name', 'superadmin')
+                    ->where('guard_name', 'web'),
+            );
+        }
+
+        $teamMembers = $teamMembersQuery?->get()
             ->map(fn (User $member): array => [
                 'id' => $member->id,
                 'name' => $member->name,
@@ -75,6 +100,15 @@ class Teams extends Component
                     fn (Builder $teamQuery): Builder => $teamQuery->whereKey($selectedTeam->id),
                 ),
             )
+            ->when(
+                $this->isScholarshipStaff(),
+                fn (Builder $query): Builder => $query->whereDoesntHave(
+                    'roles',
+                    fn (Builder $roleQuery): Builder => $roleQuery
+                        ->where('name', 'superadmin')
+                        ->where('guard_name', 'web'),
+                ),
+            )
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
 
@@ -85,12 +119,15 @@ class Teams extends Component
             'availableMembers' => $availableMembers,
             'memberRoles' => TeamRole::assignable(),
             'teamStats' => [
-                ['label' => 'Total Teams', 'value' => Team::query()->count(), 'icon' => 'user-group', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
-                ['label' => 'Teams With Members', 'value' => Team::query()->has('members')->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
-                ['label' => 'Empty Teams', 'value' => Team::query()->doesntHave('members')->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-                ['label' => 'Unique Members', 'value' => TeamMembership::query()->distinct()->count('user_id'), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
+                ['label' => 'Total Teams', 'value' => $this->visibleTeamsQuery()->count(), 'icon' => 'user-group', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+                ['label' => 'Teams With Members', 'value' => $this->visibleTeamsQuery()->has('members')->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                ['label' => 'Empty Teams', 'value' => $this->visibleTeamsQuery()->doesntHave('members')->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                ['label' => 'Unique Members', 'value' => TeamMembership::query()
+                    ->whereIn('team_id', $this->visibleTeamsQuery()->select('id'))
+                    ->distinct()
+                    ->count('user_id'), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
             ],
-            'userTeamIds' => auth()->user()->teams()->pluck('teams.id')->map(fn (mixed $id): int => (int) $id)->all(),
+            'userTeamIds' => $this->visibleUserTeams()->pluck('teams.id')->map(fn (mixed $id): int => (int) $id)->all(),
         ]);
     }
 
@@ -135,11 +172,73 @@ class Teams extends Component
         $this->showTeamModal = true;
     }
 
+    public function openTeamImportModal(): void
+    {
+        $this->ensureAccess();
+        $this->teamImportFile = null;
+        $this->teamImportMessage = '';
+        $this->teamImportErrors = [];
+        $this->resetValidation();
+        $this->showTeamImportModal = true;
+    }
+
+    public function closeTeamImportModal(): void
+    {
+        $this->ensureAccess();
+        $this->showTeamImportModal = false;
+        $this->teamImportFile = null;
+        $this->resetValidation();
+    }
+
+    public function processTeamImport(): void
+    {
+        $this->ensureAccess();
+
+        $validated = $this->validate([
+            'teamImportFile' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:20480'],
+        ]);
+
+        /** @var UploadedFile $file */
+        $file = $validated['teamImportFile'];
+
+        try {
+            $summary = app(TeamRosterImportService::class)->import($file, auth()->user());
+        } catch (\RuntimeException|SpreadsheetReaderException $exception) {
+            throw ValidationException::withMessages([
+                'teamImportFile' => $exception->getMessage(),
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            throw ValidationException::withMessages([
+                'teamImportFile' => 'An unexpected error occurred during import. Please check the file and try again.',
+            ]);
+        }
+
+        $this->teamImportErrors = $summary['errors'];
+        $this->teamImportMessage = sprintf(
+            '%d team%s created, %d student%s connected, %d duplicate%s skipped, %d row%s failed.',
+            $summary['teams_created'],
+            $summary['teams_created'] === 1 ? '' : 's',
+            $summary['connected'],
+            $summary['connected'] === 1 ? '' : 's',
+            $summary['skipped'],
+            $summary['skipped'] === 1 ? '' : 's',
+            $summary['failed'],
+            $summary['failed'] === 1 ? '' : 's',
+        );
+
+        $this->closeTeamImportModal();
+        $this->resetPage();
+        $this->dispatch('toast', message: 'Team roster import completed.', type: 'success');
+    }
+
     public function openEditModal(int $teamId): void
     {
         $this->ensureAccess();
 
         $team = Team::query()->findOrFail($teamId);
+        $this->ensureVisibleTeam($team);
 
         $this->editingTeamId = $team->id;
         $this->teamName = $team->name;
@@ -176,7 +275,9 @@ class Teams extends Component
         if ($this->editingTeamId === null) {
             app(CreateTeam::class)->handle(auth()->user(), trim($validated['teamName']));
         } else {
-            Team::query()->findOrFail($this->editingTeamId)->update([
+            $team = Team::query()->findOrFail($this->editingTeamId);
+            $this->ensureVisibleTeam($team);
+            $team->update([
                 'name' => trim($validated['teamName']),
             ]);
         }
@@ -189,7 +290,7 @@ class Teams extends Component
     public function manageMembers(int $teamId): void
     {
         $this->ensureAccess();
-        Team::query()->findOrFail($teamId);
+        $this->ensureVisibleTeam(Team::query()->findOrFail($teamId));
 
         $this->selectedTeamId = $teamId;
         $this->memberId = '';
@@ -230,6 +331,8 @@ class Teams extends Component
             return;
         }
 
+        $this->ensureVisibleTeamUser($member);
+
         if ($team->members()->whereKey($member->id)->exists()) {
             $this->addError('memberId', 'That user is already on this team.');
 
@@ -252,6 +355,7 @@ class Teams extends Component
         }
 
         $membership = $team->memberships()->where('user_id', $userId)->firstOrFail();
+        $this->ensureVisibleTeamUser($membership->user);
 
         if ($membership->role === TeamRole::Owner) {
             abort(422, 'The team owner role cannot be changed.');
@@ -266,6 +370,7 @@ class Teams extends Component
         $this->ensureAccess();
         $team = $this->selectedTeamOrFail();
         $membership = $team->memberships()->where('user_id', $userId)->firstOrFail();
+        $this->ensureVisibleTeamUser($membership->user);
 
         if ($membership->role === TeamRole::Owner) {
             abort(422, 'The team owner cannot be removed.');
@@ -282,6 +387,7 @@ class Teams extends Component
     {
         $this->ensureAccess();
         $team = Team::query()->findOrFail($teamId);
+        $this->ensureVisibleTeam($team);
 
         abort_unless(auth()->user()->switchTeam($team), 403);
 
@@ -293,8 +399,21 @@ class Teams extends Component
      */
     private function teamsQuery(): Builder
     {
-        return Team::query()
-            ->with(['owner:id,name,email'])
+        return $this->visibleTeamsQuery()
+            ->with([
+                'owner' => function (BelongsToMany $query): void {
+                    $query->select('users.id', 'users.name', 'users.email');
+
+                    if ($this->isScholarshipStaff()) {
+                        $query->whereDoesntHave(
+                            'roles',
+                            fn (Builder $roleQuery): Builder => $roleQuery
+                                ->where('name', 'superadmin')
+                                ->where('guard_name', 'web'),
+                        );
+                    }
+                },
+            ])
             ->withCount('members')
             ->when($this->search !== '', function (Builder $query): void {
                 $search = '%'.trim($this->search).'%';
@@ -316,12 +435,28 @@ class Teams extends Component
     {
         return $this->selectedTeamId === null
             ? null
-            : Team::query()->with('owner')->find($this->selectedTeamId);
+            : $this->visibleTeamsQuery()
+                ->with([
+                    'owner' => function (BelongsToMany $query): void {
+                        if ($this->isScholarshipStaff()) {
+                            $query->whereDoesntHave(
+                                'roles',
+                                fn (Builder $roleQuery): Builder => $roleQuery
+                                    ->where('name', 'superadmin')
+                                    ->where('guard_name', 'web'),
+                            );
+                        }
+                    },
+                ])
+                ->find($this->selectedTeamId);
     }
 
     private function selectedTeamOrFail(): Team
     {
-        return Team::query()->findOrFail($this->selectedTeamId);
+        $team = Team::query()->findOrFail($this->selectedTeamId);
+        $this->ensureVisibleTeam($team);
+
+        return $team;
     }
 
     /**
@@ -342,6 +477,47 @@ class Teams extends Component
     private function ensureAccess(): void
     {
         abort_unless(auth()->user()?->can('teams.manage') ?? false, 403);
+    }
+
+    /**
+     * @return Builder<Team>
+     */
+    private function visibleTeamsQuery(): Builder
+    {
+        return Team::query()->when(
+            $this->isScholarshipStaff(),
+            fn (Builder $query): Builder => $query->where('slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG),
+        );
+    }
+
+    private function ensureVisibleTeam(Team $team): void
+    {
+        if ($this->isScholarshipStaff()) {
+            abort_unless($team->slug !== Team::SUPER_ADMIN_TEAM_SLUG, 403);
+        }
+    }
+
+    private function visibleUserTeams(): BelongsToMany
+    {
+        $teams = auth()->user()->teams();
+
+        if ($this->isScholarshipStaff()) {
+            $teams->where('teams.slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG);
+        }
+
+        return $teams;
+    }
+
+    private function isScholarshipStaff(): bool
+    {
+        return auth()->user()?->hasAnyRole(['scholarship_head', 'scholarship_assistant']) ?? false;
+    }
+
+    private function ensureVisibleTeamUser(User $user): void
+    {
+        if ($this->isScholarshipStaff()) {
+            abort_unless(! $user->hasRole('superadmin'), 403);
+        }
     }
 
     private function resetTeamForm(): void

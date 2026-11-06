@@ -286,7 +286,7 @@
                                 @if ($submission && $submission->file_path)
                                     <div class="mt-3">
                                         <a
-                                            href="{{ Storage::url($submission->file_path) }}"
+                                            href="{{ route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $submission->id]) }}"
                                             target="_blank"
                                             class="devotion-file-link"
                                         >

@@ -78,7 +78,7 @@
                         <flux:sidebar.item
                             icon="home"
                             :href="route('dashboard')"
-                            :current="request()->routeIs('dashboard', 'dashboard.admin', 'student.dashboard', 'employee.dashboard')"
+                            :current="request()->routeIs('dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard')"
                             wire:navigate
                             wire:current="is-current-sidebar-item"
                             size="sm"
@@ -215,7 +215,7 @@
                         <flux:sidebar.item
                             icon="home"
                             :href="route('dashboard')"
-                            :current="request()->routeIs('dashboard', 'dashboard.admin', 'student.dashboard', 'employee.dashboard')"
+                            :current="request()->routeIs('dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard')"
                             wire:navigate
                             wire:current="is-current-sidebar-item"
                             size="sm"

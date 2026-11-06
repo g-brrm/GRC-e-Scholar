@@ -4,9 +4,12 @@ namespace App\Livewire\ReviewQueues;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\AcademicTerm;
+use App\Models\RenewalRequest;
+use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -112,7 +115,15 @@ abstract class ReviewQueue extends Component
             $this->validate($extraRules);
         }
 
-        $item->update($this->approveUpdateData($item));
+        DB::transaction(function () use ($item): void {
+            $this->updatePendingItem($item, $this->approveUpdateData($item));
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                $item instanceof RenewalRequest ? 'renewal_approved' : 'requirement_approved',
+                auth()->user(),
+                $item,
+            );
+        });
         $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
         $this->closeReview();
     }
@@ -136,7 +147,16 @@ abstract class ReviewQueue extends Component
             $this->validate(['rejectionReason' => 'required|string|max:1000']);
         }
         $data = $this->rejectUpdateData($item);
-        $item->update($data);
+        DB::transaction(function () use ($item, $data): void {
+            $this->updatePendingItem($item, $data);
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                $item instanceof RenewalRequest ? 'renewal_rejected' : 'requirement_rejected',
+                auth()->user(),
+                $item,
+                ['reason' => $this->rejectionReason],
+            );
+        });
         $this->dispatch('toast', message: $this->rejectToastMessage(), type: 'warning');
         $this->closeReview();
     }
@@ -160,6 +180,24 @@ abstract class ReviewQueue extends Component
         $this->reviewingItem = $item;
 
         return $item;
+    }
+
+    /**
+     * Apply a review decision only while the record remains pending.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function updatePendingItem(Model $item, array $data): void
+    {
+        $updated = $this->queryPendingItems($this->resolveTermId())
+            ->whereKey($item->getKey())
+            ->update($data);
+
+        if ($updated !== 1) {
+            throw ValidationException::withMessages([
+                'reviewingItemId' => 'This record has already been finalized.',
+            ]);
+        }
     }
 
     protected function resolveTermId(): ?int

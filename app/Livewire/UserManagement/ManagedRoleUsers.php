@@ -1001,7 +1001,10 @@ abstract class ManagedRoleUsers extends Component
 
     private function canViewAcademicTermFilter(): bool
     {
-        return auth()->user()?->hasRole('superadmin') ?? false;
+        $user = auth()->user();
+
+        return $user !== null
+            && ($user->hasRole('superadmin') || $user->can('academic_terms.manage'));
     }
 
     /**

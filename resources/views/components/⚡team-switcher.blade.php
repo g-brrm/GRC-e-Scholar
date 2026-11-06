@@ -8,7 +8,13 @@ use Livewire\Component;
 new class extends Component {
     public function currentTeam(): ?Team
     {
-        return Auth::user()->currentTeam;
+        $team = Auth::user()->currentTeam;
+
+        if ($this->isScholarshipStaff() && $team?->slug === Team::SUPER_ADMIN_TEAM_SLUG) {
+            return null;
+        }
+
+        return $team;
     }
 
     /**
@@ -16,16 +22,31 @@ new class extends Component {
      */
     public function teams(): Collection
     {
-        return Auth::user()->teams()->orderBy('name')->get();
+        $teams = Auth::user()->teams()->orderBy('name');
+
+        if ($this->isScholarshipStaff()) {
+            $teams->where('teams.slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG);
+        }
+
+        return $teams->get();
     }
 
     public function switchTeam(string $slug): void
     {
         $team = Team::query()->where('slug', $slug)->firstOrFail();
 
+        if ($this->isScholarshipStaff()) {
+            abort_unless($team->slug !== Team::SUPER_ADMIN_TEAM_SLUG, 403);
+        }
+
         abort_unless(Auth::user()->switchTeam($team), 403);
 
         $this->redirect(request()->header('Referer') ?: route('dashboard'), navigate: true);
+    }
+
+    private function isScholarshipStaff(): bool
+    {
+        return Auth::user()?->hasAnyRole(['scholarship_head', 'scholarship_assistant']) ?? false;
     }
 }; ?>
 

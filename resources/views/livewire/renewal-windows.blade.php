@@ -12,16 +12,18 @@
             <flux:subheading>Manage scholarship renewal schedules and availability.</flux:subheading>
         </div>
 
-        <flux:button
-            wire:click="openCreateModal"
-            x-on:click="showModal = true"
-            size="sm"
-            variant="primary"
-            icon="plus"
-            class="w-full justify-center sm:w-auto"
-        >
-            Add Renewal Window
-        </flux:button>
+        @if (auth()->user()?->can('renewal.window.manage'))
+            <flux:button
+                wire:click="openCreateModal"
+                x-on:click="showModal = true"
+                size="sm"
+                variant="primary"
+                icon="plus"
+                class="w-full justify-center sm:w-auto"
+            >
+                Add Renewal Window
+            </flux:button>
+        @endif
     </div>
 
     <flux:separator class="mb-6" />
@@ -34,7 +36,9 @@
                     <flux:table.column>Opens At</flux:table.column>
                     <flux:table.column>Closes At</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
-                    <flux:table.column>Actions</flux:table.column>
+                    @if (auth()->user()?->can('renewal.window.manage'))
+                        <flux:table.column>Actions</flux:table.column>
+                    @endif
                 </flux:table.columns>
 
                 <flux:table.rows>
@@ -60,28 +64,30 @@
                             <flux:table.cell data-col="status">
                                 <flux:badge class="grc-tag" size="sm" :color="$statusColor">{{ $statusLabel }}</flux:badge>
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions">
-                                <flux:dropdown position="bottom">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item
-                                            wire:click="openEditModal({{ $window->id }})"
-                                            x-on:click="showModal = true"
-                                            icon="pencil-square"
-                                        >Edit</flux:menu.item>
-                                        <flux:menu.item
-                                            wire:click="confirmDelete({{ $window->id }})"
-                                            x-on:click="showDeleteModal = true"
-                                            icon="trash"
-                                            variant="danger"
-                                        >Delete</flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
-                            </flux:table.cell>
+                            @if (auth()->user()?->can('renewal.window.manage'))
+                                <flux:table.cell data-col="actions">
+                                    <flux:dropdown position="bottom">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item
+                                                wire:click="openEditModal({{ $window->id }})"
+                                                x-on:click="showModal = true"
+                                                icon="pencil-square"
+                                            >Edit</flux:menu.item>
+                                            <flux:menu.item
+                                                wire:click="confirmDelete({{ $window->id }})"
+                                                x-on:click="showDeleteModal = true"
+                                                icon="trash"
+                                                variant="danger"
+                                            >Delete</flux:menu.item>
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                </flux:table.cell>
+                            @endif
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="5" class="py-0">
+                            <flux:table.cell colspan="{{ auth()->user()?->can('renewal.window.manage') ? 5 : 4 }}" class="py-0">
                                 <x-attendance-empty-state
                                     icon="calendar-days"
                                     title="No renewal windows found."

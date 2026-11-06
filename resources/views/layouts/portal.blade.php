@@ -166,7 +166,7 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2 border-t border-white/20 py-2 md:hidden">
+                    <div class="flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-t border-white/20 py-2 md:hidden">
                         @foreach ($portalNav as $group)
                             @foreach ($group['items'] as $item)
                                 @php

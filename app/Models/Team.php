@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
 
 class Team extends Model
 {
+    public const SUPER_ADMIN_TEAM_SLUG = 'super-admin-team';
+
     /** @use HasFactory<TeamFactory> */
     use HasFactory, SoftDeletes;
 

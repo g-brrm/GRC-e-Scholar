@@ -60,6 +60,20 @@ class RoleAccountsSeeder extends Seeder
             'first_name' => 'Role',
             'last_name' => 'Student',
         ],
+        [
+            'role' => 'scholarship_head',
+            'email' => 'role.scholarship-head@grc-attendance.local',
+            'user_code' => 'ROLE-SCH-HEAD-0001',
+            'first_name' => 'Role',
+            'last_name' => 'Scholarship Head',
+        ],
+        [
+            'role' => 'scholarship_assistant',
+            'email' => 'role.scholarship-assistant@grc-attendance.local',
+            'user_code' => 'ROLE-SCH-ASST-0001',
+            'first_name' => 'Role',
+            'last_name' => 'Scholarship Assistant',
+        ],
     ];
 
     public function run(): void

@@ -8,6 +8,8 @@ use App\Models\GradeSlipSubmission;
 use App\Rules\MaxGwa;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\WithFileUploads;
 
@@ -53,6 +55,19 @@ class StudentGradeSlip extends StudentBaseComponent
     {
         $this->authorizeStudentAccess();
 
+        $user = auth()->user();
+        $termId = AcademicTerm::activeId();
+        abort_if($termId === null, 400, 'No active academic term.');
+
+        if (GradeSlipSubmission::query()
+            ->where('user_id', $user->id)
+            ->where('academic_term_id', $termId)
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'file' => 'Your current grade slip is already submitted. Resubmission is available only after rejection.',
+            ]);
+        }
+
         $this->validate(array_merge(
             $this->studentFileRules(),
             [
@@ -60,29 +75,30 @@ class StudentGradeSlip extends StudentBaseComponent
             ]
         ));
 
-        $user = auth()->user();
-        $termId = AcademicTerm::activeId();
-        abort_if($termId === null, 400, 'No active academic term.');
-
-        $ext = $this->file->getClientOriginalExtension();
-        $filePath = $this->file->storeAs(
-            "grade-slips/{$termId}/{$user->id}/",
-            "grade-slip.{$ext}",
-            'public'
+        $filePath = $this->file->store(
+            "grade-slips/{$termId}/{$user->id}",
+            'local',
         );
 
-        GradeSlipSubmission::updateOrCreate(
-            [
+        try {
+            GradeSlipSubmission::query()->create([
                 'user_id' => $user->id,
                 'academic_term_id' => $termId,
-            ],
-            [
                 'submission_date' => now(),
                 'file_path' => $filePath,
                 'gwa' => $this->gwa,
                 'status' => 'pending',
-            ]
-        );
+            ]);
+        } catch (QueryException $exception) {
+            if ($exception->getCode() !== '23000') {
+                throw $exception;
+            }
+
+            $this->deleteOldStudentFile($filePath);
+            throw ValidationException::withMessages([
+                'file' => 'A grade slip for this term was submitted already. Refresh the page to see its status.',
+            ]);
+        }
 
         $this->refreshStatusData($user, $termId);
         $this->reset(['gwa', 'file']);
@@ -94,9 +110,16 @@ class StudentGradeSlip extends StudentBaseComponent
     {
         $this->authorizeStudentAccess();
 
-        if ($this->existingSubmission === null || $this->existingSubmission->status !== 'rejected') {
-            abort(403, 'You can only resubmit a rejected grade slip.');
-        }
+        $user = auth()->user();
+        $termId = AcademicTerm::activeId();
+        abort_if($termId === null, 400, 'No active academic term.');
+
+        $existingSubmission = GradeSlipSubmission::query()
+            ->where('user_id', $user->id)
+            ->where('academic_term_id', $termId)
+            ->first();
+
+        abort_unless($existingSubmission?->status === 'rejected', 403, 'You can only resubmit a rejected grade slip.');
 
         $this->validate(array_merge(
             $this->studentFileRules(),
@@ -105,25 +128,22 @@ class StudentGradeSlip extends StudentBaseComponent
             ]
         ));
 
-        $user = auth()->user();
-        $termId = AcademicTerm::activeId();
-        abort_if($termId === null, 400, 'No active academic term.');
-
         // Remove old file before storing the new one
-        $this->deleteOldStudentFile($this->existingSubmission->file_path);
+        $this->deleteOldStudentFile($existingSubmission->file_path);
 
-        $ext = $this->file->getClientOriginalExtension();
-        $filePath = $this->file->storeAs(
-            "grade-slips/{$termId}/{$user->id}/",
-            "grade-slip.{$ext}",
-            'public'
+        $filePath = $this->file->store(
+            "grade-slips/{$termId}/{$user->id}",
+            'local',
         );
 
-        $this->existingSubmission->update([
+        $existingSubmission->update([
             'submission_date' => now(),
             'file_path' => $filePath,
             'gwa' => $this->gwa,
             'status' => 'pending',
+            'verified_by' => null,
+            'verified_at' => null,
+            'notes' => null,
         ]);
 
         $this->refreshStatusData($user, $termId);

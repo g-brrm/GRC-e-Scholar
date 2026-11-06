@@ -59,10 +59,93 @@ class NavigationService
                     [
                         'label' => 'Dashboard',
                         'route' => 'dashboard',
-                        'routes' => ['dashboard', 'dashboard.admin', 'student.dashboard', 'employee.dashboard'],
+                        'routes' => ['dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard'],
                         'icon' => 'home',
                         'can' => null,
                         'roles' => null,
+                        'scholarship_workspace' => true,
+                    ],
+                ],
+            ],
+
+            // ──────────────────────────────────────────────
+            // Scholarship Workspace
+            // ──────────────────────────────────────────────
+            [
+                'heading' => 'Scholarship Workspace',
+                'items' => [
+                    [
+                        'label' => 'Scholars',
+                        'route' => 'scholarship.scholars',
+                        'icon' => 'users',
+                        'can' => 'scholarship.scholars.view',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Renewal Requests',
+                        'route' => 'admin.renewal-requests',
+                        'icon' => 'document-check',
+                        'can' => 'renewal.requests.review',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Renewal Window',
+                        'route' => 'admin.renewal-windows',
+                        'icon' => 'arrow-path-rounded-square',
+                        'can' => 'renewal.window.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Document Review',
+                        'route' => 'admin.queues.grade-slips',
+                        'routes' => ['admin.queues.grade-slips', 'admin.queues.devotion-notebooks'],
+                        'icon' => 'document-magnifying-glass',
+                        'can' => 'scholarship.documents.review',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Gratis Management',
+                        'route' => 'admin.gratis-hours',
+                        'icon' => 'clock',
+                        'can' => 'gratis.hours.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Fellowship Records',
+                        'route' => 'admin.queues.fellowship-attendance',
+                        'icon' => 'user-group',
+                        'can' => 'fellowship.attendance.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Fellowship Schedules',
+                        'route' => 'admin.fellowship-schedules',
+                        'icon' => 'calendar',
+                        'can' => 'fellowship.schedules.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Caregroup Records',
+                        'route' => 'admin.caregroup-attendance',
+                        'icon' => 'heart',
+                        'can' => 'caregroup.attendance.verify',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Scanner Assignments',
+                        'route' => 'scholarship.scanners',
+                        'icon' => 'device-phone-mobile',
+                        'can' => 'scholarship.scanners.manage',
+                        'roles' => ['scholarship_head'],
+                        'scholarship_workspace' => true,
                     ],
                 ],
             ],
@@ -449,6 +532,14 @@ class NavigationService
     private function isItemVisible(?User $user, array $item): bool
     {
         if ($user === null) {
+            return false;
+        }
+
+        if (
+            $user->hasAnyRole(['scholarship_head', 'scholarship_assistant'])
+            && ($item['scholarship_workspace'] ?? false)
+            && ! ($item['label'] === 'Dashboard' || ($item['label'] === 'Scanner Assignments' && $user->hasRole('scholarship_head')))
+        ) {
             return false;
         }
 

@@ -68,11 +68,11 @@ class StudentComplianceService
     {
         $records = $user->caregroupAttendances()
             ->where('academic_term_id', $termId)
-            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN attended = 1 THEN 1 ELSE 0 END) as attended')
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN attended = 1 THEN 1 ELSE 0 END) as attended_count')
             ->first();
 
         return [
-            'attended' => (int) ($records?->attended ?? 0),
+            'attended' => (int) ($records?->attended_count ?? 0),
             'total' => (int) ($records?->total ?? 0),
         ];
     }
@@ -199,11 +199,11 @@ class StudentComplianceService
     {
         $records = $user->caregroupAttendances()
             ->where('academic_term_id', $termId)
-            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN attended = 1 THEN 1 ELSE 0 END) as attended')
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN attended = 1 THEN 1 ELSE 0 END) as attended_count')
             ->first();
 
         $total = (int) ($records?->total ?? 0);
-        $attended = (int) ($records?->attended ?? 0);
+        $attended = (int) ($records?->attended_count ?? 0);
 
         if ($total === 0) {
             return [

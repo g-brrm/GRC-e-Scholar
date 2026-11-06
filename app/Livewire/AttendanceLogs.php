@@ -205,7 +205,7 @@ class AttendanceLogs extends Component
             }
 
             fputcsv($stream, [
-                'User Code',
+                'Student ID',
                 'Name',
                 'Role',
                 'Department',
@@ -257,7 +257,7 @@ class AttendanceLogs extends Component
             }
 
             fputcsv($stream, [
-                'User Code',
+                'Student ID',
                 'Name',
                 'Role',
                 'Department',
@@ -604,6 +604,9 @@ class AttendanceLogs extends Component
 
     private function canViewAcademicTermFilter(): bool
     {
-        return auth()->user()?->hasRole('superadmin') ?? false;
+        $user = auth()->user();
+
+        return $user !== null
+            && ($user->hasRole('superadmin') || $user->can('academic_terms.manage'));
     }
 }

@@ -130,14 +130,14 @@
         </div>
     </section>
 
-    <div class="admin-card admin-table-panel mt-4">
+    <div class="admin-card admin-table-panel mt-4" data-responsive-table="scroll">
         <div class="overflow-x-auto scrollbar-hide">
             <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
                         <flux:table.column>
                             <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
                         </flux:table.column>
-                        <flux:table.column>Employee ID</flux:table.column>
+                        <flux:table.column>Student ID</flux:table.column>
                         <flux:table.column>Name</flux:table.column>
                         <flux:table.column>Role</flux:table.column>
                         <flux:table.column>Department</flux:table.column>

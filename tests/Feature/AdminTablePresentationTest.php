@@ -115,6 +115,37 @@ test('shared tables and modals keep the queueing presentation contract', functio
         ->toContain('<flux:table.cell data-col="academic-term-added">');
 });
 
+test('tables have a mobile card contract with scroll-only audit exceptions', function (): void {
+    $css = file_get_contents(resource_path('css/queueing-reference.css'));
+    $javascript = file_get_contents(resource_path('js/app.js'));
+    $attendanceLogs = file_get_contents(resource_path('views/livewire/attendance-logs.blade.php'));
+    $attendanceTerminal = file_get_contents(resource_path('views/livewire/attendance-terminal.blade.php'));
+    $studentGratisHours = file_get_contents(resource_path('views/livewire/student-gratis-hours.blade.php'));
+    $portalAttendance = file_get_contents(resource_path('views/portal/partials/attendance-log-table.blade.php'));
+
+    expect($css)
+        ->toContain('.admin-table-panel:not([data-responsive-table="scroll"])')
+        ->toContain('attr(data-column-label)')
+        ->toContain('[data-responsive-table="scroll"]');
+
+    expect($javascript)
+        ->toContain('hydrateResponsiveTableLabels')
+        ->toContain('data-column-label')
+        ->toContain("document.addEventListener('livewire:navigated'");
+
+    expect($attendanceLogs)
+        ->toContain('data-responsive-table="scroll"');
+
+    expect($attendanceTerminal)
+        ->toContain('data-responsive-table="scroll"');
+
+    expect($studentGratisHours)
+        ->toContain('data-responsive-table="cards"');
+
+    expect($portalAttendance)
+        ->toContain('data-responsive-table="cards"');
+});
+
 test('shared head uses the queueing system tab icon', function (): void {
     $head = file_get_contents(resource_path('views/partials/head.blade.php'));
 

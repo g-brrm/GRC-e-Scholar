@@ -20,6 +20,10 @@ class DashboardRedirectController extends Controller
             return redirect()->route('employee.dashboard');
         }
 
+        if ($user?->hasAnyRole(['scholarship_head', 'scholarship_assistant']) && $user->can('scholarship.dashboard.access')) {
+            return redirect()->route('scholarship.dashboard');
+        }
+
         if (
             $user?->can('admin.panel.access')
             || $user?->hasAnyRole(['superadmin', 'admin', 'department_head'])

@@ -41,6 +41,10 @@ class LoginResponse implements LoginResponseContract
             return redirect()->to(route('employee.dashboard', absolute: false));
         }
 
+        if ($user?->hasAnyRole(['scholarship_head', 'scholarship_assistant']) && $user->can('scholarship.dashboard.access')) {
+            return redirect()->to(route('scholarship.dashboard', absolute: false));
+        }
+
         if (
             $user?->can('admin.panel.access')
             || $user?->hasAnyRole(['superadmin', 'admin', 'department_head'])

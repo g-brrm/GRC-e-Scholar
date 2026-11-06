@@ -213,7 +213,7 @@
                             <flux:table.cell>
                                 @if ($submission->file_path)
                                     <a
-                                        href="{{ Storage::url($submission->file_path) }}"
+                                        href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $submission->id]) }}"
                                         target="_blank"
                                         class="grade-slip-file-link"
                                     >
@@ -287,7 +287,7 @@
 
                         @if ($submission && $submission->file_path)
                             @php
-                                $fileUrl = Storage::url($submission->file_path);
+                                $fileUrl = route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $submission->id]);
                                 $extension = strtolower(pathinfo($submission->file_path, PATHINFO_EXTENSION));
                                 $isImage = in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true);
                                 $isPdf = $extension === 'pdf';

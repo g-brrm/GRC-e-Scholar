@@ -41,7 +41,7 @@ class RenewalWindows extends Component
 
     public function mount(): void
     {
-        $this->ensurePermissionAccess('renewal.window.manage');
+        $this->ensureAnyPermissionAccess(['renewal.window.view', 'renewal.window.manage']);
     }
 
     public function render(): View
@@ -64,6 +64,8 @@ class RenewalWindows extends Component
 
     public function openCreateModal(): void
     {
+        $this->ensurePermissionAccess('renewal.window.manage');
+
         $this->resetForm();
         $this->showOnlyModal('showModal');
         $this->isEditing = false;

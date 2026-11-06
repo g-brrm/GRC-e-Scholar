@@ -16,6 +16,9 @@ use App\Models\CaregroupAttendance;
 use App\Models\DevotionNotebook;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
+use App\Models\GradeSlipSubmission;
+use App\Models\RenewalRequest;
+use App\Models\RenewalWindow;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -121,6 +124,52 @@ test('review queues render and role dashboards land on an authorized queue', fun
     $this->actingAs($pastor)
         ->get(route('admin.queues.renewal-approvals'))
         ->assertOk();
+});
+
+test('document review queues load academic term labels from their source columns', function (): void {
+    $admin = roleModuleHealthUser('admin');
+    $student = roleModuleHealthUser('student');
+    $termId = AcademicTerm::activeId();
+    $term = AcademicTerm::query()->findOrFail($termId);
+    $window = RenewalWindow::query()->create([
+        'academic_term_id' => $termId,
+        'opens_at' => now()->subDay(),
+        'closes_at' => now()->addDay(),
+        'is_active' => true,
+    ]);
+
+    $renewalRequest = RenewalRequest::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $termId,
+        'renewal_window_id' => $window->id,
+        'status' => 'submitted',
+    ]);
+
+    $gradeSlip = GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $termId,
+        'submission_date' => now()->toDateString(),
+        'status' => 'pending',
+    ]);
+
+    foreach ([
+        GradeSlipQueue::class => [$gradeSlip, GradeSlipSubmission::class],
+        RenewalApprovalQueue::class => [$renewalRequest, RenewalRequest::class],
+    ] as $component => [$record, $modelClass]) {
+        $componentInstance = new $component;
+        $queryWith = (new ReflectionClass($componentInstance))->getMethod('queryWith');
+        $queryWith->setAccessible(true);
+        $loadedRecord = $modelClass::query()
+            ->whereKey($record->getKey())
+            ->with($queryWith->invoke($componentInstance))
+            ->firstOrFail();
+
+        expect($loadedRecord->academicTerm?->label)->toBe($term->label);
+
+        Livewire::actingAs($admin)
+            ->test($component)
+            ->assertSee($term->label);
+    }
 });
 
 test('approve-only renewal reviewers can open the queue but cannot reject', function (): void {

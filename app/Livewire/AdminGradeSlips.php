@@ -6,8 +6,10 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\GradeSlipSubmission;
+use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -126,14 +128,24 @@ class AdminGradeSlips extends Component
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $submission = $this->pendingSubmission();
+        $submission = DB::transaction(function () use ($validated): GradeSlipSubmission {
+            $submission = $this->finalizePendingSubmission([
+                'status' => 'verified',
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+                'notes' => $validated['notes'] !== '' ? $validated['notes'] : null,
+            ]);
 
-        $submission->update([
-            'status' => 'verified',
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-            'notes' => $validated['notes'] !== '' ? $validated['notes'] : null,
-        ]);
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'grade_slip_verified',
+                auth()->user(),
+                $submission,
+                ['notes' => $validated['notes'] !== '' ? $validated['notes'] : null],
+            );
+
+            return $submission;
+        });
 
         $this->closeReviewModal();
         $this->dispatch('toast', message: 'Grade slip verified successfully.', type: 'success');
@@ -150,14 +162,24 @@ class AdminGradeSlips extends Component
             'notes.required' => 'A rejection reason is required.',
         ]);
 
-        $submission = $this->pendingSubmission();
+        $submission = DB::transaction(function () use ($validated): GradeSlipSubmission {
+            $submission = $this->finalizePendingSubmission([
+                'status' => 'rejected',
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+                'notes' => $validated['notes'],
+            ]);
 
-        $submission->update([
-            'status' => 'rejected',
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-            'notes' => $validated['notes'],
-        ]);
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'grade_slip_rejected',
+                auth()->user(),
+                $submission,
+                ['reason' => $validated['notes']],
+            );
+
+            return $submission;
+        });
 
         $this->closeReviewModal();
         $this->dispatch('toast', message: 'Grade slip rejected.', type: 'warning');
@@ -174,6 +196,28 @@ class AdminGradeSlips extends Component
         return GradeSlipSubmission::query()
             ->where('status', 'pending')
             ->findOrFail($this->reviewingSubmissionId);
+    }
+
+    /**
+     * Finalize a grade slip only while it is still pending.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function finalizePendingSubmission(array $data): GradeSlipSubmission
+    {
+        $submission = $this->pendingSubmission();
+        $updated = GradeSlipSubmission::query()
+            ->whereKey($submission->id)
+            ->where('status', 'pending')
+            ->update($data);
+
+        if ($updated !== 1) {
+            throw ValidationException::withMessages([
+                'reviewingSubmissionId' => 'This grade slip has already been finalized.',
+            ]);
+        }
+
+        return $submission->fill($data);
     }
 
     private function resolveTermId(): int

@@ -7,6 +7,7 @@ use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
 use Livewire\Attributes\Title;
 
 #[Title('Renewal')]
@@ -98,13 +99,23 @@ class StudentRenewal extends StudentBaseComponent
             return;
         }
 
-        RenewalRequest::query()->create([
-            'user_id' => $user->id,
-            'academic_term_id' => $termId,
-            'renewal_window_id' => $window->id,
-            'status' => 'submitted',
-            'selected_renewal_date' => $this->selectedRenewalDate,
-        ]);
+        try {
+            RenewalRequest::query()->create([
+                'user_id' => $user->id,
+                'academic_term_id' => $termId,
+                'renewal_window_id' => $window->id,
+                'status' => 'submitted',
+                'selected_renewal_date' => $this->selectedRenewalDate,
+            ]);
+        } catch (QueryException $exception) {
+            if ($exception->getCode() !== '23000') {
+                throw $exception;
+            }
+
+            $this->addError('renewalWindow', 'You already have a renewal request for this term.');
+
+            return;
+        }
 
         $this->dispatch('toast', message: 'Renewal application submitted successfully!', type: 'success');
     }

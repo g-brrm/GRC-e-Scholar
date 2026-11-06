@@ -6,10 +6,12 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\AcademicTerm;
 use App\Models\DevotionNotebook;
 use App\Models\User;
+use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -141,13 +143,23 @@ class AdminDevotionNotebooks extends Component
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');
 
-        $notebook = $this->notebookQuery()->findOrFail($notebookId);
-        $notebook->update([
-            'status' => 'approved',
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-            'rejection_reason' => null,
-        ]);
+        $notebook = DB::transaction(function () use ($notebookId): DevotionNotebook {
+            $notebook = $this->finalizePendingNotebook($notebookId, [
+                'status' => 'approved',
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+                'rejection_reason' => null,
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'devotion_notebook_approved',
+                auth()->user(),
+                $notebook,
+            );
+
+            return $notebook;
+        });
 
         $this->resetReviewAction();
         $this->refreshModalData();
@@ -164,15 +176,24 @@ class AdminDevotionNotebooks extends Component
             'rejectionReason.required' => 'A rejection reason is required.',
         ]);
 
-        $notebook = $this->notebookQuery()
-            ->where('status', 'pending')
-            ->findOrFail($notebookId);
-        $notebook->update([
-            'status' => 'rejected',
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-            'rejection_reason' => $validated['rejectionReason'],
-        ]);
+        $notebook = DB::transaction(function () use ($notebookId, $validated): DevotionNotebook {
+            $notebook = $this->finalizePendingNotebook($notebookId, [
+                'status' => 'rejected',
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+                'rejection_reason' => $validated['rejectionReason'],
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'devotion_notebook_rejected',
+                auth()->user(),
+                $notebook,
+                ['reason' => $validated['rejectionReason']],
+            );
+
+            return $notebook;
+        });
 
         $this->resetReviewAction();
         $this->refreshModalData();
@@ -181,7 +202,9 @@ class AdminDevotionNotebooks extends Component
     public function prepareRejection(int $notebookId, int $month): void
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');
-        $this->notebookQuery()->findOrFail($notebookId);
+        $this->notebookQuery()
+            ->where('status', 'pending')
+            ->findOrFail($notebookId);
 
         $this->action = 'reject';
         $this->reviewingNotebookId = $notebookId;
@@ -242,5 +265,29 @@ class AdminDevotionNotebooks extends Component
         return DevotionNotebook::query()
             ->whereIn('user_id', $this->studentQuery()->select('id'))
             ->where('academic_term_id', $this->resolveTermId());
+    }
+
+    /**
+     * Finalize a devotion notebook only while it is still pending.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function finalizePendingNotebook(int $notebookId, array $data): DevotionNotebook
+    {
+        $notebook = $this->notebookQuery()
+            ->where('status', 'pending')
+            ->findOrFail($notebookId);
+        $updated = $this->notebookQuery()
+            ->whereKey($notebook->id)
+            ->where('status', 'pending')
+            ->update($data);
+
+        if ($updated !== 1) {
+            throw ValidationException::withMessages([
+                'reviewingNotebookId' => 'This devotion notebook has already been finalized.',
+            ]);
+        }
+
+        return $notebook->fill($data);
     }
 }
