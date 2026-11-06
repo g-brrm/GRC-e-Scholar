@@ -13,7 +13,7 @@
                 <flux:navbar.item icon="clipboard-document-list" :href="route('attendance-logs')" :current="request()->routeIs('attendance-logs')" wire:navigate>Attendance Logs</flux:navbar.item>
             </flux:navbar>
             <flux:spacer />
-            <x-desktop-user-menu />
+            <x-desktop-user-menu :show-team="false" />
         </flux:header>
 
         <flux:sidebar collapsible="mobile" sticky class="flux-no-scrollbar lg:hidden border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">

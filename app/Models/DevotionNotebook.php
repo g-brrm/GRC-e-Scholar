@@ -15,8 +15,11 @@ class DevotionNotebook extends Model
     protected $fillable = [
         'user_id',
         'academic_term_id',
+        'month_number',
         'submission_date',
+        'file_path',
         'status',
+        'rejection_reason',
         'verified_by',
         'verified_at',
     ];
@@ -24,6 +27,7 @@ class DevotionNotebook extends Model
     protected function casts(): array
     {
         return [
+            'month_number' => 'integer',
             'submission_date' => 'date',
             'verified_at' => 'datetime',
         ];
@@ -52,5 +56,15 @@ class DevotionNotebook extends Model
     public function scopeForTerm($query, int $termId): void
     {
         $query->where('academic_term_id', $termId);
+    }
+
+    public function scopeForMonth($query, int $month): void
+    {
+        $query->where('month_number', $month);
+    }
+
+    public function scopeSubmitted($query): void
+    {
+        $query->where('status', '!=', 'pending');
     }
 }

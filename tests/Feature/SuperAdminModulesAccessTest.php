@@ -143,13 +143,7 @@ test('non superadmin cannot access protected superadmin modules', function () {
             ->assertForbidden();
     }
 
-    $employeeAccessibleRoutes = [
-        'attendance-logs',
-    ];
-
-    foreach ($employeeAccessibleRoutes as $routeName) {
-        $this->actingAs($employee)
-            ->get(route($routeName))
-            ->assertOk();
-    }
+    $this->actingAs($employee)
+        ->get(route('attendance-logs'))
+        ->assertForbidden();
 });

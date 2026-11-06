@@ -84,8 +84,8 @@ test('students page shows toolbar buttons and qr row action', function () {
         ->assertOk()
         ->assertSee('Import Students')
         ->assertSee('Latest Import Status')
-        ->assertSee('Download Template')
-        ->assertSee('CSV Fallback')
+        ->assertSee('Download Excel Template')
+        ->assertSee('CSV')
         ->assertSee('Download Guide')
         ->assertSee('QR Code');
 });
@@ -179,8 +179,8 @@ test('students import accepts xlsx files and stores latest import status', funct
     ]);
 
     $file = createSpreadsheetUpload('students.xlsx', [
-        ['first_name', 'middle_name', 'last_name', 'email', 'user_code', 'department', 'status', 'password'],
-        ['Juan', 'Dela', 'Cruz', 'juan.cruz@school.local', 'STU-0901', 'IT Department', 'active', ''],
+        ['student_number', 'name', 'year_level', 'course_program', 'scholarship_type'],
+        ['STU-0901', 'CRUZ, JUAN DELA', '1ST', 'IT Department', 'MLALAF'],
     ]);
 
     Livewire::actingAs($superAdmin)
@@ -215,9 +215,9 @@ test('students import reports row and column failures for invalid rows and dupli
     ]);
 
     $file = createSpreadsheetUpload('students-invalid.xlsx', [
-        ['first_name', 'middle_name', 'last_name', 'email', 'user_code', 'department', 'status', 'password'],
-        ['Juan', '', '', 'invalid-email', 'STU-FAIL-01', 'Unknown Department', 'pending', '123'],
-        ['Maria', '', 'Santos', 'maria@school.local', 'STU-FAIL-01', 'IT Department', 'active', ''],
+        ['student_number', 'name', 'year_level', 'course_program', 'scholarship_type'],
+        ['STU-FAIL-01', '', 'pending', 'Unknown Department', ''],
+        ['STU-FAIL-01', 'SANTOS, MARIA', '1ST', 'IT Department', ''],
     ]);
 
     $component = Livewire::actingAs($superAdmin)
@@ -228,12 +228,10 @@ test('students import reports row and column failures for invalid rows and dupli
 
     expect($component->get('toolbarMessage'))->toContain('0 created, 0 updated, 0 skipped, 2 failed');
     expect($component->get('importErrors'))->toContain(
-        'Row 2, column last_name: The last_name column is required.',
-        'Row 2, column email: The email column must contain a valid email address.',
-        'Row 2, column department: Department not found. Match the department name exactly.',
-        'Row 2, column status: The status column must be active or inactive.',
-        'Row 2, column password: The password column must be at least 8 characters.',
-        'Row 3, column user_code: Duplicate user_code detected in the uploaded file.',
+        'Row 2, column name: The Name column is required.',
+        'Row 2, column year_level: Year Level must be 1ST, 2ND, 3RD, 4TH, 5TH, or EXIT.',
+        'Row 2, column course_program: Course/Program not found. Ensure the department exists with this exact name.',
+        'Row 3, column student_number: Duplicate student number detected in the uploaded file.',
     );
 });
 
@@ -241,7 +239,7 @@ test('students import rejects spreadsheets with broken headers or no data rows',
     $superAdmin = createSuperAdmin();
 
     $brokenHeaderFile = createSpreadsheetUpload('students-broken-header.xlsx', [
-        ['first_name', 'middle_name', 'email'],
+        ['student_number', 'year_level', 'course_program'],
         ['Juan', 'Dela', 'juan@school.local'],
     ]);
 
@@ -252,7 +250,7 @@ test('students import rejects spreadsheets with broken headers or no data rows',
         ->assertHasErrors(['importFile']);
 
     $emptyDataFile = createSpreadsheetUpload('students-empty.xlsx', [
-        ['first_name', 'middle_name', 'last_name', 'email', 'user_code', 'department', 'status', 'password'],
+        ['student_number', 'name', 'year_level', 'course_program', 'scholarship_type'],
     ]);
 
     Livewire::actingAs($superAdmin)
@@ -260,6 +258,122 @@ test('students import rejects spreadsheets with broken headers or no data rows',
         ->set('importFile', $emptyDataFile)
         ->call('processImport')
         ->assertHasErrors(['importFile']);
+});
+
+test('employee creation validates valid department and academic term ids', function (): void {
+    $superAdmin = createSuperAdmin();
+
+    $department = Department::query()->create(['name' => 'Engineering']);
+    $term = AcademicTerm::query()->firstOrCreate([
+        'academic_year_start' => 2026,
+        'academic_year_end' => 2027,
+        'semester' => '1st Semester',
+    ], [
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(Employees::class)
+        ->call('openCreateModal')
+        ->assertSet('showUserModal', true)
+        ->set('firstName', 'Jane')
+        ->set('lastName', 'Doe')
+        ->set('userCode', 'EMP-VALID-01')
+        ->set('departmentId', (string) $department->id)
+        ->set('addedAcademicTermId', (string) $term->id)
+        ->call('saveUser')
+        ->assertHasNoErrors(['departmentId', 'addedAcademicTermId'])
+        ->assertSet('showUserModal', false);
+
+    $created = User::query()->where('user_code', 'EMP-VALID-01')->first();
+    expect($created)->not->toBeNull();
+    expect($created?->department_id)->toBe($department->id);
+    expect($created?->added_academic_term_id)->toBe($term->id);
+});
+
+test('employee creation rejects non-existent department and academic term ids', function (): void {
+    $superAdmin = createSuperAdmin();
+
+    $term = AcademicTerm::query()->firstOrCreate([
+        'academic_year_start' => 2026,
+        'academic_year_end' => 2027,
+        'semester' => '1st Semester',
+    ], [
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(Employees::class)
+        ->call('openCreateModal')
+        ->assertSet('showUserModal', true)
+        ->set('firstName', 'Bad')
+        ->set('lastName', 'Data')
+        ->set('userCode', 'EMP-INVALID-01')
+        ->set('departmentId', '99999')
+        ->set('addedAcademicTermId', (string) $term->id)
+        ->call('saveUser')
+        ->assertHasErrors(['departmentId' => 'exists']);
+
+    Livewire::actingAs($superAdmin)
+        ->test(Employees::class)
+        ->call('openCreateModal')
+        ->set('firstName', 'Bad')
+        ->set('lastName', 'Data')
+        ->set('userCode', 'EMP-INVALID-02')
+        ->set('departmentId', '')
+        ->set('addedAcademicTermId', '99999')
+        ->call('saveUser')
+        ->assertHasErrors(['addedAcademicTermId' => 'exists']);
+});
+
+test('employee creation passes with null department and academic term', function (): void {
+    $superAdmin = createSuperAdmin();
+
+    Livewire::actingAs($superAdmin)
+        ->test(Employees::class)
+        ->call('openCreateModal')
+        ->assertSet('showUserModal', true)
+        ->set('firstName', 'Null')
+        ->set('lastName', 'Fields')
+        ->set('userCode', 'EMP-NULL-01')
+        ->set('departmentId', '')
+        ->set('addedAcademicTermId', '')
+        ->call('saveUser')
+        ->assertHasNoErrors(['departmentId', 'addedAcademicTermId'])
+        ->assertSet('showUserModal', false);
+
+    $created = User::query()->where('user_code', 'EMP-NULL-01')->first();
+    expect($created)->not->toBeNull();
+    expect($created?->department_id)->toBeNull();
+    expect($created?->added_academic_term_id)->toBeNull();
+});
+
+test('employee creation passes with no department and default active academic term', function (): void {
+    $superAdmin = createSuperAdmin();
+
+    $term = AcademicTerm::query()->firstOrCreate([
+        'academic_year_start' => 2026,
+        'academic_year_end' => 2027,
+        'semester' => '1st Semester',
+    ], [
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(Employees::class)
+        ->call('openCreateModal')
+        ->assertSet('showUserModal', true)
+        ->set('firstName', 'Default')
+        ->set('lastName', 'Term')
+        ->set('userCode', 'EMP-DEFAULT-TERM')
+        ->set('departmentId', '')
+        ->call('saveUser')
+        ->assertHasNoErrors(['departmentId', 'addedAcademicTermId'])
+        ->assertSet('showUserModal', false);
+
+    $created = User::query()->where('user_code', 'EMP-DEFAULT-TERM')->first();
+    expect($created)->not->toBeNull();
+    expect($created?->added_academic_term_id)->toBe($term->id);
 });
 
 test('students import handles large csv batches with more than one thousand rows', function (): void {
@@ -272,16 +386,13 @@ test('students import handles large csv batches with more than one thousand rows
 
     $rows = collect(range(1, 1005))
         ->map(fn (int $index): array => [
-            'Student'.$index,
-            '',
-            'Batch',
-            'batch'.$index.'@school.local',
             sprintf('STU-BATCH-%04d', $index),
+            'BATCH, STUDENT'.$index,
+            '1ST',
             'Registrar',
-            'active',
-            '',
+            'MLALAF-'.str_repeat('X', 80),
         ])
-        ->prepend(['first_name', 'middle_name', 'last_name', 'email', 'user_code', 'department', 'status', 'password'])
+        ->prepend(['student_number', 'name', 'year_level', 'course_program', 'scholarship_type'])
         ->all();
 
     $file = createSpreadsheetUpload('students-large.csv', $rows);

@@ -192,7 +192,7 @@ class DepartmentTerminalAccess extends Component
     public function render(): View
     {
         return view('livewire.department-terminal-access', [
-            'records' => $this->employeesQuery()->simplePaginate($this->perPage),
+            'records' => $this->employeesQuery()->paginate($this->perPage),
             'canViewAllDepartments' => $this->canViewAllDepartments(),
             'departmentOptions' => $this->departmentOptions(),
             'departmentDelegateLimit' => $this->departmentDelegateLimit(),

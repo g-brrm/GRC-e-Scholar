@@ -1,9 +1,10 @@
 <?php
 
 use App\Livewire\OnboardingFlow;
+use App\Mail\EmailOtp as EmailOtpMail;
+use App\Models\EmailOtp;
 use App\Models\User;
-use Illuminate\Auth\Notifications\VerifyEmail;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 
@@ -26,7 +27,7 @@ test('user who completed onboarding is redirected from onboarding away', functio
 
     actingAs($user)
         ->get(route('onboarding'))
-        ->assertRedirect(); // should redirect to dashboard
+        ->assertRedirect();
 });
 
 test('user who needs onboarding sees the onboarding page', function () {
@@ -35,7 +36,7 @@ test('user who needs onboarding sees the onboarding page', function () {
     $response = actingAs($user)->get(route('onboarding'));
 
     $response->assertOk();
-    $response->assertSee('Welcome to GRC e-Scholar');
+    $response->assertSee('Step 1: Password Decision');
 });
 
 test('user with verified email and needs onboarding completes onboarding immediately', function () {
@@ -45,7 +46,6 @@ test('user with verified email and needs onboarding completes onboarding immedia
 
     $response = actingAs($user)->get(route('onboarding'));
 
-    // Should redirect to dashboard since email is already verified
     $response->assertRedirect();
     expect($user->fresh()->onboarding_completed_at)->not->toBeNull();
 });
@@ -58,8 +58,8 @@ test('mount renders password choice cards', function () {
     Livewire::actingAs($user)
         ->test(OnboardingFlow::class)
         ->assertSet('step', 'password')
-        ->assertSee('Choose your password')
-        ->assertSee('Retain Password')
+        ->assertSee('Step 1: Password Decision')
+        ->assertSee('Retain Current Password')
         ->assertSee('Change Password');
 });
 
@@ -79,7 +79,7 @@ test('chooseChange reveals inline change form', function () {
     Livewire::actingAs($user)
         ->test(OnboardingFlow::class)
         ->call('chooseChange')
-        ->assertSet('step', 'password') // same step, inline form
+        ->assertSet('step', 'password')
         ->assertSet('passwordChoice', 'change');
 });
 
@@ -98,8 +98,32 @@ test('savePasswordDecision validates current password and advances', function ()
         ->assertSet('step', 'email')
         ->assertHasNoErrors();
 
-    // Verify the password was actually changed
     expect(Hash::check('new-password-123', $user->fresh()->password))->toBeTrue();
+});
+
+test('onboarding password change rotates the remember token and clears lockout state', function () {
+    $user = User::factory()->needsOnboarding()->create([
+        'password' => 'current-password',
+        'remember_token' => 'old-token',
+        'failed_login_attempts' => 4,
+        'locked_until' => now()->addMinutes(10),
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(OnboardingFlow::class)
+        ->set('passwordChoice', 'change')
+        ->set('currentPassword', 'current-password')
+        ->set('newPassword', 'new-password-123')
+        ->set('newPasswordConfirmation', 'new-password-123')
+        ->call('savePasswordDecision')
+        ->assertSet('step', 'email')
+        ->assertHasNoErrors();
+
+    $freshUser = $user->fresh();
+
+    expect($freshUser->remember_token)->not->toBe('old-token')
+        ->and($freshUser->failed_login_attempts)->toBe(0)
+        ->and($freshUser->locked_until)->toBeNull();
 });
 
 test('savePasswordDecision rejects wrong current password', function () {
@@ -136,8 +160,8 @@ test('savePasswordDecision rejects too short new password', function () {
 
 // ── Email step ──
 
-test('submitEmail saves email and sends verification notification', function () {
-    Notification::fake();
+test('submitEmail saves email and sends OTP', function () {
+    Mail::fake();
 
     $user = User::factory()->needsOnboarding()->create();
     $email = 'student@school.edu.ph';
@@ -145,18 +169,15 @@ test('submitEmail saves email and sends verification notification', function () 
     Livewire::actingAs($user)
         ->test(OnboardingFlow::class)
         ->set('passwordChoice', 'retain')
-        ->call('chooseRetain') // advances to 'email' step
+        ->call('chooseRetain')
         ->set('email', $email)
         ->call('submitEmail')
         ->assertSet('step', 'verify')
-        ->assertSet('verificationSent', true)
         ->assertHasNoErrors();
 
-    // Verify email was saved
     expect($user->fresh()->email)->toBe($email);
 
-    // Verify verification notification was sent
-    Notification::assertSentTo($user, VerifyEmail::class);
+    Mail::assertSent(EmailOtpMail::class);
 });
 
 test('submitEmail rejects duplicate email', function () {
@@ -171,49 +192,114 @@ test('submitEmail rejects duplicate email', function () {
         ->set('email', 'existing@school.edu.ph')
         ->call('submitEmail')
         ->assertHasErrors('email')
-        ->assertSet('step', 'email'); // still on email step
+        ->assertSet('step', 'email');
 });
 
-// ── Resend verification ──
+// ── OTP verification ──
 
-test('resendVerification sends another email', function () {
-    Notification::fake();
-
+test('verifyOtp with correct code marks email as verified', function () {
     $user = User::factory()->needsOnboarding()->create();
     $email = 'student@school.edu.ph';
-
-    Livewire::actingAs($user)
-        ->test(OnboardingFlow::class)
-        ->set('passwordChoice', 'retain')
-        ->call('chooseRetain')
-        ->set('email', $email)
-        ->call('submitEmail') // first send
-        ->call('resendVerification') // resend
-        ->assertSet('verifyMessage', 'Verification email resent! Please check your inbox.');
-
-    // Should have sent 2 notifications total (first send + resend)
-    Notification::assertSentTimes(VerifyEmail::class, 2);
-});
-
-// ── Check verification polling ──
-
-test('checkVerification redirects to dashboard when email is verified', function () {
-    $user = User::factory()->needsOnboarding()->create();
 
     $component = Livewire::actingAs($user)
         ->test(OnboardingFlow::class)
         ->set('passwordChoice', 'retain')
-        ->call('chooseRetain');
+        ->call('chooseRetain')
+        ->set('email', $email)
+        ->call('submitEmail');
 
-    // Manually verify the email in the database (simulates user clicking link)
-    $user->markEmailAsVerified();
-    $user->save();
+    $emailOtp = EmailOtp::where('user_id', $user->id)->first();
 
-    // Now check verification
-    $component->call('checkVerification');
+    $component
+        ->set('otp', $emailOtp->otp)
+        ->call('verifyOtp');
 
-    // After completeOnboarding, onboarding_completed_at should be set
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
     expect($user->fresh()->onboarding_completed_at)->not->toBeNull();
+});
+
+test('otp code is never saved as user email', function () {
+    $user = User::factory()->needsOnboarding()->create();
+    $email = 'student@school.edu.ph';
+
+    $component = Livewire::actingAs($user)
+        ->test(OnboardingFlow::class)
+        ->set('passwordChoice', 'retain')
+        ->call('chooseRetain')
+        ->set('email', $email)
+        ->call('submitEmail');
+
+    $emailOtp = EmailOtp::where('user_id', $user->id)->first();
+
+    $component
+        ->set('otp', $emailOtp->otp)
+        ->call('verifyOtp');
+
+    $freshUser = $user->fresh();
+    expect($freshUser->email)->toBe($email);
+    expect($freshUser->email)->not->toBe($emailOtp->otp);
+    expect(filter_var($freshUser->email, FILTER_VALIDATE_EMAIL))->not->toBeFalse();
+});
+
+test('verifyOtp rejects incorrect code', function () {
+    $user = User::factory()->needsOnboarding()->create();
+    $email = 'student@school.edu.ph';
+
+    $component = Livewire::actingAs($user)
+        ->test(OnboardingFlow::class)
+        ->set('passwordChoice', 'retain')
+        ->call('chooseRetain')
+        ->set('email', $email)
+        ->call('submitEmail');
+
+    $component
+        ->set('otp', '000000')
+        ->call('verifyOtp')
+        ->assertHasErrors('otp');
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('verifyOtp rejects expired code', function () {
+    $user = User::factory()->needsOnboarding()->create();
+    $email = 'student@school.edu.ph';
+
+    $component = Livewire::actingAs($user)
+        ->test(OnboardingFlow::class)
+        ->set('passwordChoice', 'retain')
+        ->call('chooseRetain')
+        ->set('email', $email)
+        ->call('submitEmail');
+
+    $emailOtp = EmailOtp::where('user_id', $user->id)->first();
+    $emailOtp->update(['expires_at' => now()->subMinute()]);
+
+    $component
+        ->set('otp', $emailOtp->otp)
+        ->call('verifyOtp')
+        ->assertHasErrors('otp');
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+test('resendOtp sends another OTP email', function () {
+    Mail::fake();
+
+    $user = User::factory()->needsOnboarding()->create();
+    $email = 'student@school.edu.ph';
+
+    $component = Livewire::actingAs($user)
+        ->test(OnboardingFlow::class)
+        ->set('passwordChoice', 'retain')
+        ->call('chooseRetain')
+        ->set('email', $email)
+        ->call('submitEmail');
+
+    Mail::assertSent(EmailOtpMail::class, 1);
+
+    $component->call('resendOtp');
+
+    Mail::assertSent(EmailOtpMail::class, 2);
 });
 
 // ── Password decision for retain flow ──
@@ -227,6 +313,5 @@ test('retain flow skips password change and goes to email step', function () {
         ->call('chooseRetain')
         ->assertSet('step', 'email');
 
-    // Password should remain unchanged
     expect($user->fresh()->password)->toBe($user->password);
 });

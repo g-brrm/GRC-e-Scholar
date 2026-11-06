@@ -31,5 +31,6 @@ class DefaultSuperAdminSeeder extends Seeder
         );
 
         $superAdmin->syncRoles(['superadmin']);
+        $this->call(InitializeSuperAdminTeamSeeder::class);
     }
 }

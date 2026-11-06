@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 test('profile page is displayed', function () {
@@ -41,6 +43,23 @@ test('email verification status is unchanged when email address is unchanged', f
     $response->assertHasNoErrors();
 
     expect($user->refresh()->email_verified_at)->not->toBeNull();
+});
+
+test('user can update their profile picture', function (): void {
+    Storage::fake('public');
+    $user = User::factory()->create();
+
+    $this->actingAs($user);
+
+    Livewire::test('pages::settings.profile')
+        ->set('avatarFile', UploadedFile::fake()->image('profile.jpg'))
+        ->call('updateAvatar')
+        ->assertHasNoErrors();
+
+    $path = $user->refresh()->avatar;
+
+    expect($path)->toStartWith('avatars/');
+    Storage::disk('public')->assertExists($path);
 });
 
 test('user can delete their account', function () {

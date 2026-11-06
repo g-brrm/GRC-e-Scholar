@@ -1,4 +1,6 @@
-<div>
+@php use App\Enums\StudentStatus; @endphp
+
+<div class="admin-page">
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Student</span>
@@ -11,6 +13,31 @@
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
     </div>
 
+    {{-- Progress Card --}}
+    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <flux:card class="p-6">
+            <div class="flex items-center gap-2">
+                <flux:icon.calendar class="size-5 text-zinc-500 dark:text-zinc-400" />
+                <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship Attendance</span>
+                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($fellowshipStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($fellowshipStatus)->label() }}</flux:badge>
+            </div>
+
+            <div class="mt-6">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-4xl font-bold text-zinc-900 dark:text-white">{{ $attended }}</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 4 required</span>
+                </div>
+                <div class="mt-3 h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div
+                        class="h-3 rounded-full {{ StudentStatus::fromOrDefault($fellowshipStatus)->progressColor() }}"
+                        style="width: {{ min(100, (($attended ?? 0) / 4) * 100) }}%"
+                    ></div>
+                </div>
+            </div>
+        </flux:card>
+    </div>
+
+    {{-- Schedule List --}}
     <div class="mt-6 space-y-3">
         @forelse ($schedules as $schedule)
             <flux:card class="flex items-center justify-between p-4">
@@ -29,6 +56,17 @@
                         </p>
                     </div>
                 </div>
+                @php
+                    $attendance = $schedule->attendances->first();
+                    $isPast = $schedule->scheduled_date->isPast();
+                @endphp
+                @if ($isPast && $attendance?->attended)
+                    <flux:badge class="grc-tag" color="emerald" size="sm">Attended</flux:badge>
+                @elseif ($isPast && !$attendance?->attended)
+                    <flux:badge class="grc-tag" color="rose" size="sm">Missed</flux:badge>
+                @else
+                    <flux:badge class="grc-tag" color="zinc" size="sm">Upcoming</flux:badge>
+                @endif
             </flux:card>
         @empty
             <flux:card class="p-6 text-center">

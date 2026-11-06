@@ -21,6 +21,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'pastor',
             'employee',
             'student',
+            'scholarship_head',
+            'scholarship_assistant',
         ];
 
         foreach ($roles as $roleName) {
@@ -48,6 +50,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'users.pastors.manage',
             'users.admins.manage',
             'departments.manage',
+            'teams.manage',
             'roles.manage',
             'permissions.manage',
             'user_access.manage',
@@ -56,6 +59,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'attendance_terminal.manage',
             'attendance_logs.manage',
             'renewal.window.manage',
+            'renewal.window.view',
             'renewal.requests.review',
             'renewal.requests.approve',
             'requirements.update.own',
@@ -69,6 +73,18 @@ class RolesAndPermissionsSeeder extends Seeder
             'student.compliance.view',
             'student.fellowship.view',
             'student.gratis.view',
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'gratis.hours.manage',
+            'gratis.hours.verify',
+            'grade.slips.verify',
+            'devotion.notebooks.review',
+            'caregroup.attendance.verify',
+            'scholarship.dashboard.access',
+            'scholarship.scholars.view',
+            'scholarship.scholars.update',
+            'scholarship.documents.review',
+            'scholarship.scanners.manage',
         ];
 
         foreach ($permissions as $permissionName) {
@@ -91,10 +107,12 @@ class RolesAndPermissionsSeeder extends Seeder
             'users.pastors.manage',
             'users.admins.manage',
             'departments.manage',
+            'teams.manage',
             'academic_terms.manage',
             'attendance_terminal.manage',
             'attendance_logs.manage',
             'renewal.window.manage',
+            'renewal.window.view',
             'renewal.requests.review',
             'renewal.requests.approve',
             'requirements.update.own',
@@ -108,7 +126,51 @@ class RolesAndPermissionsSeeder extends Seeder
             'student.compliance.view',
             'student.fellowship.view',
             'student.gratis.view',
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'gratis.hours.manage',
+            'gratis.hours.verify',
+            'grade.slips.verify',
+            'devotion.notebooks.review',
+            'caregroup.attendance.verify',
         ];
+
+        $scholarshipOperationsPermissions = [
+            'profile.manage.self',
+            'qr.view.self',
+            'qr.view.all',
+            'attendance.logs.view.all',
+            'attendance.reports.view',
+            'attendance.terminal.use',
+            'attendance.terminal.assign.department',
+            'attendance_terminal.manage',
+            'attendance_logs.manage',
+            'academic_terms.manage',
+            'teams.manage',
+            'users.students.manage',
+            'users.cell_group_leaders.manage',
+            'users.pastors.manage',
+            'scholarship.dashboard.access',
+            'scholarship.scholars.view',
+            'scholarship.scholars.update',
+            'scholarship.documents.review',
+            'renewal.window.manage',
+            'renewal.window.view',
+            'renewal.requests.review',
+            'renewal.requests.approve',
+            'requirements.verify.group',
+            'duty.advance.approve',
+            'beadle.credits.approve',
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'gratis.hours.manage',
+            'gratis.hours.verify',
+            'grade.slips.verify',
+            'devotion.notebooks.review',
+            'caregroup.attendance.verify',
+        ];
+
+        $scholarshipHeadPermissions = [...$scholarshipOperationsPermissions, 'scholarship.scanners.manage'];
 
         $matrix = [
             'superadmin' => $permissions,
@@ -126,6 +188,8 @@ class RolesAndPermissionsSeeder extends Seeder
                 'qr.view.self',
                 'requirements.verify.group',
                 'scholar.compliance.view.department',
+                'devotion.notebooks.review',
+                'caregroup.attendance.verify',
             ],
             'pastor' => [
                 'profile.manage.self',
@@ -136,19 +200,20 @@ class RolesAndPermissionsSeeder extends Seeder
                 'requirements.verify.pastoral',
                 'scholar.compliance.view.department',
                 'renewal.requests.review',
+                'devotion.notebooks.review',
             ],
             'employee' => [
                 'profile.manage.self',
                 'qr.view.self',
-                'attendance.logs.view.own',
                 'portal.employee.access',
             ],
             'student' => [
                 'profile.manage.self',
                 'qr.view.self',
-                'attendance.logs.view.own',
                 'portal.student.access',
             ],
+            'scholarship_head' => $scholarshipHeadPermissions,
+            'scholarship_assistant' => $scholarshipOperationsPermissions,
         ];
 
         foreach ($matrix as $roleName => $rolePermissions) {

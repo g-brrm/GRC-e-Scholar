@@ -193,7 +193,10 @@ class AttendanceTerminalService
             throw new RuntimeException('Recorder account is not active.');
         }
 
-        if ($recorder->hasAnyRole(['superadmin', 'admin', 'department_head'])) {
+        if (
+            $recorder->hasAnyRole(['superadmin', 'admin', 'department_head'])
+            || $recorder->can('attendance_terminal.manage')
+        ) {
             return $recorder;
         }
 

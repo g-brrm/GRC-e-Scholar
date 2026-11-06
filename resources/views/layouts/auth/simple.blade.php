@@ -1,28 +1,32 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark" style="background-color: #0a0a0a" x-data x-init="$store.kioskTheme.init()">
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
-        <div class="bg-background flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
-            <div class="flex w-full max-w-sm flex-col gap-2">
-                <a href="{{ route('home') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
-                    <x-app-logo-icon class="h-24 w-auto" />
+    <body class="min-h-screen flex flex-col bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
+        <x-theme-toggle />
+
+        <div class="bg-background flex min-h-svh flex-1 flex-col items-center justify-center gap-4 px-6 py-4 md:px-10 md:py-6">
+            <div class="flex w-full max-w-sm flex-col gap-1 sm:gap-2">
+                <a href="{{ route('home') }}" class="flex flex-col items-center gap-1 font-medium" wire:navigate>
+                    <span class="flex size-[118px] items-center justify-center rounded-md sm:size-[132px] md:size-[150px]">
+                        <x-app-logo-icon class="size-[118px] object-contain sm:size-[132px] md:size-[150px]" />
+                    </span>
                     <span class="sr-only">{{ config('app.name', 'Laravel') }}</span>
                 </a>
-                <div class="flex flex-col gap-6">
+                <div class="-mt-6 flex flex-col gap-3 sm:-mt-8">
                     {{ $slot }}
                 </div>
             </div>
         </div>
+
+        <x-app-footer />
 
         @persist('toast')
             <flux:toast.group>
                 <flux:toast />
             </flux:toast.group>
         @endpersist
-
-        <x-theme-toggle />
 
         @fluxScripts
     </body>

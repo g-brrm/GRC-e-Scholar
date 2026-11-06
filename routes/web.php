@@ -2,8 +2,13 @@
 
 use App\Http\Controllers\AttendanceLogPrintController;
 use App\Http\Controllers\Portal\DashboardRedirectController;
+use App\Http\Controllers\ScholarshipDocumentController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
+use App\Livewire\AdminCaregroupAttendance;
+use App\Livewire\AdminDevotionNotebooks;
+use App\Livewire\AdminGradeSlips;
+use App\Livewire\AdminGratisHours;
 use App\Livewire\Administrators;
 use App\Livewire\AttendanceLogs;
 use App\Livewire\AttendanceTerminal;
@@ -14,17 +19,34 @@ use App\Livewire\DepartmentTerminalAccess;
 use App\Livewire\EmployeeAttendance;
 use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
+use App\Livewire\FellowshipSchedules;
 use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
 use App\Livewire\Permissions;
+use App\Livewire\RenewalRequests;
+use App\Livewire\RenewalWindows;
+use App\Livewire\ReviewQueues\AdvanceDutyQueue;
+use App\Livewire\ReviewQueues\BeadleCreditQueue;
+use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
+use App\Livewire\ReviewQueues\DevotionNotebookQueue;
+use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
+use App\Livewire\ReviewQueues\GradeSlipQueue;
+use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\Roles;
+use App\Livewire\ScholarshipDashboard;
+use App\Livewire\ScholarshipScannerAssignments;
+use App\Livewire\ScholarshipScholars;
 use App\Livewire\StudentAttendance;
+use App\Livewire\StudentCaregroup;
 use App\Livewire\StudentDashboard;
+use App\Livewire\StudentDevotionNotebook;
 use App\Livewire\StudentFellowships;
+use App\Livewire\StudentGradeSlip;
 use App\Livewire\StudentGratisHours;
 use App\Livewire\StudentRenewal;
 use App\Livewire\Students;
 use App\Livewire\SystemSettings;
+use App\Livewire\Teams;
 use App\Livewire\UserAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -41,11 +63,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('users.qr.show');
     Route::get('users/{user}/qr-code/download', [UserQrCodeController::class, 'download'])
         ->name('users.qr.download');
+    Route::get('scholarship/documents/{type}/{document}', [ScholarshipDocumentController::class, 'show'])
+        ->whereIn('type', ['grade-slip', 'devotion-notebook'])
+        ->name('scholarship.documents.file');
 
     Route::get('dashboard', DashboardRedirectController::class)->name('dashboard');
     Route::livewire('admin-dashboard', Dashboard::class)
         ->middleware('role_or_permission:superadmin|admin|department_head|admin.panel.access')
         ->name('dashboard.admin');
+    Route::livewire('scholarship-dashboard', ScholarshipDashboard::class)
+        ->middleware('permission:scholarship.dashboard.access')
+        ->name('scholarship.dashboard');
+    Route::livewire('scholarship/scholars', ScholarshipScholars::class)
+        ->middleware('permission:scholarship.scholars.view')
+        ->name('scholarship.scholars');
+    Route::livewire('scholarship/scanners', ScholarshipScannerAssignments::class)
+        ->middleware('permission:scholarship.scanners.manage')
+        ->name('scholarship.scanners');
     Route::livewire('system-settings', SystemSettings::class)
         ->middleware('role_or_permission:superadmin|system_settings.manage')
         ->name('system-settings');
@@ -55,6 +89,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('departments', Departments::class)
         ->middleware('permission:departments.manage')
         ->name('departments');
+    Route::livewire('teams', Teams::class)
+        ->middleware('permission:teams.manage')
+        ->name('teams');
     Route::livewire('administrators', Administrators::class)
         ->middleware('permission:users.admins.manage')
         ->name('administrators');
@@ -86,11 +123,59 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('role_or_permission:superadmin|admin|attendance_terminal.manage|attendance.terminal.use')
         ->name('attendance-terminal');
     Route::livewire('attendance-logs', AttendanceLogs::class)
-        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department|attendance.logs.view.own')
+        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
         ->name('attendance-logs');
     Route::get('attendance-logs/print', AttendanceLogPrintController::class)
-        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department|attendance.logs.view.own')
+        ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
         ->name('attendance-logs.print');
+
+    // === Renewal Management ===
+    Route::livewire('admin/renewal-windows', RenewalWindows::class)
+        ->middleware('permission:renewal.window.view|renewal.window.manage')
+        ->name('admin.renewal-windows');
+    Route::livewire('admin/renewal-requests', RenewalRequests::class)
+        ->middleware('permission:renewal.requests.review|renewal.requests.approve')
+        ->name('admin.renewal-requests');
+
+    // === Scholarship Compliance Admin ===
+    Route::livewire('admin/fellowship-schedules', FellowshipSchedules::class)
+        ->middleware('permission:fellowship.schedules.manage')
+        ->name('admin.fellowship-schedules');
+    Route::livewire('admin/gratis-hours', AdminGratisHours::class)
+        ->middleware('permission:gratis.hours.manage|gratis.hours.verify')
+        ->name('admin.gratis-hours');
+    Route::livewire('admin/devotion-notebooks', AdminDevotionNotebooks::class)
+        ->middleware('permission:devotion.notebooks.review')
+        ->name('admin.devotion-notebooks');
+    Route::livewire('admin/grade-slips', AdminGradeSlips::class)
+        ->middleware('permission:grade.slips.verify')
+        ->name('admin.grade-slips');
+    Route::livewire('admin/caregroup-attendance', AdminCaregroupAttendance::class)
+        ->middleware('permission:caregroup.attendance.verify')
+        ->name('admin.caregroup-attendance');
+
+    // === Review Queues ===
+    Route::livewire('admin/queues/fellowship-attendance', FellowshipAttendanceQueue::class)
+        ->middleware('permission:requirements.verify.group|fellowship.attendance.manage')
+        ->name('admin.queues.fellowship-attendance');
+    Route::livewire('admin/queues/caregroup-attendance', CaregroupAttendanceQueue::class)
+        ->middleware('permission:caregroup.attendance.verify')
+        ->name('admin.queues.caregroup-attendance');
+    Route::livewire('admin/queues/devotion-notebooks', DevotionNotebookQueue::class)
+        ->middleware('permission:devotion.notebooks.review')
+        ->name('admin.queues.devotion-notebooks');
+    Route::livewire('admin/queues/grade-slips', GradeSlipQueue::class)
+        ->middleware('permission:grade.slips.verify')
+        ->name('admin.queues.grade-slips');
+    Route::livewire('admin/queues/advance-duty', AdvanceDutyQueue::class)
+        ->middleware('permission:duty.advance.approve')
+        ->name('admin.queues.advance-duty');
+    Route::livewire('admin/queues/beadle-credits', BeadleCreditQueue::class)
+        ->middleware('permission:beadle.credits.approve')
+        ->name('admin.queues.beadle-credits');
+    Route::livewire('admin/queues/renewal-approvals', RenewalApprovalQueue::class)
+        ->middleware('permission:renewal.requests.review|renewal.requests.approve')
+        ->name('admin.queues.renewal-approvals');
 
     Route::livewire('employee/dashboard', EmployeeDashboard::class)
         ->middleware(['role:employee', 'permission:portal.employee.access'])
@@ -113,6 +198,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('student/renewal', StudentRenewal::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.renewal');
+    Route::livewire('student/caregroup', StudentCaregroup::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.caregroup');
+    Route::livewire('student/devotion-notebook', StudentDevotionNotebook::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.devotion-notebook');
+    Route::livewire('student/grade-slip', StudentGradeSlip::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.grade-slip');
 
     Route::livewire('portal/employee', EmployeeDashboard::class)
         ->middleware(['role:employee', 'permission:portal.employee.access'])
@@ -126,6 +220,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('portal/student/attendance', StudentAttendance::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('portal.student.attendance');
+    Route::livewire('portal/student/caregroup', StudentCaregroup::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('portal.student.caregroup');
+    Route::livewire('portal/student/devotion-notebook', StudentDevotionNotebook::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('portal.student.devotion-notebook');
+    Route::livewire('portal/student/grade-slip', StudentGradeSlip::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('portal.student.grade-slip');
 });
 
 require __DIR__.'/settings.php';

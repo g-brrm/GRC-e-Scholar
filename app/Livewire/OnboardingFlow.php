@@ -2,21 +2,28 @@
 
 namespace App\Livewire;
 
+use App\Mail\EmailOtp as EmailOtpMail;
+use App\Models\EmailOtp;
 use App\Models\User;
+use App\Services\SecurityAuditService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
+use Throwable;
 
 class OnboardingFlow extends Component
 {
     // ── Step tracking ──
-    /** Which step the user is on: 'password', 'email', 'verify', 'complete' */
     public string $step = 'password';
 
     // ── Password step ──
-    public string $passwordChoice = ''; // 'retain' | 'change'
+    public string $passwordChoice = '';
 
     public string $currentPassword = '';
 
@@ -28,7 +35,7 @@ class OnboardingFlow extends Component
     public string $email = '';
 
     // ── Verify step ──
-    public bool $verificationSent = false;
+    public string $otp = '';
 
     public string $verifyMessage = '';
 
@@ -44,14 +51,12 @@ class OnboardingFlow extends Component
             return;
         }
 
-        // If email already verified but onboarding not completed, complete it
         if ($user->hasVerifiedEmail()) {
             $this->completeOnboarding($user);
 
             return;
         }
 
-        // Email field intentionally left blank — user must type their own email
         $this->email = '';
     }
 
@@ -66,41 +71,62 @@ class OnboardingFlow extends Component
     public function chooseRetain(): void
     {
         $this->passwordChoice = 'retain';
+        $this->reset(['currentPassword', 'newPassword', 'newPasswordConfirmation']);
         $this->step = 'email';
     }
 
     public function chooseChange(): void
     {
         $this->passwordChoice = 'change';
-        // Stay on step 'password' — reveal the inline change form
     }
 
     public function savePasswordDecision(): void
     {
         $this->validate([
             'currentPassword' => ['required', 'string'],
-            'newPassword' => ['required', 'string', 'min:8', 'confirmed:newPasswordConfirmation'],
+            'newPassword' => array_merge(
+                ['required', 'string', Password::default()],
+                ['different:currentPassword', 'same:newPasswordConfirmation'],
+            ),
             'newPasswordConfirmation' => ['required'],
         ]);
 
         $user = $this->user();
 
-        // Verify current password
+        if ($user === null) {
+            $this->redirect(route('login', absolute: false));
+
+            return;
+        }
+
         if (! Hash::check($this->currentPassword, $user->password)) {
             $this->addError('currentPassword', 'Current password is incorrect.');
 
             return;
         }
 
-        // Save the new password immediately
-        $user->password = Hash::make($this->newPassword);
-        $user->save();
+        $user->forceFill([
+            'password' => Hash::make($this->newPassword),
+            'remember_token' => Str::random(60),
+            'failed_login_attempts' => 0,
+            'locked_until' => null,
+        ])->save();
+
+        if (config('session.driver') === 'database' && request()->hasSession()) {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $user->getAuthIdentifier())
+                ->where('id', '!=', session()->getId())
+                ->delete();
+        }
+
+        app(SecurityAuditService::class)->record('auth', 'onboarding_password_changed', $user, $user);
 
         $this->step = 'email';
     }
 
     public function backToPasswordChoice(): void
     {
+        $this->step = 'password';
         $this->passwordChoice = '';
         $this->currentPassword = '';
         $this->newPassword = '';
@@ -111,6 +137,8 @@ class OnboardingFlow extends Component
 
     public function submitEmail(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $this->validate([
             'email' => [
                 'required',
@@ -122,14 +150,19 @@ class OnboardingFlow extends Component
 
         $user = $this->user();
 
-        // Save the email immediately so the verification notification uses it
+        if ($user === null) {
+            $this->redirect(route('login', absolute: false));
+
+            return;
+        }
+
         $user->email = $this->email;
         $user->save();
 
-        // Send Laravel's built-in email verification notification
-        $user->sendEmailVerificationNotification();
+        if (! $this->sendOtp()) {
+            return;
+        }
 
-        $this->verificationSent = true;
         $this->verifyMessage = '';
         $this->step = 'verify';
     }
@@ -137,31 +170,74 @@ class OnboardingFlow extends Component
     public function backToEmail(): void
     {
         $this->step = 'email';
+        $this->otp = '';
         $this->verifyMessage = '';
     }
 
-    // ── Step 3: Verify (polling-based) ──
+    // ── Step 3: OTP Verification ──
 
-    /**
-     * Called by wire:poll to check if the user has verified their email.
-     */
-    public function checkVerification(): void
+    public function verifyOtp(): void
     {
+        $this->validate([
+            'otp' => ['required', 'string', 'size:6'],
+        ]);
+
         $user = $this->user();
 
         if ($user === null) {
+            $this->redirect(route('login', absolute: false));
+
             return;
         }
 
-        if ($user->hasVerifiedEmail()) {
-            $this->completeOnboarding($user);
+        $emailOtp = EmailOtp::where('user_id', $user->id)
+            ->where('email', $this->email)
+            ->whereNull('used_at')
+            ->latest()
+            ->first();
+
+        if ($emailOtp === null) {
+            $this->addError('otp', 'No verification code was sent. Please request a new one.');
+
+            return;
         }
+
+        if ($emailOtp->isExpired()) {
+            $this->addError('otp', 'This code has expired. Please request a new one.');
+
+            return;
+        }
+
+        if ($emailOtp->hasExceededMaxAttempts()) {
+            $emailOtp->markAsUsed();
+            $this->addError('otp', 'Too many incorrect attempts. Please request a new code.');
+
+            return;
+        }
+
+        if (! hash_equals((string) $emailOtp->otp, (string) $this->otp)) {
+            $emailOtp->incrementAttempts();
+
+            if ($emailOtp->hasExceededMaxAttempts()) {
+                $emailOtp->markAsUsed();
+                $this->addError('otp', 'Too many incorrect attempts. Please request a new code.');
+
+                return;
+            }
+
+            $remaining = max(0, (int) config('security.otp.max_attempts', 3) - $emailOtp->attempts);
+            $this->addError('otp', "Incorrect code. {$remaining} attempt(s) remaining.");
+
+            return;
+        }
+
+        $emailOtp->markAsUsed();
+        $user->markEmailAsVerified();
+
+        $this->completeOnboarding($user, $emailOtp->email);
     }
 
-    /**
-     * Resend the verification email (rate-limited: max 3 per 60 seconds).
-     */
-    public function resendVerification(): void
+    public function resendOtp(): void
     {
         $user = $this->user();
 
@@ -175,58 +251,88 @@ class OnboardingFlow extends Component
             return;
         }
 
-        $rateLimitKey = 'resend-verification:'.$user->id;
-        if (RateLimiter::tooManyAttempts($rateLimitKey, 3)) {
-            $seconds = RateLimiter::availableIn($rateLimitKey);
-            $this->verifyMessage = "Please wait {$seconds} seconds before requesting another email.";
-
+        if (! $this->sendOtp()) {
             return;
         }
 
-        RateLimiter::hit($rateLimitKey, 60);
-
-        $user->sendEmailVerificationNotification();
-
-        $this->verifyMessage = 'Verification email resent! Please check your inbox.';
+        $this->otp = '';
+        $this->verifyMessage = 'A new verification code has been sent to your email.';
     }
 
     // ── Internal Helpers ──
 
+    private function sendOtp(): bool
+    {
+        $user = $this->user();
+
+        if ($user === null || blank($user->email)) {
+            $this->addError('email', 'A valid email address is required before sending a code.');
+
+            return false;
+        }
+
+        $rateLimitKey = 'onboarding-otp:'.$user->id;
+        $maxAttempts = max(1, (int) config('security.otp.resend_attempts', 3));
+        $decaySeconds = max(1, (int) config('security.otp.resend_decay_seconds', 60));
+
+        if (RateLimiter::tooManyAttempts($rateLimitKey, $maxAttempts)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            $this->verifyMessage = "Please wait {$seconds} seconds before requesting another code.";
+
+            return false;
+        }
+
+        RateLimiter::hit($rateLimitKey, $decaySeconds);
+
+        $emailOtp = EmailOtp::generateFor($user, $user->email);
+
+        try {
+            Mail::to($user->email)->send(new EmailOtpMail($emailOtp));
+        } catch (Throwable $exception) {
+            $emailOtp->delete();
+            report($exception);
+            $this->addError('email', 'The verification email could not be sent. Please try again.');
+
+            return false;
+        }
+
+        return true;
+    }
+
     private function user(): ?User
     {
-        /** @var User|null $user */
         return Auth::user();
     }
 
-    private function completeOnboarding(User $user): void
+    private function completeOnboarding(User $user, ?string $verifiedEmail = null): void
     {
-        // 1. Handle password decision (if not already saved in savePasswordDecision)
-        if ($this->passwordChoice === 'change' && ! empty($this->newPassword)) {
-            $user->password = Hash::make($this->newPassword);
+        $emailToSave = $verifiedEmail ?? $this->email;
+        if (! empty($emailToSave) && filter_var($emailToSave, FILTER_VALIDATE_EMAIL)) {
+            $user->email = $emailToSave;
         }
 
-        // 2. Ensure email is set (already saved in submitEmail, but safeguard)
-        // Only assign if the component has a non-empty value to prevent
-        // overwriting the user's existing email with empty string (H2 fix)
-        if (! empty($this->email)) {
-            $user->email = $this->email;
-        }
-
-        // 3. Mark email as verified if not already
         if (! $user->hasVerifiedEmail()) {
             $user->markEmailAsVerified();
         }
 
-        // 4. Mark onboarding complete (matching queueing-system pattern)
         $user->onboarding_completed_at = now();
+        $user->password_decision_required = false;
+        $user->password_decision_made_at = now();
         $user->save();
+        app(SecurityAuditService::class)->record(
+            'auth',
+            'onboarding_completed',
+            $user,
+            $user,
+            ['email_verified' => true],
+        );
 
-        // 5. Re-authenticate the user so the session reflects email_verified_at
-        // and onboarding_completed_at. Without this, the 'verified' middleware
-        // on dashboard routes sees the stale session user and redirects to /email/verify.
         Auth::login($user);
 
-        // 6. Redirect to appropriate dashboard
+        if (request()->hasSession()) {
+            request()->session()->regenerate();
+        }
+
         $this->redirectToDashboard($user);
     }
 
@@ -242,6 +348,8 @@ class OnboardingFlow extends Component
             $this->redirect(route('student.dashboard', absolute: false));
         } elseif ($user->hasRole('employee') && $user->can('portal.employee.access')) {
             $this->redirect(route('employee.dashboard', absolute: false));
+        } elseif ($user->hasAnyRole(['scholarship_head', 'scholarship_assistant']) && $user->can('scholarship.dashboard.access')) {
+            $this->redirect(route('scholarship.dashboard', absolute: false));
         } elseif (
             $user->can('admin.panel.access')
             || $user->hasAnyRole(['superadmin', 'admin', 'department_head'])

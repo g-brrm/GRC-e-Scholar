@@ -3,13 +3,17 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
+use App\Services\SecurityAuditService;
+use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -20,6 +24,7 @@ use Spatie\Permission\Models\Role;
 class Administrators extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use HandlesFilterDropdowns;
     use WithPagination;
 
@@ -120,7 +125,7 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
         $this->resetForm();
-        $this->showAdminModal = true;
+        $this->showOnlyModal('showAdminModal');
         $this->isEditing = false;
     }
 
@@ -132,7 +137,7 @@ class Administrators extends Component
 
         $this->editingUserId = $user->id;
         $this->isEditing = true;
-        $this->showAdminModal = true;
+        $this->showOnlyModal('showAdminModal');
         $this->firstName = (string) $user->first_name;
         $this->middleName = (string) ($user->middle_name ?? '');
         $this->lastName = (string) $user->last_name;
@@ -177,6 +182,29 @@ class Administrators extends Component
             ? User::query()->findOrFail($this->editingUserId)
             : new User;
 
+        $activeSuperAdminCount = User::query()
+            ->where('status', 'active')
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
+            ->count();
+        $currentlySuperAdmin = $this->isEditing && $user->hasRole('superadmin');
+        $currentlyActiveSuperAdmin = $currentlySuperAdmin && $user->isActive();
+
+        if ($currentlyActiveSuperAdmin && ! in_array('superadmin', $roleNames, true) && $activeSuperAdminCount <= 1) {
+            throw ValidationException::withMessages([
+                'selectedRoles' => 'Cannot remove the last superadmin role assignment.',
+            ]);
+        }
+
+        if (
+            $validated['status'] === 'inactive'
+            && in_array('superadmin', $roleNames, true)
+            && (($currentlyActiveSuperAdmin && $activeSuperAdminCount <= 1) || (! $currentlySuperAdmin && $activeSuperAdminCount === 0))
+        ) {
+            throw ValidationException::withMessages([
+                'status' => 'The system must keep at least one active superadmin account.',
+            ]);
+        }
+
         $user->fill([
             'first_name' => trim($validated['firstName']),
             'middle_name' => $this->nullableString($validated['middleName']),
@@ -195,27 +223,32 @@ class Administrators extends Component
 
         if (! $this->isEditing) {
             $user->email_verified_at = now();
+            if (empty($validated['password'])) {
+                $validated['password'] = UserPasswordGenerator::generate($validated['lastName'], $validated['userCode']);
+            }
         }
 
         if (filled($validated['password'])) {
             $user->password = Hash::make($validated['password']);
         }
 
+        $generatedPassword = ! $this->isEditing && empty($this->password) ? $validated['password'] : null;
+
         $user->save();
 
-        if ($this->isEditing && $user->hasRole('superadmin') && ! in_array('superadmin', $roleNames, true)) {
-            $superAdminCount = User::query()
-                ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
-                ->count();
-
-            if ($superAdminCount <= 1) {
-                throw ValidationException::withMessages([
-                    'selectedRoles' => 'Cannot remove the last superadmin role assignment.',
-                ]);
-            }
+        if ($generatedPassword) {
+            session()->flash('generated_password', $generatedPassword);
         }
 
         $user->syncRoles($roleNames);
+
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            $this->isEditing ? 'user_updated' : 'user_created',
+            auth()->user(),
+            $user,
+            ['roles' => $roleNames],
+        );
 
         $this->closeAdminModal();
         $this->resetPage();
@@ -247,7 +280,7 @@ class Administrators extends Component
         $this->password = (string) ($payload['password'] ?? '');
         $this->password_confirmation = (string) ($payload['passwordConfirmation'] ?? '');
 
-        $this->showAdminModal = true;
+        $this->showOnlyModal('showAdminModal');
         $this->saveAdministrator();
     }
 
@@ -270,6 +303,12 @@ class Administrators extends Component
         }
 
         $user->delete();
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            'user_deleted',
+            auth()->user(),
+            $user,
+        );
         $this->resetPage();
     }
 
@@ -277,7 +316,7 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
         $this->pendingDeleteAdministratorId = $userId;
-        $this->showDeleteAdministratorModal = true;
+        $this->showOnlyModal('showDeleteAdministratorModal');
     }
 
     public function cancelDeleteAdministrator(): void
@@ -305,7 +344,7 @@ class Administrators extends Component
             return;
         }
 
-        $this->showDeleteSelectedAdministratorsModal = true;
+        $this->showOnlyModal('showDeleteSelectedAdministratorsModal');
     }
 
     public function cancelDeleteSelectedAdministrators(): void
@@ -323,12 +362,24 @@ class Administrators extends Component
             return;
         }
 
-        User::query()
+        $deletableIds = User::query()
             ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES))
             ->whereKey($this->selectedAdministratorIds)
             ->whereKeyNot(auth()->id())
             ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
-            ->delete();
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if ($deletableIds !== []) {
+            User::query()->whereKey($deletableIds)->delete();
+            app(SecurityAuditService::class)->record(
+                'user_management',
+                'users_bulk_deleted',
+                auth()->user(),
+                context: ['user_ids' => $deletableIds],
+            );
+        }
 
         $this->clearSelection();
         $this->cancelDeleteSelectedAdministrators();
@@ -338,7 +389,7 @@ class Administrators extends Component
     public function render(): View
     {
         return view('livewire.administrators', [
-            'administrators' => $this->administratorsQuery()->simplePaginate($this->perPage),
+            'administrators' => $this->administratorsQuery()->paginate($this->perPage),
             'departmentOptions' => Department::query()->orderBy('name')->pluck('name', 'id')->toArray(),
             'roleOptions' => Role::query()
                 ->whereIn('name', self::ADMIN_ROLES)
@@ -384,12 +435,12 @@ class Administrators extends Component
             'lastName' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->editingUserId)],
             'userCode' => ['required', 'string', 'max:255', Rule::unique('users', 'user_code')->ignore($this->editingUserId)],
-            'departmentId' => ['nullable', Rule::exists('departments', 'id')],
+            'departmentId' => [Rule::when(filled($this->departmentId), ['integer', Rule::exists('departments', 'id')])],
             'status' => ['required', Rule::in(['active', 'inactive'])],
             'selectedRoles' => ['required', 'array', 'min:1'],
             'selectedRoles.*' => ['integer', Rule::exists('roles', 'id')],
-            'password' => [$this->isEditing ? 'nullable' : 'required', 'string', 'min:8', 'same:password_confirmation'],
-            'password_confirmation' => [$this->isEditing ? 'nullable' : 'required', 'string', 'min:8'],
+            'password' => ['nullable', 'string', Password::default(), 'same:password_confirmation'],
+            'password_confirmation' => ['nullable', 'string', 'min:8'],
         ];
     }
 

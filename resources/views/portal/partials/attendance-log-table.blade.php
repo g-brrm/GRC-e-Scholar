@@ -43,10 +43,10 @@
                 <p class="mt-1 text-sm text-gray-600">Track check-in and check-out records with durations and entry method details.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide">
-                <span class="rounded-full border border-gray-200 bg-gray-100 px-3 py-1 text-gray-700">
+                <span class="grc-tag rounded-full border border-gray-200 bg-gray-100 px-3 py-1 text-gray-700">
                     {{ number_format($totalRows) }} {{ \Illuminate\Support\Str::plural('Record', $totalRows) }}
                 </span>
-                <span class="rounded-full border border-gray-200 bg-gray-100 px-3 py-1 text-gray-700">
+                <span class="grc-tag rounded-full border border-gray-200 bg-gray-100 px-3 py-1 text-gray-700">
                     {{ now()->format('M d, Y') }}
                 </span>
             </div>
@@ -59,7 +59,7 @@
             <p class="mt-1 text-sm text-gray-600">Your entries will appear here once attendance starts getting logged.</p>
         </section>
     @else
-        <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg">
+        <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg" data-responsive-table="cards">
             <div class="overflow-x-auto">
                 <table class="min-w-full">
                     <thead class="bg-gradient-to-r from-cyan-50 to-teal-50">
@@ -100,7 +100,7 @@
                                 <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $attendanceLog->time_out?->format('h:i:s A') ?? '--:--:--' }}</td>
                                 <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $durationLabel }}</td>
                                 <td class="whitespace-nowrap px-4 py-4">
-                                    <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold {{ $statusClasses }}">
+                                    <span class="grc-tag inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold {{ $statusClasses }}">
                                         @include('portal.partials.status-icon', ['statusIcon' => $statusIcon])
                                         <span>{{ $resolvedStatus }}</span>
                                     </span>

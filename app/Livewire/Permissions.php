@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -15,6 +16,7 @@ use Spatie\Permission\Models\Permission;
 class Permissions extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use WithPagination;
 
     public string $search = '';
@@ -70,7 +72,7 @@ class Permissions extends Component
     {
         $this->ensureSuperAdminAccess();
         $this->resetForm();
-        $this->showPermissionModal = true;
+        $this->showOnlyModal('showPermissionModal');
         $this->isEditing = false;
     }
 
@@ -82,7 +84,7 @@ class Permissions extends Component
 
         $this->editingPermissionId = $permission->id;
         $this->isEditing = true;
-        $this->showPermissionModal = true;
+        $this->showOnlyModal('showPermissionModal');
         $this->name = (string) $permission->name;
         $this->guardName = (string) $permission->guard_name;
     }
@@ -126,7 +128,7 @@ class Permissions extends Component
         $this->name = (string) ($payload['name'] ?? '');
         $this->guardName = (string) ($payload['guardName'] ?? 'web');
 
-        $this->showPermissionModal = true;
+        $this->showOnlyModal('showPermissionModal');
         $this->savePermission();
     }
 
@@ -144,7 +146,7 @@ class Permissions extends Component
     {
         $this->ensureSuperAdminAccess();
         $this->pendingDeletePermissionId = $permissionId;
-        $this->showDeletePermissionModal = true;
+        $this->showOnlyModal('showDeletePermissionModal');
     }
 
     public function confirmDeleteSelectedPermissions(): void
@@ -155,7 +157,7 @@ class Permissions extends Component
             return;
         }
 
-        $this->showDeleteSelectedPermissionsModal = true;
+        $this->showOnlyModal('showDeleteSelectedPermissionsModal');
     }
 
     public function cancelDeletePermission(): void
@@ -200,7 +202,7 @@ class Permissions extends Component
     public function render(): View
     {
         return view('livewire.permissions', [
-            'permissions' => $this->permissionsQuery()->simplePaginate($this->perPage),
+            'permissions' => $this->permissionsQuery()->paginate($this->perPage),
         ]);
     }
 

@@ -1,207 +1,13 @@
 @import 'tailwindcss';
 @import '../../vendor/livewire/flux/dist/flux.css';
+@import './queueing-reference.css';
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../vendor/livewire/flux-pro/stubs/**/*.blade.php';
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
 
-@custom-variant dark (&:where(.dark, .dark *));
-
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
-
-    --color-zinc-50: #fafafa;
-    --color-zinc-100: #f5f5f5;
-    --color-zinc-200: #e5e5e5;
-    --color-zinc-300: #d4d4d4;
-    --color-zinc-400: #a3a3a3;
-    --color-zinc-500: #737373;
-    --color-zinc-600: #525252;
-    --color-zinc-700: #404040;
-    --color-zinc-800: #262626;
-    --color-zinc-900: #171717;
-    --color-zinc-950: #0a0a0a;
-
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
-    --color-accent-foreground: var(--color-white);
-}
-
-@layer theme {
-    .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
-    }
-}
-
-@layer base {
-
-    *,
-    ::after,
-    ::before,
-    ::backdrop,
-    ::file-selector-button {
-        border-color: var(--color-gray-200, currentColor);
-    }
-}
-
-[data-flux-field]:not(ui-radio, ui-checkbox) {
-    @apply grid gap-2;
-}
-
 @layer components {
-    .table-action-dropdown {
-        position: relative;
-        display: block;
-        width: fit-content;
-        margin-inline: auto;
-    }
-
-    .table-action-trigger {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 74px;
-        height: 30px;
-        padding: 0 10px;
-        border-radius: 8px;
-        border: 1px solid #cbd5e1;
-        background: #ffffff;
-        color: #0f172a;
-        font-size: 0.875rem;
-        font-weight: 600;
-        line-height: 1;
-        list-style: none;
-        cursor: pointer;
-        appearance: none;
-        -webkit-appearance: none;
-        -moz-appearance: none;
-        outline: none !important;
-        box-shadow: none !important;
-        -webkit-tap-highlight-color: transparent;
-        transition: border-color 120ms ease, background-color 120ms ease;
-    }
-
-    .table-action-trigger::-webkit-details-marker {
-        display: none;
-    }
-
-    .table-action-dropdown[open] .table-action-trigger {
-        border-color: #94a3b8;
-    }
-
-    .table-action-trigger-icon {
-        display: none;
-    }
-
-    .table-action-menu {
-        position: absolute;
-        top: calc(100% + 8px);
-        right: 0;
-        z-index: 120;
-        width: 192px;
-        border-radius: 12px;
-        border: 1px solid var(--color-zinc-200);
-        background: var(--color-white);
-        padding: 6px;
-        box-shadow: 0 14px 24px rgba(15, 23, 42, 0.16);
-    }
-
-    .table-action-menu.table-action-menu-floating {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: auto;
-        z-index: 1200;
-    }
-
-    .table-action-item {
-        display: flex;
-        width: 100%;
-        align-items: center;
-        gap: 8px;
-        border: 0;
-        border-radius: 8px;
-        background: transparent;
-        padding: 8px 10px;
-        text-align: left;
-        font-size: 0.875rem;
-        font-weight: 600;
-        line-height: 1.1;
-        cursor: pointer;
-        outline: none !important;
-        box-shadow: none !important;
-        appearance: none;
-        -webkit-appearance: none;
-        -moz-appearance: none;
-    }
-
-    .table-action-item:hover {
-        background: var(--color-zinc-100);
-    }
-
-    .table-action-item-icon {
-        width: 14px;
-        height: 14px;
-        min-width: 14px;
-        min-height: 14px;
-        flex: 0 0 14px;
-    }
-
-    .table-action-item-info {
-        color: #0284c7;
-    }
-
-    .table-action-item-success {
-        color: #059669;
-    }
-
-    .table-action-item-warning {
-        color: #ca8a04;
-    }
-
-    .table-action-item-danger {
-        color: #e11d48;
-    }
-
-    .dark .table-action-trigger {
-        border-color: #3a3f4b;
-        background: transparent;
-        color: #f8fafc;
-    }
-
-    .dark .table-action-dropdown[open] .table-action-trigger {
-        border-color: #4a4c52;
-    }
-
-    .dark .table-action-menu {
-        border-color: var(--color-zinc-700);
-        background: var(--color-zinc-900);
-        box-shadow: 0 16px 28px rgba(0, 0, 0, 0.42);
-    }
-
-    .dark .table-action-item:hover {
-        background: var(--color-zinc-800);
-    }
-
-    .dark .table-action-item-info {
-        color: #22c7ff;
-    }
-
-    .dark .table-action-item-success {
-        color: #00d18f;
-    }
-
-    .dark .table-action-item-warning {
-        color: #facc15;
-    }
-
-    .dark .table-action-item-danger {
-        color: #fb7185;
-    }
-
     .term-option {
         @apply block w-full rounded-lg px-3 py-2.5 text-left transition-colors;
     }
@@ -254,6 +60,56 @@
         @apply border-blue-300 bg-blue-100 text-blue-700;
     }
 
+    .grc-status-badge {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 6px;
+        padding: 4px 9px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        line-height: 1;
+    }
+
+    .grc-status-active {
+        background: #087f47;
+        color: #dcfce7;
+    }
+
+    .grc-status-inactive {
+        background: #813e43;
+        color: #fee2e2;
+    }
+
+    .grc-status-neutral {
+        background: #52525b;
+        color: #f4f4f5;
+    }
+
+    /* Keep every non-interactive status/tag chip on one clean presentation contract. */
+    .grc-tag.grc-tag,
+    [data-flux-badge] {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0 !important;
+        min-height: 0 !important;
+        border: 0 !important;
+        border-radius: 6px !important;
+        padding: 4px 9px !important;
+        font-size: 0.75rem !important;
+        font-weight: 500 !important;
+        line-height: 1 !important;
+        white-space: nowrap !important;
+        box-shadow: none !important;
+    }
+
+    .grc-tag.grc-tag > svg,
+    .grc-tag.grc-tag [data-flux-badge-icon],
+    [data-flux-badge] > svg,
+    [data-flux-badge] [data-flux-badge-icon] {
+        display: none !important;
+    }
+
     .grc-filter-select {
         width: 100%;
         height: 40px;
@@ -275,8 +131,8 @@
 
     .grc-filter-select:focus {
         outline: none;
-        border-color: var(--color-sky-500);
-        box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.18);
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 18%, transparent);
     }
 
     .grc-filter-select option {
@@ -290,7 +146,18 @@
     }
 
     .grc-filter-dropdown.is-open {
+        position: relative;
         z-index: 5100;
+    }
+
+    .admin-card:has(.grc-filter-dropdown.is-open) {
+        position: relative;
+        z-index: 20;
+        overflow: visible;
+    }
+
+    .grc-modal-shell:has(.grc-filter-dropdown.is-open) {
+        overflow: visible;
     }
 
     .grc-filter-trigger {
@@ -312,8 +179,13 @@
 
     .grc-filter-trigger:focus-visible {
         outline: none;
-        border-color: var(--color-sky-500);
-        box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.25);
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 25%, transparent);
+    }
+
+    .grc-filter-dropdown.is-open .grc-filter-trigger {
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 25%, transparent);
     }
 
     .grc-filter-trigger-label {
@@ -338,9 +210,10 @@
     }
 
     .grc-filter-menu {
-        position: absolute;
-        z-index: 5000;
-        margin-top: 8px;
+        position: fixed;
+        z-index: 10000;
+        top: 0;
+        left: 0;
         width: 100%;
         max-height: 240px;
         overflow-x: hidden;
@@ -672,7 +545,6 @@
         color: #7dd3fc;
     }
 }
-
 [data-flux-label] {
     @apply mb-0! leading-tight!;
 }
@@ -680,9 +552,767 @@
 input:focus[data-flux-control],
 textarea:focus[data-flux-control],
 select:focus[data-flux-control] {
-    @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
+    @apply outline-hidden;
+}
+
+ui-sidebar[data-flux-sidebar],
+[data-attendance-sidebar-scroll] {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+ui-sidebar[data-shell="attendance"] {
+    overflow-y: hidden;
+}
+
+ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
+[data-attendance-sidebar-scroll]::-webkit-scrollbar {
+    display: none;
+}
+
+/* Shared modal surface: one compact shell for custom Alpine and Flux dialogs. */
+.grc-modal-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgb(0 0 0 / 42%) !important;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.grc-modal-frame {
+    display: flex;
+    width: 100%;
+    min-height: 0 !important;
+    align-items: center;
+    justify-content: center;
+}
+
+.grc-modal-shell {
+    width: 100%;
+    min-width: min(20rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    border: 0 !important;
+    border-radius: 0.75rem !important;
+    background: #ffffff !important;
+    color: #18181b !important;
+    padding: 1.5rem !important;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 5%), 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+}
+
+.dark .grc-modal-shell {
+    border: 0 !important;
+    background: #262626 !important;
+    color: #f4f4f5 !important;
+    box-shadow: 0 0 0 1px #3f3f46, 0 10px 15px -3px rgb(0 0 0 / 30%), 0 4px 6px -4px rgb(0 0 0 / 30%);
+}
+
+.grc-modal-shell:has([data-role-modal-body]) {
+    overflow: hidden;
+}
+
+.grc-modal-shell > form {
+    padding: 0 !important;
+}
+
+.grc-modal-shell > .grc-modal-header {
+    display: flex !important;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    margin-bottom: 1.5rem !important;
+    padding: 0 !important;
+}
+
+.grc-modal-header h2,
+.grc-modal-header h3,
+.grc-modal-title,
+.grc-modal-shell > h2,
+.grc-modal-shell > h3,
+.grc-modal-shell [data-flux-heading] {
+    margin: 0;
+    color: #18181b !important;
+    font-size: 1rem !important;
+    font-weight: 500 !important;
+    line-height: 1.4;
+}
+
+.dark .grc-modal-header h2,
+.dark .grc-modal-header h3,
+.dark .grc-modal-title,
+.dark .grc-modal-shell > h2,
+.dark .grc-modal-shell > h3,
+.dark .grc-modal-shell [data-flux-heading] {
+    color: #f4f4f5 !important;
+}
+
+.grc-modal-subtitle,
+.grc-modal-shell [data-flux-subheading] {
+    color: #71717a !important;
+    font-size: 0.875rem !important;
+    line-height: 1.45;
+}
+
+.dark .grc-modal-subtitle,
+.dark .grc-modal-shell [data-flux-subheading] {
+    color: #a1a1aa !important;
+}
+
+.grc-modal-body {
+    min-height: 0;
+    padding: 0 !important;
+}
+
+.grc-modal-footer {
+    display: flex !important;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    border-top: 0 !important;
+    background: transparent !important;
+    margin-top: 1.5rem !important;
+    padding: 0 !important;
+}
+
+.dark .grc-modal-footer {
+    border-top-color: transparent !important;
+}
+
+.grc-modal-confirm-shell {
+    padding: 1.5rem !important;
+}
+
+.grc-modal-confirm-shell > p {
+    margin-top: 0.5rem;
+    color: #52525b;
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.dark .grc-modal-confirm-shell > p {
+    color: #a1a1aa;
+}
+
+.grc-modal-shell label,
+.grc-modal-shell [data-flux-label] {
+    color: #3f3f46 !important;
+    font-size: 0.875rem !important;
+    font-weight: 500 !important;
+}
+
+.dark .grc-modal-shell label,
+.dark .grc-modal-shell [data-flux-label] {
+    color: #ffffff !important;
+}
+
+.grc-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.grc-modal-shell select,
+.grc-modal-shell textarea {
+    min-height: 2.5rem;
+    height: 2.5rem;
+    border-color: #d4d4d8 !important;
+    border-radius: 0.5rem !important;
+    background-color: #ffffff !important;
+    color: #18181b !important;
+    font-size: 0.875rem !important;
+    padding: 0.5rem 0.75rem !important;
+}
+
+.dark .grc-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.dark .grc-modal-shell select,
+.dark .grc-modal-shell textarea {
+    border-color: rgb(255 255 255 / 10%) !important;
+    border-radius: 0.5rem !important;
+    background-color: rgb(255 255 255 / 10%) !important;
+    color: #d4d4d4 !important;
+    font-size: 0.875rem !important;
+    color-scheme: dark;
+    padding: 0.5rem 0.75rem !important;
+}
+
+.grc-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']):focus,
+.grc-modal-shell select:focus,
+.grc-modal-shell textarea:focus {
+    border-color: var(--color-accent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent) !important;
+    outline: none !important;
+}
+
+.grc-modal-shell button {
+    border-radius: 0.5rem;
+}
+
+/* Keep legacy Alpine modal actions visually identical to Flux buttons. */
+.grc-modal-shell button[class~="bg-sky-500"],
+.grc-modal-shell button[class~="bg-sky-600"] {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid rgb(0 0 0 / 10%) !important;
+    border-radius: 0.5rem !important;
+    background: #b91c1c !important;
+    color: #ffffff !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    padding: 0.5rem 1rem;
+    transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.grc-modal-shell button[class~="bg-sky-500"]:hover,
+.grc-modal-shell button[class~="bg-sky-600"]:hover {
+    background: #991b1b !important;
+}
+
+.dark .grc-modal-shell button[class~="bg-sky-500"],
+.dark .grc-modal-shell button[class~="bg-sky-600"] {
+    border-color: transparent !important;
+}
+
+.grc-modal-shell button[class~="bg-rose-600"],
+.grc-modal-shell button[class~="bg-red-600"] {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 0 !important;
+    border-radius: 0.5rem !important;
+    background: #ef4444 !important;
+    color: #ffffff !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    padding: 0.5rem 1rem;
+    transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.grc-modal-shell button[class~="bg-rose-600"]:hover,
+.grc-modal-shell button[class~="bg-red-600"]:hover {
+    background: #dc2626 !important;
+}
+
+.dark .grc-modal-shell button[class~="bg-rose-600"],
+.dark .grc-modal-shell button[class~="bg-red-600"] {
+    background: #dc2626 !important;
+}
+
+.grc-modal-shell button[class~="border-zinc-300"] {
+    display: inline-flex;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.5rem !important;
+    background: #ffffff !important;
+    color: #18181b !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    padding: 0.5rem 1rem;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.grc-modal-shell button[class~="border-zinc-300"]:hover {
+    background: #fafafa !important;
+}
+
+.dark .grc-modal-shell button[class~="border-zinc-300"] {
+    border-color: #52525b !important;
+    background: #3f3f46 !important;
+    color: #ffffff !important;
+}
+
+.dark .grc-modal-shell button[class~="border-zinc-300"]:hover {
+    background: #52525b !important;
+}
+
+.grc-modal-footer button[class~="border-zinc-300"] {
+    border-color: transparent !important;
+    background: transparent !important;
+}
+
+.grc-modal-footer button[class~="border-zinc-300"]:hover {
+    background: rgb(39 39 42 / 5%) !important;
+}
+
+.dark .grc-modal-footer button[class~="border-zinc-300"]:hover {
+    background: rgb(255 255 255 / 15%) !important;
+}
+
+[data-flux-modal] > dialog.grc-modal-shell {
+    min-width: min(20rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    border: 0 !important;
+    border-radius: 0.75rem !important;
+    padding: 1.5rem !important;
+}
+
+[data-flux-modal] > dialog.grc-modal-shell::backdrop {
+    background: rgb(0 0 0 / 42%) !important;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+/* Apply the reference card/table surface to existing scholarship markup. */
+[data-content-area] [data-flux-card] {
+    overflow: hidden;
+    border-color: var(--admin-border) !important;
+    border-radius: 0.75rem !important;
+    background: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+.light [data-content-area] [data-flux-card] {
+    border: 1px solid var(--admin-border) !important;
+    background: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+[data-content-area] section.rounded-2xl.border,
+[data-content-area] article.rounded-2xl.border {
+    border-color: var(--admin-border) !important;
+    border-radius: 0.75rem !important;
+    background: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+.light [data-content-area] section.rounded-2xl.border,
+.light [data-content-area] article.rounded-2xl.border {
+    border: 1px solid var(--admin-border) !important;
+    background: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+[data-content-area] section.rounded-2xl.border thead,
+[data-content-area] article.rounded-2xl.border thead {
+    background: var(--admin-surface-muted) !important;
+    color: var(--admin-text-muted) !important;
+}
+
+[data-content-area] section.rounded-2xl.border tbody tr,
+[data-content-area] article.rounded-2xl.border tbody tr {
+    border-color: var(--admin-border-subtle) !important;
+}
+
+[data-content-area] section.rounded-2xl.border tbody tr:hover,
+[data-content-area] article.rounded-2xl.border tbody tr:hover {
+    background: var(--admin-row-hover) !important;
+}
+
+[data-content-area] section.rounded-2xl.border table,
+[data-content-area] article.rounded-2xl.border table {
+    width: 100%;
+}
+
+[data-content-area] section.rounded-2xl.border table thead th,
+[data-content-area] article.rounded-2xl.border table thead th {
+    border-bottom: 1px solid var(--admin-border) !important;
+    padding: 0.85rem 0.95rem !important;
+    font-size: 0.68rem !important;
+    font-weight: 600 !important;
+    color: var(--admin-text-subtle) !important;
+    background: var(--admin-surface-muted) !important;
+    text-align: left;
+}
+
+[data-content-area] section.rounded-2xl.border table tbody td,
+[data-content-area] article.rounded-2xl.border table tbody td {
+    border-bottom: 1px solid var(--admin-border-subtle) !important;
+    padding: 0.95rem !important;
+    vertical-align: middle;
+    color: var(--admin-text-muted) !important;
+}
+
+[data-content-area] .admin-page h1 {
+    margin: 0 !important;
+    color: var(--admin-text) !important;
+    font-size: 1.35rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    letter-spacing: normal !important;
+}
+
+[data-content-area] .admin-page h1 + p {
+    margin-top: 0.25rem !important;
+    color: var(--admin-text-subtle) !important;
+    font-size: 0.8rem !important;
+}
+
+[data-content-area] .bg-sky-500,
+[data-content-area] .bg-sky-600,
+[data-content-area] [class~="bg-sky-500"] {
+    background-color: var(--color-accent) !important;
+}
+
+[data-content-area] .hover\:bg-sky-400:hover,
+[data-content-area] .hover\:bg-sky-500:hover,
+[data-content-area] [class~="hover:bg-sky-400"]:hover,
+[data-content-area] [class~="hover:bg-sky-500"]:hover {
+    background-color: var(--color-accent) !important;
+}
+
+[data-content-area] .text-sky-500,
+[data-content-area] .text-sky-600,
+[data-content-area] .text-sky-700,
+[data-content-area] [class~="text-sky-500"],
+[data-content-area] [class~="text-sky-600"],
+[data-content-area] [class~="text-sky-700"] {
+    color: var(--color-accent) !important;
+}
+
+[data-content-area] .border-sky-500,
+[data-content-area] .border-sky-600,
+[data-content-area] [class~="border-sky-500"],
+[data-content-area] [class~="border-sky-600"] {
+    border-color: var(--color-accent) !important;
+}
+
+@media (max-width: 640px) {
+    .grc-modal-backdrop {
+        padding: 0.75rem;
+    }
+
+    .grc-modal-shell,
+    [data-flux-modal] > dialog.grc-modal-shell {
+        max-height: calc(100dvh - 1.5rem);
+    }
+
 }
 
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* GRC Queue canonical surface and interaction pass. Keep this final so the
+ * existing Flux/Tailwind component styles inherit one coherent visual system. */
+:root,
+.light {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-accent: #AB0A0A;
+    --color-accent-content: #AB0A0A;
+    --color-accent-foreground: #ffffff;
+    --admin-main-bg: #e8e8e8;
+    --admin-surface: #ffffff;
+    --admin-surface-muted: #fafaf9;
+    --admin-surface-elevated: #ffffff;
+    --admin-border: #e5e7eb;
+    --admin-border-subtle: #eef0f2;
+    --admin-text: #18181b;
+    --admin-text-muted: #52525b;
+    --admin-text-subtle: #5f6368;
+    --admin-link: #ab0a0a;
+    --admin-link-hover: #8a0707;
+    --admin-row-hover: #f4f4f5;
+    --admin-row-highlight: rgb(171 10 10 / 0.08);
+    --admin-progress-track: #e4e4e7;
+    --admin-queue-item-bg: #f4f4f5;
+    --admin-action-bg: #ffffff;
+    --admin-action-hover: #f4f4f5;
+    --admin-btn-border: #e5e7eb;
+    --admin-btn-text: #18181b;
+    --admin-btn-hover-bg: #f4f4f5;
+    --ease-premium: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+    --color-accent: #B91C1C;
+    --color-accent-content: #F87171;
+    --color-accent-foreground: #ffffff;
+    --admin-main-bg: #0a0a0a;
+    --admin-surface: #171717;
+    --admin-surface-muted: #232323;
+    --admin-surface-elevated: #1f1f1f;
+    --admin-border: rgba(255, 255, 255, 0.10);
+    --admin-border-subtle: #2f2f35;
+    --admin-text: #fafafa;
+    --admin-text-muted: #c4c4c8;
+    --admin-text-subtle: #a1a1aa;
+    --admin-link: #f07878;
+    --admin-link-hover: #fca5a5;
+    --admin-row-hover: #232323;
+    --admin-row-highlight: rgb(212 52 52 / 0.15);
+    --admin-progress-track: #3f3f46;
+    --admin-queue-item-bg: #232323;
+    --admin-action-bg: #2a1518;
+    --admin-action-hover: #3f2228;
+    --admin-btn-border: #5a353d;
+    --admin-btn-text: #fafafa;
+    --admin-btn-hover-bg: #2a1518;
+}
+
+html.light body,
+html.light [data-content-area],
+html.light [data-flux-main] {
+    background-color: #e8e8e8 !important;
+}
+
+html.dark body,
+html.dark [data-content-area],
+html.dark [data-flux-main] {
+    background-color: #0a0a0a !important;
+}
+
+[data-shell="admin"],
+ui-sidebar[data-flux-sidebar] {
+    background: #fafafa !important;
+    border-color: var(--admin-border) !important;
+}
+
+.dark [data-shell="admin"],
+.dark ui-sidebar[data-flux-sidebar] {
+    background: #171717 !important;
+}
+
+.light .admin-card,
+.light .dash-card,
+.light .admin-stat {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+    box-shadow: 0 1px 2px rgb(24 24 27 / 0.04) !important;
+}
+
+.dark .admin-card,
+.dark .dash-card,
+.dark .admin-stat {
+    background: #171717 !important;
+    border-color: rgba(255, 255, 255, 0.10) !important;
+    box-shadow: none !important;
+}
+
+.admin-page,
+.dash {
+    font-size: 13px;
+    color: var(--admin-text-muted);
+}
+
+.admin-title,
+.dash-title {
+    color: var(--admin-text);
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+.admin-subtitle,
+.dash-subtitle {
+    color: var(--admin-text-subtle);
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
+    text-wrap: pretty;
+}
+
+:where(h1, h2, h3, h4) {
+    text-wrap: balance;
+}
+
+:where(p) {
+    text-wrap: pretty;
+}
+
+.light .neu-dept-card,
+.light .neu-kiosk-card {
+    border: 1px solid var(--kiosk-border) !important;
+    box-shadow: 0 18px 40px -28px rgba(70, 45, 55, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+.light .neu-kiosk-card {
+    background: var(--kiosk-surface-raised) !important;
+}
+
+.dark .neu-dept-card,
+.dark .neu-kiosk-card {
+    border-color: rgba(255, 255, 255, 0.10) !important;
+    box-shadow: 0 18px 42px -30px rgba(0, 0, 0, 0.82) !important;
+}
+
+.dark .kiosk-service-card:hover:not(:disabled) {
+    box-shadow: 0 22px 48px -30px var(--dept-glow), 0 0 0 1px var(--dept-accent) !important;
+}
+
+.queue-list-row {
+    min-height: 3.25rem;
+    border: 1px solid var(--admin-border-subtle);
+    border-radius: 0.6rem;
+    background: var(--admin-surface-muted);
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.queue-list-row:hover {
+    border-color: var(--admin-border);
+    background: var(--admin-row-hover);
+}
+
+.queue-list-action {
+    min-height: 2.25rem;
+    min-width: 2.25rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 0.5rem;
+    color: var(--admin-link);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.queue-list-action:hover {
+    background: var(--admin-action-hover);
+}
+
+:is(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid var(--color-accent) !important;
+    outline-offset: 2px !important;
+}
+
+@media (pointer: coarse) {
+    :is(button, a, input, select, textarea, [role="button"], [data-flux-button], [data-flux-sidebar-item]) {
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .kiosk-reveal,
+    .kiosk-reveal-scale,
+    .poll-new,
+    .poll-removed {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
+
+html,
+body,
+button,
+input,
+select,
+optgroup,
+textarea {
+    font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+.admin-page .admin-table-panel [data-flux-table] {
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.admin-table-panel [data-flux-columns] th[data-col='academic-term-added'],
+.admin-table-panel [data-flux-cell][data-col='academic-term-added'] {
+    width: 220px;
+    min-width: 220px;
+}
+
+/* Keep every table action control on the same left edge and vertical baseline. */
+.admin-table-panel [data-flux-columns] th:last-child,
+.admin-table-panel [data-flux-cell]:last-child,
+.admin-table-panel [data-flux-cell][data-col='actions'] {
+    text-align: left !important;
+}
+
+.admin-table-panel [data-flux-cell] > [data-flux-dropdown] {
+    display: inline-flex !important;
+    align-items: center;
+    vertical-align: middle;
+}
+
+.admin-table-panel [data-flux-cell] > [data-flux-dropdown] > [data-flux-button] {
+    margin: 0 !important;
+}
+
+/* Shared modal contract: compact queueing width, focused backdrop, and 12px corners. */
+.grc-modal-backdrop {
+    background: rgb(0 0 0 / 55%) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+}
+
+[data-flux-modal] > dialog::backdrop {
+    background: rgb(0 0 0 / 55%) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+}
+
+.grc-modal-shell,
+[data-flux-modal] > dialog.grc-modal-shell {
+    border-radius: 12px !important;
+}
+
+.grc-modal-shell:is(.max-w-2xl, .max-w-3xl, .max-w-4xl, .max-w-5xl, .max-w-6xl),
+.grc-modal-frame:is(.max-w-2xl, .max-w-3xl, .max-w-4xl, .max-w-5xl, .max-w-6xl) > .grc-modal-shell,
+[data-flux-modal] > dialog.grc-modal-shell:is(
+    [class~='max-w-2xl'],
+    [class~='max-w-3xl'],
+    [class~='max-w-4xl'],
+    [class~='max-w-5xl'],
+    [class~='max-w-6xl'],
+    [class~='sm:max-w-3xl'],
+    [class~='sm:max-w-4xl'],
+    [class~='sm:max-w-5xl'],
+    [class~='sm:max-w-6xl']
+) {
+    max-width: 36rem !important;
+}
+
+.grc-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.grc-modal-shell select,
+.grc-modal-shell textarea,
+.grc-modal-shell button,
+[data-flux-modal] > dialog.grc-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+[data-flux-modal] > dialog.grc-modal-shell select,
+[data-flux-modal] > dialog.grc-modal-shell textarea,
+[data-flux-modal] > dialog.grc-modal-shell button {
+    border-radius: 12px !important;
+}
+
+.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) svg,
+[data-flux-modal] > dialog.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) svg {
+    display: none !important;
+}
+
+.grc-modal-shell label:not(:has(.text-rose-500)):has(+ input[required])::after,
+.grc-modal-shell label:not(:has(.text-rose-500)):has(+ select[required])::after,
+.grc-modal-shell label:not(:has(.text-rose-500)):has(+ textarea[required])::after,
+.grc-modal-shell [data-flux-field]:has([required]) > [data-flux-label]:not(:has(.text-rose-500))::after {
+    color: #ef4444;
+    content: ' *';
+    font-weight: 700;
+}
+
+.grc-modal-shell [data-flux-input] input[type='password'][data-flux-control] {
+    padding-block: 0.5rem !important;
+    padding-inline-end: 2.5rem !important;
+    padding-inline-start: 0.75rem !important;
+}
+
+.dark .grc-modal-shell [data-flux-input] input[type='password'][data-flux-control] {
+    padding-block: 0.5rem !important;
+    padding-inline-end: 2.5rem !important;
+    padding-inline-start: 0.75rem !important;
+}
+
+@supports (backdrop-filter: blur(0)) {
+    .grc-modal-backdrop,
+    [data-flux-modal] > dialog::backdrop {
+        backdrop-filter: var(--grc-modal-backdrop-filter, blur(8px)) !important;
+    }
+}

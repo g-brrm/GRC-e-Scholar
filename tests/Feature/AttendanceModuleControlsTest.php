@@ -60,6 +60,26 @@ test('attendance logs date range shortcuts and clear filters work', function () 
         ->assertSet('toDate', '');
 });
 
+test('attendance logs identify attendance owners as student ids', function (): void {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceLogs::class)
+        ->assertSee('Student ID')
+        ->assertDontSee('Employee ID');
+
+    $printView = file_get_contents(resource_path('views/exports/attendance-logs-print.blade.php'));
+    $attendanceLogsClass = file_get_contents(app_path('Livewire/AttendanceLogs.php'));
+
+    expect($printView)
+        ->toContain('<th>Student ID</th>')
+        ->not->toContain('<th>Employee ID</th>');
+
+    expect($attendanceLogsClass)
+        ->toContain("'Student ID'")
+        ->not->toContain("'User Code'");
+});
+
 test('attendance logs auto-corrects invalid custom date range', function () {
     $superAdmin = createAttendanceModuleSuperAdmin();
 

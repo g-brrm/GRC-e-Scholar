@@ -1,299 +1,213 @@
-﻿@php
-        $chartWidth = 980;
-        $chartHeight = 300;
-        $paddingLeft = 24;
-        $paddingRight = 12;
-        $paddingTop = 14;
-        $paddingBottom = 30;
-        $plotWidth = $chartWidth - $paddingLeft - $paddingRight;
-        $plotHeight = $chartHeight - $paddingTop - $paddingBottom;
-        $pointCount = max(count($trendLabels) - 1, 1);
+@php
+    $stats = [
+        ['label' => 'Total Users', 'value' => $totalUsers, 'caption' => 'All registered accounts', 'accent' => '#3b82f6', 'badge' => 'Scope', 'badgeClass' => 'dash-badge-maroon'],
+        ['label' => 'Active Users', 'value' => $activeUsers, 'caption' => 'Accounts that can log in', 'accent' => '#10b981', 'badge' => 'Healthy', 'badgeClass' => 'dash-badge-green'],
+        ['label' => 'Inactive Users', 'value' => $inactiveUsers, 'caption' => 'Accounts currently disabled', 'accent' => '#ef4444', 'badge' => 'Review', 'badgeClass' => 'dash-badge-red'],
+        ['label' => "Today's Attendance Logs", 'value' => $todayAttendanceLogs, 'caption' => 'Recorded entries today', 'accent' => '#AB0A0A', 'badge' => 'Today', 'badgeClass' => 'dash-badge-maroon'],
+    ];
 
-        $plotPoint = static function (int $index, int $value) use ($paddingLeft, $paddingTop, $plotWidth, $plotHeight, $pointCount, $maxSeriesValue): string {
-            $x = $paddingLeft + (($plotWidth / $pointCount) * $index);
-            $y = $paddingTop + $plotHeight - (($value / $maxSeriesValue) * $plotHeight);
+    $overviewRows = [
+        ['name' => 'Active Users', 'percent' => $totalUsers > 0 ? (int) round(($activeUsers / $totalUsers) * 100) : 0, 'iconBg' => '#3b82f61a', 'iconColor' => '#60a5fa', 'bar' => '#3b82f6'],
+        ['name' => 'Attendance Logs', 'percent' => $totalUsers > 0 ? min(100, $todayAttendanceLogs * 10) : 0, 'iconBg' => '#10b9811a', 'iconColor' => '#34d399', 'bar' => '#10b981'],
+        ['name' => 'Completed Logs', 'percent' => $totalLogsSeries !== [] && max($totalLogsSeries) > 0 ? (int) round((max($completedLogsSeries) / max($totalLogsSeries)) * 100) : 0, 'iconBg' => '#8b5cf61a', 'iconColor' => '#a78bfa', 'bar' => '#8b5cf6'],
+    ];
 
-            return number_format($x, 2, '.', '').','.number_format($y, 2, '.', '');
-        };
-
-        $totalPolylinePoints = collect($totalLogsSeries)
-            ->map(fn (int $value, int $index): string => $plotPoint($index, $value))
-            ->implode(' ');
-
-        $completedPolylinePoints = collect($completedLogsSeries)
-            ->map(fn (int $value, int $index): string => $plotPoint($index, $value))
-            ->implode(' ');
+    $activityValues = array_slice($totalLogsSeries, -7);
+    $activityMax = max(1, ...$activityValues);
+    $activityLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $activityBars = collect($activityLabels)->values()->map(fn (string $day, int $index): array => [
+        'day' => $day,
+        'height' => max(8, min(88, (int) round((($activityValues[$index] ?? 0) / $activityMax) * 88))),
+    ])->all();
 @endphp
 
-<div class="space-y-6" wire:poll.visible.60s="refreshDashboardData">
-    <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Dashboard</h1>
+<div class="dash" data-dashboard-shell="admin" wire:poll.visible.60s="refreshDashboardData">
+    <header class="dash-header">
+        <div>
+            <flux:heading level="1" size="xl" class="dash-title">Attendance Overview</flux:heading>
+            <flux:subheading class="dash-subtitle">A live view of users, attendance activity, and the selected academic term.</flux:subheading>
+        </div>
 
-        <div class="max-w-sm space-y-2">
-            <label class="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">Academic Year & Semester</label>
-            <details class="group relative">
-                <summary class="group flex h-10 w-full list-none items-center justify-between rounded-xl border border-zinc-300 bg-white px-3 text-left shadow-sm transition hover:border-zinc-400 focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600">
-                    <span class="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                        {{ $selectedTermLabel }}
-                    </span>
-                    <span class="ml-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500/70 transition group-hover:text-zinc-700 dark:text-zinc-400/70 dark:group-hover:text-zinc-200">
-                        <svg aria-hidden="true" class="h-4 w-4 transition-transform duration-150 group-open:rotate-180" viewBox="0 0 20 20" fill="none">
-                            <path d="M6 8l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </span>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <span class="dash-freshness" aria-live="polite"><span class="dash-freshness-dot"></span>Live dashboard</span>
+
+            <details class="group relative w-56">
+                <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
+                    <span class="truncate">{{ $selectedTermLabel }}</span>
+                    <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
                 </summary>
 
-                <div class="absolute z-20 mt-2 w-full rounded-xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900" role="listbox">
-                    <button
-                        type="button"
-                        wire:click="$set('termScope', 'active')"
-                        class="term-option term-option-primary"
-                        data-selected="{{ $termScope === 'active' ? 'true' : 'false' }}"
-                    >
-                        <span class="inline-flex items-center gap-2">
-                            <svg class="h-4 w-4 shrink-0 text-emerald-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.78-9.72a.75.75 0 0 0-1.06-1.06L9.25 10.69 7.78 9.22a.75.75 0 0 0-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l4-4Z" clip-rule="evenodd" />
-                            </svg>
-                            <span>Current Active Term</span>
-                        </span>
+                <div class="absolute right-0 z-30 mt-2 w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-1 shadow-xl" role="listbox">
+                    <button type="button" wire:click="$set('termScope', 'active')" class="term-option term-option-primary" data-selected="{{ $termScope === 'active' ? 'true' : 'false' }}">
+                        <span class="inline-flex items-center gap-2"><flux:icon.check-circle class="size-4 text-emerald-500" />Current Active Term</span>
                     </button>
-
-                    <button
-                        type="button"
-                        wire:click="$set('termScope', 'all')"
-                        class="term-option term-option-muted mt-1"
-                        data-selected="{{ $termScope === 'all' ? 'true' : 'false' }}"
-                    >
-                        <span class="inline-flex items-center gap-2">
-                            <svg class="h-4 w-4 shrink-0 text-zinc-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path d="M3 4.75A1.75 1.75 0 0 1 4.75 3h10.5A1.75 1.75 0 0 1 17 4.75v2.5A1.75 1.75 0 0 1 15.25 9H4.75A1.75 1.75 0 0 1 3 7.25v-2.5ZM3 12.75A1.75 1.75 0 0 1 4.75 11h10.5A1.75 1.75 0 0 1 17 12.75v2.5A1.75 1.75 0 0 1 15.25 17H4.75A1.75 1.75 0 0 1 3 15.25v-2.5Z" />
-                            </svg>
-                            <span>Show All Academic Terms</span>
-                        </span>
+                    <button type="button" wire:click="$set('termScope', 'all')" class="term-option term-option-muted mt-1" data-selected="{{ $termScope === 'all' ? 'true' : 'false' }}">
+                        <span class="inline-flex items-center gap-2"><flux:icon.squares-2x2 class="size-4 text-[var(--admin-text-subtle)]" />Show All Academic Terms</span>
                     </button>
 
                     @foreach ($academicTerms as $term)
-                        <button
-                            type="button"
-                            wire:click="$set('termScope', 'term:{{ $term['id'] }}')"
-                            class="term-option term-option-primary mt-1"
-                            data-selected="{{ $termScope === 'term:'.$term['id'] ? 'true' : 'false' }}"
-                            wire:key="term-option-{{ $term['id'] }}"
-                        >
-                            <span class="inline-flex items-center gap-2">
-                                <svg class="h-4 w-4 shrink-0 text-sky-400" style="width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; display: inline-block;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.75 3a.75.75 0 0 1 .75.75V5h7V3.75a.75.75 0 0 1 1.5 0V5h.25A2.25 2.25 0 0 1 18 7.25v8.5A2.25 2.25 0 0 1 15.75 18h-11.5A2.25 2.25 0 0 1 2 15.75v-8.5A2.25 2.25 0 0 1 4.25 5h.25V3.75A.75.75 0 0 1 5.75 3ZM3.5 9.5v6.25c0 .414.336.75.75.75h11.5a.75.75 0 0 0 .75-.75V9.5h-13Z" clip-rule="evenodd" />
-                                </svg>
-                                <span>{{ $term['label'] }}</span>
+                        <button type="button" wire:click="$set('termScope', 'term:{{ $term['id'] }}')" class="term-option term-option-primary mt-1" data-selected="{{ $termScope === 'term:'.$term['id'] ? 'true' : 'false' }}" wire:key="term-option-{{ $term['id'] }}">
+                            <span class="flex items-center gap-2">
+                                <flux:icon.calendar-days class="size-4 shrink-0 text-sky-500" />
+                                <span class="truncate">{{ $term['label'] }}</span>
                                 @if ($term['is_active'])
-                                    <span class="ml-auto rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Active</span>
+                                    <flux:badge class="grc-tag dash-badge dash-badge-green ml-auto" size="sm">Active</flux:badge>
                                 @endif
                             </span>
                         </button>
                     @endforeach
                 </div>
             </details>
+
+            <flux:button variant="primary" icon="clipboard-document-list" :href="route('attendance-logs')" wire:navigate>View attendance logs</flux:button>
         </div>
+    </header>
 
-        <h2 class="text-2xl font-bold text-zinc-900 dark:text-white">Dashboard Overview</h2>
+    <flux:separator variant="subtle" />
 
-        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Total Users</p>
-                <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $totalUsers }}</p>
-                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-sky-500">
-                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M8.75 17.5s-1.25 0-1.25-1.25 1.25-5 6.25-5 6.25 3.75 6.25 5-1.25 1.25-1.25 1.25zm5-7.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5m-7.23 7.5A2.8 2.8 0 0 1 6.25 16.25c0-1.694.85-3.438 2.42-4.65A7.9 7.9 0 0 0 6.25 11.25c-5 0-6.25 3.75-6.25 5S1.25 17.5 1.25 17.5zM5.625 10a3.125 3.125 0 1 0 0-6.25 3.125 3.125 0 0 0 0 6.25"/>
-                    </svg>
-                    <span class="leading-none">All registered accounts</span>
-                </p>
-            </article>
-
-            <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Active Users</p>
-                <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $activeUsers }}</p>
-                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-emerald-500">
-                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M20 10A10 10 0 1 1 0 10a10 10 0 0 1 20 0m-4.96-3.79a.94.94 0 0 0-1.35.028L9.346 11.77 6.73 9.153a.94.94 0 0 0-1.326 1.327l3.307 3.307a.94.94 0 0 0 1.348-.025l4.99-6.238a.94.94 0 0 0-.01-1.314z"/>
-                    </svg>
-                    <span class="leading-none">Accounts that can log in</span>
-                </p>
-            </article>
-
-            <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Inactive Users</p>
-                <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $inactiveUsers }}</p>
-                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-rose-500">
-                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M18.75 10a8.72 8.72 0 0 0-2.137-5.73L4.27 16.614A8.75 8.75 0 0 0 18.75 10M3.387 15.73 15.73 3.387A8.75 8.75 0 0 0 3.387 15.73ZM20 10A10 10 0 1 1 0 10a10 10 0 0 1 20 0"/>
-                    </svg>
-                    <span class="leading-none">Accounts currently disabled</span>
-                </p>
-            </article>
-
-            <article class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Today's Attendance Logs</p>
-                <p class="mt-2 text-4xl font-bold text-zinc-900 dark:text-white">{{ $todayAttendanceLogs }}</p>
-                <p class="mt-4 inline-flex items-center gap-2 text-sm font-medium leading-none text-blue-500">
-                    <svg class="h-4 w-4 shrink-0 translate-y-[0.5px]" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                        <path d="M20 10A10 10 0 1 1 0 10a10 10 0 0 1 20 0M10 4.375a.625.625 0 0 0-1.25 0v6.875c0 .223.119.43.315.542l4.375 2.5a.625.625 0 0 0 .62-1.086L10 10.887z"/>
-                    </svg>
-                    <span class="leading-none">Recorded time-in/time-out entries today</span>
-                </p>
-            </article>
-        </div>
-
-        <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-            <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-                <h3 class="text-sm font-semibold text-zinc-800 dark:text-zinc-100">Attendance Trend (Last 14 Days)</h3>
-            </header>
-            <div class="p-5">
-                <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950">
-                    <svg
-                        class="min-w-[980px]"
-                        viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}"
-                        role="img"
-                        aria-label="Attendance trend chart"
-                    >
-                        <line
-                            x1="{{ $paddingLeft }}"
-                            y1="{{ $paddingTop }}"
-                            x2="{{ $chartWidth - $paddingRight }}"
-                            y2="{{ $paddingTop }}"
-                            stroke="rgba(113, 113, 122, 0.35)"
-                            stroke-width="1"
-                        />
-
-                        <line
-                            x1="{{ $paddingLeft }}"
-                            y1="{{ $paddingTop + $plotHeight }}"
-                            x2="{{ $chartWidth - $paddingRight }}"
-                            y2="{{ $paddingTop + $plotHeight }}"
-                            stroke="rgba(113, 113, 122, 0.35)"
-                            stroke-width="1"
-                        />
-
-                        <polyline
-                            points="{{ $totalPolylinePoints }}"
-                            fill="none"
-                            stroke="#3b82f6"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        />
-
-                        <polyline
-                            points="{{ $completedPolylinePoints }}"
-                            fill="none"
-                            stroke="#10b981"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        />
-
-                        @foreach ($totalLogsSeries as $index => $value)
-                            @php
-                                [$cx, $cy] = explode(',', $plotPoint($index, (int) $value));
-                            @endphp
-                            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="2.4" fill="#3b82f6" wire:key="total-point-{{ $index }}" />
-                        @endforeach
-
-                        @foreach ($completedLogsSeries as $index => $value)
-                            @php
-                                [$cx, $cy] = explode(',', $plotPoint($index, (int) $value));
-                            @endphp
-                            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="2.1" fill="#10b981" wire:key="completed-point-{{ $index }}" />
-                        @endforeach
-
-                        @foreach ($trendLabels as $index => $label)
-                            @php
-                                [$labelX] = explode(',', $plotPoint($index, 0));
-                            @endphp
-                            <text
-                                x="{{ $labelX }}"
-                                y="{{ $chartHeight - 8 }}"
-                                text-anchor="middle"
-                                font-size="11"
-                                fill="#71717a"
-                                wire:key="trend-label-{{ $index }}"
-                            >
-                                {{ $label }}
-                            </text>
-                        @endforeach
-                    </svg>
+    <div class="dash-stats">
+        @foreach ($stats as $stat)
+            <flux:card class="dash-stat !p-0" wire:key="dashboard-stat-{{ $stat['label'] }}">
+                <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
+                <div class="dash-stat-body">
+                    <div>
+                        <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
+                        <div class="dash-stat-label">{{ $stat['label'] }}</div>
+                        <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+                    </div>
+                    <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
                 </div>
-                <div class="mt-3 flex items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
-                    <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded bg-blue-500"></span>Total Logs</span>
-                    <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded bg-emerald-500"></span>Completed (With Time Out)</span>
+            </flux:card>
+        @endforeach
+    </div>
+
+    <div class="dash-mid">
+        <section class="dash-card">
+            <div class="dash-card-head">
+                <div>
+                    <h2 class="dash-card-title">System Overview</h2>
+                    <p class="admin-user-meta">Current attendance activity and account readiness</p>
                 </div>
+                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+            </div>
+
+            @foreach ($overviewRows as $row)
+                <div class="dash-dept">
+                    <div class="dash-dept-icon" style="background: {{ $row['iconBg'] }}; color: {{ $row['iconColor'] }}">
+                        <flux:icon name="chart-bar" class="size-4" />
+                    </div>
+                    <div class="dash-dept-main">
+                        <div class="dash-dept-row">
+                            <span class="dash-dept-name">{{ $row['name'] }}</span>
+                            <span class="dash-dept-pct">{{ $row['percent'] }}%</span>
+                        </div>
+                        <div class="dash-progress-track">
+                            <div class="dash-progress-fill" style="width: {{ $row['percent'] }}%; background: {{ $row['bar'] }}"></div>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+
+            <div class="dash-queue-wrap">
+                <h3 class="dash-queue-title">Recent Activity</h3>
+                @forelse ($recentActivities as $activity)
+                    <div class="dash-queue-item">
+                        <div class="admin-user-cell">
+                            <span class="size-2 shrink-0 rounded-full" style="background: {{ $activity['status_tone'] === 'success' ? '#10b981' : '#dc2626' }}"></span>
+                            <div>
+                                <div class="admin-user-name" style="font-size:0.72rem;">{{ $activity['user'] }}</div>
+                                <div class="admin-user-meta">{{ $activity['status'] }} · {{ $activity['attendance_date'] }}</div>
+                            </div>
+                        </div>
+                        <span class="dash-badge {{ $activity['status_tone'] === 'success' ? 'dash-badge-green' : 'dash-badge-red' }}">{{ $activity['status_tone'] === 'success' ? 'online' : 'review' }}</span>
+                    </div>
+                @empty
+                    <div class="dash-queue-item"><span class="admin-user-meta">No attendance activity yet.</span></div>
+                @endforelse
             </div>
         </section>
 
-        <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-            <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-                <h3 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Recent Activities</h3>
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">Latest attendance records in the system</p>
-            </header>
+        <div class="dash-right">
+            <section class="dash-card dash-pad">
+                <div class="dash-card-head dash-card-head-compact">
+                    <h2 class="dash-card-title">Today's Activity</h2>
+                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+                </div>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Weekly Attendance · {{ $selectedTermLabel }}</p>
 
-            <div class="overflow-x-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
-                        <tr>
-                            <th class="px-4 py-3 text-left">Recorded</th>
-                            <th class="px-4 py-3 text-left">User</th>
-                            <th class="px-4 py-3 text-left">Attendance Date</th>
-                            <th class="px-4 py-3 text-left">Status</th>
-                            <th class="px-4 py-3 text-left">Method</th>
-                            <th class="px-4 py-3 text-left">Recorded By</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                        @forelse ($recentActivities as $activity)
-                            <tr wire:key="activity-{{ $activity['id'] }}">
-                                <td class="px-4 py-3">{{ $activity['recorded'] }}</td>
-                                <td class="px-4 py-3">{{ $activity['user'] }}</td>
-                                <td class="px-4 py-3">{{ $activity['attendance_date'] }}</td>
-                                <td class="px-4 py-3">
-                                    @php
-                                        $toneClasses = match ($activity['status_tone']) {
-                                            'danger' => 'text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300',
-                                            'success' => 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300',
-                                            default => 'text-blue-700 bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300',
-                                        };
-                                    @endphp
-                                    <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold leading-none {{ $toneClasses }}">
-                                        @if ($activity['status_tone'] === 'danger')
-                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
-                                            </svg>
-                                        @elseif ($activity['status_tone'] === 'success')
-                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M7 11.2l4.2-4.2a.5.5 0 0 0-.7-.7L7 9.8 5.5 8.3a.5.5 0 0 0-.7.7z" />
-                                            </svg>
-                                        @else
-                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4.5a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 8 4.5m0 6.75a.875.875 0 1 0 0 1.75.875.875 0 0 0 0-1.75" />
-                                            </svg>
-                                        @endif
-                                        {{ $activity['status'] }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <span class="rounded bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                                        {{ $activity['method'] }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3">{{ $activity['recorded_by'] }}</td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                                    {{ $hasAttendanceLogs ? 'No attendance logs found for the selected term filter.' : 'Attendance logs table not found yet. Run the attendance module migrations first.' }}
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                <div class="dash-chart-wrap" role="img" aria-label="Attendance trend chart">
+                    @foreach ($activityBars as $bar)
+                        <div wire:key="attendance-bar-{{ $bar['day'] }}" style="display:flex;flex:1;flex-direction:column;align-items:center;">
+                            <div class="dash-chart-bar" style="height: {{ $bar['height'] }}px"></div>
+                            <span class="dash-chart-label">{{ $bar['day'] }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section class="dash-card dash-pad">
+                <div class="dash-card-head dash-card-head-compact">
+                    <h2 class="dash-card-title">Quick Actions</h2>
+                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Ready</span>
+                </div>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Frequently used administrator tasks</p>
+                <div class="dash-actions">
+                    <a href="{{ route('attendance-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review attendance</span></a>
+                    <a href="{{ route('academic-year-semester') }}" class="dash-action-btn" wire:navigate><flux:icon.calendar-days class="size-4" /><span>Manage terms</span></a>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <flux:card class="dash-card admin-table-panel !p-0">
+        <header class="dash-card-head">
+            <div>
+                <flux:heading level="2" size="lg" class="dash-card-title">Recent Activities</flux:heading>
+                <flux:subheading size="sm" class="admin-user-meta">Latest attendance records in the system</flux:subheading>
             </div>
-        </section>
+            <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+        </header>
+
+        <div class="overflow-x-auto">
+            <flux:table class="min-w-[760px] text-sm">
+                <flux:table.columns>
+                    <flux:table.column>Recorded</flux:table.column>
+                    <flux:table.column>User</flux:table.column>
+                    <flux:table.column>Attendance Date</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
+                    <flux:table.column>Method</flux:table.column>
+                    <flux:table.column>Recorded By</flux:table.column>
+                </flux:table.columns>
+                <flux:table.rows>
+                    @forelse ($recentActivities as $activity)
+                        @php
+                            $badgeClass = match ($activity['status_tone']) {
+                                'danger' => 'dash-badge-red',
+                                'success' => 'dash-badge-green',
+                                default => 'dash-badge-maroon',
+                            };
+                        @endphp
+                        <flux:table.row wire:key="activity-{{ $activity['id'] }}">
+                            <flux:table.cell>{{ $activity['recorded'] }}</flux:table.cell>
+                            <flux:table.cell><span class="admin-user-name">{{ $activity['user'] }}</span></flux:table.cell>
+                            <flux:table.cell>{{ $activity['attendance_date'] }}</flux:table.cell>
+                            <flux:table.cell><flux:badge class="grc-tag dash-badge {{ $badgeClass }}" size="sm">{{ $activity['status'] }}</flux:badge></flux:table.cell>
+                            <flux:table.cell><flux:badge class="grc-tag dash-badge dash-badge-amber" size="sm">{{ $activity['method'] }}</flux:badge></flux:table.cell>
+                            <flux:table.cell>{{ $activity['recorded_by'] }}</flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="6" class="py-0">
+                                <x-attendance-empty-state
+                                    icon="clipboard-document-list"
+                                    :title="$hasAttendanceLogs ? 'No attendance logs found for the selected term filter.' : 'Attendance logs table not found yet.'"
+                                    :description="$hasAttendanceLogs ? 'Try changing the selected term filter.' : 'Run the attendance module migrations first.'"
+                                />
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </div>
+    </flux:card>
 </div>
-

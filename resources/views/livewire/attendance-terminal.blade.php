@@ -1,49 +1,49 @@
 @once
     <style>
         .attendance-terminal-page {
-            --terminal-background: #f8fafc;
-            --terminal-card: #ffffff;
-            --terminal-card-secondary: #f9fafb;
-            --terminal-border: #e5e7eb;
-            --terminal-text: #0f172a;
-            --terminal-muted: #64748b;
-            --terminal-primary: #0ea5e9;
-            --terminal-primary-hover: #0284c7;
+            --terminal-background: var(--kiosk-surface-sunken);
+            --terminal-card: var(--kiosk-surface);
+            --terminal-card-secondary: var(--kiosk-surface-muted);
+            --terminal-border: var(--kiosk-border);
+            --terminal-text: var(--kiosk-text);
+            --terminal-muted: var(--kiosk-text-muted);
+            --terminal-primary: var(--kiosk-accent);
+            --terminal-primary-hover: var(--kiosk-accent-hover);
             --terminal-success: #10b981;
             --terminal-danger: #ef4444;
             --terminal-warning-bg: #fef2f2;
             --terminal-warning-border: #fecaca;
             --terminal-warning-text: #dc2626;
-            --terminal-surface: #f8fafc;
-            --terminal-table-head: #f8fafc;
-            --terminal-row-hover: #f8fafc;
-            --terminal-clock-pill-bg: #dbeafe;
-            --terminal-clock-pill-text: #2563eb;
-            --terminal-shadow-card: 0 8px 24px rgba(15, 23, 42, 0.05);
-            --terminal-shadow-main: 0 8px 28px rgba(15, 23, 42, 0.06);
+            --terminal-surface: var(--kiosk-surface-muted);
+            --terminal-table-head: var(--kiosk-surface-muted);
+            --terminal-row-hover: var(--kiosk-surface-raised);
+            --terminal-clock-pill-bg: var(--kiosk-accent-dim);
+            --terminal-clock-pill-text: var(--kiosk-accent);
+            --terminal-shadow-card: var(--kiosk-shadow);
+            --terminal-shadow-main: var(--kiosk-shadow);
         }
 
         .dark .attendance-terminal-page {
-            --terminal-background: #242424;
-            --terminal-card: #171717;
-            --terminal-card-secondary: #0f0f0f;
-            --terminal-border: #3f3f46;
-            --terminal-text: #f8fafc;
-            --terminal-muted: #a1a1aa;
-            --terminal-primary: #0ea5e9;
-            --terminal-primary-hover: #0284c7;
+            --terminal-background: var(--kiosk-surface-sunken);
+            --terminal-card: var(--kiosk-surface);
+            --terminal-card-secondary: var(--kiosk-surface-muted);
+            --terminal-border: var(--kiosk-border);
+            --terminal-text: var(--kiosk-text);
+            --terminal-muted: var(--kiosk-text-muted);
+            --terminal-primary: var(--kiosk-accent);
+            --terminal-primary-hover: var(--kiosk-accent-hover);
             --terminal-success: #22c55e;
             --terminal-danger: #f43f5e;
             --terminal-warning-bg: rgba(127, 29, 29, 0.22);
             --terminal-warning-border: rgba(248, 113, 113, 0.35);
             --terminal-warning-text: #fca5a5;
-            --terminal-surface: #0f0f0f;
-            --terminal-table-head: #111111;
-            --terminal-row-hover: #1f2937;
-            --terminal-clock-pill-bg: rgba(37, 99, 235, 0.2);
-            --terminal-clock-pill-text: #60a5fa;
-            --terminal-shadow-card: 0 8px 20px rgba(0, 0, 0, 0.2);
-            --terminal-shadow-main: 0 8px 28px rgba(0, 0, 0, 0.2);
+            --terminal-surface: var(--kiosk-surface-muted);
+            --terminal-table-head: var(--kiosk-surface-muted);
+            --terminal-row-hover: var(--kiosk-surface-raised);
+            --terminal-clock-pill-bg: var(--kiosk-accent-dim);
+            --terminal-clock-pill-text: var(--kiosk-accent);
+            --terminal-shadow-card: var(--kiosk-shadow);
+            --terminal-shadow-main: var(--kiosk-shadow);
         }
 
         #attendance-qr-reader {
@@ -74,7 +74,7 @@
             position: absolute;
             width: 28px;
             height: 28px;
-            border-color: #0ea5e9;
+            border-color: var(--terminal-primary);
             border-style: solid;
             border-width: 0;
             pointer-events: none;
@@ -170,9 +170,11 @@
                 },
 
                 toggleTheme() {
-                    const htmlRoot = document.documentElement;
-                    const isDark = htmlRoot.classList.toggle('dark');
-                    window.localStorage.setItem('theme', isDark ? 'dark' : 'light');
+                    const themeStore = window.Alpine ? Alpine.store('kioskTheme') : null;
+
+                    if (themeStore) {
+                        themeStore.toggle();
+                    }
                 },
 
                 async ensureQrLibrary() {
@@ -528,7 +530,7 @@
             <div class="min-w-0">
                 <h1 class="text-2xl font-bold text-[var(--terminal-text)]">Attendance Terminal</h1>
                 <div class="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-[var(--terminal-muted)]">
-                    <a href="{{ route('dashboard') }}" class="font-semibold text-sky-600 hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300">Dashboard</a>
+                    <a href="{{ route('dashboard') }}" class="font-semibold text-[var(--terminal-primary)] hover:text-[var(--terminal-primary-hover)]">Dashboard</a>
                     <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                         <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
                     </svg>
@@ -537,14 +539,14 @@
             </div>
 
             <div class="flex items-center gap-2">
-                <span class="inline-flex h-[34px] items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
+                <span class="grc-tag inline-flex h-[34px] items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
                     <span class="size-2 rounded-full bg-emerald-500"></span>
                     Ready
                 </span>
                 <button
                     type="button"
                     x-on:click="toggleTheme()"
-                    class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition hover:border-sky-400 hover:text-sky-500"
+                    class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition hover:border-[var(--terminal-primary)] hover:text-[var(--terminal-primary)]"
                     style="border-color: var(--terminal-border);"
                     aria-label="Toggle theme"
                 >
@@ -585,7 +587,7 @@
                             x-model="selectedCameraId"
                             x-on:change="switchCamera()"
                             x-bind:disabled="scannerLoading || cameras.length === 0"
-                            class="h-[42px] w-full rounded-[10px] border px-3 text-sm font-semibold text-[var(--terminal-text)] focus:border-sky-500 focus:ring-2 focus:ring-sky-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+                            class="h-[42px] w-full rounded-[10px] border px-3 text-sm font-semibold text-[var(--terminal-text)] focus:border-[var(--terminal-primary)] focus:ring-2 focus:ring-[var(--terminal-primary)]/25 disabled:cursor-not-allowed disabled:opacity-60"
                             style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
                         >
                             <template x-for="(camera, index) in cameras" :key="camera.id">
@@ -670,7 +672,7 @@
                                 wire:model.defer="userCode"
                                 autocomplete="off"
                                 placeholder="Enter your User ID"
-                                class="h-11 w-full rounded-[10px] border pl-10 pr-3 text-sm font-medium text-[var(--terminal-text)] placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/25"
+                                class="h-11 w-full rounded-[10px] border pl-10 pr-3 text-sm font-medium text-[var(--terminal-text)] placeholder:text-slate-400 focus:border-[var(--terminal-primary)] focus:ring-2 focus:ring-[var(--terminal-primary)]/25"
                                 style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
                             >
                         </div>
@@ -698,7 +700,7 @@
                         <button
                             type="button"
                             wire:click="$refresh"
-                            class="inline-flex h-7 w-7 items-center justify-center rounded-md text-sky-500 transition hover:bg-sky-500/10"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--terminal-primary)] transition hover:bg-[var(--terminal-primary)]/10"
                             aria-label="Refresh latest scan"
                         >
                             <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -710,7 +712,7 @@
                     @if ($lookup)
                         <div class="mt-4 rounded-xl border border-dashed p-3" style="border-color: var(--terminal-border);">
                             <div class="flex items-center gap-3">
-                                <div class="flex size-[42px] items-center justify-center rounded-full bg-sky-500/15 text-sm font-bold text-sky-600 dark:text-sky-300">
+                                <div class="flex size-[42px] items-center justify-center rounded-full bg-[var(--terminal-primary)]/15 text-sm font-bold text-[var(--terminal-primary)]">
                                     {{
                                         collect(explode(' ', $lookup['name']))
                                             ->filter()
@@ -728,7 +730,7 @@
                                         ? 'text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300'
                                         : 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300';
                                 @endphp
-                                <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold leading-none {{ $latestActionBadgeClasses }}">
+                                <span class="grc-tag inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold leading-none {{ $latestActionBadgeClasses }}">
                                     @if ($lookup['action'] === 'TIME OUT')
                                         <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                                             <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />
@@ -754,7 +756,7 @@
                     <p class="text-[15px] font-bold text-[var(--terminal-text)]">Live Clock</p>
                     <p class="mt-4 text-[28px] font-extrabold leading-none tracking-[-0.02em] text-[var(--terminal-text)]" x-text="formatClockTime()"></p>
                     <p class="mt-2 text-[13px] text-[var(--terminal-muted)]" x-text="formatClockDate()"></p>
-                    <span class="mt-3 inline-flex h-[26px] items-center rounded-lg px-2.5 text-xs font-semibold" style="background-color: var(--terminal-clock-pill-bg); color: var(--terminal-clock-pill-text);">
+                    <span class="grc-tag mt-3 inline-flex h-[26px] items-center rounded-lg px-2.5 text-xs font-semibold" style="background-color: var(--terminal-clock-pill-bg); color: var(--terminal-clock-pill-text);">
                         {{ $timezoneLabel }}
                     </span>
                 </article>
@@ -805,11 +807,11 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto rounded-xl border" style="border-color: var(--terminal-border);">
+            <div class="overflow-x-auto rounded-xl border" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
                 <table class="terminal-activity-table min-w-[1120px] w-full border-separate border-spacing-0 text-[13px]">
                     <thead style="background-color: var(--terminal-table-head);">
                         <tr>
-                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">User Code</th>
+                            <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Student ID</th>
                             <th class="h-11 w-[170px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Name</th>
                             <th class="h-11 w-[110px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Action</th>
                             <th class="h-11 w-[100px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Role</th>
@@ -831,7 +833,7 @@
                                             ? 'text-rose-700 bg-rose-100 dark:bg-rose-900/40 dark:text-rose-300'
                                             : 'text-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300';
                                     @endphp
-                                    <span class="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold leading-none {{ $actionBadgeClasses }}">
+                                    <span class="grc-tag inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold leading-none {{ $actionBadgeClasses }}">
                                         @if ($action['action'] === 'TIME OUT')
                                             <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                                                 <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 5.354a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z" />

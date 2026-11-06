@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TeamRole;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Traits\HasRoles;
@@ -32,7 +34,10 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'status',
         'year_level',
         'scholarship_type',
+        'managed_by',
         'password',
+        'current_team_id',
+        'avatar',
     ];
 
     protected $hidden = [
@@ -55,6 +60,10 @@ class User extends Authenticatable implements MustVerifyEmailContract
             'password_decision_required' => 'boolean',
             'password_decision_made_at' => 'datetime',
             'onboarding_completed_at' => 'datetime',
+            'failed_login_attempts' => 'integer',
+            'locked_until' => 'datetime',
+            'last_login_at' => 'datetime',
+            'current_team_id' => 'integer',
         ];
     }
 
@@ -65,7 +74,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
      */
     public function needsOnboarding(): bool
     {
-        if ($this->hasAnyRole(['superadmin', 'admin'])) {
+        if ($this->hasAnyRole(['superadmin', 'admin', 'scholarship_head', 'scholarship_assistant'])) {
             return false;
         }
 
@@ -75,11 +84,15 @@ class User extends Authenticatable implements MustVerifyEmailContract
     protected static function booted(): void
     {
         static::saving(function (self $user): void {
-            $user->name = trim(implode(' ', array_filter([
+            $nameParts = array_filter([
                 $user->first_name,
                 $user->middle_name,
                 $user->last_name,
-            ])));
+            ], static fn (mixed $part): bool => filled($part));
+
+            if ($nameParts !== [] && $user->isDirty(['first_name', 'middle_name', 'last_name'])) {
+                $user->name = trim(implode(' ', $nameParts));
+            }
         });
     }
 
@@ -138,6 +151,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasMany(AttendanceLog::class, 'scanner_user_id');
     }
 
+    public function scholarshipScannerAssignments(): HasMany
+    {
+        return $this->hasMany(ScholarshipScannerAssignment::class);
+    }
+
     public function qrTokens(): HasMany
     {
         return $this->hasMany(QrToken::class);
@@ -148,9 +166,90 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasMany(AuditLog::class);
     }
 
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'managed_by');
+    }
+
+    /**
+     * @return BelongsToMany<Team, $this, TeamMembership>
+     */
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class, 'team_members', 'user_id', 'team_id')
+            ->using(TeamMembership::class)
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<TeamMembership, $this>
+     */
+    public function teamMemberships(): HasMany
+    {
+        return $this->hasMany(TeamMembership::class);
+    }
+
+    public function currentTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'current_team_id');
+    }
+
+    public function currentTeamDisplayName(): ?string
+    {
+        return $this->currentTeam?->name;
+    }
+
+    public function avatarUrl(): ?string
+    {
+        if (! $this->avatar) {
+            return null;
+        }
+
+        if (config('filesystems.disks.public.driver') === 'local') {
+            return '/storage/'.ltrim($this->avatar, '/');
+        }
+
+        return Storage::disk('public')->url($this->avatar);
+    }
+
+    public function belongsToTeam(Team $team): bool
+    {
+        return $this->teams()->whereKey($team->id)->exists();
+    }
+
+    public function switchTeam(Team $team): bool
+    {
+        if (! $this->belongsToTeam($team)) {
+            return false;
+        }
+
+        $this->update(['current_team_id' => $team->id]);
+        $this->setRelation('currentTeam', $team);
+
+        return true;
+    }
+
+    public function teamRole(Team $team): ?TeamRole
+    {
+        return $this->teamMemberships()
+            ->where('team_id', $team->id)
+            ->first()?->role;
+    }
+
+    public function managedStudents(): HasMany
+    {
+        return $this->hasMany(User::class, 'managed_by');
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';
+    }
+
+    public static function normalizeUserCode(?string $userCode): string
+    {
+        return str_replace([' ', '-'], '', Str::lower(trim((string) $userCode)));
     }
 
     /**

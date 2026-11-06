@@ -99,10 +99,10 @@
                         </div>
 
                         <div class="flex items-center gap-2 sm:gap-3">
-                            <span class="hidden items-center rounded-full border border-white/35 bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white sm:inline-flex">
+                            <span class="grc-tag hidden items-center rounded-full border border-white/35 bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white sm:inline-flex">
                                 {{ $roleLabel }}
                             </span>
-                            <span class="hidden items-center rounded-full border px-3 py-1 text-[11px] font-semibold sm:inline-flex {{ $todayLoginStatusClass }}">
+                            <span class="grc-tag hidden items-center rounded-full border px-3 py-1 text-[11px] font-semibold sm:inline-flex {{ $todayLoginStatusClass }}">
                                 {{ $todayLoginStatus ?: 'No attendance yet' }}
                             </span>
 
@@ -166,7 +166,7 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2 border-t border-white/20 py-2 md:hidden">
+                    <div class="flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-t border-white/20 py-2 md:hidden">
                         @foreach ($portalNav as $group)
                             @foreach ($group['items'] as $item)
                                 @php

@@ -38,6 +38,7 @@ class NavigationService
      *
      * Each item:
      *   - label:  string          (translation key)
+     *   - title:  string|null     (optional full label for the item tooltip)
      *   - route:  string          (named route – must exist in routes/web.php)
      *   - routes: string[]|null   (optional extra route names that should mark this item as "current")
      *   - icon:   string          (Flux UI icon name)
@@ -58,10 +59,93 @@ class NavigationService
                     [
                         'label' => 'Dashboard',
                         'route' => 'dashboard',
-                        'routes' => ['dashboard', 'dashboard.admin', 'student.dashboard', 'employee.dashboard'],
+                        'routes' => ['dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard'],
                         'icon' => 'home',
                         'can' => null,
                         'roles' => null,
+                        'scholarship_workspace' => true,
+                    ],
+                ],
+            ],
+
+            // ──────────────────────────────────────────────
+            // Scholarship Workspace
+            // ──────────────────────────────────────────────
+            [
+                'heading' => 'Scholarship Workspace',
+                'items' => [
+                    [
+                        'label' => 'Scholars',
+                        'route' => 'scholarship.scholars',
+                        'icon' => 'users',
+                        'can' => 'scholarship.scholars.view',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Renewal Requests',
+                        'route' => 'admin.renewal-requests',
+                        'icon' => 'document-check',
+                        'can' => 'renewal.requests.review',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Renewal Window',
+                        'route' => 'admin.renewal-windows',
+                        'icon' => 'arrow-path-rounded-square',
+                        'can' => 'renewal.window.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Document Review',
+                        'route' => 'admin.queues.grade-slips',
+                        'routes' => ['admin.queues.grade-slips', 'admin.queues.devotion-notebooks'],
+                        'icon' => 'document-magnifying-glass',
+                        'can' => 'scholarship.documents.review',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Gratis Management',
+                        'route' => 'admin.gratis-hours',
+                        'icon' => 'clock',
+                        'can' => 'gratis.hours.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Fellowship Records',
+                        'route' => 'admin.queues.fellowship-attendance',
+                        'icon' => 'user-group',
+                        'can' => 'fellowship.attendance.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Fellowship Schedules',
+                        'route' => 'admin.fellowship-schedules',
+                        'icon' => 'calendar',
+                        'can' => 'fellowship.schedules.manage',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Caregroup Records',
+                        'route' => 'admin.caregroup-attendance',
+                        'icon' => 'heart',
+                        'can' => 'caregroup.attendance.verify',
+                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'scholarship_workspace' => true,
+                    ],
+                    [
+                        'label' => 'Scanner Assignments',
+                        'route' => 'scholarship.scanners',
+                        'icon' => 'device-phone-mobile',
+                        'can' => 'scholarship.scanners.manage',
+                        'roles' => ['scholarship_head'],
+                        'scholarship_workspace' => true,
                     ],
                 ],
             ],
@@ -99,6 +183,30 @@ class NavigationService
                         'route' => 'student.gratis-hours',
                         'routes' => ['student.gratis-hours'],
                         'icon' => 'clock',
+                        'can' => 'portal.student.access',
+                        'roles' => ['student'],
+                    ],
+                    [
+                        'label' => 'Caregroup Attendance',
+                        'route' => 'student.caregroup',
+                        'routes' => ['student.caregroup'],
+                        'icon' => 'heart',
+                        'can' => 'portal.student.access',
+                        'roles' => ['student'],
+                    ],
+                    [
+                        'label' => 'Devotion Notebook',
+                        'route' => 'student.devotion-notebook',
+                        'routes' => ['student.devotion-notebook'],
+                        'icon' => 'book-open',
+                        'can' => 'portal.student.access',
+                        'roles' => ['student'],
+                    ],
+                    [
+                        'label' => 'Grade Slip',
+                        'route' => 'student.grade-slip',
+                        'routes' => ['student.grade-slip'],
+                        'icon' => 'academic-cap',
                         'can' => 'portal.student.access',
                         'roles' => ['student'],
                     ],
@@ -147,6 +255,13 @@ class NavigationService
                         'route' => 'departments',
                         'icon' => 'building-office-2',
                         'can' => 'departments.manage',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Teams',
+                        'route' => 'teams',
+                        'icon' => 'user-group',
+                        'can' => 'teams.manage',
                         'roles' => null,
                     ],
                     [
@@ -223,11 +338,115 @@ class NavigationService
                         'can' => 'users.pastors.manage',
                         'roles' => null,
                     ],
+                    [
+                        'label' => 'Fellowship Schedules',
+                        'route' => 'admin.fellowship-schedules',
+                        'icon' => 'calendar',
+                        'can' => 'fellowship.schedules.manage',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Gratis Management',
+                        'title' => 'Gratis Hours Management',
+                        'route' => 'admin.gratis-hours',
+                        'icon' => 'clock',
+                        'can' => 'gratis.hours.manage',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Devotion Records',
+                        'title' => 'Devotion Notebook Records',
+                        'route' => 'admin.devotion-notebooks',
+                        'icon' => 'book-open',
+                        'can' => 'devotion.notebooks.review',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Grade Slip Records',
+                        'title' => 'Grade Slip Records',
+                        'route' => 'admin.grade-slips',
+                        'icon' => 'academic-cap',
+                        'can' => 'grade.slips.verify',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Caregroup Records',
+                        'title' => 'Caregroup Attendance Records',
+                        'route' => 'admin.caregroup-attendance',
+                        'icon' => 'heart',
+                        'can' => 'caregroup.attendance.verify',
+                        'roles' => null,
+                    ],
                 ],
             ],
 
             // ──────────────────────────────────────────────
-            // 7. Attendance
+            // 7. Review Queues
+            // ──────────────────────────────────────────────
+            [
+                'heading' => 'Review Queues',
+                'items' => [
+                    [
+                        'label' => 'Fellowship Verify',
+                        'title' => 'Fellowship Attendance Verification',
+                        'route' => 'admin.queues.fellowship-attendance',
+                        'icon' => 'clipboard-document-check',
+                        'can' => ['requirements.verify.group', 'fellowship.attendance.manage'],
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Caregroup Verify',
+                        'title' => 'Caregroup Attendance Verification',
+                        'route' => 'admin.queues.caregroup-attendance',
+                        'icon' => 'heart',
+                        'can' => 'caregroup.attendance.verify',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Devotion Queue',
+                        'title' => 'Devotion Notebook Approval Queue',
+                        'route' => 'admin.queues.devotion-notebooks',
+                        'icon' => 'book-open',
+                        'can' => 'devotion.notebooks.review',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Grade Slip Queue',
+                        'title' => 'Grade Slip Verification Queue',
+                        'route' => 'admin.queues.grade-slips',
+                        'icon' => 'academic-cap',
+                        'can' => 'grade.slips.verify',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Advance Duty Queue',
+                        'title' => 'Advance Duty Approval Queue',
+                        'route' => 'admin.queues.advance-duty',
+                        'icon' => 'arrow-trending-up',
+                        'can' => 'duty.advance.approve',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Beadle Credit Queue',
+                        'title' => 'Beadle Credit Approval Queue',
+                        'route' => 'admin.queues.beadle-credits',
+                        'icon' => 'credit-card',
+                        'can' => 'beadle.credits.approve',
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Renewal Queue',
+                        'title' => 'Renewal Approval Queue',
+                        'route' => 'admin.queues.renewal-approvals',
+                        'icon' => 'document-check',
+                        'can' => ['renewal.requests.review', 'renewal.requests.approve'],
+                        'roles' => null,
+                    ],
+                ],
+            ],
+
+            // ──────────────────────────────────────────────
+            // 8. Attendance
             // ──────────────────────────────────────────────
             [
                 'heading' => 'Attendance',
@@ -254,7 +473,6 @@ class NavigationService
                             'attendance_logs.manage',
                             'attendance.logs.view.all',
                             'attendance.logs.view.department',
-                            'attendance.logs.view.own',
                         ],
                         'roles' => null,
                     ],
@@ -264,19 +482,18 @@ class NavigationService
             ],
 
             // ──────────────────────────────────────────────
-            // 8. Renewals — commented out until routes exist
+            // 9. Renewals
             // ──────────────────────────────────────────────
-            // Uncomment when renewal management routes are defined:
-            // [
-            //     'heading' => 'Renewals',
-            //     'items' => [
-            //         ['label' => 'Renewal Management', 'route' => 'renewal.windows', 'icon' => 'arrow-path-rounded-square', 'can' => 'renewal.window.manage'],
-            //         ['label' => 'Renewal Requests', 'route' => 'renewal.requests', 'icon' => 'document-check', 'can' => ['renewal.requests.review', 'renewal.requests.approve']],
-            //     ],
-            // ],
+            [
+                'heading' => 'Renewals',
+                'items' => [
+                    ['label' => 'Renewal Management', 'route' => 'admin.renewal-windows', 'icon' => 'arrow-path-rounded-square', 'can' => 'renewal.window.manage'],
+                    ['label' => 'Renewal Records', 'title' => 'Renewal Request Records', 'route' => 'admin.renewal-requests', 'icon' => 'document-check', 'can' => ['renewal.requests.review', 'renewal.requests.approve']],
+                ],
+            ],
 
             // ──────────────────────────────────────────────
-            // 9. Employee Tools
+            // 10. Employee Tools
             // ──────────────────────────────────────────────
             [
                 'heading' => 'Employee Tools',
@@ -315,6 +532,14 @@ class NavigationService
     private function isItemVisible(?User $user, array $item): bool
     {
         if ($user === null) {
+            return false;
+        }
+
+        if (
+            $user->hasAnyRole(['scholarship_head', 'scholarship_assistant'])
+            && ($item['scholarship_workspace'] ?? false)
+            && ! ($item['label'] === 'Dashboard' || ($item['label'] === 'Scanner Assignments' && $user->hasRole('scholarship_head')))
+        ) {
             return false;
         }
 

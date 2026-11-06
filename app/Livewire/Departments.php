@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -17,9 +19,17 @@ use Livewire\WithPagination;
 class Departments extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
+    use HandlesFilterDropdowns;
     use WithPagination;
 
     public string $search = '';
+
+    public string $headFilter = 'all';
+
+    public string $codeFilter = 'all';
+
+    public string $userFilter = 'all';
 
     public int $perPage = 10;
 
@@ -74,6 +84,36 @@ class Departments extends Component
         $this->resetPage();
     }
 
+    public function updatedHeadFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedCodeFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedUserFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    protected function filterDropdownProperties(): array
+    {
+        return ['headFilter', 'codeFilter', 'userFilter'];
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->headFilter = 'all';
+        $this->codeFilter = 'all';
+        $this->userFilter = 'all';
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
     public function updatedSelectPage(bool $value): void
     {
         $this->selectedDepartmentIds = $value ? $this->currentDepartmentIds() : [];
@@ -91,7 +131,7 @@ class Departments extends Component
     {
         $this->ensurePermissionAccess('departments.manage');
         $this->resetForm();
-        $this->showDepartmentModal = true;
+        $this->showOnlyModal('showDepartmentModal');
         $this->isEditing = false;
     }
 
@@ -103,7 +143,7 @@ class Departments extends Component
 
         $this->editingDepartmentId = $department->id;
         $this->isEditing = true;
-        $this->showDepartmentModal = true;
+        $this->showOnlyModal('showDepartmentModal');
         $this->departmentName = (string) $department->name;
         $this->departmentCode = (string) ($department->code ?? '');
         $this->departmentDescription = (string) ($department->description ?? '');
@@ -167,7 +207,7 @@ class Departments extends Component
         $headUserId = $payload['headUserId'] ?? null;
         $this->headUserId = $headUserId === null || $headUserId === '' ? '' : (string) $headUserId;
 
-        $this->showDepartmentModal = true;
+        $this->showOnlyModal('showDepartmentModal');
         $this->saveDepartment();
     }
 
@@ -185,7 +225,7 @@ class Departments extends Component
     {
         $this->ensurePermissionAccess('departments.manage');
         $this->pendingDeleteDepartmentId = $departmentId;
-        $this->showDeleteDepartmentModal = true;
+        $this->showOnlyModal('showDeleteDepartmentModal');
     }
 
     public function confirmDeleteSelectedDepartments(): void
@@ -196,7 +236,7 @@ class Departments extends Component
             return;
         }
 
-        $this->showDeleteSelectedDepartmentsModal = true;
+        $this->showOnlyModal('showDeleteSelectedDepartmentsModal');
     }
 
     public function cancelDeleteDepartment(): void
@@ -241,7 +281,13 @@ class Departments extends Component
     public function render(): View
     {
         return view('livewire.departments', [
-            'departments' => $this->departmentsQuery()->simplePaginate($this->perPage),
+            'departments' => $this->departmentsQuery()->paginate($this->perPage),
+            'departmentStats' => [
+                ['label' => 'Total Departments', 'value' => Department::query()->count(), 'icon' => 'building-office-2', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+                ['label' => 'With Department Head', 'value' => Department::query()->whereNotNull('head_user_id')->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                ['label' => 'Without Department Head', 'value' => Department::query()->whereNull('head_user_id')->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                ['label' => 'Assigned Users', 'value' => User::query()->whereNotNull('department_id')->count(), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
+            ],
             'departmentHeadOptions' => User::query()
                 ->role('department_head')
                 ->orderBy('name')
@@ -270,6 +316,14 @@ class Departments extends Component
                     }
                 })
             )
+            ->when($this->headFilter === 'assigned', fn (Builder $query): Builder => $query->whereNotNull('head_user_id'))
+            ->when($this->headFilter === 'unassigned', fn (Builder $query): Builder => $query->whereNull('head_user_id'))
+            ->when($this->hasCodeColumn() && $this->codeFilter === 'with-code', fn (Builder $query): Builder => $query->whereNotNull('code')->where('code', '<>', ''))
+            ->when($this->hasCodeColumn() && $this->codeFilter === 'without-code', fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
+                $inner->whereNull('code')->orWhere('code', '');
+            }))
+            ->when($this->userFilter === 'with-users', fn (Builder $query): Builder => $query->has('users'))
+            ->when($this->userFilter === 'without-users', fn (Builder $query): Builder => $query->doesntHave('users'))
             ->orderBy('name');
     }
 

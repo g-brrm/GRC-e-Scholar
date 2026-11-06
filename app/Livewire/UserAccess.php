@@ -6,6 +6,7 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\User;
 use App\Services\BulkPermissionService;
+use App\Services\SecurityAuditService;
 use App\Support\PermissionMatrix;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -205,12 +206,13 @@ class UserAccess extends Component
             ->values()
             ->all();
 
-        if ($user->hasRole('superadmin') && ! in_array('superadmin', $roleNames, true)) {
-            $superAdminCount = User::query()
+        if ($user->isActive() && $user->hasRole('superadmin') && ! in_array('superadmin', $roleNames, true)) {
+            $activeSuperAdminCount = User::query()
+                ->where('status', 'active')
                 ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
                 ->count();
 
-            if ($superAdminCount <= 1) {
+            if ($activeSuperAdminCount <= 1) {
                 throw ValidationException::withMessages([
                     'selectedRoles' => 'Cannot remove the last superadmin role assignment.',
                 ]);
@@ -245,6 +247,17 @@ class UserAccess extends Component
         if ($toAdd !== []) {
             $bulkPermissionService->assignBulkUserDirectPermissions($userId, $toAdd);
         }
+
+        app(SecurityAuditService::class)->record(
+            'authorization',
+            'user_access_updated',
+            auth()->user(),
+            $user,
+            [
+                'roles' => $roleNames,
+                'direct_permission_ids' => $targetPermissionIds,
+            ],
+        );
 
         $this->closeAccessModal();
     }
@@ -290,7 +303,7 @@ class UserAccess extends Component
             ->get(['id', 'name']);
 
         return view('livewire.user-access', [
-            'users' => $this->usersQuery()->simplePaginate($this->perPage),
+            'users' => $this->usersQuery()->paginate($this->perPage),
             'roleOptions' => $roles->pluck('name', 'id')->toArray(),
             'permissionOptions' => $permissions->pluck('name', 'id')->toArray(),
             'permissionGroups' => app(PermissionMatrix::class)->groupedPermissions($permissions),

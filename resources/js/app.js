@@ -4,6 +4,67 @@ const closeAllTableActionMenus = () => {
     });
 };
 
+const responsiveCardTableContainerSelector = '.admin-table-panel:not([data-responsive-table="scroll"]), [data-responsive-table="cards"]';
+const responsiveCardTableSelector = `${responsiveCardTableContainerSelector} table`;
+let responsiveTableLabelsStarted = false;
+
+const hydrateResponsiveTableLabels = (root = document) => {
+    const tables = [];
+
+    if (root instanceof Element && root.matches(responsiveCardTableSelector)) {
+        tables.push(root);
+    }
+
+    tables.push(...root.querySelectorAll(responsiveCardTableSelector));
+
+    [...new Set(tables)].forEach((table) => {
+        const headers = Array.from(table.querySelectorAll(':scope > thead > tr > th'));
+
+        if (headers.length === 0) {
+            return;
+        }
+
+        table.querySelectorAll(':scope > tbody > tr').forEach((row) => {
+            let headerIndex = 0;
+
+            Array.from(row.children)
+                .filter((cell) => cell.matches('[data-flux-cell], td'))
+                .forEach((cell) => {
+                    const columnSpan = Number(cell.getAttribute('colspan') || 1);
+                    const header = headers[headerIndex];
+
+                    if (columnSpan === 1 && header && !cell.hasAttribute('data-column-label')) {
+                        const label = header.textContent.replace(/\s+/g, ' ').trim();
+
+                        if (label !== '') {
+                            cell.setAttribute('data-column-label', label);
+                        }
+                    }
+
+                    headerIndex += columnSpan;
+                });
+        });
+    });
+};
+
+const startResponsiveTableLabels = () => {
+    if (responsiveTableLabelsStarted) {
+        return;
+    }
+
+    responsiveTableLabelsStarted = true;
+    hydrateResponsiveTableLabels();
+
+    document.addEventListener('livewire:navigated', () => hydrateResponsiveTableLabels());
+
+    if (window.Livewire && typeof window.Livewire.hook === 'function') {
+        window.Livewire.hook('morphed', ({ el }) => hydrateResponsiveTableLabels(el));
+    }
+};
+
+document.addEventListener('DOMContentLoaded', startResponsiveTableLabels, { once: true });
+document.addEventListener('livewire:initialized', startResponsiveTableLabels, { once: true });
+
 const viewportPadding = 12;
 
 const positionTableActionMenu = (dropdown) => {
@@ -103,3 +164,169 @@ document.addEventListener('keydown', (event) => {
 
 window.addEventListener('resize', positionAllOpenTableActionMenus);
 window.addEventListener('scroll', positionAllOpenTableActionMenus, true);
+
+const customModalSelector = '.grc-modal-backdrop[x-show]';
+const fluxModalSelector = '[data-flux-modal] > dialog';
+const modalStatePattern = /^show(?:[A-Z][A-Za-z0-9_]*)?Modal$/;
+
+const isVisibleElement = (element) => element.isConnected
+    && !element.hasAttribute('hidden')
+    && window.getComputedStyle(element).display !== 'none';
+
+const modalStateName = (element) => {
+    const expression = element.getAttribute('x-show');
+
+    if (!expression) {
+        return null;
+    }
+
+    const stateName = expression.trim();
+
+    return modalStatePattern.test(stateName) ? stateName : null;
+};
+
+const setModalStatesClosed = (element) => {
+    if (!window.Alpine || typeof window.Alpine.$data !== 'function') {
+        return;
+    }
+
+    const dataStack = Array.isArray(element._x_dataStack)
+        ? element._x_dataStack
+        : [window.Alpine.$data(element)];
+
+    if (!dataStack.length) {
+        return;
+    }
+
+    dataStack.forEach((data) => {
+        if (!data || typeof data !== 'object') {
+            return;
+        }
+
+        Object.keys(data).forEach((key) => {
+            if (modalStatePattern.test(key) && data[key] === true) {
+                data[key] = false;
+            }
+        });
+    });
+};
+
+const closeCustomModal = (modal) => {
+    const stateName = modalStateName(modal);
+
+    if (!stateName || !window.Alpine || typeof window.Alpine.evaluate !== 'function') {
+        return;
+    }
+
+    window.Alpine.evaluate(modal, `${stateName} = false`);
+};
+
+const closeOpenCustomModals = (except = null) => {
+    document.querySelectorAll(customModalSelector).forEach((modal) => {
+        if (modal !== except && isVisibleElement(modal)) {
+            closeCustomModal(modal);
+        }
+    });
+};
+
+const closeOpenFluxModals = (except = null) => {
+    document.querySelectorAll(fluxModalSelector).forEach((dialog) => {
+        if (dialog !== except && dialog.open) {
+            setModalStatesClosed(dialog);
+            dialog.close();
+        }
+    });
+};
+
+const closeOpenModals = () => {
+    closeOpenCustomModals();
+    closeOpenFluxModals();
+};
+
+const clickHandlerOpensModal = (element) => {
+    const attributes = Array.from(element.attributes);
+
+    return attributes.some((attribute) => {
+        if (!attribute.name.startsWith('x-on:click') && attribute.name !== '@click') {
+            return false;
+        }
+
+        return /\bshow[A-Za-z0-9_]*Modal\s*=\s*true\b/.test(attribute.value);
+    }) || attributes.some((attribute) => {
+        if (!attribute.name.startsWith('wire:click')) {
+            return false;
+        }
+
+        return /(?:^|[;\s])(?:open[A-Z][A-Za-z0-9_]*|confirm[A-Z][A-Za-z0-9_]*|showLatestImportStatus|importUsers)\s*(?:\(|$)/.test(attribute.value)
+            || /\$set\(\s*['"]show[A-Za-z0-9_]*Modal['"]\s*,\s*true\s*\)/.test(attribute.value);
+    });
+};
+
+const startModalCoordinator = () => {
+    if (window.__grcModalCoordinatorStarted || !window.Alpine) {
+        return;
+    }
+
+    window.__grcModalCoordinatorStarted = true;
+
+    document.addEventListener('click', (event) => {
+        const trigger = event.composedPath().find((element) => element instanceof Element && clickHandlerOpensModal(element));
+
+        if (trigger) {
+            closeOpenModals();
+        }
+    }, true);
+
+    document.addEventListener('modal-show', () => {
+        closeOpenCustomModals();
+        closeOpenFluxModals();
+    }, true);
+
+    const coordinator = new MutationObserver((mutations) => {
+        let activeCustomModal = null;
+        let activeFluxModal = null;
+
+        mutations.forEach((mutation) => {
+            const element = mutation.target instanceof Element
+                ? mutation.target
+                : null;
+
+            if (!element) {
+                return;
+            }
+
+            if (element.matches(customModalSelector) && isVisibleElement(element)) {
+                activeCustomModal = element;
+            }
+
+            if (element.matches(fluxModalSelector) && element.open) {
+                activeFluxModal = element;
+            }
+        });
+
+        if (activeCustomModal) {
+            closeOpenCustomModals(activeCustomModal);
+            closeOpenFluxModals();
+        }
+
+        if (activeFluxModal) {
+            closeOpenCustomModals();
+            closeOpenFluxModals(activeFluxModal);
+        }
+
+        const openCustomModals = Array.from(document.querySelectorAll(customModalSelector))
+            .filter(isVisibleElement);
+
+        if (!activeCustomModal && openCustomModals.length > 1) {
+            closeOpenCustomModals(openCustomModals.at(-1));
+        }
+    });
+
+    coordinator.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['open', 'style'],
+        subtree: true,
+    });
+};
+
+document.addEventListener('alpine:initialized', startModalCoordinator, { once: true });

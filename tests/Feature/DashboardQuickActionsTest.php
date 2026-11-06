@@ -19,24 +19,20 @@ function createDashboardUser(string $name, string $userCode): User
     ]);
 }
 
-test('superadmin does not see module quick actions on dashboard', function () {
+test('superadmin dashboard route redirects to the admin dashboard', function () {
     $superAdmin = createDashboardUser('Dashboard SuperAdmin', 'DBS-0001');
     $superAdmin->assignRole('superadmin');
 
     $response = $this->actingAs($superAdmin)->get(route('dashboard'));
 
-    $response
-        ->assertOk()
-        ->assertDontSee('Module Quick Actions');
+    $response->assertRedirect(route('dashboard.admin'));
 });
 
-test('non superadmin does not see module quick actions on dashboard', function () {
+test('employee dashboard route redirects to the employee dashboard', function () {
     $employee = createDashboardUser('Dashboard Employee', 'DBE-0001');
     $employee->assignRole('employee');
 
     $response = $this->actingAs($employee)->get(route('dashboard'));
 
-    $response
-        ->assertOk()
-        ->assertDontSee('Module Quick Actions');
+    $response->assertRedirect(route('employee.dashboard'));
 });
