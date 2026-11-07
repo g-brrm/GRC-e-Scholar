@@ -34,9 +34,8 @@ test('admin role has operations permissions and cannot manage security matrix mo
         'users.employees.manage',
         'users.cell_group_leaders.manage',
         'users.pastors.manage',
-        'users.admins.manage',
-        'departments.manage',
         'academic_terms.manage',
+        'system_settings.manage',
         'attendance_terminal.manage',
         'attendance_logs.manage',
     ];
@@ -45,14 +44,15 @@ test('admin role has operations permissions and cannot manage security matrix mo
         expect($admin?->can($permission))->toBeTrue();
     }
 
-    $securityPermissions = [
-        'system_settings.manage',
+    $restrictedAdministrationPermissions = [
+        'users.admins.manage',
+        'departments.manage',
         'roles.manage',
         'permissions.manage',
         'user_access.manage',
     ];
 
-    foreach ($securityPermissions as $permission) {
+    foreach ($restrictedAdministrationPermissions as $permission) {
         expect($admin?->can($permission))->toBeFalse();
     }
 });

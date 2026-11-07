@@ -286,9 +286,10 @@ class Departments extends Component
                 ['label' => 'Total Departments', 'value' => Department::query()->count(), 'icon' => 'building-office-2', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
                 ['label' => 'With Department Head', 'value' => Department::query()->whereNotNull('head_user_id')->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
                 ['label' => 'Without Department Head', 'value' => Department::query()->whereNull('head_user_id')->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-                ['label' => 'Assigned Users', 'value' => User::query()->whereNotNull('department_id')->count(), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
+                ['label' => 'Assigned Users', 'value' => User::query()->visibleTo(auth()->user())->whereNotNull('department_id')->count(), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
             ],
             'departmentHeadOptions' => User::query()
+                ->visibleTo(auth()->user())
                 ->role('department_head')
                 ->orderBy('name')
                 ->pluck('name', 'id')

@@ -10,7 +10,7 @@ new class extends Component {
     {
         $team = Auth::user()->currentTeam;
 
-        if ($this->isScholarshipStaff() && $team?->slug === Team::SUPER_ADMIN_TEAM_SLUG) {
+        if (! $this->canViewSuperAdminData() && $team?->slug === Team::SUPER_ADMIN_TEAM_SLUG) {
             return null;
         }
 
@@ -24,7 +24,7 @@ new class extends Component {
     {
         $teams = Auth::user()->teams()->orderBy('name');
 
-        if ($this->isScholarshipStaff()) {
+        if (! $this->canViewSuperAdminData()) {
             $teams->where('teams.slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG);
         }
 
@@ -35,18 +35,16 @@ new class extends Component {
     {
         $team = Team::query()->where('slug', $slug)->firstOrFail();
 
-        if ($this->isScholarshipStaff()) {
-            abort_unless($team->slug !== Team::SUPER_ADMIN_TEAM_SLUG, 403);
-        }
+        abort_unless($this->canViewSuperAdminData() || $team->slug !== Team::SUPER_ADMIN_TEAM_SLUG, 403);
 
         abort_unless(Auth::user()->switchTeam($team), 403);
 
         $this->redirect(request()->header('Referer') ?: route('dashboard'), navigate: true);
     }
 
-    private function isScholarshipStaff(): bool
+    private function canViewSuperAdminData(): bool
     {
-        return Auth::user()?->hasAnyRole(['scholarship_head', 'scholarship_assistant']) ?? false;
+        return Auth::user()?->hasRole('superadmin') ?? false;
     }
 }; ?>
 

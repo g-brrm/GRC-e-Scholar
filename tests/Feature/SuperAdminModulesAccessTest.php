@@ -59,8 +59,7 @@ test('non superadmin cannot access protected superadmin modules', function () {
 
     $adminAccessibleRoutes = [
         'academic-year-semester',
-        'departments',
-        'administrators',
+        'system-settings',
         'students',
         'employees',
         'cell-group-leaders',
@@ -77,7 +76,6 @@ test('non superadmin cannot access protected superadmin modules', function () {
     }
 
     $superAdminOnlyRoutes = [
-        'system-settings',
         'user-access',
         'roles',
         'permissions',

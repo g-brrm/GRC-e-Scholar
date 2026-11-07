@@ -119,6 +119,7 @@ class ScholarshipScholars extends Component
     private function studentQuery(): Builder
     {
         return User::query()
+            ->visibleTo(auth()->user())
             ->with('department:id,name')
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'student'));
     }

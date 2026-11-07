@@ -237,7 +237,7 @@ abstract class ManagedRoleUsers extends Component
         $validated = $this->validate($this->rules(), $this->validationMessages());
 
         $user = $this->editingUserId !== null
-            ? User::query()->findOrFail($this->editingUserId)
+            ? User::query()->visibleTo(auth()->user())->findOrFail($this->editingUserId)
             : new User;
 
         $departmentId = filled($validated['departmentId']) ? (int) $validated['departmentId'] : null;
@@ -406,6 +406,7 @@ abstract class ManagedRoleUsers extends Component
         }
 
         $deletableIds = User::query()
+            ->visibleTo(auth()->user())
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', $this->roleName()))
             ->whereKey($this->selectedUserIds)
             ->whereKeyNot(auth()->id())
@@ -865,6 +866,7 @@ abstract class ManagedRoleUsers extends Component
     private function baseQuery(): Builder
     {
         return User::query()
+            ->visibleTo(auth()->user())
             ->with(['department:id,name', 'roles:id,name', 'addedAcademicTerm:id,academic_year_start,academic_year_end,semester', 'academicTerms:id,academic_year_start,academic_year_end,semester'])
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', $this->roleName()));
     }

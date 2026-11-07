@@ -99,6 +99,7 @@ class UserAccess extends Component
         $this->ensureSuperAdminAccess();
 
         $user = User::query()
+            ->visibleTo(auth()->user())
             ->with(['department:id,name', 'roles:id,name', 'permissions:id,name'])
             ->findOrFail($userId);
 
@@ -315,6 +316,7 @@ class UserAccess extends Component
     private function usersQuery(): Builder
     {
         return User::query()
+            ->visibleTo(auth()->user())
             ->with(['department:id,name', 'roles:id,name', 'permissions:id,name'])
             ->withCount('permissions')
             ->when(

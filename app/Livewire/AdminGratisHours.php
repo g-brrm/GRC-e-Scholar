@@ -122,6 +122,7 @@ class AdminGratisHours extends Component
         $students = [];
         if ($this->showModal) {
             $students = User::query()
+                ->visibleTo(auth()->user())
                 ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'student'))
                 ->when(
                     $this->userSearch !== '',
@@ -186,6 +187,7 @@ class AdminGratisHours extends Component
         ]);
 
         $isStudent = User::query()
+            ->visibleTo(auth()->user())
             ->whereKey($validated['userId'])
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
             ->exists();

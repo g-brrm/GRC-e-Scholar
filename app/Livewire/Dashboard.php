@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Spatie\Permission\Models\Role;
 
 #[Title('Dashboard')]
 class Dashboard extends Component
@@ -312,6 +314,8 @@ class Dashboard extends Component
             ->orderByDesc('attendance_logs.created_at')
             ->limit(5);
 
+        $this->excludeSuperadmins($query, 'recorder_user.id');
+
         if (! in_array('created_at', $columns, true)) {
             $query->reorder()->orderByDesc('attendance_logs.id');
         }
@@ -334,6 +338,7 @@ class Dashboard extends Component
     private function getScopedUsersQuery(): Builder
     {
         $query = DB::table('users');
+        $this->excludeSuperadmins($query, 'users.id');
 
         if ($this->termScope === 'all') {
             return $query;
@@ -357,6 +362,7 @@ class Dashboard extends Component
     private function getScopedAttendanceQuery(): Builder
     {
         $query = DB::table('attendance_logs');
+        $this->excludeSuperadmins($query, 'attendance_logs.user_id');
 
         if ($this->termScope === 'all') {
             return $query;
@@ -377,6 +383,27 @@ class Dashboard extends Component
         }
 
         return $query->where('attendance_logs.academic_term_id', $termId);
+    }
+
+    private function excludeSuperadmins(Builder $query, string $userIdColumn): void
+    {
+        if (auth()->user()?->hasRole('superadmin')) {
+            return;
+        }
+
+        $modelHasRolesTable = (string) config('permission.table_names.model_has_roles', 'model_has_roles');
+        $rolesTable = (new Role)->getTable();
+
+        $query->whereNotExists(function (Builder $roleQuery) use ($modelHasRolesTable, $rolesTable, $userIdColumn): void {
+            $roleQuery
+                ->selectRaw('1')
+                ->from($modelHasRolesTable)
+                ->join($rolesTable, $rolesTable.'.id', '=', $modelHasRolesTable.'.role_id')
+                ->whereColumn($modelHasRolesTable.'.model_id', $userIdColumn)
+                ->where($modelHasRolesTable.'.model_type', (new User)->getMorphClass())
+                ->where($rolesTable.'.name', 'superadmin')
+                ->where($rolesTable.'.guard_name', 'web');
+        });
     }
 
     private function resolveScopedTermId(): ?int

@@ -23,6 +23,7 @@ class TeamRosterImportService
         [$headers, $rows] = $this->parseSpreadsheet($file);
         $columns = array_flip($headers);
         $studentsByCode = User::query()
+            ->visibleTo($actor)
             ->role('student')
             ->get(['id', 'user_code', 'name'])
             ->groupBy(fn (User $student): string => User::normalizeUserCode($student->user_code));
@@ -63,8 +64,8 @@ class TeamRosterImportService
                 $rowHasError = true;
             }
 
-            if ($teamSlug === Team::SUPER_ADMIN_TEAM_SLUG && $this->isScholarshipStaff($actor)) {
-                $errors[] = $this->formatError($line, 'team_name', 'Scholarship staff cannot import the Super Admin Team.');
+            if ($teamSlug === Team::SUPER_ADMIN_TEAM_SLUG && ! $actor->hasRole('superadmin')) {
+                $errors[] = $this->formatError($line, 'team_name', 'Only superadmins can import the Super Admin Team.');
                 $rowHasError = true;
             }
 
@@ -277,11 +278,6 @@ class TeamRosterImportService
     private function normalizeExactStudentNumber(string $studentNumber): string
     {
         return Str::lower(Str::squish($studentNumber));
-    }
-
-    private function isScholarshipStaff(User $actor): bool
-    {
-        return $actor->hasAnyRole(['scholarship_head', 'scholarship_assistant']);
     }
 
     private function formatError(int $line, string $column, string $message): string

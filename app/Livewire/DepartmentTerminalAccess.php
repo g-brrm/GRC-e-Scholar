@@ -204,6 +204,7 @@ class DepartmentTerminalAccess extends Component
     private function employeesQuery(): Builder
     {
         $query = User::query()
+            ->visibleTo(auth()->user())
             ->with(['department:id,name', 'roles:id,name', 'permissions:id,name'])
             ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'employee'))
             ->when(
@@ -250,7 +251,10 @@ class DepartmentTerminalAccess extends Component
     {
         $this->ensurePermissionAccess('attendance.terminal.assign.department');
 
-        $record = User::query()->with(['roles:id,name', 'permissions:id,name'])->find($userId);
+        $record = User::query()
+            ->visibleTo(auth()->user())
+            ->with(['roles:id,name', 'permissions:id,name'])
+            ->find($userId);
 
         if ($record === null) {
             $this->flashNotice('danger', 'Employee record not found.');
@@ -343,6 +347,7 @@ class DepartmentTerminalAccess extends Component
         }
 
         return User::query()
+            ->visibleTo(auth()->user())
             ->where('department_id', $departmentId)
             ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'employee'))
             ->whereHas('permissions', fn (Builder $permissionQuery): Builder => $permissionQuery->where('name', 'attendance.terminal.use'))

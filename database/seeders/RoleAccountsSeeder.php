@@ -26,6 +26,15 @@ class RoleAccountsSeeder extends Seeder
             'last_name' => 'Admin',
         ],
         [
+            'role' => 'admin',
+            'email' => 'sean.lian.maristela@grc-attendance.local',
+            'user_code' => 'GRC-ADM-SEAN-0001',
+            'first_name' => 'Sean',
+            'middle_name' => 'Lian M',
+            'last_name' => 'Maristela',
+            'password' => 'password',
+        ],
+        [
             'role' => 'department_head',
             'email' => 'role.department-head@grc-attendance.local',
             'user_code' => 'ROLE-DH-0001',
@@ -94,8 +103,13 @@ class RoleAccountsSeeder extends Seeder
 
             $user->fill([
                 'first_name' => $account['first_name'],
+                'middle_name' => $account['middle_name'] ?? null,
                 'last_name' => $account['last_name'],
-                'name' => $account['first_name'].' '.$account['last_name'],
+                'name' => trim(implode(' ', array_filter([
+                    $account['first_name'],
+                    $account['middle_name'] ?? null,
+                    $account['last_name'],
+                ]))),
                 'email' => $account['email'],
                 'user_code' => $account['user_code'],
                 'department_id' => null,
@@ -105,7 +119,7 @@ class RoleAccountsSeeder extends Seeder
             $temporaryPassword = null;
 
             if ($isNew) {
-                $temporaryPassword = UserPasswordGenerator::generate();
+                $temporaryPassword = $account['password'] ?? UserPasswordGenerator::generate();
                 $user->password = Hash::make($temporaryPassword);
             }
 

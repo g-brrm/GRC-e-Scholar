@@ -26,7 +26,7 @@ function createSystemSettingsSuperAdmin(): User
     return $user;
 }
 
-test('system settings page is restricted to superadmin', function () {
+test('system settings page is restricted to authorized users', function () {
     $superAdmin = createSystemSettingsSuperAdmin();
     $regularUser = User::factory()->create([
         'first_name' => 'Regular',
@@ -44,6 +44,29 @@ test('system settings page is restricted to superadmin', function () {
     $this->actingAs($regularUser)
         ->get(route('system-settings'))
         ->assertForbidden();
+});
+
+test('admin with system settings permission can access the system settings module', function (): void {
+    $admin = User::factory()->create([
+        'first_name' => 'Sean',
+        'middle_name' => 'Lian M',
+        'last_name' => 'Maristela',
+        'name' => 'Sean Lian M Maristela',
+        'user_code' => 'GRC-ADM-SEAN-0001',
+        'status' => 'active',
+    ]);
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)
+        ->get(route('system-settings'))
+        ->assertOk()
+        ->assertSee('System Settings');
+
+    Livewire::actingAs($admin)
+        ->test(SystemSettings::class)
+        ->set('displayTimezone', 'UTC')
+        ->call('save')
+        ->assertSet('notice', 'System settings updated successfully.');
 });
 
 test('superadmin can save system settings values', function () {

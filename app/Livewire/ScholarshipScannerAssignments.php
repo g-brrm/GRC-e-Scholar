@@ -78,6 +78,7 @@ class ScholarshipScannerAssignments extends Component
         $assignmentArea = $this->assignmentArea;
         DB::transaction(function () use ($userId, $assignmentArea): void {
             $employee = User::query()
+                ->visibleTo(auth()->user())
                 ->whereKey($userId)
                 ->where('status', 'active')
                 ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'employee'))
@@ -169,6 +170,7 @@ class ScholarshipScannerAssignments extends Component
 
         DB::transaction(function () use ($userId, $area): void {
             $employee = User::query()
+                ->visibleTo(auth()->user())
                 ->whereKey($userId)
                 ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'employee'))
                 ->lockForUpdate()
@@ -228,6 +230,7 @@ class ScholarshipScannerAssignments extends Component
     private function employeeQuery(): Builder
     {
         return User::query()
+            ->visibleTo(auth()->user())
             ->with(['scholarshipScannerAssignments', 'department:id,name'])
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'employee'))
             ->when(
