@@ -180,6 +180,7 @@ class FellowshipSchedules extends Component
             ->keyBy('user_id');
 
         $students = User::query()
+            ->visibleTo(auth()->user())
             ->whereHas('roles', function ($query): void {
                 $query->where('name', 'student');
             })
@@ -216,6 +217,7 @@ class FellowshipSchedules extends Component
         FellowshipSchedule::query()->findOrFail($scheduleId);
 
         $isStudent = User::query()
+            ->visibleTo(auth()->user())
             ->whereKey($userId)
             ->whereHas('roles', fn ($query) => $query->where('name', 'student'))
             ->exists();

@@ -69,16 +69,9 @@ class Teams extends Component
     public function render(): View
     {
         $selectedTeam = $this->selectedTeam();
-        $teamMembersQuery = $selectedTeam?->members()->orderBy('name');
-
-        if ($teamMembersQuery !== null && $this->isScholarshipStaff()) {
-            $teamMembersQuery->whereDoesntHave(
-                'roles',
-                fn (Builder $query): Builder => $query
-                    ->where('name', 'superadmin')
-                    ->where('guard_name', 'web'),
-            );
-        }
+        $teamMembersQuery = $selectedTeam?->members()
+            ->visibleTo(auth()->user())
+            ->orderBy('name');
 
         $teamMembers = $teamMembersQuery?->get()
             ->map(fn (User $member): array => [
@@ -100,15 +93,7 @@ class Teams extends Component
                     fn (Builder $teamQuery): Builder => $teamQuery->whereKey($selectedTeam->id),
                 ),
             )
-            ->when(
-                $this->isScholarshipStaff(),
-                fn (Builder $query): Builder => $query->whereDoesntHave(
-                    'roles',
-                    fn (Builder $roleQuery): Builder => $roleQuery
-                        ->where('name', 'superadmin')
-                        ->where('guard_name', 'web'),
-                ),
-            )
+            ->visibleTo(auth()->user())
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
 
@@ -403,15 +388,7 @@ class Teams extends Component
             ->with([
                 'owner' => function (BelongsToMany $query): void {
                     $query->select('users.id', 'users.name', 'users.email');
-
-                    if ($this->isScholarshipStaff()) {
-                        $query->whereDoesntHave(
-                            'roles',
-                            fn (Builder $roleQuery): Builder => $roleQuery
-                                ->where('name', 'superadmin')
-                                ->where('guard_name', 'web'),
-                        );
-                    }
+                    $query->visibleTo(auth()->user());
                 },
             ])
             ->withCount('members')
@@ -438,14 +415,7 @@ class Teams extends Component
             : $this->visibleTeamsQuery()
                 ->with([
                     'owner' => function (BelongsToMany $query): void {
-                        if ($this->isScholarshipStaff()) {
-                            $query->whereDoesntHave(
-                                'roles',
-                                fn (Builder $roleQuery): Builder => $roleQuery
-                                    ->where('name', 'superadmin')
-                                    ->where('guard_name', 'web'),
-                            );
-                        }
+                        $query->visibleTo(auth()->user());
                     },
                 ])
                 ->find($this->selectedTeamId);
@@ -485,39 +455,35 @@ class Teams extends Component
     private function visibleTeamsQuery(): Builder
     {
         return Team::query()->when(
-            $this->isScholarshipStaff(),
+            ! $this->canViewSuperAdminData(),
             fn (Builder $query): Builder => $query->where('slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG),
         );
     }
 
     private function ensureVisibleTeam(Team $team): void
     {
-        if ($this->isScholarshipStaff()) {
-            abort_unless($team->slug !== Team::SUPER_ADMIN_TEAM_SLUG, 403);
-        }
+        abort_unless($this->canViewSuperAdminData() || $team->slug !== Team::SUPER_ADMIN_TEAM_SLUG, 403);
     }
 
     private function visibleUserTeams(): BelongsToMany
     {
         $teams = auth()->user()->teams();
 
-        if ($this->isScholarshipStaff()) {
+        if (! $this->canViewSuperAdminData()) {
             $teams->where('teams.slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG);
         }
 
         return $teams;
     }
 
-    private function isScholarshipStaff(): bool
+    private function canViewSuperAdminData(): bool
     {
-        return auth()->user()?->hasAnyRole(['scholarship_head', 'scholarship_assistant']) ?? false;
+        return auth()->user()?->hasRole('superadmin') ?? false;
     }
 
     private function ensureVisibleTeamUser(User $user): void
     {
-        if ($this->isScholarshipStaff()) {
-            abort_unless(! $user->hasRole('superadmin'), 403);
-        }
+        abort_unless($this->canViewSuperAdminData() || ! $user->hasRole('superadmin'), 403);
     }
 
     private function resetTeamForm(): void

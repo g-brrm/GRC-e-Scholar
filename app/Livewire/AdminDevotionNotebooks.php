@@ -251,6 +251,7 @@ class AdminDevotionNotebooks extends Component
     private function studentQuery(): Builder
     {
         $query = User::query()
+            ->visibleTo(auth()->user())
             ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'student'));
 
         if (auth()->user()?->hasRole('cell_group_leader')) {

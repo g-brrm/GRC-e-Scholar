@@ -6,6 +6,7 @@ use App\Enums\TeamRole;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -245,6 +246,26 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function isActive(): bool
     {
         return $this->status === 'active';
+    }
+
+    /**
+     * Restrict a user list to records visible to the given viewer.
+     *
+     * Superadmins retain the full user-management view. All other viewers
+     * must not receive protected superadmin records from list queries.
+     */
+    public function scopeVisibleTo(Builder $query, ?self $viewer = null): Builder
+    {
+        if ($viewer?->hasRole('superadmin')) {
+            return $query;
+        }
+
+        return $query->whereDoesntHave(
+            'roles',
+            fn (Builder $roleQuery): Builder => $roleQuery
+                ->where('name', 'superadmin')
+                ->where('guard_name', 'web'),
+        );
     }
 
     public static function normalizeUserCode(?string $userCode): string

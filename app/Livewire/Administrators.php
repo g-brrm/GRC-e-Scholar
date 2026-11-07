@@ -133,7 +133,10 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
 
-        $user = User::query()->with('roles:id,name')->findOrFail($userId);
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->with('roles:id,name')
+            ->findOrFail($userId);
 
         $this->editingUserId = $user->id;
         $this->isEditing = true;
@@ -179,7 +182,7 @@ class Administrators extends Component
         }
 
         $user = $this->editingUserId !== null
-            ? User::query()->findOrFail($this->editingUserId)
+            ? User::query()->visibleTo(auth()->user())->findOrFail($this->editingUserId)
             : new User;
 
         $activeSuperAdminCount = User::query()
@@ -288,7 +291,10 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
 
-        $user = User::query()->with('roles:id,name')->findOrFail($userId);
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->with('roles:id,name')
+            ->findOrFail($userId);
 
         if ($user->id === auth()->id()) {
             throw ValidationException::withMessages([
@@ -363,6 +369,7 @@ class Administrators extends Component
         }
 
         $deletableIds = User::query()
+            ->visibleTo(auth()->user())
             ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES))
             ->whereKey($this->selectedAdministratorIds)
             ->whereKeyNot(auth()->id())
@@ -402,6 +409,7 @@ class Administrators extends Component
     private function administratorsQuery(): Builder
     {
         return User::query()
+            ->visibleTo(auth()->user())
             ->with(['department:id,name', 'roles:id,name'])
             ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES))
             ->when(

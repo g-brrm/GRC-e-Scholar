@@ -3,6 +3,7 @@
 use App\Models\User;
 use Database\Seeders\RoleAccountsSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Hash;
 
 test('role accounts seeder creates one local account per role without duplicates', function (): void {
     $accounts = [
@@ -28,6 +29,13 @@ test('role accounts seeder creates one local account per role without duplicates
             ->and($user->status)->toBe('active')
             ->and($user->onboarding_completed_at)->not->toBeNull();
     }
+
+    $sean = User::query()->where('email', 'sean.lian.maristela@grc-attendance.local')->first();
+
+    expect($sean)->not->toBeNull()
+        ->and($sean?->name)->toBe('Sean Lian M Maristela')
+        ->and($sean?->hasRole('admin'))->toBeTrue()
+        ->and(Hash::check('password', (string) $sean?->password))->toBeTrue();
 
     $this->seed(RoleAccountsSeeder::class);
 

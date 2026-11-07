@@ -27,13 +27,13 @@ class SystemSettings extends Component
 
     public function mount(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('system_settings.manage');
         $this->loadSettings();
     }
 
     public function save(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('system_settings.manage');
 
         $validated = $this->validate([
             'displayTimezone' => ['required', 'string', 'timezone'],
@@ -76,7 +76,7 @@ class SystemSettings extends Component
 
     public function resetToDefaults(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensurePermissionAccess('system_settings.manage');
 
         $this->displayTimezone = (string) config('app.display_timezone', 'Asia/Manila');
         $this->tablePollingIntervalSeconds = max((int) config('app.table_polling_interval_seconds', 10), 5);
