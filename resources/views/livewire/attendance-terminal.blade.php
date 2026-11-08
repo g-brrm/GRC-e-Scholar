@@ -855,7 +855,13 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="px-3 py-8 text-center text-sm text-[var(--terminal-muted)]">No terminal actions yet.</td>
+                                <td colspan="9" class="p-0">
+                                    <x-attendance-empty-state
+                                        icon="clipboard-document-list"
+                                        title="No terminal actions yet."
+                                        description="Scanned attendance activity will appear here."
+                                    />
+                                </td>
                             </tr>
                         @endforelse
                     </tbody>

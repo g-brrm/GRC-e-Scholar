@@ -191,8 +191,8 @@
                     @forelse ($submissions as $submission)
                         @php
                             $gwa = $submission->gwa;
-                            $gwaPass = $gwa !== null && $gwa <= 2.50;
-                            $gwaFail = $gwa !== null && $gwa > 2.50;
+                            $gwaPass = $gwa !== null && $gwa <= $maximumGwa;
+                            $gwaFail = $gwa !== null && $gwa > $maximumGwa;
                         @endphp
                         <flux:table.row wire:key="grade-slip-row-{{ $submission->id }}">
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -346,7 +346,7 @@
                             <div class="mt-1 flex items-center gap-3">
                                 @php
                                     $gwa = $submission?->gwa;
-                                    $isPassing = $gwa !== null && $gwa <= 2.50;
+                                    $isPassing = $gwa !== null && $gwa <= $maximumGwa;
                                 @endphp
                                 @if ($gwa !== null)
                                     <span class="text-2xl font-extrabold {{ $isPassing ? 'grade-slip-gwa-pass' : 'grade-slip-gwa-fail' }}">

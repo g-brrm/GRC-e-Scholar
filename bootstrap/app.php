@@ -12,6 +12,7 @@ if (! function_exists('iconv') && function_exists('mb_convert_encoding')) {
     }
 }
 
+use App\Http\Middleware\DenySuperAdminScholarshipOperations;
 use App\Http\Middleware\DisableBrowserCache;
 use App\Http\Middleware\EnsureOnboardingComplete;
 use Illuminate\Foundation\Application;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'onboarding' => EnsureOnboardingComplete::class,
+            'deny.superadmin.scholarship' => DenySuperAdminScholarshipOperations::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,

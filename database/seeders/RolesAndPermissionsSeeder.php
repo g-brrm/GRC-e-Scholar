@@ -62,6 +62,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'renewal.window.view',
             'renewal.requests.review',
             'renewal.requests.approve',
+            'scholarship.applications.review',
+            'scholarship.applications.approve',
             'requirements.update.own',
             'requirements.verify.group',
             'requirements.verify.pastoral',
@@ -85,6 +87,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'scholarship.scholars.update',
             'scholarship.documents.review',
             'scholarship.scanners.manage',
+            'scholarship.attendance.sessions.manage',
+            'scholarship.attendance.scan',
         ];
 
         foreach ($permissions as $permissionName) {
@@ -106,14 +110,16 @@ class RolesAndPermissionsSeeder extends Seeder
             'users.cell_group_leaders.manage',
             'users.pastors.manage',
             'teams.manage',
-            'system_settings.manage',
             'academic_terms.manage',
+            'departments.manage',
             'attendance_terminal.manage',
             'attendance_logs.manage',
             'renewal.window.manage',
             'renewal.window.view',
             'renewal.requests.review',
             'renewal.requests.approve',
+            'scholarship.applications.review',
+            'scholarship.applications.approve',
             'requirements.update.own',
             'requirements.verify.group',
             'requirements.verify.pastoral',
@@ -132,6 +138,13 @@ class RolesAndPermissionsSeeder extends Seeder
             'grade.slips.verify',
             'devotion.notebooks.review',
             'caregroup.attendance.verify',
+            'scholarship.attendance.sessions.manage',
+            'scholarship.attendance.scan',
+            'scholarship.scanners.manage',
+            'scholarship.dashboard.access',
+            'scholarship.scholars.view',
+            'scholarship.scholars.update',
+            'scholarship.documents.review',
         ];
 
         $scholarshipOperationsPermissions = [
@@ -153,10 +166,13 @@ class RolesAndPermissionsSeeder extends Seeder
             'scholarship.scholars.view',
             'scholarship.scholars.update',
             'scholarship.documents.review',
+            'scholarship.attendance.sessions.manage',
             'renewal.window.manage',
             'renewal.window.view',
             'renewal.requests.review',
             'renewal.requests.approve',
+            'scholarship.applications.review',
+            'scholarship.applications.approve',
             'requirements.verify.group',
             'duty.advance.approve',
             'beadle.credits.approve',
@@ -166,13 +182,16 @@ class RolesAndPermissionsSeeder extends Seeder
             'gratis.hours.verify',
             'grade.slips.verify',
             'devotion.notebooks.review',
+            'scholarship.attendance.scan',
             'caregroup.attendance.verify',
         ];
 
         $scholarshipHeadPermissions = [...$scholarshipOperationsPermissions, 'scholarship.scanners.manage'];
 
+        $superAdminPermissions = $permissions;
+
         $matrix = [
-            'superadmin' => $permissions,
+            'superadmin' => $superAdminPermissions,
             'admin' => $adminOperationsPermissions,
             'department_head' => [
                 'admin.panel.access',
@@ -189,6 +208,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'scholar.compliance.view.department',
                 'devotion.notebooks.review',
                 'caregroup.attendance.verify',
+                'scholarship.attendance.scan',
             ],
             'pastor' => [
                 'profile.manage.self',
@@ -200,11 +220,15 @@ class RolesAndPermissionsSeeder extends Seeder
                 'scholar.compliance.view.department',
                 'renewal.requests.review',
                 'devotion.notebooks.review',
+                'fellowship.schedules.manage',
+                'scholarship.scanners.manage',
+                'scholarship.attendance.scan',
             ],
             'employee' => [
                 'profile.manage.self',
                 'qr.view.self',
                 'portal.employee.access',
+                'scholarship.attendance.scan',
             ],
             'student' => [
                 'profile.manage.self',

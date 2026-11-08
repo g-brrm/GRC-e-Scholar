@@ -1,7 +1,15 @@
 <?php
 
+use App\Enums\ScholarshipApplicationPurpose;
+use App\Livewire\StudentDashboard;
+use App\Models\AcademicTerm;
+use App\Models\RenewalRequest;
+use App\Models\RenewalWindow;
+use App\Models\ScholarshipRuleSet;
+use App\Models\ScholarshipVoucher;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -60,5 +68,140 @@ test('student dashboard uses the shared queueing presentation shell', function (
         ->assertSee('data-flux-heading', false)
         ->assertSee('data-flux-card', false)
         ->assertSee('data-flux-separator', false)
-        ->assertSee('Compliance Overview');
+        ->assertSee('Compliance Overview')
+        ->assertSee('data-student-next-actions', false)
+        ->assertSee('data-student-action="updating"', false)
+        ->assertSee('data-student-action="renewal"', false)
+        ->assertSee('data-student-action="documents"', false)
+        ->assertSee('data-student-action="qr"', false)
+        ->assertSee('Planned shifts only; verified Gratis scans determine completed hours.');
+});
+
+test('employee dashboard prioritizes department scanning and duty work', function (): void {
+    $employee = dashboardPresentationUser('employee', 'DASH-EMPLOYEE-WORK');
+
+    $this->actingAs($employee)
+        ->get(route('employee.dashboard'))
+        ->assertOk()
+        ->assertSee('data-role-workspace="employee"', false)
+        ->assertSee('Gratis scanner')
+        ->assertSee('Session scanner')
+        ->assertSee('Duty schedules')
+        ->assertSee('My attendance')
+        ->assertSee(route('scholarship.attendance.terminal'))
+        ->assertSee(route('duty-schedules'))
+        ->assertSee('Completed Gratis hours come from verified scans');
+});
+
+test('cell leader and pastor queues expose focused workspace actions', function (): void {
+    $cellLeader = dashboardPresentationUser('cell_group_leader', 'DASH-CELL-LEADER');
+
+    $this->actingAs($cellLeader)
+        ->get(route('admin.queues.caregroup-attendance'))
+        ->assertOk()
+        ->assertSee('data-role-workspace="cell-leader"', false)
+        ->assertSee('Open QR scanner')
+        ->assertSee('Devotion verification')
+        ->assertSee(route('scholarship.attendance.terminal'))
+        ->assertSee(route('admin.queues.devotion-notebooks'));
+
+    $pastor = dashboardPresentationUser('pastor', 'DASH-PASTOR');
+
+    $this->actingAs($pastor)
+        ->get(route('admin.queues.fellowship-attendance'))
+        ->assertOk()
+        ->assertSee('data-role-workspace="pastor"', false)
+        ->assertSee('Open session scanner')
+        ->assertSee('Renewal reviews')
+        ->assertSee(route('scholarship.attendance.terminal'))
+        ->assertSee(route('admin.queues.renewal-approvals'));
+});
+
+test('scholarship dashboard presents an actionable review center', function (): void {
+    $head = dashboardPresentationUser('scholarship_head', 'DASH-SCHOLARSHIP-HEAD');
+
+    $this->actingAs($head)
+        ->get(route('scholarship.dashboard'))
+        ->assertOk()
+        ->assertSee('data-dashboard-action-center', false)
+        ->assertSee('Updating applications')
+        ->assertSee('Renewal requests')
+        ->assertSee('Documents to verify')
+        ->assertSee('Gratis exceptions')
+        ->assertSee('Incomplete compliance')
+        ->assertSee('data-action-card="updating"', false)
+        ->assertSee('data-action-card="renewal"', false)
+        ->assertSee('data-action-card="documents"', false)
+        ->assertSee('data-action-card="gratis"', false)
+        ->assertSee('data-action-card="compliance"', false)
+        ->assertSee(route('admin.queues.updating-approvals'))
+        ->assertSee(route('admin.queues.renewal-approvals'))
+        ->assertSee(route('admin.grade-slips'))
+        ->assertSee(route('admin.gratis-hours'))
+        ->assertSee(route('scholarship.scholars'))
+        ->assertSee('No review items need attention');
+});
+
+test('student dashboard uses the active term published rule targets', function (): void {
+    $student = dashboardPresentationUser('student', 'DASH-STUDENT-RULES');
+    $termId = AcademicTerm::activeId();
+
+    ScholarshipRuleSet::createPublished($termId, ScholarshipApplicationPurpose::Renewal->value, [
+        'gratis_required_hours' => 72,
+        'fellowship_required_count' => 6,
+        'caregroup_required_count' => 9,
+        'devotion_required_months' => 5,
+        'maximum_gwa' => 2.25,
+    ]);
+
+    Livewire::actingAs($student)
+        ->test(StudentDashboard::class)
+        ->assertSet('gratisRequiredHours', 72)
+        ->assertSet('fellowshipRequiredCount', 6)
+        ->assertSet('caregroupRequiredCount', 9)
+        ->assertSet('devotionRequiredMonths', 5)
+        ->assertSet('maximumGwa', 2.25);
+
+    $this->actingAs($student)
+        ->get(route('student.dashboard'))
+        ->assertOk()
+        ->assertSee('72 required hours')
+        ->assertSee('6 required attendances')
+        ->assertSee('9 required attendances')
+        ->assertSee('5 required months')
+        ->assertSee('GWA ≤ 2.25');
+});
+
+test('student dashboard shows the voucher for an approved renewal', function (): void {
+    $student = dashboardPresentationUser('student', 'DASH-STUDENT-VOUCHER');
+    $term = AcademicTerm::active();
+    $request = RenewalRequest::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'renewal_window_id' => RenewalWindow::query()->create([
+            'academic_term_id' => $term->id,
+            'opens_at' => now()->subDay(),
+            'closes_at' => now()->addDay(),
+            'is_active' => true,
+        ])->id,
+        'status' => 'approved',
+        'submitted_at' => now(),
+        'reviewed_at' => now(),
+    ]);
+    $voucher = ScholarshipVoucher::query()->create([
+        'renewal_request_id' => $request->id,
+        'code_hash' => hash('sha256', 'GRC-DASHBOARD-1234'),
+        'code_ciphertext' => 'GRC-DASHBOARD-1234',
+        'status' => 'issued',
+        'issued_at' => now(),
+    ]);
+
+    Livewire::actingAs($student)
+        ->test(StudentDashboard::class)
+        ->assertSet('approvedVoucherCode', 'GRC-DASHBOARD-1234')
+        ->assertSet('approvedVoucherStatus', 'issued')
+        ->assertSee('Renewal voucher issued')
+        ->assertSee('GRC-DASHBOARD-1234');
+
+    expect($voucher->fresh()->renewal_request_id)->toBe($request->id);
 });

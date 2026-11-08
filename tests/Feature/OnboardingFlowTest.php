@@ -4,6 +4,7 @@ use App\Livewire\OnboardingFlow;
 use App\Mail\EmailOtp as EmailOtpMail;
 use App\Models\EmailOtp;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
@@ -50,6 +51,33 @@ test('user with verified email and needs onboarding completes onboarding immedia
     expect($user->fresh()->onboarding_completed_at)->not->toBeNull();
 });
 
+test('new employee accounts still require onboarding', function () {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $user = User::factory()->needsOnboarding()->create();
+    $user->assignRole('employee');
+
+    expect($user->fresh()->needsOnboarding())->toBeTrue();
+
+    actingAs($user)
+        ->get(route('onboarding'))
+        ->assertOk()
+        ->assertSee('Step 1: Password Decision');
+});
+
+test('the employee onboarding backfill exempts existing employee accounts only', function () {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $user = User::factory()->needsOnboarding()->create();
+    $user->assignRole('employee');
+
+    $migration = require database_path('migrations/2026_11_08_120000_backfill_existing_employee_onboarding.php');
+    $migration->up();
+
+    expect($user->fresh()->needsOnboarding())->toBeFalse()
+        ->and($user->fresh()->onboarding_completed_at)->not->toBeNull();
+});
+
 // ── Livewire component tests (password choice) ──
 
 test('mount renders password choice cards', function () {
@@ -61,6 +89,39 @@ test('mount renders password choice cards', function () {
         ->assertSee('Step 1: Password Decision')
         ->assertSee('Retain Current Password')
         ->assertSee('Change Password');
+});
+
+test('onboarding buttons omit decorative icons', function () {
+    $view = file_get_contents(resource_path('views/livewire/onboarding-flow.blade.php'));
+    preg_match_all('/<flux:button\\b[^>]*>/s', $view, $matches);
+
+    expect($matches[0])->not->toBeEmpty();
+
+    foreach ($matches[0] as $buttonTag) {
+        expect($buttonTag)->not->toContain('icon=');
+    }
+
+    expect($view)->not->toContain('viewable');
+});
+
+test('onboarding provides a logout escape hatch', function () {
+    $view = file_get_contents(resource_path('views/livewire/onboarding-flow.blade.php'));
+
+    expect($view)
+        ->toContain('method="POST" action="{{ route(\'logout\') }}"')
+        ->toContain('@csrf')
+        ->toContain("{{ __('Log out') }}");
+});
+
+test('authenticated users can log out from onboarding', function () {
+    $user = User::factory()->needsOnboarding()->create();
+
+    actingAs($user);
+
+    $this->post(route('logout'))
+        ->assertRedirect();
+
+    expect(auth()->check())->toBeFalse();
 });
 
 test('chooseRetain advances to email step', function () {

@@ -7,7 +7,9 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
+use App\Services\PrimaryRoleService;
 use App\Services\SecurityAuditService;
+use App\Services\UserPasswordResetService;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,8 +65,12 @@ class Administrators extends Component
 
     public string $status = 'active';
 
-    /** @var array<int, int> */
+    /** @var array<int, int> Legacy payload compatibility only. */
     public array $selectedRoles = [];
+
+    public string $selectedRole = '';
+
+    public string $scholarshipPosition = '';
 
     public string $password = '';
 
@@ -73,6 +79,10 @@ class Administrators extends Component
     public bool $showDeleteAdministratorModal = false;
 
     public ?int $pendingDeleteAdministratorId = null;
+
+    public bool $showResetAdministratorPasswordModal = false;
+
+    public ?int $pendingResetAdministratorPasswordId = null;
 
     public bool $showDeleteSelectedAdministratorsModal = false;
 
@@ -94,6 +104,16 @@ class Administrators extends Component
     public function updatedRoleFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedSelectedRole(string $value): void
+    {
+        $roleId = (int) $value;
+        $this->selectedRoles = $roleId > 0 ? [$roleId] : [];
+
+        if (Role::query()->whereKey($roleId)->value('name') !== 'admin') {
+            $this->scholarshipPosition = '';
+        }
     }
 
     public function updatedSelectPage(bool $value): void
@@ -153,6 +173,8 @@ class Administrators extends Component
             ->map(static fn (mixed $value): int => (int) $value)
             ->values()
             ->all();
+        $this->selectedRole = (string) ($this->selectedRoles[0] ?? '');
+        $this->scholarshipPosition = (string) ($user->scholarship_position ?? '');
     }
 
     public function closeAdminModal(): void
@@ -168,8 +190,14 @@ class Administrators extends Component
         $this->ensurePermissionAccess('users.admins.manage');
         $validated = $this->validate($this->rules(), $this->validationMessages());
 
+        if (count($this->selectedRoles) > 1) {
+            throw ValidationException::withMessages([
+                'selectedRole' => 'Select exactly one primary system role.',
+            ]);
+        }
+
         $roleNames = Role::query()
-            ->whereIn('id', $validated['selectedRoles'])
+            ->whereKey((int) $validated['selectedRole'])
             ->whereIn('name', self::ADMIN_ROLES)
             ->pluck('name')
             ->values()
@@ -177,7 +205,15 @@ class Administrators extends Component
 
         if ($roleNames === []) {
             throw ValidationException::withMessages([
-                'selectedRoles' => 'Select at least one administrator role.',
+                'selectedRole' => 'Select one valid administrator role.',
+            ]);
+        }
+
+        $roleName = $roleNames[0];
+
+        if ($roleName !== 'admin' && filled($validated['scholarshipPosition'])) {
+            throw ValidationException::withMessages([
+                'scholarshipPosition' => 'A scholarship position can only be assigned to an Admin account.',
             ]);
         }
 
@@ -193,8 +229,10 @@ class Administrators extends Component
         $currentlyActiveSuperAdmin = $currentlySuperAdmin && $user->isActive();
 
         if ($currentlyActiveSuperAdmin && ! in_array('superadmin', $roleNames, true) && $activeSuperAdminCount <= 1) {
+            $message = 'Cannot remove the last superadmin role assignment.';
+
             throw ValidationException::withMessages([
-                'selectedRoles' => 'Cannot remove the last superadmin role assignment.',
+                'selectedRole' => $message,
             ]);
         }
 
@@ -221,6 +259,9 @@ class Administrators extends Component
             'user_code' => trim($validated['userCode']),
             'department_id' => filled($validated['departmentId']) ? (int) $validated['departmentId'] : null,
             'status' => $validated['status'],
+            'scholarship_position' => $roleName === 'admin'
+                ? $this->nullableString($validated['scholarshipPosition'])
+                : null,
             'onboarding_completed_at' => now(),
         ]);
 
@@ -243,14 +284,14 @@ class Administrators extends Component
             session()->flash('generated_password', $generatedPassword);
         }
 
-        $user->syncRoles($roleNames);
+        app(PrimaryRoleService::class)->replace($user, $roleName);
 
         app(SecurityAuditService::class)->record(
             'user_management',
             $this->isEditing ? 'user_updated' : 'user_created',
             auth()->user(),
             $user,
-            ['roles' => $roleNames],
+            ['roles' => [$roleName], 'scholarship_position' => $user->scholarship_position],
         );
 
         $this->closeAdminModal();
@@ -275,16 +316,54 @@ class Administrators extends Component
         $this->userCode = (string) ($payload['userCode'] ?? '');
         $this->departmentId = filled($payload['departmentId'] ?? null) ? (string) $payload['departmentId'] : '';
         $this->status = (string) ($payload['status'] ?? 'active');
-        $this->selectedRoles = collect($payload['selectedRoles'] ?? [])
+        $payloadRoles = collect($payload['selectedRoles'] ?? [])
             ->map(static fn (mixed $value): int => (int) $value)
             ->filter(static fn (int $value): bool => $value > 0)
             ->values()
             ->all();
+        $payloadRole = (int) ($payload['selectedRole'] ?? 0);
+        $this->selectedRoles = $payloadRoles !== [] ? $payloadRoles : ($payloadRole > 0 ? [$payloadRole] : []);
+        $this->selectedRole = count($this->selectedRoles) === 1 ? (string) $this->selectedRoles[0] : '';
+        $this->scholarshipPosition = (string) ($payload['scholarshipPosition'] ?? '');
         $this->password = (string) ($payload['password'] ?? '');
         $this->password_confirmation = (string) ($payload['passwordConfirmation'] ?? '');
 
         $this->showOnlyModal('showAdminModal');
         $this->saveAdministrator();
+    }
+
+    public function confirmResetAdministratorPassword(int $userId): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $this->administratorQuery()->findOrFail($userId);
+        $this->pendingResetAdministratorPasswordId = $userId;
+        $this->showOnlyModal('showResetAdministratorPasswordModal');
+    }
+
+    public function cancelResetAdministratorPassword(): void
+    {
+        $this->showResetAdministratorPasswordModal = false;
+        $this->pendingResetAdministratorPasswordId = null;
+    }
+
+    public function proceedResetAdministratorPassword(UserPasswordResetService $passwordResetService): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->pendingResetAdministratorPasswordId === null) {
+            $this->cancelResetAdministratorPassword();
+
+            return;
+        }
+
+        $administrator = $this->administratorQuery()->findOrFail($this->pendingResetAdministratorPasswordId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $temporaryPassword = $passwordResetService->reset($administrator, $actor);
+
+        session()->flash('generated_password', $temporaryPassword);
+
+        $this->cancelResetAdministratorPassword();
     }
 
     public function deleteAdministrator(int $userId): void
@@ -408,10 +487,8 @@ class Administrators extends Component
 
     private function administratorsQuery(): Builder
     {
-        return User::query()
-            ->visibleTo(auth()->user())
+        return $this->administratorQuery()
             ->with(['department:id,name', 'roles:id,name'])
-            ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES))
             ->when(
                 $this->search !== '',
                 fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
@@ -432,6 +509,13 @@ class Administrators extends Component
             ->orderBy('name');
     }
 
+    private function administratorQuery(): Builder
+    {
+        return User::query()
+            ->visibleTo(auth()->user())
+            ->whereHas('roles', fn (Builder $query): Builder => $query->whereIn('name', self::ADMIN_ROLES));
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -445,8 +529,8 @@ class Administrators extends Component
             'userCode' => ['required', 'string', 'max:255', Rule::unique('users', 'user_code')->ignore($this->editingUserId)],
             'departmentId' => [Rule::when(filled($this->departmentId), ['integer', Rule::exists('departments', 'id')])],
             'status' => ['required', Rule::in(['active', 'inactive'])],
-            'selectedRoles' => ['required', 'array', 'min:1'],
-            'selectedRoles.*' => ['integer', Rule::exists('roles', 'id')],
+            'selectedRole' => ['required', 'integer', Rule::exists('roles', 'id')],
+            'scholarshipPosition' => ['nullable', Rule::in(['scholar_head', 'assistant'])],
             'password' => ['nullable', 'string', Password::default(), 'same:password_confirmation'],
             'password_confirmation' => ['nullable', 'string', 'min:8'],
         ];
@@ -458,7 +542,7 @@ class Administrators extends Component
     private function validationMessages(): array
     {
         return [
-            'selectedRoles.required' => 'Select at least one role.',
+            'selectedRole.required' => 'Select one primary system role.',
             'password.confirmed' => 'Password confirmation does not match.',
         ];
     }
@@ -475,6 +559,8 @@ class Administrators extends Component
         $this->departmentId = '';
         $this->status = 'active';
         $this->selectedRoles = [];
+        $this->selectedRole = '';
+        $this->scholarshipPosition = '';
         $this->password = '';
         $this->password_confirmation = '';
     }

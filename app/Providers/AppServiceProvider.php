@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Contracts\PrivateDocumentStorage;
+use App\Services\FilesystemPrivateDocumentStorage;
+use App\Services\GoogleDrivePrivateDocumentStorage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +20,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(PrivateDocumentStorage::class, function (): PrivateDocumentStorage {
+            if (config('services.google_drive.enabled')) {
+                return new GoogleDrivePrivateDocumentStorage(config('services.google_drive'));
+            }
+
+            if (app()->environment('testing')) {
+                return new FilesystemPrivateDocumentStorage;
+            }
+
+            throw new \RuntimeException('Private scholarship document storage is not configured. Enable the office Google Drive adapter before accepting uploads.');
+        });
     }
 
     /**

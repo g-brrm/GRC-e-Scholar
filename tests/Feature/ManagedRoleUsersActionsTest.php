@@ -7,6 +7,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -87,7 +88,32 @@ test('students page shows toolbar buttons and qr row action', function () {
         ->assertSee('Download Excel Template')
         ->assertSee('CSV')
         ->assertSee('Download Guide')
-        ->assertSee('QR Code');
+        ->assertSee('QR Code')
+        ->assertSee('Reset Password');
+});
+
+test('managed user dropdown can reset a student password with the generated temporary password', function (): void {
+    $superAdmin = createSuperAdmin();
+
+    $student = User::factory()->create([
+        'last_name' => 'Dela Cruz',
+        'user_code' => 'GRC-101',
+        'password' => 'old-student-password',
+        'status' => 'active',
+    ]);
+    $student->assignRole('student');
+    $student->academicTerms()->attach(AcademicTerm::activeId());
+
+    $component = Livewire::actingAs($superAdmin)
+        ->test(Students::class)
+        ->call('confirmResetUserPassword', $student->id)
+        ->assertSet('showResetUserPasswordModal', true)
+        ->call('proceedResetUserPassword')
+        ->assertSee('Temporary password')
+        ->assertSet('showResetUserPasswordModal', false);
+
+    expect(Hash::check('old-student-password', $student->fresh()->password))->toBeFalse()
+        ->and(Hash::check('delacruzGRC101', $student->fresh()->password))->toBeTrue();
 });
 
 test('students template downloads support excel and csv fallback', function (): void {

@@ -25,6 +25,21 @@ function createModalPresentationSuperAdmin(): User
     return $user;
 }
 
+function createModalPresentationScholarshipHead(): User
+{
+    $user = User::factory()->create([
+        'name' => 'Modal Scholarship Head',
+        'user_code' => 'MODAL-SCH-HEAD-01',
+        'status' => 'active',
+        'scholarship_position' => 'scholar_head',
+        'email_verified_at' => now(),
+    ]);
+
+    $user->assignRole('admin');
+
+    return $user;
+}
+
 function modalPresentationXpath(TestResponse $response): DOMXPath
 {
     $previousErrorHandling = libxml_use_internal_errors(true);
@@ -73,7 +88,7 @@ test('alpine modal visibility is not overridden by the shared backdrop', functio
 });
 
 test('flux form modal uses the same corner radius without a built in close button', function (): void {
-    $response = $this->actingAs(createModalPresentationSuperAdmin())
+    $response = $this->actingAs(createModalPresentationScholarshipHead())
         ->get(route('admin.renewal-windows'))
         ->assertOk();
 
@@ -232,7 +247,7 @@ test('password modal fields use viewable inputs and shared required markers', fu
         ->not->toContain('<input type="password"')
         ->toContain('type="password" wire:model.defer="password" autocomplete="new-password" viewable')
         ->toContain('type="password" wire:model.defer="password_confirmation" autocomplete="new-password" viewable')
-        ->toContain('Roles <span class="text-rose-500" aria-hidden="true">*</span>');
+        ->toContain('Primary system role <span class="text-rose-500" aria-hidden="true">*</span>');
 
     expect($formDropdown)
         ->toContain("'required' => false")

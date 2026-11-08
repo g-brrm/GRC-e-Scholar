@@ -2,16 +2,35 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Str;
+
 class UserPasswordGenerator
 {
     /**
-     * Generate a cryptographically random temporary password for newly
-     * imported users.
-     *
-     * Identity fields are intentionally ignored so temporary passwords cannot
-     * be guessed from a name or user code.
+     * Build the queueing-compatible default password from the user's last name
+     * and user code, falling back to a random password when either is missing.
      */
     public static function generate(?string $lastName = null, ?string $userCode = null): string
+    {
+        $normalizedLastName = Str::lower((string) preg_replace(
+            '/[^A-Za-z0-9]/',
+            '',
+            Str::ascii(trim((string) $lastName)),
+        ));
+        $normalizedUserCode = Str::upper((string) preg_replace(
+            '/[^A-Za-z0-9]/',
+            '',
+            Str::ascii((string) $userCode),
+        ));
+
+        if ($normalizedLastName !== '' && $normalizedUserCode !== '') {
+            return str_pad($normalizedLastName.$normalizedUserCode, 12, '0');
+        }
+
+        return self::generateRandom();
+    }
+
+    private static function generateRandom(): string
     {
         $characters = array_merge(
             [self::randomCharacter('ABCDEFGHIJKLMNOPQRSTUVWXYZ')],

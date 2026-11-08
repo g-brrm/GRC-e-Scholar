@@ -28,7 +28,8 @@
 
     <section class="admin-card">
         <div class="admin-table-panel">
-            <flux:table class="min-w-full text-sm">
+            <div class="overflow-x-auto scrollbar-hide">
+                <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
                         <flux:table.column>Date</flux:table.column>
                         <flux:table.column>Time In</flux:table.column>
@@ -76,7 +77,8 @@
                         </flux:table.row>
                     @endforelse
                 </flux:table.rows>
-            </flux:table>
+                </flux:table>
+            </div>
         </div>
         <x-attendance-pagination
             :paginator="$attendanceLogs"

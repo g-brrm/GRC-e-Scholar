@@ -36,7 +36,7 @@
                 class="w-full sm:w-[150px]"
                 aria-label="Search teams"
             />
-            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full sm:w-[120px] justify-center">Refresh</flux:button>
+            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
             <flux:button
                 type="button"
                 size="sm"
@@ -44,7 +44,7 @@
                 icon="arrow-up-tray"
                 x-on:click="showTeamImportModal = true"
                 wire:click="openTeamImportModal"
-                class="w-full sm:w-[160px] justify-center"
+                class="w-full shrink-0 justify-center sm:w-auto"
             >
                 Upload Team List
             </flux:button>
@@ -55,7 +55,7 @@
                 icon="plus"
                 x-on:click="showTeamModal = true"
                 wire:click="openCreateModal"
-                class="w-full sm:w-[140px] justify-center"
+                class="w-full shrink-0 justify-center sm:w-auto"
             >
                 Add Team
             </flux:button>

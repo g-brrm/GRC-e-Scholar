@@ -6,11 +6,10 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
-use App\Services\SecurityAuditService;
+use App\Services\ScholarshipReviewService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -84,13 +83,22 @@ class RenewalRequests extends Component
         $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
 
         $request = RenewalRequest::query()
-            ->with(['user:id,name,user_code', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
+            ->with([
+                'user:id,name,user_code',
+                'academicTerm:id,academic_year_start,academic_year_end,semester',
+                'scholarshipRuleSet',
+                'scholarshipVoucher',
+            ])
             ->findOrFail($requestId);
 
         $this->reviewingRequestId = $request->id;
 
         $service = app(StudentComplianceService::class);
-        $this->studentComplianceChecklist = $service->complianceChecklist($request->user, $request->academic_term_id);
+        $this->studentComplianceChecklist = $service->renewalChecklist(
+            $request->user,
+            $request->academic_term_id,
+            $request->scholarshipRuleSet,
+        );
 
         $this->showReviewModal = true;
     }
@@ -110,33 +118,10 @@ class RenewalRequests extends Component
     {
         $this->ensurePermissionAccess('renewal.requests.approve');
 
-        $validated = $this->validate([
-            'voucher' => 'required|string|max:100',
-            'controlNumber' => 'required|string|max:100',
-        ]);
-
-        $request = DB::transaction(function () use ($validated): RenewalRequest {
-            $request = $this->finalizePendingRequest([
-                'status' => 'approved',
-                'reviewed_by' => auth()->id(),
-                'reviewed_at' => now(),
-                'voucher' => trim($validated['voucher']),
-                'control_number' => trim($validated['controlNumber']),
-            ]);
-
-            app(SecurityAuditService::class)->recordRequired(
-                'scholarship',
-                'renewal_approved',
-                auth()->user(),
-                $request,
-                [
-                    'voucher' => $request->voucher,
-                    'control_number' => $request->control_number,
-                ],
-            );
-
-            return $request;
-        });
+        app(ScholarshipReviewService::class)->approveRenewal(
+            $this->pendingRequestForAction(),
+            auth()->user(),
+        );
 
         $this->closeReviewModal();
         $this->dispatch('toast', message: 'Renewal request approved successfully.', type: 'success');
@@ -151,24 +136,11 @@ class RenewalRequests extends Component
             'notes' => 'required|string|max:1000',
         ]);
 
-        $request = DB::transaction(function () use ($validated): RenewalRequest {
-            $request = $this->finalizePendingRequest([
-                'status' => 'rejected',
-                'reviewed_by' => auth()->id(),
-                'reviewed_at' => now(),
-                'notes' => $validated['notes'],
-            ]);
-
-            app(SecurityAuditService::class)->recordRequired(
-                'scholarship',
-                'renewal_rejected',
-                auth()->user(),
-                $request,
-                ['reason' => $request->notes],
-            );
-
-            return $request;
-        });
+        app(ScholarshipReviewService::class)->reject(
+            $this->pendingRequestForAction(),
+            auth()->user(),
+            $validated['notes'],
+        );
 
         $this->closeReviewModal();
         $this->dispatch('toast', message: 'Renewal request rejected.', type: 'success');
@@ -176,11 +148,15 @@ class RenewalRequests extends Component
 
     public function canApprove(): bool
     {
-        return $this->canAccessPermission('renewal.requests.approve');
+        return (auth()->user()?->isScholarshipHead() === true
+                || auth()->user()?->hasRole('superadmin') === true)
+            && $this->canAccessPermission('renewal.requests.approve');
     }
 
     public function render(): View
     {
+        $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
+
         return view('livewire.renewal-requests', [
             'requests' => $this->filteredQuery()->paginate($this->perPage),
             'termOptions' => $this->termOptions(),
@@ -190,7 +166,11 @@ class RenewalRequests extends Component
     private function filteredQuery(): Builder
     {
         return RenewalRequest::query()
-            ->with(['user:id,name,user_code', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
+            ->with([
+                'user:id,name,user_code',
+                'academicTerm:id,academic_year_start,academic_year_end,semester',
+                'scholarshipVoucher',
+            ])
             ->when(
                 $this->search !== '',
                 fn (Builder $query): Builder => $query->whereHas('user', function (Builder $userQuery): void {
@@ -214,12 +194,7 @@ class RenewalRequests extends Component
             ->orderByDesc('created_at');
     }
 
-    /**
-     * Finalize only a still-submitted request so a stale staff screen cannot overwrite a decision.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function finalizePendingRequest(array $data): RenewalRequest
+    private function pendingRequestForAction(): RenewalRequest
     {
         if ($this->reviewingRequestId === null) {
             throw ValidationException::withMessages([
@@ -227,18 +202,18 @@ class RenewalRequests extends Component
             ]);
         }
 
-        $updated = RenewalRequest::query()
+        $request = RenewalRequest::query()
             ->whereKey($this->reviewingRequestId)
-            ->where('status', 'submitted')
-            ->update($data);
+            ->whereIn('status', ['submitted', 'pending_review'])
+            ->first();
 
-        if ($updated !== 1) {
+        if ($request === null) {
             throw ValidationException::withMessages([
                 'reviewingRequestId' => 'This renewal request has already been finalized.',
             ]);
         }
 
-        return RenewalRequest::query()->findOrFail($this->reviewingRequestId);
+        return $request;
     }
 
     /**

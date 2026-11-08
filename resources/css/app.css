@@ -119,134 +119,12 @@
         color: var(--color-zinc-800);
         font-size: 0.95rem;
         line-height: 1.2;
-        padding: 0 2.4rem 0 0.75rem;
-        appearance: none;
-        -webkit-appearance: none;
-        -moz-appearance: none;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m6 8 4 4 4-4' stroke='%23475069' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 0.72rem center;
-        background-size: 15px 15px;
-    }
-
-    .grc-filter-select:focus {
-        outline: none;
-        border-color: var(--color-accent);
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 18%, transparent);
+        padding: 0 0.75rem;
     }
 
     .grc-filter-select option {
         background-color: var(--color-white);
         color: var(--color-zinc-800);
-    }
-
-    .grc-filter-dropdown {
-        position: relative;
-        width: 100%;
-    }
-
-    .grc-filter-dropdown.is-open {
-        position: relative;
-        z-index: 5100;
-    }
-
-    .admin-card:has(.grc-filter-dropdown.is-open) {
-        position: relative;
-        z-index: 20;
-        overflow: visible;
-    }
-
-    .grc-modal-shell:has(.grc-filter-dropdown.is-open) {
-        overflow: visible;
-    }
-
-    .grc-filter-trigger {
-        display: flex;
-        height: 40px;
-        width: 100%;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        border-radius: 10px;
-        border: 1px solid var(--color-zinc-300);
-        background: var(--color-white);
-        padding: 0 12px;
-        text-align: left;
-        font-size: 0.95rem;
-        color: var(--color-zinc-800);
-        transition: border-color 120ms ease, box-shadow 120ms ease;
-    }
-
-    .grc-filter-trigger:focus-visible {
-        outline: none;
-        border-color: var(--color-accent);
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 25%, transparent);
-    }
-
-    .grc-filter-dropdown.is-open .grc-filter-trigger {
-        border-color: var(--color-accent);
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 25%, transparent);
-    }
-
-    .grc-filter-trigger-label {
-        min-width: 0;
-        flex: 1 1 auto;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-weight: 400;
-    }
-
-    .grc-filter-trigger-icon {
-        width: 16px;
-        height: 16px;
-        flex: 0 0 16px;
-        color: var(--color-zinc-500);
-        transition: transform 120ms ease;
-    }
-
-    .grc-filter-dropdown.is-open .grc-filter-trigger-icon {
-        transform: rotate(180deg);
-    }
-
-    .grc-filter-menu {
-        position: fixed;
-        z-index: 10000;
-        top: 0;
-        left: 0;
-        width: 100%;
-        max-height: 240px;
-        overflow-x: hidden;
-        overflow-y: auto;
-        border-radius: 12px;
-        border: 1px solid var(--color-zinc-200);
-        background: var(--color-white);
-        padding: 6px;
-        box-shadow: 0 18px 30px rgba(15, 23, 42, 0.18);
-    }
-
-    .grc-filter-option {
-        display: flex;
-        width: 100%;
-        align-items: center;
-        border-radius: 8px;
-        border: 0;
-        background: transparent;
-        padding: 7px 10px;
-        text-align: left;
-        font-size: 1.02rem;
-        font-weight: 400;
-        line-height: 1.25;
-        color: var(--color-zinc-800);
-        cursor: pointer;
-    }
-
-    .grc-filter-option:hover {
-        background: var(--color-zinc-100);
-    }
-
-    .grc-filter-option.is-selected {
-        @apply bg-zinc-100 text-zinc-900;
     }
 
     .dark .status-badge-invalid {
@@ -262,40 +140,11 @@
         background-color: var(--color-zinc-950);
         color: var(--color-zinc-100);
         color-scheme: dark;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m6 8 4 4 4-4' stroke='%23a3a3a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     }
 
     .dark .grc-filter-select option {
         background-color: var(--color-zinc-900);
         color: var(--color-zinc-100);
-    }
-
-    .dark .grc-filter-trigger {
-        border-color: var(--color-zinc-700);
-        background: var(--color-zinc-950);
-        color: var(--color-zinc-100);
-    }
-
-    .dark .grc-filter-trigger-icon {
-        color: var(--color-zinc-400);
-    }
-
-    .dark .grc-filter-menu {
-        border-color: var(--color-zinc-700);
-        background: var(--color-zinc-900);
-        box-shadow: 0 18px 30px rgba(0, 0, 0, 0.46);
-    }
-
-    .dark .grc-filter-option {
-        color: var(--color-zinc-100);
-    }
-
-    .dark .grc-filter-option:hover {
-        background: var(--color-zinc-800);
-    }
-
-    .dark .grc-filter-option.is-selected {
-        @apply bg-zinc-700 text-zinc-100;
     }
 
     .grc-guard-badge {

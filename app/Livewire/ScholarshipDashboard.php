@@ -4,18 +4,20 @@ namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\AcademicTerm;
-use App\Models\CaregroupAttendance;
 use App\Models\DevotionNotebook;
-use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
+use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
+use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\StudentComplianceService;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -24,113 +26,352 @@ class ScholarshipDashboard extends Component
 {
     use EnsuresSuperAdminAccess;
 
+    public string $termScope = 'active';
+
+    public ?int $activeTermId = null;
+
+    public string $selectedTermLabel = 'Current Active Term';
+
+    /** @var array<int, array{id: int, label: string, is_active: bool}> */
+    public array $academicTerms = [];
+
+    /** @var array<int, string> */
+    public array $activityLabels = [];
+
+    /** @var array<int, int> */
+    public array $activitySeries = [];
+
+    /** @var array<int, array{id: string, recorded: string, user: string, activity_date: string, category: string, status: string, status_tone: string, term: string}> */
+    public array $recentActivities = [];
+
+    public int $totalScholars = 0;
+
+    public int $activeScholars = 0;
+
+    public int $inactiveScholars = 0;
+
+    public int $pendingRenewals = 0;
+
+    public int $pendingUpdatingApplications = 0;
+
+    public int $pendingDocuments = 0;
+
+    public int $unverifiedGratis = 0;
+
+    public int $incompleteCompliance = 0;
+
+    public int $pendingReviewCount = 0;
+
+    public int $maxActivityValue = 1;
+
     public function mount(): void
     {
         $this->ensurePermissionAccess('scholarship.dashboard.access');
+        $this->refreshDashboard();
+    }
+
+    public function updatedTermScope(string $value): void
+    {
+        $this->termScope = $value;
+        $this->refreshDashboard();
+    }
+
+    public function refreshDashboard(): void
+    {
+        $this->ensurePermissionAccess('scholarship.dashboard.access');
+        $this->loadAcademicTerms();
+        $this->syncTermSelection();
+        $this->loadOverviewStats();
+        $this->loadActivitySeries();
+        $this->loadRecentActivities();
     }
 
     public function render(): View
     {
-        $termId = AcademicTerm::activeId();
+        $this->ensurePermissionAccess('scholarship.dashboard.access');
 
         return view('livewire.scholarship-dashboard', [
-            'activeTerm' => AcademicTerm::active(),
-            'pendingRenewals' => $termId === null ? 0 : RenewalRequest::query()
-                ->where('academic_term_id', $termId)
-                ->where('status', 'submitted')
-                ->count(),
-            'pendingDocuments' => $termId === null ? 0 : GradeSlipSubmission::query()
-                ->where('academic_term_id', $termId)
-                ->where('status', 'pending')
-                ->count() + DevotionNotebook::query()
-                ->where('academic_term_id', $termId)
-                ->where('status', 'pending')
-                ->count(),
-            'unverifiedGratis' => $termId === null ? 0 : GratisHour::query()
-                ->where('academic_term_id', $termId)
-                ->whereNull('verified_at')
-                ->count(),
-            'incompleteCompliance' => $termId === null ? 0 : $this->incompleteComplianceCount($termId),
-            'upcomingActivities' => $this->upcomingActivities($termId),
+            'overviewRows' => $this->overviewRows(),
+            'upcomingActivities' => $this->upcomingActivities($this->selectedTermId()),
         ]);
     }
 
-    /**
-     * Count active scholars who have not met all renewal requirements for the active term.
-     */
-    private function incompleteComplianceCount(int $termId): int
+    private function loadAcademicTerms(): void
     {
-        $scholarIds = User::query()
-            ->where('status', 'active')
-            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
-            ->whereHas('academicTerms', fn (Builder $query): Builder => $query->whereKey($termId))
-            ->pluck('id');
+        $terms = AcademicTerm::query()
+            ->orderByDesc('academic_year_start')
+            ->orderByDesc('id')
+            ->get();
 
-        if ($scholarIds->isEmpty()) {
-            return 0;
+        $this->activeTermId = $terms->firstWhere('is_active', true)?->id ?? $terms->first()?->id;
+        $this->academicTerms = $terms
+            ->map(fn (AcademicTerm $term): array => [
+                'id' => (int) $term->id,
+                'label' => $term->label,
+                'is_active' => (bool) $term->is_active,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function syncTermSelection(): void
+    {
+        if ($this->termScope === 'active') {
+            $this->selectedTermLabel = 'Current Active Term';
+
+            return;
         }
 
-        $gratisIds = GratisHour::query()
-            ->whereIn('user_id', $scholarIds)
-            ->where('academic_term_id', $termId)
-            ->whereNotNull('verified_at')
-            ->select('user_id')
-            ->groupBy('user_id')
-            ->havingRaw('SUM(hours) >= ?', [StudentComplianceService::MIN_GRATIS_HOURS])
-            ->pluck('user_id')
+        if ($this->termScope === 'all') {
+            $this->selectedTermLabel = 'Show All Academic Terms';
+
+            return;
+        }
+
+        if (! str_starts_with($this->termScope, 'term:')) {
+            $this->termScope = $this->activeTermId === null ? 'all' : 'active';
+        }
+
+        $selected = collect($this->academicTerms)->firstWhere('id', $this->selectedTermId());
+
+        if ($selected === null) {
+            $this->termScope = $this->activeTermId === null ? 'all' : 'active';
+            $this->selectedTermLabel = $this->termScope === 'all'
+                ? 'Show All Academic Terms'
+                : 'Current Active Term';
+
+            return;
+        }
+
+        $this->selectedTermLabel = (string) $selected['label'];
+    }
+
+    private function loadOverviewStats(): void
+    {
+        $scholarQuery = $this->scholarQuery($this->selectedTermId());
+
+        $this->totalScholars = (clone $scholarQuery)->count();
+        $this->activeScholars = (clone $scholarQuery)->where('status', 'active')->count();
+        $this->inactiveScholars = max(0, $this->totalScholars - $this->activeScholars);
+
+        $scholarIds = (clone $scholarQuery)->select('users.id');
+        $this->pendingRenewals = $this->applyTermFilter(
+            RenewalRequest::query()->whereIn('user_id', $scholarIds),
+        )->whereIn('status', ['submitted', 'pending_review'])->count();
+
+        $this->pendingUpdatingApplications = $this->applyTermFilter(
+            UpdatingApplication::query()->whereIn('user_id', $scholarIds),
+        )->whereIn('status', ['submitted', 'pending_review'])->count();
+
+        $pendingGradeSlips = $this->applyTermFilter(
+            GradeSlipSubmission::query()->whereIn('user_id', $scholarIds),
+        )->where('status', 'pending')->count();
+        $pendingDevotionNotebooks = $this->applyTermFilter(
+            DevotionNotebook::query()->whereIn('user_id', $scholarIds),
+        )->where('status', 'pending')->count();
+        $renewalRequestIds = $this->applyTermFilter(
+            RenewalRequest::query()->whereIn('user_id', $scholarIds),
+        )->select('id');
+        $pendingRenewalDocuments = RenewalDocument::query()
+            ->where('status', 'pending')
+            ->whereIn('renewal_request_id', $renewalRequestIds)
+            ->count();
+        $this->pendingDocuments = $pendingGradeSlips + $pendingDevotionNotebooks + $pendingRenewalDocuments;
+
+        $this->unverifiedGratis = $this->applyTermFilter(
+            GratisHour::query()->whereIn('user_id', $scholarIds),
+        )->whereNull('verified_at')->count();
+
+        $complianceTermId = $this->selectedComplianceTermId();
+        $this->incompleteCompliance = $complianceTermId === null
+            ? 0
+            : $this->incompleteComplianceCount($complianceTermId);
+        $this->pendingReviewCount = $this->pendingRenewals
+            + $this->pendingUpdatingApplications
+            + $this->pendingDocuments
+            + $this->unverifiedGratis;
+    }
+
+    private function loadActivitySeries(): void
+    {
+        $dates = collect(range(6, 0))
+            ->map(fn (int $daysAgo): CarbonInterface => now()->subDays($daysAgo)->startOfDay())
+            ->values();
+        $dateIndexes = $dates->mapWithKeys(fn (CarbonInterface $date, int $index): array => [
+            $date->toDateString() => $index,
+        ]);
+
+        $this->activityLabels = $dates
+            ->map(fn (CarbonInterface $date): string => $date->format('D'))
+            ->all();
+        $this->activitySeries = array_fill(0, $dates->count(), 0);
+
+        $scholarIds = $this->scholarQuery($this->selectedTermId())->select('users.id');
+
+        foreach ([RenewalRequest::class, GradeSlipSubmission::class, DevotionNotebook::class, GratisHour::class] as $modelClass) {
+            $query = $modelClass::query()
+                ->whereIn('user_id', $scholarIds)
+                ->whereBetween('created_at', [$dates->first(), $dates->last()->copy()->endOfDay()]);
+            $this->applyTermFilter($query);
+
+            foreach ($query
+                ->selectRaw('DATE(created_at) as activity_day, COUNT(*) as activity_count')
+                ->groupBy('activity_day')
+                ->get() as $row) {
+                $index = $dateIndexes->get((string) $row->activity_day);
+
+                if ($index !== null) {
+                    $this->activitySeries[$index] += (int) $row->activity_count;
+                }
+            }
+        }
+
+        $this->maxActivityValue = max(1, ...$this->activitySeries);
+    }
+
+    private function loadRecentActivities(): void
+    {
+        $scholarIds = $this->scholarQuery($this->selectedTermId())->select('users.id');
+        $activities = collect();
+
+        $activities = $activities->merge(
+            $this->applyTermFilter(RenewalRequest::query()->whereIn('user_id', $scholarIds))
+                ->with(['user:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
+                ->latest('created_at')
+                ->limit(5)
+                ->get()
+                ->map(fn (RenewalRequest $request): array => $this->activityEntry(
+                    'renewal-'.$request->id,
+                    $request->created_at,
+                    $request->user?->name ?? 'Unknown scholar',
+                    'Renewal',
+                    $request->statusLabel(),
+                    $request->academicTerm?->label ?? 'No term',
+                )),
+        );
+
+        foreach ([
+            [GradeSlipSubmission::class, 'Grade Slip'],
+            [DevotionNotebook::class, 'Devotion Notebook'],
+            [GratisHour::class, 'Gratis Hours'],
+        ] as [$modelClass, $category]) {
+            $activities = $activities->merge(
+                $this->applyTermFilter($modelClass::query()->whereIn('user_id', $scholarIds))
+                    ->with(['user:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
+                    ->latest('created_at')
+                    ->limit(5)
+                    ->get()
+                    ->map(fn ($record): array => $this->activityEntry(
+                        strtolower(str_replace(' ', '-', $category)).'-'.$record->id,
+                        $record->created_at,
+                        $record->user?->name ?? 'Unknown scholar',
+                        $category,
+                        $this->recordStatus($record),
+                        $record->academicTerm?->label ?? 'No term',
+                    )),
+            );
+        }
+
+        $this->recentActivities = $activities
+            ->sortByDesc('sort_at')
+            ->take(5)
+            ->map(fn (array $activity): array => collect($activity)->except('sort_at')->all())
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array{name: string, percent: int, icon_bg: string, icon_color: string, bar: string}>
+     */
+    private function overviewRows(): array
+    {
+        $activeBase = max(1, $this->activeScholars);
+        $renewalReady = max(0, $this->activeScholars - $this->incompleteCompliance);
+
+        return [
+            [
+                'name' => 'Active Scholars',
+                'percent' => $this->totalScholars > 0 ? (int) round(($this->activeScholars / $this->totalScholars) * 100) : 0,
+                'icon_bg' => '#3b82f61a',
+                'icon_color' => '#60a5fa',
+                'bar' => '#3b82f6',
+            ],
+            [
+                'name' => 'Renewal Ready',
+                'percent' => (int) round(($renewalReady / $activeBase) * 100),
+                'icon_bg' => '#10b9811a',
+                'icon_color' => '#34d399',
+                'bar' => '#10b981',
+            ],
+            [
+                'name' => 'Pending Review Load',
+                'percent' => min(100, (int) round(($this->pendingReviewCount / $activeBase) * 100)),
+                'icon_bg' => '#f59e0b1a',
+                'icon_color' => '#fbbf24',
+                'bar' => '#f59e0b',
+            ],
+        ];
+    }
+
+    /**
+     * @return Builder<User>
+     */
+    private function scholarQuery(?int $termId = null): Builder
+    {
+        $query = User::query()
+            ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'student'));
+
+        if ($termId !== null) {
+            $query->whereHas('academicTerms', fn (Builder $termQuery): Builder => $termQuery->whereKey($termId));
+        }
+
+        return $query;
+    }
+
+    private function applyTermFilter(Builder $query): Builder
+    {
+        if ($this->termScope === 'all') {
+            return $query;
+        }
+
+        $termId = $this->selectedTermId();
+
+        return $termId === null
+            ? $query->whereRaw('1 = 0')
+            : $query->where('academic_term_id', $termId);
+    }
+
+    private function selectedTermId(): ?int
+    {
+        if ($this->termScope === 'active') {
+            return $this->activeTermId;
+        }
+
+        if (! str_starts_with($this->termScope, 'term:')) {
+            return null;
+        }
+
+        $termId = (int) str_replace('term:', '', $this->termScope);
+
+        return $termId > 0 ? $termId : null;
+    }
+
+    private function selectedComplianceTermId(): ?int
+    {
+        return $this->selectedTermId() ?? $this->activeTermId;
+    }
+
+    private function incompleteComplianceCount(int $termId): int
+    {
+        $scholarIds = $this->scholarQuery($termId)
+            ->where('status', 'active')
+            ->pluck('users.id')
             ->all();
 
-        $pastScheduleIds = FellowshipSchedule::query()
-            ->where('academic_term_id', $termId)
-            ->whereDate('scheduled_date', '<', today())
-            ->pluck('id');
-
-        $fellowshipIds = FellowshipAttendance::query()
-            ->whereIn('user_id', $scholarIds)
-            ->whereIn('fellowship_schedule_id', $pastScheduleIds)
-            ->where('attended', true)
-            ->select('user_id')
-            ->groupBy('user_id')
-            ->havingRaw('COUNT(*) >= ?', [StudentComplianceService::MIN_FELLOWSHIP_COUNT])
-            ->pluck('user_id')
-            ->all();
-
-        $caregroupIds = CaregroupAttendance::query()
-            ->whereIn('user_id', $scholarIds)
-            ->where('academic_term_id', $termId)
-            ->where('attended', true)
-            ->select('user_id')
-            ->groupBy('user_id')
-            ->havingRaw('COUNT(*) >= ?', [StudentComplianceService::MIN_CAREGROUP_COUNT])
-            ->pluck('user_id')
-            ->all();
-
-        $devotionIds = DevotionNotebook::query()
-            ->whereIn('user_id', $scholarIds)
-            ->where('academic_term_id', $termId)
-            ->where('status', 'approved')
-            ->select('user_id')
-            ->groupBy('user_id')
-            ->havingRaw('COUNT(DISTINCT month_number) >= ?', [StudentComplianceService::MAX_DEVOTION_MONTHS])
-            ->pluck('user_id')
-            ->all();
-
-        $gradeIds = GradeSlipSubmission::query()
-            ->whereIn('user_id', $scholarIds)
-            ->where('academic_term_id', $termId)
-            ->orderByDesc('submission_date')
-            ->orderByDesc('id')
-            ->get(['user_id', 'status', 'gwa'])
-            ->unique('user_id')
-            ->filter(fn (GradeSlipSubmission $submission): bool => $submission->status === 'verified'
-                && $submission->gwa !== null
-                && (float) $submission->gwa <= StudentComplianceService::MIN_GWA)
-            ->pluck('user_id')
-            ->all();
-
-        $completeIds = array_intersect($gratisIds, $fellowshipIds, $caregroupIds, $devotionIds, $gradeIds);
-
-        return max(0, $scholarIds->count() - count($completeIds));
+        return app(StudentComplianceService::class)->incompleteUpdatingComplianceCount(
+            $scholarIds,
+            $termId,
+        );
     }
 
     /**
@@ -149,5 +390,53 @@ class ScholarshipDashboard extends Component
             ->orderBy('start_time')
             ->limit(5)
             ->get();
+    }
+
+    /**
+     * @return array{id: string, recorded: string, user: string, activity_date: string, category: string, status: string, status_tone: string, term: string, sort_at: CarbonInterface}
+     */
+    private function activityEntry(
+        string $id,
+        CarbonInterface $createdAt,
+        string $studentName,
+        string $category,
+        string $status,
+        string $term,
+    ): array {
+        return [
+            'id' => $id,
+            'recorded' => $createdAt->diffForHumans(),
+            'user' => $studentName,
+            'activity_date' => $createdAt->format('M d, Y'),
+            'category' => $category,
+            'status' => $status,
+            'status_tone' => $this->statusTone($status),
+            'term' => $term,
+            'sort_at' => $createdAt,
+        ];
+    }
+
+    private function recordStatus(mixed $record): string
+    {
+        if ($record instanceof GratisHour) {
+            return $record->verified_at === null ? 'Pending Verification' : 'Verified';
+        }
+
+        return Str::of((string) $record->status)->replace(['_', '-'], ' ')->headline()->toString();
+    }
+
+    private function statusTone(string $status): string
+    {
+        $normalized = Str::lower($status);
+
+        if (str_contains($normalized, 'reject') || str_contains($normalized, 'correction')) {
+            return 'danger';
+        }
+
+        if (str_contains($normalized, 'approved') || str_contains($normalized, 'verified')) {
+            return 'success';
+        }
+
+        return 'info';
     }
 }

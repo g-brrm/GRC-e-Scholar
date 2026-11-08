@@ -4,6 +4,9 @@ namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Models\ScholarshipRuleSet;
+use App\Services\SecurityAuditService;
+use App\Services\StudentComplianceService;
 use App\Support\SystemSettings as SystemSettingsStore;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
@@ -20,6 +23,18 @@ class SystemSettings extends Component
     public int $tablePollingIntervalSeconds = 10;
 
     public int $departmentTerminalDelegateLimit = 2;
+
+    public int $gratisRequiredHours = StudentComplianceService::MIN_GRATIS_HOURS;
+
+    public int $fellowshipRequiredCount = StudentComplianceService::MIN_FELLOWSHIP_COUNT;
+
+    public int $caregroupRequiredCount = StudentComplianceService::MIN_CAREGROUP_COUNT;
+
+    public int $devotionRequiredMonths = StudentComplianceService::MAX_DEVOTION_MONTHS;
+
+    public float $maximumGwa = StudentComplianceService::MIN_GWA;
+
+    public int $ruleSetVersion = 1;
 
     public ?string $notice = null;
 
@@ -39,9 +54,38 @@ class SystemSettings extends Component
             'displayTimezone' => ['required', 'string', 'timezone'],
             'tablePollingIntervalSeconds' => ['required', 'integer', 'min:5', 'max:300'],
             'departmentTerminalDelegateLimit' => ['required', 'integer', 'min:1', 'max:20'],
+            'gratisRequiredHours' => ['required', 'integer', 'min:1', 'max:1000'],
+            'fellowshipRequiredCount' => ['required', 'integer', 'min:1', 'max:100'],
+            'caregroupRequiredCount' => ['required', 'integer', 'min:1', 'max:100'],
+            'devotionRequiredMonths' => ['required', 'integer', 'min:1', 'max:24'],
+            'maximumGwa' => ['required', 'numeric', 'between:1,5'],
         ]);
 
         $updatedBy = auth()->id();
+        $previousRuleSet = ScholarshipRuleSet::current();
+
+        $ruleSet = ScholarshipRuleSet::createVersion([
+            'gratis_required_hours' => (int) $validated['gratisRequiredHours'],
+            'fellowship_required_count' => (int) $validated['fellowshipRequiredCount'],
+            'caregroup_required_count' => (int) $validated['caregroupRequiredCount'],
+            'devotion_required_months' => (int) $validated['devotionRequiredMonths'],
+            'maximum_gwa' => (float) $validated['maximumGwa'],
+        ], $updatedBy);
+
+        if ($ruleSet->version !== $previousRuleSet->version) {
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'rule_set_published',
+                auth()->user(),
+                $ruleSet,
+                [
+                    'version' => $ruleSet->version,
+                    'previous_version' => $previousRuleSet->version,
+                ],
+            );
+        }
+
+        $this->ruleSetVersion = $ruleSet->version;
 
         SystemSettingsStore::set(
             'app.display_timezone',
@@ -81,6 +125,11 @@ class SystemSettings extends Component
         $this->displayTimezone = (string) config('app.display_timezone', 'Asia/Manila');
         $this->tablePollingIntervalSeconds = max((int) config('app.table_polling_interval_seconds', 10), 5);
         $this->departmentTerminalDelegateLimit = max((int) config('app.department_terminal_delegate_limit', 2), 1);
+        $this->gratisRequiredHours = StudentComplianceService::MIN_GRATIS_HOURS;
+        $this->fellowshipRequiredCount = StudentComplianceService::MIN_FELLOWSHIP_COUNT;
+        $this->caregroupRequiredCount = StudentComplianceService::MIN_CAREGROUP_COUNT;
+        $this->devotionRequiredMonths = StudentComplianceService::MAX_DEVOTION_MONTHS;
+        $this->maximumGwa = StudentComplianceService::MIN_GWA;
 
         $this->noticeType = 'success';
         $this->notice = 'Form reset to default configuration values.';
@@ -121,6 +170,14 @@ class SystemSettings extends Component
             (int) config('app.department_terminal_delegate_limit', 2),
             1
         );
+
+        $rules = ScholarshipRuleSet::current();
+        $this->gratisRequiredHours = $rules->gratis_required_hours;
+        $this->fellowshipRequiredCount = $rules->fellowship_required_count;
+        $this->caregroupRequiredCount = $rules->caregroup_required_count;
+        $this->devotionRequiredMonths = $rules->devotion_required_months;
+        $this->maximumGwa = $rules->maximum_gwa;
+        $this->ruleSetVersion = $rules->version;
     }
 
     /**

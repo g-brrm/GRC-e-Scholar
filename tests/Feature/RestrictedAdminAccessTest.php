@@ -29,25 +29,29 @@ function restrictedAdminAccessUser(): User
     return $admin->fresh();
 }
 
-test('the admin menu keeps operations, teams, and system settings only', function (): void {
+test('the admin menu exposes operational modules without technical settings', function (): void {
     $admin = restrictedAdminAccessUser();
 
     $menu = collect(app(NavigationService::class)->menuFor($admin));
-    $administration = $menu->firstWhere('heading', 'Administration');
-    $systemSettings = $menu->firstWhere('heading', 'System Settings');
-    $administrationLabels = collect($administration['items'] ?? [])->pluck('label')->all();
-    $systemSettingsLabels = collect($systemSettings['items'] ?? [])->pluck('label')->all();
 
-    expect($administrationLabels)
-        ->toEqual(['Teams'])
-        ->and($systemSettingsLabels)->toContain('System Settings')
-        ->and($administrationLabels)->not->toContain('Departments', 'Administrators', 'User Access', 'Roles', 'Permissions');
+    expect($menu->pluck('heading')->all())
+        ->toContain(
+            'Scholar Management',
+            'Department & Duty Management',
+            'Attendance Management',
+            'Scholarship Requirements',
+            'Updating',
+            'Renewal',
+            'Configuration',
+        );
 
     $this->actingAs($admin)
         ->get(route('teams'))
         ->assertOk();
 
-    foreach (['departments', 'administrators', 'user-access', 'roles', 'permissions'] as $routeName) {
+    $this->actingAs($admin)->get(route('departments'))->assertOk();
+
+    foreach (['administrators', 'user-access', 'roles', 'permissions', 'system-settings'] as $routeName) {
         $this->actingAs($admin)
             ->get(route($routeName))
             ->assertForbidden();

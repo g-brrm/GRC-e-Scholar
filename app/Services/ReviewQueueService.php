@@ -8,6 +8,7 @@ use App\Models\FellowshipAttendance;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalRequest;
+use App\Models\UpdatingApplication;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -93,7 +94,18 @@ class ReviewQueueService
 
     public function pendingRenewalRequests(?int $termId): Builder
     {
-        $query = RenewalRequest::query()->where('status', 'submitted');
+        $query = RenewalRequest::query()->whereIn('status', ['submitted', 'pending_review']);
+
+        if ($termId) {
+            $query->where('academic_term_id', $termId);
+        }
+
+        return $query->latest('created_at');
+    }
+
+    public function pendingUpdatingApplications(?int $termId): Builder
+    {
+        $query = UpdatingApplication::query()->whereIn('status', ['submitted', 'pending_review']);
 
         if ($termId) {
             $query->where('academic_term_id', $termId);

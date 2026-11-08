@@ -4,18 +4,47 @@ const closeAllTableActionMenus = () => {
     });
 };
 
-const responsiveCardTableContainerSelector = '.admin-table-panel:not([data-responsive-table="scroll"]), [data-responsive-table="cards"]';
-const responsiveCardTableSelector = `${responsiveCardTableContainerSelector} table`;
+const tableSystemSelector = '.admin-table-panel table, [data-responsive-table] table';
 let responsiveTableLabelsStarted = false;
+
+const getTableColumnType = (label) => {
+    if (/\b(actions?|menu)\b/i.test(label)) {
+        return 'actions';
+    }
+
+    if (/\bacademic year\b/i.test(label)) {
+        return null;
+    }
+
+    if (/\b(amount|count|credits?|duration|gwa|hours?|number|percent(?:age)?|quantity|rank|score|total|users?|year)\b/i.test(label)) {
+        return 'numeric';
+    }
+
+    return null;
+};
+
+const getTableCellEmptyState = (cell) => {
+    if (cell.querySelector('a, button, input, select, textarea, [role="button"], [data-flux-dropdown]')) {
+        return null;
+    }
+
+    const value = cell.textContent.replace(/\s+/g, ' ').trim();
+
+    if (value === '') {
+        return 'blank';
+    }
+
+    return /^(?:[-—]+|n\/a|not available)$/i.test(value) ? 'placeholder' : null;
+};
 
 const hydrateResponsiveTableLabels = (root = document) => {
     const tables = [];
 
-    if (root instanceof Element && root.matches(responsiveCardTableSelector)) {
+    if (root instanceof Element && root.matches(tableSystemSelector)) {
         tables.push(root);
     }
 
-    tables.push(...root.querySelectorAll(responsiveCardTableSelector));
+    tables.push(...root.querySelectorAll(tableSystemSelector));
 
     [...new Set(tables)].forEach((table) => {
         const headers = Array.from(table.querySelectorAll(':scope > thead > tr > th'));
@@ -24,6 +53,20 @@ const hydrateResponsiveTableLabels = (root = document) => {
             return;
         }
 
+        const columnTypes = headers.map((header) => {
+            const label = header.textContent.replace(/\s+/g, ' ').trim();
+            const type = getTableColumnType(label);
+
+            header.toggleAttribute('data-table-actions', type === 'actions');
+            header.toggleAttribute('data-table-column-type', type === 'numeric');
+
+            if (type === 'numeric') {
+                header.setAttribute('data-table-column-type', type);
+            }
+
+            return { label, type };
+        });
+
         table.querySelectorAll(':scope > tbody > tr').forEach((row) => {
             let headerIndex = 0;
 
@@ -31,13 +74,42 @@ const hydrateResponsiveTableLabels = (root = document) => {
                 .filter((cell) => cell.matches('[data-flux-cell], td'))
                 .forEach((cell) => {
                     const columnSpan = Number(cell.getAttribute('colspan') || 1);
-                    const header = headers[headerIndex];
+                    const column = columnTypes[headerIndex];
 
-                    if (columnSpan === 1 && header && !cell.hasAttribute('data-column-label')) {
-                        const label = header.textContent.replace(/\s+/g, ' ').trim();
+                    if (columnSpan !== 1 || !column) {
+                        cell.removeAttribute('data-column-label');
+                        cell.removeAttribute('data-table-column-type');
+                        cell.removeAttribute('data-table-actions');
+                        cell.removeAttribute('data-table-empty');
+                        headerIndex += columnSpan;
 
-                        if (label !== '') {
-                            cell.setAttribute('data-column-label', label);
+                        return;
+                    }
+
+                    if (column.label !== '') {
+                        cell.setAttribute('data-column-label', column.label);
+                    }
+
+                    cell.toggleAttribute('data-table-actions', column.type === 'actions');
+                    cell.toggleAttribute('data-table-column-type', column.type === 'numeric');
+
+                    if (column.type === 'numeric') {
+                        cell.setAttribute('data-table-column-type', column.type);
+                    }
+
+                    const emptyState = getTableCellEmptyState(cell);
+
+                    if (emptyState) {
+                        cell.setAttribute('data-table-empty', emptyState);
+
+                        if (!cell.hasAttribute('aria-label')) {
+                            cell.setAttribute('aria-label', `${column.label || 'Value'}: Not available`);
+                        }
+                    } else {
+                        cell.removeAttribute('data-table-empty');
+
+                        if (cell.getAttribute('aria-label') === `${column.label || 'Value'}: Not available`) {
+                            cell.removeAttribute('aria-label');
                         }
                     }
 

@@ -88,33 +88,13 @@
                         </flux:sidebar.item>
 
                         @foreach ($navigation as $group)
-                            @continue($group['heading'] === 'Main')
+                            @continue($group['heading'] === 'Overview')
                             <div class="{{ $groupHeadingClass }}">
                                 <div class="text-xs font-medium leading-none text-zinc-400">{{ __($group['heading']) }}</div>
                             </div>
                             <div class="{{ $groupItemsClass }}">
                                 @foreach ($group['items'] as $item)
-                                    @php
-                                        $routeNames = $item['routes'] ?? [$item['route']];
-                                        $isCurrent = request()->routeIs($routeNames);
-                                        $currentPaths = collect($routeNames)
-                                            ->map(fn (string $routeName): string => (string) parse_url(route($routeName), PHP_URL_PATH))
-                                            ->implode('|');
-                                    @endphp
-                                    <flux:sidebar.item
-                                        :icon="$item['icon']"
-                                        :href="route($item['route'])"
-                                        :current="$isCurrent"
-                                        :title="__($item['title'] ?? $item['label'])"
-                                        :aria-label="__($item['title'] ?? $item['label'])"
-                                        :data-sidebar-current-paths="$currentPaths"
-                                        wire:navigate
-                                        wire:current="is-current-sidebar-item"
-                                        size="sm"
-                                        class="neu-sidebar-item h-10 in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-0"
-                                    >
-                                        {{ __($item['label']) }}
-                                    </flux:sidebar.item>
+                                    @include('layouts.app.sidebar-navigation-item', ['item' => $item, 'mobile' => false, 'depth' => 0])
                                 @endforeach
                             </div>
                         @endforeach
@@ -225,29 +205,13 @@
                         </flux:sidebar.item>
 
                         @foreach ($navigation as $group)
-                            @continue($group['heading'] === 'Main')
+                            @continue($group['heading'] === 'Overview')
                             <div class="{{ $groupHeadingClass }}">
                                 <div class="text-xs font-medium leading-none text-zinc-400">{{ __($group['heading']) }}</div>
                             </div>
                             <div class="{{ $groupItemsClass }}">
                                 @foreach ($group['items'] as $item)
-                                    @php
-                                        $routeNames = $item['routes'] ?? [$item['route']];
-                                        $isCurrent = request()->routeIs($routeNames);
-                                    @endphp
-                                    <flux:sidebar.item
-                                        :icon="$item['icon']"
-                                        :href="route($item['route'])"
-                                        :current="$isCurrent"
-                                        :title="__($item['title'] ?? $item['label'])"
-                                        :aria-label="__($item['title'] ?? $item['label'])"
-                                        wire:navigate
-                                        wire:current="is-current-sidebar-item"
-                                        size="sm"
-                                        class="neu-sidebar-item h-10"
-                                    >
-                                        {{ __($item['label']) }}
-                                    </flux:sidebar.item>
+                                    @include('layouts.app.sidebar-navigation-item', ['item' => $item, 'mobile' => true, 'depth' => 0])
                                 @endforeach
                             </div>
                         @endforeach

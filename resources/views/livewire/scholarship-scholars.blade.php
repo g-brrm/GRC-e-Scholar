@@ -1,6 +1,7 @@
 <div
     x-data="{
         showEditModal: $wire.entangle('showEditModal'),
+        showResetScholarPasswordModal: $wire.entangle('showResetScholarPasswordModal'),
     }"
     class="admin-page"
 >
@@ -25,6 +26,14 @@
             class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 sm:w-80"
         >
     </div>
+
+    @if (session('generated_password'))
+        <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <strong>Temporary password:</strong>
+            <code class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold dark:bg-emerald-950/60">{{ session('generated_password') }}</code>
+            <span class="ml-1">Share it securely. It will not be shown again.</span>
+        </div>
+    @endif
 
     <div class="admin-card admin-table-panel mt-4">
         <div class="overflow-x-auto scrollbar-hide">
@@ -57,6 +66,13 @@
                                             wire:click="openEditModal({{ $scholar->id }})"
                                             icon="pencil-square"
                                         >Edit Scholarship Info</flux:menu.item>
+                                        @if (auth()->user()?->hasRole('superadmin'))
+                                            <flux:menu.item
+                                                x-on:click="showResetScholarPasswordModal = true"
+                                                wire:click="confirmResetScholarPassword({{ $scholar->id }})"
+                                                icon="key"
+                                            >Reset Password</flux:menu.item>
+                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
@@ -76,6 +92,17 @@
             :paginator="$scholars"
             class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
         />
+    </div>
+
+    <div x-show="showResetScholarPasswordModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="reset-scholar-password-title">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+            <h2 id="reset-scholar-password-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Scholar Password</h2>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the scholar&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" x-on:click="showResetScholarPasswordModal = false" wire:click="cancelResetScholarPassword">Cancel</flux:button>
+                <flux:button type="button" variant="primary" wire:click="proceedResetScholarPassword">Reset Password</flux:button>
+            </div>
+        </div>
     </div>
 
     <div x-show="showEditModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="edit-scholar-title">

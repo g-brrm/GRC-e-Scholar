@@ -8,7 +8,22 @@ beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
 });
 
-it('adds scholarship compliance modules to the sidebar', function (): void {
+/**
+ * @param  array<int, array>  $items
+ * @return array<int, string>
+ */
+function sidebarNavigationLabels(array $items): array
+{
+    return collect($items)
+        ->flatMap(fn (array $item): array => [
+            $item['label'],
+            ...sidebarNavigationLabels($item['children'] ?? []),
+        ])
+        ->values()
+        ->all();
+}
+
+it('gives superadmin the scholarship and technical management sidebar', function (): void {
     $superAdmin = User::factory()->create([
         'first_name' => 'Sidebar',
         'last_name' => 'Admin',
@@ -21,16 +36,36 @@ it('adds scholarship compliance modules to the sidebar', function (): void {
     $this->actingAs($superAdmin)
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Scholarship Compliance')
-        ->assertSee('Cell Group Leaders')
-        ->assertSee('Pastors')
-        ->assertSee('title="Devotion Notebook Records"', false)
-        ->assertSee('title="Caregroup Attendance Records"', false)
-        ->assertSee(route('cell-group-leaders'))
-        ->assertSee(route('pastors'));
+        ->assertSee('Scholarship Operations')
+        ->assertSee('System Administration')
+        ->assertSee('System Settings')
+        ->assertSee('People &amp; Access', false)
+        ->assertSee('Roles')
+        ->assertSee('Administrators')
+        ->assertSee('Fellowship Management')
+        ->assertSee('Grades &amp; Documents', false)
+        ->assertSee('Renewal Queue');
 });
 
-it('distinguishes compliance records from approval queues in navigation', function (): void {
+it('renders scholarship branches in the superadmin sidebar', function (): void {
+    $superAdmin = User::factory()->create([
+        'first_name' => 'Branch',
+        'last_name' => 'Admin',
+        'name' => 'Branch Admin',
+        'user_code' => 'BRANCH-ADMIN',
+    ]);
+
+    $superAdmin->assignRole('superadmin');
+
+    $this->actingAs($superAdmin)
+        ->get(route('dashboard.admin'))
+        ->assertOk()
+        ->assertSee('data-navigation-branch="Fellowship Management"', false)
+        ->assertSee('Fellowship Verify')
+        ->assertSee('Caregroup Management');
+});
+
+it('exposes technical administration in superadmin navigation', function (): void {
     $superAdmin = User::factory()->create([
         'first_name' => 'Sidebar',
         'last_name' => 'Superadmin',
@@ -42,34 +77,24 @@ it('distinguishes compliance records from approval queues in navigation', functi
 
     $labels = collect(app(NavigationService::class)->menuFor($superAdmin))
         ->flatMap(fn (array $group): array => $group['items'])
-        ->pluck('label')
         ->all();
+    $labels = sidebarNavigationLabels($labels);
 
     expect($labels)
-        ->toContain('Gratis Management')
-        ->toContain('Devotion Records')
-        ->toContain('Grade Slip Records')
-        ->toContain('Caregroup Records')
-        ->toContain('Fellowship Verify')
-        ->toContain('Caregroup Verify')
-        ->toContain('Devotion Queue')
-        ->toContain('Grade Slip Queue')
-        ->toContain('Renewal Queue')
-        ->not->toContain('Devotion Notebook Records')
-        ->not->toContain('Devotion Notebooks');
+        ->toContain('System Settings', 'Administrators', 'Employees', 'User Access', 'Roles', 'Permissions', 'Gratis Management', 'Devotion Records', 'Grade Slip Records', 'Caregroup Records', 'Fellowship Verify', 'Renewal Queue');
 });
 
-it('keeps caregroup records as an empty design workspace while the page is rebuilt', function (): void {
-    $superAdmin = User::factory()->create([
+it('keeps caregroup records as an empty design workspace for scholarship admins', function (): void {
+    $admin = User::factory()->create([
         'first_name' => 'Caregroup',
         'last_name' => 'Designer',
         'name' => 'Caregroup Designer',
         'user_code' => 'CAREGROUP-DESIGNER',
     ]);
 
-    $superAdmin->assignRole('superadmin');
+    $admin->assignRole('admin');
 
-    $this->actingAs($superAdmin)
+    $this->actingAs($admin)
         ->get(route('admin.caregroup-attendance'))
         ->assertOk()
         ->assertSee('Caregroup Attendance Records')

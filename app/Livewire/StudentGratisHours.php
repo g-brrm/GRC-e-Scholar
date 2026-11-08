@@ -13,6 +13,7 @@ class StudentGratisHours extends StudentBaseComponent
     public function render(): View
     {
         $service = app(StudentComplianceService::class);
+        $requiredHours = $service->requiredGratisHours();
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
 
@@ -33,8 +34,8 @@ class StudentGratisHours extends StudentBaseComponent
 
             $status = match (true) {
                 $totalHours == 0.0 => 'not_started',
-                $verifiedHours >= StudentComplianceService::MIN_GRATIS_HOURS => 'complete',
-                $totalHours >= StudentComplianceService::MIN_GRATIS_HOURS => 'pending_verification',
+                $verifiedHours >= $requiredHours => 'complete',
+                $totalHours >= $requiredHours => 'pending_verification',
                 default => 'in_progress',
             };
         }
@@ -47,7 +48,7 @@ class StudentGratisHours extends StudentBaseComponent
             'advanceDuty' => $breakdown['advanceDuty'],
             'beadleCredits' => $breakdown['beadleCredits'],
             'entries' => $breakdown['entries'],
-            'requiredHours' => StudentComplianceService::MIN_GRATIS_HOURS,
+            'requiredHours' => $requiredHours,
         ]);
     }
 }

@@ -35,9 +35,13 @@ test('admin role has operations permissions and cannot manage security matrix mo
         'users.cell_group_leaders.manage',
         'users.pastors.manage',
         'academic_terms.manage',
-        'system_settings.manage',
+        'departments.manage',
         'attendance_terminal.manage',
         'attendance_logs.manage',
+        'scholarship.dashboard.access',
+        'scholarship.scholars.view',
+        'scholarship.documents.review',
+        'scholarship.scanners.manage',
     ];
 
     foreach ($expectedPermissions as $permission) {
@@ -46,10 +50,10 @@ test('admin role has operations permissions and cannot manage security matrix mo
 
     $restrictedAdministrationPermissions = [
         'users.admins.manage',
-        'departments.manage',
         'roles.manage',
         'permissions.manage',
         'user_access.manage',
+        'system_settings.manage',
     ];
 
     foreach ($restrictedAdministrationPermissions as $permission) {

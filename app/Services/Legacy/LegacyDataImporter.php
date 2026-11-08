@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -238,8 +239,23 @@ class LegacyDataImporter
                         ->values()
                         ->all();
 
-                    if ($roleNames !== []) {
-                        $user->syncRoles($roleNames);
+                    if (count($roleNames) > 1) {
+                        Log::warning('Legacy import skipped an ambiguous multi-role assignment.', [
+                            'user_id' => $user->id,
+                            'roles' => $roleNames,
+                        ]);
+                    } elseif ($roleNames !== []) {
+                        $legacyPosition = match ($roleNames[0]) {
+                            'scholarship_head' => 'scholar_head',
+                            'scholarship_assistant' => 'assistant',
+                            default => null,
+                        };
+                        $roleName = $legacyPosition === null ? $roleNames[0] : 'admin';
+
+                        $user->forceFill([
+                            'scholarship_position' => $legacyPosition,
+                        ])->save();
+                        $user->syncRoles([$roleName]);
                     }
                 }
 

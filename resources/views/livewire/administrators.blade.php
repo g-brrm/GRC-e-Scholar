@@ -1,7 +1,9 @@
 <div
     x-data="{
         showAdminModal: $wire.entangle('showAdminModal'),
+        selectedRole: $wire.entangle('selectedRole').live,
         showDeleteAdministratorModal: $wire.entangle('showDeleteAdministratorModal'),
+        showResetAdministratorPasswordModal: $wire.entangle('showResetAdministratorPasswordModal'),
         showDeleteSelectedAdministratorsModal: $wire.entangle('showDeleteSelectedAdministratorsModal'),
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
@@ -242,6 +244,11 @@
                                             icon="pencil-square"
                                         >Edit</flux:menu.item>
                                         <flux:menu.item
+                                            wire:click="confirmResetAdministratorPassword({{ $administrator->id }})"
+                                            x-on:click="showResetAdministratorPasswordModal = true"
+                                            icon="key"
+                                        >Reset Password</flux:menu.item>
+                                        <flux:menu.item
                                             wire:click="confirmDeleteAdministrator({{ $administrator->id }})"
                                             x-on:click="showDeleteAdministratorModal = true"
                                             icon="trash"
@@ -336,17 +343,29 @@
                         </div>
                     </div>
 
-                    <div>
-                        <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Roles <span class="text-rose-500" aria-hidden="true">*</span></p>
-                        <div class="mt-2 flex flex-wrap gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
-                            @foreach ($roleOptions as $roleId => $roleName)
-                                <label class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                                    <input type="checkbox" value="{{ $roleId }}" wire:model.defer="selectedRoles" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                                    <span>{{ $roleName }}</span>
-                                </label>
-                            @endforeach
+                    <div class="grid gap-4 md:grid-cols-2">
+                        @php($adminRoleId = (string) array_search('admin', $roleOptions, true))
+                        <div>
+                            <label for="administrator-primary-role" class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Primary system role <span class="text-rose-500" aria-hidden="true">*</span></label>
+                            <select id="administrator-primary-role" wire:model.live="selectedRole" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                                <option value="">Select one role</option>
+                                @foreach ($roleOptions as $roleId => $roleName)
+                                    <option value="{{ $roleId }}">{{ str($roleName)->headline() }}</option>
+                                @endforeach
+                            </select>
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Each account must have exactly one primary system role.</p>
+                            @error('selectedRole') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
-                        @error('selectedRoles') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                        <div x-show="String(selectedRole) === '{{ $adminRoleId }}'" x-cloak>
+                            <label for="administrator-scholarship-position" class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Scholarship position <span class="text-xs font-normal text-zinc-500">(Admin only)</span></label>
+                            <select id="administrator-scholarship-position" wire:model.defer="scholarshipPosition" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                                <option value="">No specific position</option>
+                                <option value="scholar_head">Scholarship Head</option>
+                                <option value="assistant">Scholarship Assistant</option>
+                            </select>
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Only Admin accounts use this designation. It controls final Renewal approval.</p>
+                            @error('scholarshipPosition') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                        </div>
                     </div>
 
                     <div class="grid gap-4 md:grid-cols-2">
@@ -392,6 +411,19 @@
                     <flux:button type="button" variant="ghost" x-on:click="showDeleteAdministratorModal = false" wire:click="cancelDeleteAdministrator">Cancel</flux:button>
                     <flux:button type="button" variant="danger" wire:click="proceedDeleteAdministrator">
                         <span>Delete</span>
+                    </flux:button>
+                </div>
+            </div>
+    </div>
+
+    <div x-show="showResetAdministratorPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Administrator Password</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the administrator&apos;s last name and employee ID (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorPasswordModal = false" wire:click="cancelResetAdministratorPassword">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorPassword">
+                        <span>Reset Password</span>
                     </flux:button>
                 </div>
             </div>

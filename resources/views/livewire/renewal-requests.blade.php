@@ -197,8 +197,8 @@
                                     <div class="mt-3 rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-300">
                                         @if ($reviewRequest->status === 'approved')
                                             <p>This request was already <strong class="text-emerald-600 dark:text-emerald-400">approved</strong>.</p>
-                                            @if ($reviewRequest->voucher)
-                                                <p class="mt-1">Voucher: <code class="font-mono font-semibold">{{ $reviewRequest->voucher }}</code></p>
+                                            @if ($reviewRequest->scholarshipVoucher?->code ?? $reviewRequest->voucher)
+                                                <p class="mt-1">Voucher: <code class="font-mono font-semibold">{{ $reviewRequest->scholarshipVoucher?->code ?? $reviewRequest->voucher }}</code></p>
                                             @endif
                                             @if ($reviewRequest->control_number)
                                                 <p class="mt-1">Control #: <code class="font-mono font-semibold">{{ $reviewRequest->control_number }}</code></p>
@@ -225,22 +225,11 @@
                                             >Approve</flux:button>
                                         @endif
 
-                                        {{-- Approve Fields --}}
+                                        {{-- Voucher issuance --}}
                                         <div x-show="approvalAction === 'approve'" x-cloak class="space-y-3">
-                                            <div>
-                                                <flux:field>
-                                                    <flux:label>Voucher Number</flux:label>
-                                                    <flux:input type="text" wire:model.defer="voucher" maxlength="100" placeholder="Enter voucher number" />
-                                                    <flux:error name="voucher" />
-                                                </flux:field>
-                                            </div>
-                                            <div>
-                                                <flux:field>
-                                                    <flux:label>Control Number</flux:label>
-                                                    <flux:input type="text" wire:model.defer="controlNumber" maxlength="100" placeholder="Enter control number" />
-                                                    <flux:error name="controlNumber" />
-                                                </flux:field>
-                                            </div>
+                                            <p class="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
+                                                Approval issues one unique voucher automatically. No voucher number is entered manually.
+                                            </p>
                                             <flux:button
                                                 type="button"
                                                 variant="primary"

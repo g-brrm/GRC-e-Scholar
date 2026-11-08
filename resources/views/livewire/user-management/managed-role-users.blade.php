@@ -3,6 +3,7 @@ x-data="{
         showUserModal: $wire.entangle('showUserModal'),
         showImportModal: $wire.entangle('showImportModal'),
         showDeleteUserModal: $wire.entangle('showDeleteUserModal'),
+        showResetUserPasswordModal: $wire.entangle('showResetUserPasswordModal'),
         showDeleteSelectedUsersModal: $wire.entangle('showDeleteSelectedUsersModal'),
         showImportProgressModal: $wire.entangle('showImportProgressModal'),
     }"
@@ -190,6 +191,11 @@ x-data="{
                                             wire:click="openEditModal({{ $record->id }})"
                                             icon="pencil-square"
                                         >Edit</flux:menu.item>
+                                        <flux:menu.item
+                                            x-on:click="showResetUserPasswordModal = true"
+                                            wire:click="confirmResetUserPassword({{ $record->id }})"
+                                            icon="key"
+                                        >Reset Password</flux:menu.item>
                                         <flux:menu.item
                                             x-on:click="showDeleteUserModal = true"
                                             wire:click="confirmDeleteUser({{ $record->id }})"
@@ -663,6 +669,19 @@ x-data="{
                     <flux:button type="button" variant="ghost" x-on:click="showDeleteUserModal = false" wire:click="cancelDeleteUser">Cancel</flux:button>
                     <flux:button type="button" variant="danger" wire:click="proceedDeleteUser">
                         <span>Delete</span>
+                    </flux:button>
+                </div>
+            </div>
+    </div>
+
+    <div x-show="showResetUserPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset {{ rtrim($moduleTitle, 's') }} Password</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showResetUserPasswordModal = false" wire:click="cancelResetUserPassword">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword">
+                        <span>Reset Password</span>
                     </flux:button>
                 </div>
             </div>

@@ -21,7 +21,6 @@ use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -292,10 +291,10 @@ test('cell group leaders cannot open another group attendance record', function 
         ->assertSet('showReviewModal', true)
         ->call('closeReview');
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(CaregroupAttendanceQueue::class)
-        ->call('openReview', $outsideRecord->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('openReview', $outsideRecord->id)
+        ->assertStatus(404);
 });
 
 test('cell group leaders cannot access another student through direct admin actions', function (): void {
@@ -321,23 +320,23 @@ test('cell group leaders cannot access another student through direct admin acti
         'status' => 'pending',
     ]);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminCaregroupAttendance::class)
-        ->call('selectStudent', $outsideStudent->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('selectStudent', $outsideStudent->id)
+        ->assertStatus(404);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminCaregroupAttendance::class)
-        ->call('verifyAttendance', $outsideAttendance->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('verifyAttendance', $outsideAttendance->id)
+        ->assertStatus(404);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminDevotionNotebooks::class)
-        ->call('openReviewModal', $outsideStudent->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('openReviewModal', $outsideStudent->id)
+        ->assertStatus(404);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminDevotionNotebooks::class)
-        ->call('approveMonth', $outsideNotebook->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('approveMonth', $outsideNotebook->id)
+        ->assertStatus(404);
 });

@@ -45,6 +45,11 @@ class RoleUserImportService
     private ?array $existingEmailMap = null;
 
     /**
+     * @var array<int, array<int, string>>
+     */
+    private array $existingUserRoleNames = [];
+
+    /**
      * @var array<int, true>|null Pre-fetched model IDs already linked to the target role
      */
     private ?array $existingRoleUserIds = null;
@@ -254,6 +259,15 @@ class RoleUserImportService
             }
         }
 
+        $this->existingUserRoleNames = DB::table('model_has_roles as model_roles')
+            ->join('roles', 'roles.id', '=', 'model_roles.role_id')
+            ->where('model_roles.model_type', (new User)->getMorphClass())
+            ->whereIn('model_roles.model_id', $existingUsers->pluck('id')->all())
+            ->get(['model_roles.model_id', 'roles.name'])
+            ->groupBy('model_id')
+            ->map(fn ($roles): array => $roles->pluck('name')->values()->all())
+            ->all();
+
         // 3. Pre-fetch role ID and existing model_has_roles entries (single query)
         $role = Role::query()
             ->where('name', $roleName)
@@ -345,17 +359,21 @@ class RoleUserImportService
             $errors[] = $this->formatError($lineNumber, 'user_code', 'Duplicate user_code detected in the uploaded file.');
         }
 
-        // Check if user_code already exists in DB (from pre-fetched cache)
-        // NOTE: Cross-role uniqueness validation removed per business requirement.
-        // Previously we rejected a user_code if it existed in the database but was not
-        // assigned to the target role, treating it as a "different role module" conflict.
-        // The requirement is to allow the same user_code across different roles (e.g.
-        // a student and an employee can share the same identifier). True duplicates
-        // within the same role are still caught by the duplicate-within-file check above.
+        // Existing accounts may only keep their current primary role. A different
+        // role must be changed explicitly in User Access instead of being appended
+        // by an import.
         if ($userCodeKey !== '') {
             $existingUserId = $this->existingUserCodesToIdMap[$userCodeKey] ?? null;
 
-            // (Removed: cross-role rejection block)
+            if ($existingUserId !== null) {
+                $existingRoles = $this->existingUserRoleNames[$existingUserId] ?? [];
+
+                if (count($existingRoles) > 1) {
+                    $errors[] = $this->formatError($lineNumber, 'user_code', 'This account has multiple legacy roles. Resolve its primary role before importing it.');
+                } elseif ($existingRoles !== [] && $roleName !== null && $existingRoles[0] !== $roleName) {
+                    $errors[] = $this->formatError($lineNumber, 'user_code', "This account already has the {$existingRoles[0]} primary role. Change it explicitly before importing it here.");
+                }
+            }
         }
 
         // Check email uniqueness (from pre-fetched cache)

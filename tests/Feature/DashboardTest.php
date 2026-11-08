@@ -20,13 +20,12 @@ test('authenticated users can visit the dashboard', function () {
 
     $response = $this->get(route('dashboard'));
     $response
-        ->assertRedirect(route('dashboard.admin'));
+        ->assertRedirect(route('scholarship.dashboard'));
 
-    $this->get(route('dashboard.admin'))
+    $this->get(route('scholarship.dashboard'))
         ->assertOk()
-        ->assertSee('System Overview')
-        ->assertSee('Today', false)
-        ->assertSee('Attendance trend chart');
+        ->assertSee('Scholarship Overview')
+        ->assertSee('Needs attention');
 });
 
 test('authenticated users without dashboard access receive forbidden response', function () {

@@ -70,14 +70,16 @@ class RoleAccountsSeeder extends Seeder
             'last_name' => 'Student',
         ],
         [
-            'role' => 'scholarship_head',
+            'role' => 'admin',
+            'scholarship_position' => 'scholar_head',
             'email' => 'role.scholarship-head@grc-attendance.local',
             'user_code' => 'ROLE-SCH-HEAD-0001',
             'first_name' => 'Role',
             'last_name' => 'Scholarship Head',
         ],
         [
-            'role' => 'scholarship_assistant',
+            'role' => 'admin',
+            'scholarship_position' => 'assistant',
             'email' => 'role.scholarship-assistant@grc-attendance.local',
             'user_code' => 'ROLE-SCH-ASST-0001',
             'first_name' => 'Role',
@@ -114,6 +116,7 @@ class RoleAccountsSeeder extends Seeder
                 'user_code' => $account['user_code'],
                 'department_id' => null,
                 'status' => 'active',
+                'scholarship_position' => $account['scholarship_position'] ?? null,
             ]);
 
             $temporaryPassword = null;

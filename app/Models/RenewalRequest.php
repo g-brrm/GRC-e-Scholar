@@ -6,6 +6,8 @@ use Database\Factories\RenewalRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class RenewalRequest extends Model
 {
@@ -16,7 +18,12 @@ class RenewalRequest extends Model
         'user_id',
         'academic_term_id',
         'renewal_window_id',
+        'scholarship_cycle_id',
+        'scholarship_rule_set_id',
         'status',
+        'rule_snapshot',
+        'compliance_snapshot',
+        'submitted_at',
         'selected_renewal_date',
         'voucher',
         'control_number',
@@ -29,6 +36,9 @@ class RenewalRequest extends Model
     {
         return [
             'selected_renewal_date' => 'date',
+            'rule_snapshot' => 'array',
+            'compliance_snapshot' => 'array',
+            'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
         ];
     }
@@ -48,9 +58,29 @@ class RenewalRequest extends Model
         return $this->belongsTo(RenewalWindow::class);
     }
 
+    public function scholarshipRuleSet(): BelongsTo
+    {
+        return $this->belongsTo(ScholarshipRuleSet::class);
+    }
+
+    public function scholarshipCycle(): BelongsTo
+    {
+        return $this->belongsTo(ScholarshipCycle::class);
+    }
+
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function renewalDocuments(): HasMany
+    {
+        return $this->hasMany(RenewalDocument::class);
+    }
+
+    public function scholarshipVoucher(): HasOne
+    {
+        return $this->hasOne(ScholarshipVoucher::class);
     }
 
     public function isApproved(): bool
@@ -63,6 +93,7 @@ class RenewalRequest extends Model
         return match ($this->status) {
             'draft' => 'Draft',
             'submitted' => 'Pending Approval',
+            'pending_review' => 'Pending Review',
             'approved' => 'Approved',
             'rejected' => 'Rejected',
             default => 'Unknown',

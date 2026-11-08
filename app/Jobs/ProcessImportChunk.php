@@ -140,6 +140,7 @@ class ProcessImportChunk implements ShouldQueue
             ->map(static fn (object $user): int => (int) $user->id)
             ->values()
             ->all();
+        $existingUserRoles = $this->buildExistingUserRoleMap($existingUserIds);
         $roleId = $this->getRoleId($session->role_name);
         $existingRoleUserIds = $this->buildExistingRoleUserMap($roleId, $existingUserIds);
         $termId = $this->getActiveTermId();
@@ -264,6 +265,30 @@ class ProcessImportChunk implements ShouldQueue
             $existingUser = $existingUsers[$userCodeKey] ?? null;
 
             if ($existingUser) {
+                $existingRoles = $existingUserRoles[$existingUser->id] ?? [];
+
+                if (count($existingRoles) > 1) {
+                    $errors[] = [
+                        'row' => $lineNumber,
+                        'column' => $isStudentFormat ? 'student_number' : ($isEmployeeFormat ? 'employee_id' : 'user_code'),
+                        'message' => 'This account has multiple legacy roles. Resolve its primary role before importing it.',
+                    ];
+                    $failedCount++;
+
+                    continue;
+                }
+
+                if ($existingRoles !== [] && $existingRoles[0] !== $session->role_name) {
+                    $errors[] = [
+                        'row' => $lineNumber,
+                        'column' => $isStudentFormat ? 'student_number' : ($isEmployeeFormat ? 'employee_id' : 'user_code'),
+                        'message' => "This account already has the {$existingRoles[0]} primary role. Change it explicitly before importing it here.",
+                    ];
+                    $failedCount++;
+
+                    continue;
+                }
+
                 // Update existing user
                 $existingUser->fill([
                     'first_name' => $normalized['first_name'] ?? $existingUser->first_name,
@@ -529,6 +554,26 @@ class ProcessImportChunk implements ShouldQueue
         }
 
         return $map;
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     * @return array<int, array<int, string>>
+     */
+    protected function buildExistingUserRoleMap(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return DB::table('model_has_roles as model_roles')
+            ->join('roles', 'roles.id', '=', 'model_roles.role_id')
+            ->where('model_roles.model_type', User::class)
+            ->whereIn('model_roles.model_id', $userIds)
+            ->get(['model_roles.model_id', 'roles.name'])
+            ->groupBy('model_id')
+            ->map(fn ($roles): array => $roles->pluck('name')->values()->all())
+            ->all();
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\CaregroupAttendance;
 use App\Models\DevotionNotebook;
 use App\Models\FellowshipAttendance;
 use App\Models\GratisHour;
+use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipScannerAssignment;
 use App\Models\User;
 use App\Services\StudentComplianceService;
@@ -75,4 +76,25 @@ test('caregroup compliance keeps the attended count instead of casting the aggre
 
     expect($status['attended'])->toBe(8)
         ->and($status['requirementMet'])->toBeTrue();
+});
+
+test('presentation demo seeder follows the configured devotion month count', function (): void {
+    $rules = ScholarshipRuleSet::current();
+
+    ScholarshipRuleSet::createVersion([
+        'gratis_required_hours' => $rules->gratis_required_hours,
+        'fellowship_required_count' => $rules->fellowship_required_count,
+        'caregroup_required_count' => $rules->caregroup_required_count,
+        'devotion_required_months' => 6,
+        'maximum_gwa' => $rules->maximum_gwa,
+    ]);
+
+    $this->seed(PresentationDemoSeeder::class);
+
+    $student = User::query()->where('user_code', 'DEMO-STU-001')->firstOrFail();
+
+    expect(DevotionNotebook::query()
+        ->where('user_id', $student->id)
+        ->where('status', 'approved')
+        ->count())->toBe(6);
 });

@@ -3,8 +3,10 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\User;
 use App\Services\SecurityAuditService;
+use App\Services\UserPasswordResetService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +18,7 @@ use Livewire\WithPagination;
 class ScholarshipScholars extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use WithPagination;
 
     public string $search = '';
@@ -23,6 +26,10 @@ class ScholarshipScholars extends Component
     public int $perPage = 15;
 
     public bool $showEditModal = false;
+
+    public bool $showResetScholarPasswordModal = false;
+
+    public ?int $pendingResetScholarPasswordId = null;
 
     public ?int $editingScholarId = null;
 
@@ -59,6 +66,39 @@ class ScholarshipScholars extends Component
         $this->yearLevel = '';
         $this->scholarshipType = '';
         $this->resetValidation();
+    }
+
+    public function confirmResetScholarPassword(int $scholarId): void
+    {
+        $this->ensureSuperAdminAccess();
+        $this->studentQuery()->findOrFail($scholarId);
+        $this->pendingResetScholarPasswordId = $scholarId;
+        $this->showOnlyModal('showResetScholarPasswordModal');
+    }
+
+    public function cancelResetScholarPassword(): void
+    {
+        $this->showResetScholarPasswordModal = false;
+        $this->pendingResetScholarPasswordId = null;
+    }
+
+    public function proceedResetScholarPassword(UserPasswordResetService $passwordResetService): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        if ($this->pendingResetScholarPasswordId === null) {
+            $this->cancelResetScholarPassword();
+
+            return;
+        }
+
+        $scholar = $this->studentQuery()->findOrFail($this->pendingResetScholarPasswordId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $temporaryPassword = $passwordResetService->reset($scholar, $actor);
+
+        session()->flash('generated_password', $temporaryPassword);
+        $this->cancelResetScholarPassword();
     }
 
     public function saveScholar(): void
