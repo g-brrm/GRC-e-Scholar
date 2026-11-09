@@ -26,6 +26,8 @@ class StudentGradeSlip extends StudentBaseComponent
 
     public string $gwa = '';
 
+    public float $maximumGwa = StudentComplianceService::MIN_GWA;
+
     public $file = null;
 
     public function render(): View
@@ -33,6 +35,7 @@ class StudentGradeSlip extends StudentBaseComponent
         $this->authorizeStudentAccess();
 
         $service = app(StudentComplianceService::class);
+        $this->maximumGwa = $service->maximumGwa();
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
 
@@ -58,6 +61,7 @@ class StudentGradeSlip extends StudentBaseComponent
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
         abort_if($termId === null, 400, 'No active academic term.');
+        $maximumGwa = app(StudentComplianceService::class)->maximumGwa();
 
         if (GradeSlipSubmission::query()
             ->where('user_id', $user->id)
@@ -71,7 +75,7 @@ class StudentGradeSlip extends StudentBaseComponent
         $this->validate(array_merge(
             $this->studentFileRules(),
             [
-                'gwa' => ['required', 'numeric', 'between:1.00,5.00', new MaxGwa(2.50)],
+                'gwa' => ['required', 'numeric', 'between:1.00,5.00', new MaxGwa($maximumGwa)],
             ]
         ));
 
@@ -113,6 +117,7 @@ class StudentGradeSlip extends StudentBaseComponent
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
         abort_if($termId === null, 400, 'No active academic term.');
+        $maximumGwa = app(StudentComplianceService::class)->maximumGwa();
 
         $existingSubmission = GradeSlipSubmission::query()
             ->where('user_id', $user->id)
@@ -124,7 +129,7 @@ class StudentGradeSlip extends StudentBaseComponent
         $this->validate(array_merge(
             $this->studentFileRules(),
             [
-                'gwa' => ['required', 'numeric', 'between:1.00,5.00', new MaxGwa(2.50)],
+                'gwa' => ['required', 'numeric', 'between:1.00,5.00', new MaxGwa($maximumGwa)],
             ]
         ));
 

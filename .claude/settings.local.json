@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-Content \"G:\\\\My Drive\\\\Scholar_Management_System_Recap.docx\" -Encoding Byte)",
+      "Bash(Select-Object -First 100)",
+      "Bash(powershell -Command \"Get-Content -Path 'G:\\\\My Drive\\\\Scholar_Management_System_Recap.docx' -Encoding Byte -TotalCount 200\")"
+    ]
+  }
+}

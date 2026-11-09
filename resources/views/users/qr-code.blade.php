@@ -505,7 +505,15 @@
             </div>
 
             <div class="user-code-block">
-                <div class="user-code-label">Employee ID</div>
+                <div class="user-code-label">
+                    @if ($targetUser->hasRole('student'))
+                        Student ID
+                    @elseif ($targetUser->hasRole('employee'))
+                        Employee ID
+                    @else
+                        User ID
+                    @endif
+                </div>
                 <div class="user-code-value">{{ $targetUser->user_code ?: 'USR-UNKNOWN' }}</div>
             </div>
 

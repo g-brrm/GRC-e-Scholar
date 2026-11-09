@@ -36,7 +36,7 @@
                 class="w-full sm:w-[150px]"
                 aria-label="Search departments"
             />
-            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full sm:w-[120px] justify-center">Refresh</flux:button>
+            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
             @if ($selectedDepartmentIds !== [])
                 <flux:button
                     type="button"
@@ -56,7 +56,7 @@
                 icon="plus"
                 x-on:click="showDepartmentModal = true"
                 wire:click="openCreateModal"
-                class="w-full sm:w-[140px] justify-center"
+                class="w-full shrink-0 justify-center sm:w-auto"
             >
                 Add Department
             </flux:button>

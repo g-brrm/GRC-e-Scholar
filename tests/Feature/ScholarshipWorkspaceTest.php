@@ -3,6 +3,7 @@
 use App\Livewire\ScholarshipDashboard;
 use App\Livewire\ScholarshipScannerAssignments;
 use App\Livewire\ScholarshipScholars;
+use App\Livewire\Students;
 use App\Models\AcademicTerm;
 use App\Models\DevotionNotebook;
 use App\Models\GradeSlipSubmission;
@@ -10,8 +11,10 @@ use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipScannerAssignment;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -48,8 +51,34 @@ test('scholarship staff can browse all scholars through the restricted records m
             ->get(route('scholarship.scholars'))
             ->assertOk()
             ->assertSee($firstScholar->name)
-            ->assertSee($secondScholar->name);
+            ->assertSee($secondScholar->name)
+            ->assertDontSee('confirmResetScholarPassword');
     }
+});
+
+test('technical superadmin can reset a scholar password from student management', function (): void {
+    $superAdmin = scholarshipWorkspaceUser('superadmin');
+    $scholar = scholarshipWorkspaceStudent([
+        'last_name' => 'Dela Cruz',
+        'user_code' => 'GRC-102',
+        'password' => 'old-scholar-password',
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(Students::class)
+        ->assertSee('Reset Password')
+        ->call('confirmResetUserPassword', $scholar->id)
+        ->assertSet('showResetUserPasswordModal', true)
+        ->call('proceedResetUserPassword')
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC102')
+        ->assertSet('showResetUserPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false);
+
+    expect(Hash::check('old-scholar-password', $scholar->fresh()->password))->toBeFalse()
+        ->and(Hash::check('delacruzGRC102', $scholar->fresh()->password))->toBeTrue();
 });
 
 test('scholarship staff can update scholarship fields without account controls', function (): void {
@@ -65,7 +94,8 @@ test('scholarship staff can update scholarship fields without account controls',
         ->call('openEditModal', $scholar->id)
         ->set('yearLevel', '2nd Year')
         ->set('scholarshipType', 'MLALAF')
-        ->call('saveScholar');
+        ->call('saveScholar')
+        ->assertHasNoErrors();
 
     expect($scholar->fresh()->year_level)->toBe('2nd Year')
         ->and($scholar->fresh()->scholarship_type)->toBe('MLALAF')
@@ -106,19 +136,38 @@ test('scholarship dashboard shows current term pending work counts', function ()
         'file_path' => 'devotion-notebooks/test.pdf',
         'status' => 'pending',
     ]);
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $termId,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-WORKSPACE-001',
+    ]);
     GratisHour::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $termId,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 4,
         'description' => 'Pending record',
         'verified_at' => null,
-        'duty_type' => 'regular_duty',
+        'duty_type' => 'advance_duty',
     ]);
 
     Livewire::actingAs($head)
         ->test(ScholarshipDashboard::class)
-        ->assertSee('>1<', false)
-        ->assertSee('>2<', false)
+        ->assertSee('>4<', false)
+        ->assertSee('Total Scholars')
+        ->assertSee('Active Scholars')
+        ->assertSee('Scholarship Overview')
+        ->assertSee('Recent Activities')
+        ->assertSee('Quick Actions')
+        ->assertSee('Scholarship activity line chart', false)
+        ->assertSee('dash-chart-svg', false)
+        ->assertSee('dash-chart-area', false)
+        ->assertSee('dash-chart-line', false)
+        ->assertSee('dash-chart-labels', false)
+        ->assertSee('Upcoming Activities')
+        ->assertSee('scholarship-dash-right', false)
+        ->assertSee('scholarship-upcoming-card', false)
         ->assertSee('data-dashboard-shell="scholarship"', false);
 });
 

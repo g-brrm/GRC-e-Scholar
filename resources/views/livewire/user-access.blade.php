@@ -1,6 +1,7 @@
 <div
     x-data="{
         showAccessModal: $wire.entangle('showAccessModal'),
+        showResetUserPasswordModal: $wire.entangle('showResetUserPasswordModal'),
         selectedRoles: $wire.entangle('selectedRoles').live,
         selectedPermissions: $wire.entangle('selectedPermissions').live,
         inheritedPermissionIds: $wire.entangle('inheritedPermissionIds').live,
@@ -170,7 +171,8 @@
         </section>
 
         <div class="admin-card admin-table-panel mt-4">
-            <flux:table class="min-w-full text-sm">
+            <div class="overflow-x-auto scrollbar-hide">
+                <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
                         <flux:table.column>Name</flux:table.column>
                         <flux:table.column>Employee ID</flux:table.column>
@@ -214,6 +216,11 @@
                                             wire:click="openEditModal({{ $user->id }})"
                                             icon="pencil-square"
                                         >Edit Access</flux:menu.item>
+                                        <flux:menu.item
+                                            x-on:click="showResetUserPasswordModal = true"
+                                            wire:click="confirmResetUserPassword({{ $user->id }})"
+                                            icon="key"
+                                        >Reset Password</flux:menu.item>
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
@@ -226,13 +233,27 @@
                         </flux:table.row>
                     @endforelse
                 </flux:table.rows>
-            </flux:table>
+                </flux:table>
+            </div>
 
         <x-attendance-pagination
             :paginator="$users"
             class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
         />
         </div>
+    </div>
+
+    <div x-show="showResetUserPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset User Password</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showResetUserPasswordModal = false" wire:click="cancelResetUserPassword">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword">
+                        <span>Reset Password</span>
+                    </flux:button>
+                </div>
+            </div>
     </div>
 
     <div x-show="showAccessModal" x-cloak class="grc-modal-backdrop z-50">
@@ -269,15 +290,15 @@
                         <div>
                             <div class="flex items-center justify-between gap-3">
                                 <div>
-                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Roles <span class="text-rose-500" aria-hidden="true">*</span></p>
-                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Inherited permissions auto-check below when you change roles.</p>
+                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Primary system role <span class="text-rose-500" aria-hidden="true">*</span></p>
+                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Select exactly one role. Inherited permissions update automatically.</p>
                                 </div>
                             </div>
                             <div class="mt-2 grid max-h-72 gap-2 overflow-auto rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
                                 @foreach ($roleOptions as $roleId => $roleName)
                                     <label class="grc-permission-option">
-                                        <input type="checkbox" value="{{ $roleId }}" x-model="selectedRoles" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                                        <span>{{ $roleName }}</span>
+                                        <input type="radio" name="primary-system-role" value="{{ $roleId }}" :checked="selectedRoles.includes(Number('{{ $roleId }}'))" x-on:change="selectedRoles = [Number($event.target.value)]" class="border-zinc-300 text-sky-500 focus:ring-sky-500">
+                                        <span>{{ str($roleName)->headline() }}</span>
                                     </label>
                                 @endforeach
                             </div>
@@ -348,6 +369,8 @@
                 </form>
             </div>
     </div>
+
+    <x-temp-password-modal :password="$generatedPassword" />
 </div>
 
 

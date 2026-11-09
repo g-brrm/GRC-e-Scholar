@@ -321,7 +321,7 @@
                     icon="plus"
                     x-on:click="showTermModal = true"
                     wire:click="openCreateModal"
-                    class="w-full sm:w-[150px] justify-center"
+                    class="w-full shrink-0 justify-center sm:w-auto"
                 >
                     New academic term
                 </flux:button>

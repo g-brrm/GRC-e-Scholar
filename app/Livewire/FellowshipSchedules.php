@@ -142,6 +142,7 @@ class FellowshipSchedules extends Component
     public function confirmDelete(int $scheduleId): void
     {
         $this->ensurePermissionAccess('fellowship.schedules.manage');
+        $this->resetValidation();
         $this->pendingDeleteId = $scheduleId;
         $this->showOnlyModal('showDeleteModal');
     }
@@ -150,6 +151,7 @@ class FellowshipSchedules extends Component
     {
         $this->showDeleteModal = false;
         $this->pendingDeleteId = null;
+        $this->resetValidation();
     }
 
     public function proceedDelete(): void
@@ -158,6 +160,13 @@ class FellowshipSchedules extends Component
 
         if ($this->pendingDeleteId !== null) {
             $schedule = FellowshipSchedule::query()->findOrFail($this->pendingDeleteId);
+
+            if ($schedule->caregroups()->exists()) {
+                $this->addError('delete', 'Remove this fellowship’s caregroups before deleting the schedule.');
+
+                return;
+            }
+
             $schedule->attendances()->delete();
             $schedule->delete();
         }

@@ -1,11 +1,9 @@
 <?php
 
-use App\Livewire\SystemSettings;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\SystemSettings as SystemSettingsStore;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -46,7 +44,7 @@ test('system settings page is restricted to authorized users', function () {
         ->assertForbidden();
 });
 
-test('admin with system settings permission can access the system settings module', function (): void {
+test('admin cannot access the technical system settings module', function (): void {
     $admin = User::factory()->create([
         'first_name' => 'Sean',
         'middle_name' => 'Lian M',
@@ -59,14 +57,7 @@ test('admin with system settings permission can access the system settings modul
 
     $this->actingAs($admin)
         ->get(route('system-settings'))
-        ->assertOk()
-        ->assertSee('System Settings');
-
-    Livewire::actingAs($admin)
-        ->test(SystemSettings::class)
-        ->set('displayTimezone', 'UTC')
-        ->call('save')
-        ->assertSet('notice', 'System settings updated successfully.');
+        ->assertForbidden();
 });
 
 test('superadmin can save system settings values', function () {

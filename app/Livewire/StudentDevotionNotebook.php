@@ -45,9 +45,10 @@ class StudentDevotionNotebook extends StudentBaseComponent
     public function openUploadModal(int $month): void
     {
         $this->authorizeStudentAccess();
+        $requiredMonths = app(StudentComplianceService::class)->devotionRequiredMonths();
 
         abort_unless(
-            $month >= 1 && $month <= StudentComplianceService::MAX_DEVOTION_MONTHS,
+            $month >= 1 && $month <= $requiredMonths,
             422,
             'Invalid devotion notebook month.'
         );
@@ -59,6 +60,7 @@ class StudentDevotionNotebook extends StudentBaseComponent
     public function uploadDevotion(): void
     {
         $this->authorizeStudentAccess();
+        $requiredMonths = app(StudentComplianceService::class)->devotionRequiredMonths();
 
         $this->validate(array_merge(
             $this->studentFileRules(),
@@ -66,7 +68,7 @@ class StudentDevotionNotebook extends StudentBaseComponent
                 'uploadMonth' => [
                     'required',
                     'integer',
-                    'between:1,'.StudentComplianceService::MAX_DEVOTION_MONTHS,
+                    'between:1,'.$requiredMonths,
                 ],
             ],
         ));

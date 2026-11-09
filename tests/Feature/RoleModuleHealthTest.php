@@ -5,7 +5,6 @@ use App\Livewire\AdminDevotionNotebooks;
 use App\Livewire\FellowshipSchedules;
 use App\Livewire\RenewalRequests;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
-use App\Livewire\ReviewQueues\BeadleCreditQueue;
 use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
 use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
@@ -21,7 +20,6 @@ use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -101,7 +99,6 @@ test('review queues render and role dashboards land on an authorized queue', fun
         'admin.queues.devotion-notebooks',
         'admin.queues.grade-slips',
         'admin.queues.advance-duty',
-        'admin.queues.beadle-credits',
         'admin.queues.renewal-approvals',
     ] as $routeName) {
         $this->actingAs($admin)
@@ -195,7 +192,6 @@ test('review queue views use the shared close action', function (): void {
         DevotionNotebookQueue::class,
         GradeSlipQueue::class,
         AdvanceDutyQueue::class,
-        BeadleCreditQueue::class,
         RenewalApprovalQueue::class,
     ] as $component) {
         Livewire::actingAs($admin)
@@ -292,10 +288,10 @@ test('cell group leaders cannot open another group attendance record', function 
         ->assertSet('showReviewModal', true)
         ->call('closeReview');
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(CaregroupAttendanceQueue::class)
-        ->call('openReview', $outsideRecord->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('openReview', $outsideRecord->id)
+        ->assertStatus(404);
 });
 
 test('cell group leaders cannot access another student through direct admin actions', function (): void {
@@ -321,23 +317,23 @@ test('cell group leaders cannot access another student through direct admin acti
         'status' => 'pending',
     ]);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminCaregroupAttendance::class)
-        ->call('selectStudent', $outsideStudent->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('selectStudent', $outsideStudent->id)
+        ->assertStatus(404);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminCaregroupAttendance::class)
-        ->call('verifyAttendance', $outsideAttendance->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('verifyAttendance', $outsideAttendance->id)
+        ->assertStatus(404);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminDevotionNotebooks::class)
-        ->call('openReviewModal', $outsideStudent->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('openReviewModal', $outsideStudent->id)
+        ->assertStatus(404);
 
-    expect(fn () => Livewire::actingAs($leader)
+    Livewire::actingAs($leader)
         ->test(AdminDevotionNotebooks::class)
-        ->call('approveMonth', $outsideNotebook->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('approveMonth', $outsideNotebook->id)
+        ->assertStatus(404);
 });

@@ -107,7 +107,8 @@
 
         <section class="admin-card admin-table-panel mt-4" aria-label="Role List">
             <span class="sr-only">Role List</span>
-            <flux:table class="min-w-full text-sm">
+            <div class="overflow-x-auto scrollbar-hide">
+                <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
                         <flux:table.column>
                             <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
@@ -188,7 +189,8 @@
                         </flux:table.row>
                     @endforelse
                 </flux:table.rows>
-            </flux:table>
+                </flux:table>
+            </div>
 
         <x-attendance-pagination
             :paginator="$roles"

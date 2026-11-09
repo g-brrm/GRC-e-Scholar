@@ -38,21 +38,24 @@ class AttendanceTerminalService
             return $user;
         }
 
-        return User::query()
+        $matches = User::query()
             ->with(['department', 'roles'])
             ->whereRaw(
                 "REPLACE(REPLACE(REPLACE(UPPER(user_code), '-', ''), ' ', ''), '_', '') = ?",
                 [$normalizedCode]
             )
-            ->first();
+            ->limit(2)
+            ->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /**
      * @return array{action: string, message: string, attendance_log: AttendanceLog}
      */
-    public function recordByEntry(string $userCode, int $recordedBy): array
+    public function recordByEntry(string $userCode, int $recordedBy, bool $studentsOnly = false): array
     {
-        $user = $this->findUserForAttendance($userCode);
+        $user = $this->findUserForAttendance($userCode, $studentsOnly);
         $recorder = $this->resolveRecorder($recordedBy);
         $this->assertRecorderCanRecord($recorder, $user);
 
@@ -164,7 +167,7 @@ class AttendanceTerminalService
             );
     }
 
-    private function findUserForAttendance(string $userCode): User
+    private function findUserForAttendance(string $userCode, bool $studentsOnly = false): User
     {
         $user = $this->lookupUser($userCode);
 
@@ -172,7 +175,11 @@ class AttendanceTerminalService
             throw new RuntimeException('User code not found.');
         }
 
-        if (! $user->hasAnyRole(['student', 'employee'])) {
+        if ($studentsOnly && ! $user->hasRole('student')) {
+            throw new RuntimeException('Only student accounts can use the scholarship attendance station.');
+        }
+
+        if (! $studentsOnly && ! $user->hasAnyRole(['student', 'employee'])) {
             throw new RuntimeException('Only student or employee accounts can use the attendance terminal.');
         }
 

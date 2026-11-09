@@ -7,6 +7,7 @@ use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\GradeSlipSubmission;
 use App\Services\SecurityAuditService;
+use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,7 @@ class AdminGradeSlips extends Component
         return view('livewire.admin-grade-slips', [
             'submissions' => $submissions,
             'currentTerm' => $currentTerm,
+            'maximumGwa' => app(StudentComplianceService::class)->maximumGwa(),
         ]);
     }
 

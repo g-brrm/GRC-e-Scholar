@@ -7,14 +7,37 @@
     ];
 
     $overviewRows = [
-        ['name' => 'Active Users', 'percent' => $totalUsers > 0 ? (int) round(($activeUsers / $totalUsers) * 100) : 0, 'iconBg' => '#3b82f61a', 'iconColor' => '#60a5fa', 'bar' => '#3b82f6'],
-        ['name' => 'Attendance Logs', 'percent' => $totalUsers > 0 ? min(100, $todayAttendanceLogs * 10) : 0, 'iconBg' => '#10b9811a', 'iconColor' => '#34d399', 'bar' => '#10b981'],
-        ['name' => 'Completed Logs', 'percent' => $totalLogsSeries !== [] && max($totalLogsSeries) > 0 ? (int) round((max($completedLogsSeries) / max($totalLogsSeries)) * 100) : 0, 'iconBg' => '#8b5cf61a', 'iconColor' => '#a78bfa', 'bar' => '#8b5cf6'],
+        [
+            'name' => 'Active Accounts',
+            'detail' => sprintf('%d of %d accounts', $activeUsers, $totalUsers),
+            'percent' => $totalUsers > 0 ? (int) round(($activeUsers / $totalUsers) * 100) : 0,
+            'iconBg' => '#3b82f61a',
+            'iconColor' => '#60a5fa',
+            'bar' => '#3b82f6',
+        ],
+        [
+            'name' => "Today's Log Coverage",
+            'detail' => sprintf('%d entries · %d active accounts in scope', $todayAttendanceLogs, $activeUsers),
+            'percent' => $activeUsers > 0 ? min(100, (int) round(($todayAttendanceLogs / $activeUsers) * 100)) : 0,
+            'iconBg' => '#10b9811a',
+            'iconColor' => '#34d399',
+            'bar' => '#10b981',
+        ],
+        [
+            'name' => '14-Day Log Completion',
+            'detail' => sprintf('%d of %d logs completed', array_sum($completedLogsSeries), array_sum($totalLogsSeries)),
+            'percent' => array_sum($totalLogsSeries) > 0
+                ? (int) round((array_sum($completedLogsSeries) / array_sum($totalLogsSeries)) * 100)
+                : 0,
+            'iconBg' => '#8b5cf61a',
+            'iconColor' => '#a78bfa',
+            'bar' => '#8b5cf6',
+        ],
     ];
 
     $activityValues = array_slice($totalLogsSeries, -7);
     $activityMax = max(1, ...$activityValues);
-    $activityLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $activityLabels = array_slice($trendLabels, -7);
     $activityBars = collect($activityLabels)->values()->map(fn (string $day, int $index): array => [
         'day' => $day,
         'height' => max(8, min(88, (int) round((($activityValues[$index] ?? 0) / $activityMax) * 88))),
@@ -24,8 +47,8 @@
 <div class="dash" data-dashboard-shell="admin" wire:poll.visible.60s="refreshDashboardData">
     <header class="dash-header">
         <div>
-            <flux:heading level="1" size="xl" class="dash-title">Attendance Overview</flux:heading>
-            <flux:subheading class="dash-subtitle">A live view of users, attendance activity, and the selected academic term.</flux:subheading>
+            <flux:heading level="1" size="xl" class="dash-title">Admin Operations</flux:heading>
+            <flux:subheading class="dash-subtitle">Attendance Overview and the daily tools for scholars, attendance, and fellowship structure.</flux:subheading>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2">
@@ -81,6 +104,92 @@
         @endforeach
     </div>
 
+    @canany(['scholarship.scholars.view', 'attendance_terminal.manage', 'attendance.terminal.use', 'fellowship.structure.manage', 'attendance_logs.manage', 'academic_terms.manage'])
+        <section class="dash-card !p-0" data-admin-operations aria-labelledby="admin-operations-title">
+            <header class="dash-card-head">
+                <div>
+                    <flux:heading id="admin-operations-title" level="2" size="lg" class="dash-card-title">Admin Operations</flux:heading>
+                    <flux:subheading size="sm" class="admin-user-meta">Open the focused workspace for each agreed workflow.</flux:subheading>
+                </div>
+                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Ready</span>
+            </header>
+
+            <div class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+                @can('scholarship.scholars.view')
+                    <a
+                        href="{{ route('scholarship.scholars') }}"
+                        wire:navigate
+                        data-admin-workspace="student-records"
+                        class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-300"><flux:icon.users class="size-4" /></span>
+                            <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Student Records</p>
+                        <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Edit scholar data from the Excel-style records table.</p>
+                    </a>
+                @endcan
+
+                @canany(['attendance_terminal.manage', 'attendance.terminal.use'])
+                    <a
+                        href="{{ route('scholarship.attendance.station') }}"
+                        wire:navigate
+                        data-admin-workspace="attendance-station"
+                        class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"><flux:icon.qr-code class="size-4" /></span>
+                            <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Attendance Station</p>
+                        <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Use manual Student ID input when the department scanner is unavailable.</p>
+                    </a>
+                @endcanany
+
+                @can('fellowship.structure.manage')
+                    <a
+                        href="{{ route('admin.fellowship-caregroup') }}"
+                        wire:navigate
+                        data-admin-workspace="fellowship-caregroup"
+                        class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-300"><flux:icon.user-group class="size-4" /></span>
+                            <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Fellowship &amp; Caregroup</p>
+                        <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Connect pastors, caregroups, cell leaders, and scholars.</p>
+                    </a>
+                @endcan
+
+                @canany(['attendance_logs.manage', 'academic_terms.manage', 'fellowship.schedules.manage'])
+                    <div data-admin-workspace="reviews-setup" class="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-300"><flux:icon.clipboard-document-check class="size-4" /></span>
+                            <span class="text-xs font-semibold uppercase tracking-wide text-[var(--admin-text-subtle)]">Tools</span>
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Reviews &amp; Setup</p>
+                        <div class="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                            @can('scholarship.dashboard.access')
+                                <a href="{{ route('scholarship.dashboard') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Scholarship review center</a>
+                            @endcan
+                            @can('attendance_logs.manage')
+                                <a href="{{ route('attendance-logs') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Attendance logs</a>
+                            @endcan
+                            @can('fellowship.schedules.manage')
+                                <a href="{{ route('admin.fellowship-schedules') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Fellowship schedules</a>
+                            @endcan
+                            @can('academic_terms.manage')
+                                <a href="{{ route('academic-year-semester') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Academic terms</a>
+                            @endcan
+                        </div>
+                    </div>
+                @endcanany
+            </div>
+        </section>
+    @endcanany
+
     <div class="dash-mid">
         <section class="dash-card">
             <div class="dash-card-head">
@@ -101,6 +210,7 @@
                             <span class="dash-dept-name">{{ $row['name'] }}</span>
                             <span class="dash-dept-pct">{{ $row['percent'] }}%</span>
                         </div>
+                        <p class="admin-user-meta mt-1">{{ $row['detail'] }}</p>
                         <div class="dash-progress-track">
                             <div class="dash-progress-fill" style="width: {{ $row['percent'] }}%; background: {{ $row['bar'] }}"></div>
                         </div>
@@ -130,12 +240,12 @@
         <div class="dash-right">
             <section class="dash-card dash-pad">
                 <div class="dash-card-head dash-card-head-compact">
-                    <h2 class="dash-card-title">Today's Activity</h2>
+                    <h2 class="dash-card-title">Attendance Trend</h2>
                     <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
                 </div>
-                <p class="admin-user-meta" style="margin-top:0.2rem;">Weekly Attendance · {{ $selectedTermLabel }}</p>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Daily logs · last 7 days · {{ $selectedTermLabel }}</p>
 
-                <div class="dash-chart-wrap" role="img" aria-label="Attendance trend chart">
+                <div class="dash-chart-wrap" role="img" aria-label="Attendance log totals by day for the last seven days">
                     @foreach ($activityBars as $bar)
                         <div wire:key="attendance-bar-{{ $bar['day'] }}" style="display:flex;flex:1;flex-direction:column;align-items:center;">
                             <div class="dash-chart-bar" style="height: {{ $bar['height'] }}px"></div>

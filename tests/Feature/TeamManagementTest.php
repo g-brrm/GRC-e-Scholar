@@ -122,6 +122,7 @@ test('admin can create a team and becomes its owner', function (): void {
 test('team owner can add and remove a member', function (): void {
     $owner = teamManagementAdminUser('TEAM-OWNER');
     $member = User::factory()->create(['user_code' => 'TEAM-MEMBER']);
+    $member->assignRole('student');
 
     Livewire::actingAs($owner)
         ->test(Teams::class)
@@ -131,16 +132,46 @@ test('team owner can add and remove a member', function (): void {
 
     $team = Team::query()->where('name', 'Attendance Operations')->firstOrFail();
 
-    Livewire::actingAs($owner)
+    $component = Livewire::actingAs($owner)
         ->test(Teams::class)
         ->call('manageMembers', $team->id)
         ->set('memberId', (string) $member->id)
         ->call('addMember')
-        ->assertHasNoErrors()
+        ->assertHasNoErrors();
+
+    expect($member->fresh()->current_team_id)->toBe($team->id);
+
+    $component
         ->call('removeMember', $member->id)
         ->assertHasNoErrors();
 
-    expect($team->fresh()->members()->whereKey($member->id)->exists())->toBeFalse();
+    expect($team->fresh()->members()->whereKey($member->id)->exists())->toBeFalse()
+        ->and($member->fresh()->current_team_id)->toBeNull();
+});
+
+test('students are automatically assigned their team and cannot switch it themselves', function (): void {
+    $student = User::factory()->create([
+        'user_code' => 'TEAM-STUDENT',
+        'email_verified_at' => now(),
+        'onboarding_completed_at' => now(),
+    ]);
+    $student->assignRole('student');
+    $team = Team::factory()->create(['name' => 'Erudite']);
+    $team->members()->attach($student->id, ['role' => TeamRole::Member->value]);
+
+    $this->actingAs($student)
+        ->get(route('student.dashboard'))
+        ->assertOk()
+        ->assertSee('data-test="student-assigned-team"', false)
+        ->assertSee('Erudite')
+        ->assertDontSee('data-test="team-switcher-trigger"', false);
+
+    expect($student->fresh()->current_team_id)->toBe($team->id);
+
+    Livewire::actingAs($student)
+        ->test('team-switcher')
+        ->call('switchTeam', $team->slug)
+        ->assertForbidden();
 });
 
 test('scholarship staff cannot see or manage superadmins in teams', function (): void {
@@ -241,7 +272,9 @@ test('scholarship staff can import a team roster and connect existing students',
     expect($team->members()->pluck('users.id')->all())
         ->toEqualCanonicalizing([...$students->pluck('id')->all(), $staff->id])
         ->and($team->memberships()->where('user_id', $staff->id)->value('role'))
-        ->toBe(TeamRole::Owner);
+        ->toBe(TeamRole::Owner)
+        ->and($students->map(fn (User $student): ?int => $student->fresh()->current_team_id)->all())
+        ->toBe([$team->id, $team->id]);
 });
 
 test('team roster import skips duplicates and reports invalid student rows', function (): void {

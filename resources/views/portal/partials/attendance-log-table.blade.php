@@ -53,27 +53,21 @@
         </div>
     </section>
 
-    @if ($attendanceLogs->count() === 0)
-        <section class="bg-white p-10 text-center shadow-sm sm:rounded-lg">
-            <p class="text-lg font-semibold text-gray-900">No attendance records yet</p>
-            <p class="mt-1 text-sm text-gray-600">Your entries will appear here once attendance starts getting logged.</p>
-        </section>
-    @else
-        <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg" data-responsive-table="cards">
-            <div class="overflow-x-auto">
-                <table class="min-w-full">
-                    <thead class="bg-gradient-to-r from-cyan-50 to-teal-50">
-                        <tr class="border-b border-gray-200">
-                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Date</th>
-                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Time In</th>
-                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Time Out</th>
-                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Duration</th>
-                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Status</th>
-                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Method</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-200">
-                        @foreach ($attendanceLogs as $attendanceLog)
+    <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg" data-responsive-table="scroll">
+        <div class="overflow-x-auto">
+            <table class="min-w-full">
+                <thead class="bg-gradient-to-r from-cyan-50 to-teal-50">
+                    <tr class="border-b border-gray-200">
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Date</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Time In</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Time Out</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Duration</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Status</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">Method</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    @forelse ($attendanceLogs as $attendanceLog)
                             @php
                                 ['resolvedStatus' => $resolvedStatus, 'statusClasses' => $statusClasses, 'statusIcon' => $statusIcon] = $resolveStatusMeta($attendanceLog);
 
@@ -91,28 +85,38 @@
                                     ->toString();
                             @endphp
 
-                            <tr class="odd:bg-white even:bg-cyan-50/30">
-                                <td class="whitespace-nowrap px-4 py-4">
-                                    <p class="font-semibold text-gray-900">{{ $attendanceLog->log_date?->format('M d, Y') }}</p>
-                                    <p class="text-xs text-gray-500">{{ $attendanceLog->log_date?->format('l') }}</p>
-                                </td>
-                                <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $attendanceLog->time_in?->format('h:i:s A') ?? '--:--:--' }}</td>
-                                <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $attendanceLog->time_out?->format('h:i:s A') ?? '--:--:--' }}</td>
-                                <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $durationLabel }}</td>
-                                <td class="whitespace-nowrap px-4 py-4">
-                                    <span class="grc-tag inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold {{ $statusClasses }}">
-                                        @include('portal.partials.status-icon', ['statusIcon' => $statusIcon])
-                                        <span>{{ $resolvedStatus }}</span>
-                                    </span>
-                                </td>
-                                <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-700">{{ $methodLabel }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    @endif
+                        <tr class="transition-colors hover:bg-cyan-50/40">
+                            <td class="whitespace-nowrap px-4 py-4">
+                                <p class="font-semibold text-gray-900">{{ $attendanceLog->log_date?->format('M d, Y') }}</p>
+                                <p class="text-xs text-gray-500">{{ $attendanceLog->log_date?->format('l') }}</p>
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $attendanceLog->time_in?->format('h:i:s A') ?? '--:--:--' }}</td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $attendanceLog->time_out?->format('h:i:s A') ?? '--:--:--' }}</td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-800">{{ $durationLabel }}</td>
+                            <td class="whitespace-nowrap px-4 py-4">
+                                <span class="grc-tag inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold {{ $statusClasses }}">
+                                    @include('portal.partials.status-icon', ['statusIcon' => $statusIcon])
+                                    <span>{{ $resolvedStatus }}</span>
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm font-semibold text-gray-700">{{ $methodLabel }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="p-0">
+                                <x-attendance-empty-state
+                                    icon="clipboard-document-list"
+                                    title="No attendance records yet."
+                                    description="Your entries will appear here once attendance starts getting logged."
+                                    class="[--admin-text:#111827] [--admin-text-muted:#4b5563]"
+                                />
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     @if ($attendanceLogs->hasPages())
         <section class="bg-white p-4 shadow-sm sm:rounded-lg">

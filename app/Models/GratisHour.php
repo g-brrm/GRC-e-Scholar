@@ -16,6 +16,7 @@ class GratisHour extends Model
     protected $fillable = [
         'user_id',
         'academic_term_id',
+        'student_duty_assignment_id',
         'hours',
         'description',
         'verified_by',
@@ -41,6 +42,11 @@ class GratisHour extends Model
         return $this->belongsTo(AcademicTerm::class);
     }
 
+    public function studentDutyAssignment(): BelongsTo
+    {
+        return $this->belongsTo(StudentDutyAssignment::class);
+    }
+
     public function verifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
@@ -61,11 +67,6 @@ class GratisHour extends Model
         $query->where('duty_type', $type);
     }
 
-    public function scopeBeadleCredits($query): void
-    {
-        $query->where('duty_type', 'beadle_credit');
-    }
-
     public function scopeRegularDuty($query): void
     {
         $query->where('duty_type', 'regular_duty');
@@ -81,7 +82,7 @@ class GratisHour extends Model
         return match ($this->duty_type) {
             'regular_duty' => 'Regular Duty',
             'advance_duty' => 'Advance Duty',
-            'beadle_credit' => 'Beadle Credit',
+            'beadle_credit' => 'Historical Duty',
             default => Str::headline($this->duty_type ?? ''),
         };
     }

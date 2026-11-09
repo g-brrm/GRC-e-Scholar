@@ -14,6 +14,7 @@ use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
+use App\Models\ScholarshipRuleSet;
 use App\Models\User;
 use App\Services\StudentComplianceService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -50,7 +51,8 @@ test('student renewal reports a validation error when no renewal window is open'
     $student->assignRole('student');
 
     $compliance = Mockery::mock(StudentComplianceService::class);
-    $compliance->shouldReceive('complianceChecklist')->andReturn([]);
+    $compliance->shouldReceive('renewalChecklist')->andReturn([]);
+    $compliance->shouldReceive('currentRuleSet')->andReturn(ScholarshipRuleSet::current());
     $compliance->shouldReceive('isEligibleForRenewal')->andReturnTrue();
     app()->instance(StudentComplianceService::class, $compliance);
 
@@ -74,7 +76,6 @@ test('gratis hours only accept student accounts', function (): void {
         ->set('userId', (string) $employee->id)
         ->set('hours', '2.5')
         ->set('description', 'Invalid employee assignment')
-        ->set('dutyType', 'regular_duty')
         ->call('save')
         ->assertHasErrors('userId');
 

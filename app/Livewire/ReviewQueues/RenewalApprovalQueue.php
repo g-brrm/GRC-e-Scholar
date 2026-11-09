@@ -4,14 +4,19 @@ namespace App\Livewire\ReviewQueues;
 
 use App\Models\RenewalRequest;
 use App\Services\ReviewQueueService;
+use App\Services\ScholarshipApplicationService;
+use App\Services\ScholarshipReviewService;
 use App\Services\StudentComplianceService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 
 #[Title('Renewal Approval Queue')]
 class RenewalApprovalQueue extends ReviewQueue
 {
     public array $studentChecklist = [];
+
+    public string $overrideReason = '';
 
     protected function queueTitle(): string
     {
@@ -43,6 +48,16 @@ class RenewalApprovalQueue extends ReviewQueue
         return RenewalRequest::class;
     }
 
+    protected function supportsReadiness(): bool
+    {
+        return true;
+    }
+
+    protected function bulkApprovalType(): ?string
+    {
+        return 'renewal';
+    }
+
     protected function queryPendingItems($termId): Builder
     {
         return app(ReviewQueueService::class)->pendingRenewalRequests($termId);
@@ -54,6 +69,9 @@ class RenewalApprovalQueue extends ReviewQueue
             'user:id,name,user_code,department_id',
             'user.department:id,name',
             'academicTerm:id,academic_year_start,academic_year_end,semester',
+            'scholarshipRuleSet',
+            'scholarshipVoucher',
+            'renewalDocuments',
         ];
     }
 
@@ -62,15 +80,91 @@ class RenewalApprovalQueue extends ReviewQueue
         return $this->queryWith();
     }
 
+    public function approve(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $item = $this->reviewingItemForAction();
+
+        app(ScholarshipReviewService::class)->approveRenewal(
+            $item,
+            auth()->user(),
+        );
+
+        $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
+        $this->closeReview();
+    }
+
+    public function reject(): void
+    {
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+        $this->reviewingItemForAction();
+        $this->validate(['rejectionReason' => 'required|string|max:1000']);
+
+        app(ScholarshipReviewService::class)->reject(
+            $this->reviewingItem,
+            auth()->user(),
+            $this->rejectionReason,
+        );
+
+        $this->dispatch('toast', message: $this->rejectToastMessage(), type: 'warning');
+        $this->closeReview();
+    }
+
+    public function overrideApprove(): void
+    {
+        $this->ensureSuperAdminAccess();
+        $item = $this->reviewingItemForAction();
+        $validated = $this->validate([
+            'overrideReason' => 'required|string|max:2000',
+        ]);
+
+        app(ScholarshipReviewService::class)->approveRenewalWithOverride(
+            $item,
+            auth()->user(),
+            $validated['overrideReason'],
+        );
+
+        $this->overrideReason = '';
+        $this->dispatch('toast', message: 'Renewal approved with a documented Super Admin override and voucher issued.', type: 'warning');
+        $this->closeReview();
+    }
+
+    public function closeReview(): void
+    {
+        $this->overrideReason = '';
+        parent::closeReview();
+    }
+
     public function openReview(int $id): void
     {
         parent::openReview($id);
 
         $this->studentChecklist = app(StudentComplianceService::class)
-            ->complianceChecklist(
+            ->renewalChecklist(
                 $this->reviewingItem->user,
-                $this->reviewingItem->academic_term_id
+                $this->reviewingItem->academic_term_id,
+                $this->reviewingItem->scholarshipRuleSet,
             );
+    }
+
+    public function verifyDocument(int $documentId): void
+    {
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+        $item = $this->reviewingItemForAction();
+        $document = $item->renewalDocuments()->whereKey($documentId)->first();
+
+        if ($document === null) {
+            throw ValidationException::withMessages(['document' => 'This document is not attached to the selected Renewal request.']);
+        }
+
+        app(ScholarshipApplicationService::class)->verifyRenewalDocument(
+            $document,
+            auth()->user(),
+            'verified',
+        );
+
+        $this->openReview($item->id);
+        $this->dispatch('toast', message: 'Renewal document verified.', type: 'success');
     }
 
     protected function approveUpdateData($item): array
@@ -99,17 +193,9 @@ class RenewalApprovalQueue extends ReviewQueue
         return 'required';
     }
 
-    protected function extraFieldRules(): array
-    {
-        return [
-            'voucher' => 'required|string|max:100',
-            'controlNumber' => 'required|string|max:100',
-        ];
-    }
-
     protected function approveToastMessage(): string
     {
-        return 'Renewal request approved. Voucher and control number generated.';
+        return 'Renewal request approved and voucher issued.';
     }
 
     protected function rejectToastMessage(): string

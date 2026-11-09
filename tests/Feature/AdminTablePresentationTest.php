@@ -78,13 +78,15 @@ test('admin action dropdowns use the queueing Flux presentation contract', funct
     }
 });
 
-test('filter dropdown components keep one menu open at a time', function (): void {
+test('filter dropdown components render native select controls', function (): void {
     foreach (['filter-dropdown.blade.php', 'form-dropdown.blade.php'] as $component) {
         $html = file_get_contents(resource_path("views/components/{$component}"));
 
         expect($html)
-            ->toContain('this.$dispatch(\'grc-filter-open\', this.$root)')
-            ->toContain('x-on:grc-filter-open.window="if ($event.detail !== $el) open = false"');
+            ->toContain('<select')
+            ->toContain('grc-filter-select')
+            ->not->toContain('grc-filter-menu')
+            ->not->toContain('x-data');
     }
 });
 
@@ -115,18 +117,20 @@ test('shared tables and modals keep the queueing presentation contract', functio
         ->toContain('<flux:table.cell data-col="academic-term-added">');
 });
 
-test('tables have a mobile card contract with scroll-only audit exceptions', function (): void {
+test('tables keep the desktop table contract on phones', function (): void {
     $css = file_get_contents(resource_path('css/queueing-reference.css'));
     $javascript = file_get_contents(resource_path('js/app.js'));
     $attendanceLogs = file_get_contents(resource_path('views/livewire/attendance-logs.blade.php'));
     $attendanceTerminal = file_get_contents(resource_path('views/livewire/attendance-terminal.blade.php'));
     $studentGratisHours = file_get_contents(resource_path('views/livewire/student-gratis-hours.blade.php'));
     $portalAttendance = file_get_contents(resource_path('views/portal/partials/attendance-log-table.blade.php'));
+    $updatingQueue = file_get_contents(resource_path('views/livewire/review-queues/updating-approval-queue.blade.php'));
 
     expect($css)
-        ->toContain('.admin-table-panel:not([data-responsive-table="scroll"])')
-        ->toContain('attr(data-column-label)')
-        ->toContain('[data-responsive-table="scroll"]');
+        ->toContain('.admin-table-panel > .overflow-x-auto')
+        ->toContain('[data-responsive-table="scroll"]')
+        ->not->toContain('[data-responsive-table="cards"]')
+        ->not->toContain('attr(data-column-label)');
 
     expect($javascript)
         ->toContain('hydrateResponsiveTableLabels')
@@ -140,10 +144,91 @@ test('tables have a mobile card contract with scroll-only audit exceptions', fun
         ->toContain('data-responsive-table="scroll"');
 
     expect($studentGratisHours)
-        ->toContain('data-responsive-table="cards"');
+        ->toContain('data-responsive-table="scroll"')
+        ->not->toContain('data-responsive-table="cards"');
 
     expect($portalAttendance)
-        ->toContain('data-responsive-table="cards"');
+        ->toContain('data-responsive-table="scroll"')
+        ->not->toContain('data-responsive-table="cards"');
+
+    expect($updatingQueue)
+        ->toContain('data-responsive-table="scroll"');
+});
+
+test('admin tables use the shared full-width desktop contract and scroll container', function (): void {
+    $css = file_get_contents(resource_path('css/queueing-reference.css'));
+
+    expect($css)
+        ->toContain('.admin-table-panel :is([data-flux-table], table)')
+        ->toContain('width: 100% !important;')
+        ->toContain('min-width: 100% !important;')
+        ->toContain('@media (max-width: 639px)');
+
+    foreach ([
+        'livewire/employee-attendance.blade.php',
+        'livewire/fellowship-schedules.blade.php',
+        'livewire/roles.blade.php',
+        'livewire/student-attendance.blade.php',
+        'livewire/student-caregroup.blade.php',
+        'livewire/user-access.blade.php',
+    ] as $view) {
+        expect(file_get_contents(resource_path("views/{$view}")))
+            ->toMatch('/class="[^"]*admin-table-panel[^"]*"[\s\S]*?<div class="overflow-x-auto scrollbar-hide">\s*<flux:table/s');
+    }
+});
+
+test('active data tables use the shared in-table empty state', function (): void {
+    $views = [
+        'livewire/attendance-terminal.blade.php',
+        'livewire/review-queues/updating-approval-queue.blade.php',
+        'portal/partials/attendance-log-table.blade.php',
+    ];
+
+    foreach ($views as $view) {
+        expect(file_get_contents(resource_path("views/{$view}")))
+            ->toContain('<x-attendance-empty-state');
+    }
+});
+
+test('shared table system encodes the table decisions from the frontend references', function (): void {
+    $css = file_get_contents(resource_path('css/queueing-reference.css'));
+    $javascript = file_get_contents(resource_path('js/app.js'));
+    $portalAttendance = file_get_contents(resource_path('views/portal/partials/attendance-log-table.blade.php'));
+
+    expect($css)
+        ->toContain('--table-cell-padding-y: 0.7rem;')
+        ->toContain('[data-table-column-type="numeric"]')
+        ->toContain('[data-table-empty]')
+        ->toContain('[data-table-actions]')
+        ->toContain('[data-responsive-table="scroll"] :is([data-flux-columns], thead)')
+        ->toContain('@media (prefers-reduced-motion: reduce)');
+
+    expect($javascript)
+        ->toContain('getTableColumnType')
+        ->toContain('data-table-column-type')
+        ->toContain('data-table-empty')
+        ->toContain('data-table-actions');
+
+    expect($portalAttendance)
+        ->not->toContain('odd:bg-white even:bg-cyan-50/30');
+});
+
+test('academic year columns stay aligned with their headers', function (): void {
+    $javascript = file_get_contents(resource_path('js/app.js'));
+
+    expect($javascript)
+        ->toContain("if (/\\bacademic year\\b/i.test(label)) {\n        return null;\n    }");
+});
+
+test('updating approval queue keeps the desktop table layout on phones', function (): void {
+    $queue = file_get_contents(resource_path('views/livewire/review-queues/updating-approval-queue.blade.php'));
+
+    expect($queue)
+        ->toContain('data-responsive-table="scroll"')
+        ->toContain('<div class="overflow-x-auto">')
+        ->toContain('min-w-[52rem]')
+        ->not->toContain('data-mobile-application-cards')
+        ->not->toContain('data-updating-application-card');
 });
 
 test('shared head uses the queueing system tab icon', function (): void {
@@ -196,7 +281,6 @@ test('action columns and sidebar profile use the queueing presentation contract'
         'admin-gratis-hours.blade.php',
         'teams.blade.php',
         'review-queues/advance-duty-queue.blade.php',
-        'review-queues/beadle-credit-queue.blade.php',
         'review-queues/caregroup-attendance-queue.blade.php',
         'review-queues/devotion-notebook-queue.blade.php',
         'review-queues/fellowship-attendance-queue.blade.php',

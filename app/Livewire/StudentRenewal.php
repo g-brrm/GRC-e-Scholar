@@ -2,17 +2,21 @@
 
 namespace App\Livewire;
 
+use App\Enums\ScholarshipApplicationPurpose;
 use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
+use App\Services\ScholarshipApplicationService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\QueryException;
 use Livewire\Attributes\Title;
+use Livewire\WithFileUploads;
 
 #[Title('Renewal')]
 class StudentRenewal extends StudentBaseComponent
 {
+    use WithFileUploads;
+
     public array $checklist = [];
 
     public bool $isAllComplete = false;
@@ -23,7 +27,13 @@ class StudentRenewal extends StudentBaseComponent
 
     public bool $hasActiveRenewalWindow = false;
 
-    public $existingRequest = null;
+    public ?RenewalWindow $renewalScheduleWindow = null;
+
+    public mixed $existingRequest = null;
+
+    public mixed $oldCorFile = null;
+
+    public mixed $gradeslipFile = null;
 
     public function render(): View
     {
@@ -36,25 +46,47 @@ class StudentRenewal extends StudentBaseComponent
         $this->checklist = [];
         $this->existingRequest = null;
         $this->isAllComplete = false;
-        $this->minDate = now()->format('Y-m-d');
+        $this->minDate = now('Asia/Manila')->format('Y-m-d');
         $this->hasActiveRenewalWindow = false;
+        $this->renewalScheduleWindow = null;
 
         if ($termId !== null) {
-            $this->checklist = $service->complianceChecklist($user, $termId);
-            $this->isAllComplete = collect($this->checklist)->every(fn ($item) => $item['isComplete']);
-            $this->hasActiveRenewalWindow = RenewalWindow::query()
+            $activeWindow = RenewalWindow::query()
                 ->where('academic_term_id', $termId)
                 ->active()
-                ->exists();
+                ->orderBy('opens_at')
+                ->first();
+            $this->hasActiveRenewalWindow = $activeWindow !== null;
+            $this->renewalScheduleWindow = $activeWindow
+                ?? RenewalWindow::query()
+                    ->where('academic_term_id', $termId)
+                    ->where('is_active', true)
+                    ->where('opens_at', '>', now())
+                    ->orderBy('opens_at')
+                    ->first()
+                ?? RenewalWindow::query()
+                    ->where('academic_term_id', $termId)
+                    ->latest('opens_at')
+                    ->first();
 
             $this->existingRequest = RenewalRequest::query()
+                ->with(['renewalDocuments', 'scholarshipRuleSet', 'scholarshipVoucher', 'renewalWindow'])
                 ->where('user_id', $user->id)
                 ->where('academic_term_id', $termId)
                 ->latest()
                 ->first();
+
+            $this->checklist = $service->renewalChecklist(
+                $user,
+                $termId,
+                $this->existingRequest?->scholarshipRuleSet,
+            );
+            $this->isAllComplete = collect($this->checklist)->every(fn (array $item): bool => $item['isComplete']);
         }
 
-        return view('livewire.student-renewal');
+        return view('livewire.student-renewal', [
+            'renewalScheduleWindow' => $this->renewalScheduleWindow,
+        ]);
     }
 
     /**
@@ -69,24 +101,49 @@ class StudentRenewal extends StudentBaseComponent
 
         abort_if($termId === null, 400, 'No active academic term.');
 
-        $existing = RenewalRequest::query()
-            ->where('user_id', $user->id)
+        $window = RenewalWindow::query()
             ->where('academic_term_id', $termId)
-            ->exists();
+            ->active()
+            ->first();
 
-        if ($existing) {
-            $this->dispatch('toast', message: 'You already have a renewal request for this term.', type: 'warning');
+        if ($window === null) {
+            $this->addError('renewalWindow', 'Renewal applications are currently closed.');
 
             return;
         }
 
-        $complianceService = app(StudentComplianceService::class);
+        $draft = RenewalRequest::query()
+            ->with('scholarshipRuleSet')
+            ->where('user_id', $user->id)
+            ->where('academic_term_id', $termId)
+            ->where('status', 'draft')
+            ->latest('id')
+            ->first();
+        $rules = $draft?->scholarshipRuleSet
+            ?? app(StudentComplianceService::class)->ruleSetFor(
+                $termId,
+                ScholarshipApplicationPurpose::Renewal->value,
+            );
 
-        abort_unless($complianceService->isEligibleForRenewal($user, $termId), 403, 'You are not eligible for renewal.');
+        if (! app(StudentComplianceService::class)->isEligibleForRenewal($user, $termId, $rules)) {
+            $this->addError('eligibility', 'Complete all renewal requirements before applying.');
 
-        $this->validate([
-            'selectedRenewalDate' => 'required|date|after_or_equal:today',
-        ]);
+            return;
+        }
+
+        $cycle = app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window);
+        app(ScholarshipApplicationService::class)->submitRenewal($user, $cycle);
+
+        $this->dispatch('toast', message: 'Renewal application submitted for review.', type: 'success');
+    }
+
+    public function startRenewal(): void
+    {
+        $this->authorizeStudentAccess();
+
+        $termId = AcademicTerm::activeId();
+        abort_if($termId === null, 400, 'No active academic term.');
+        $user = auth()->user();
 
         $window = RenewalWindow::query()
             ->where('academic_term_id', $termId)
@@ -99,24 +156,42 @@ class StudentRenewal extends StudentBaseComponent
             return;
         }
 
-        try {
-            RenewalRequest::query()->create([
-                'user_id' => $user->id,
-                'academic_term_id' => $termId,
-                'renewal_window_id' => $window->id,
-                'status' => 'submitted',
-                'selected_renewal_date' => $this->selectedRenewalDate,
-            ]);
-        } catch (QueryException $exception) {
-            if ($exception->getCode() !== '23000') {
-                throw $exception;
-            }
+        $cycle = app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window);
+        app(ScholarshipApplicationService::class)->startRenewal($user, $cycle);
 
-            $this->addError('renewalWindow', 'You already have a renewal request for this term.');
+        $this->dispatch('toast', message: 'Renewal draft started. Upload the required documents.', type: 'success');
+    }
+
+    public function uploadDocument(string $type): void
+    {
+        $this->authorizeStudentAccess();
+
+        if (! $this->existingRequest instanceof RenewalRequest) {
+            $this->addError('document', 'Start a Renewal application before uploading documents.');
 
             return;
         }
 
-        $this->dispatch('toast', message: 'Renewal application submitted successfully!', type: 'success');
+        $property = $type === 'old_cor' ? 'oldCorFile' : ($type === 'gradeslip' ? 'gradeslipFile' : null);
+
+        if ($property === null) {
+            $this->addError('document', 'Select a valid Renewal document.');
+
+            return;
+        }
+
+        $this->validate([
+            $property => 'required|file|mimes:pdf,jpg,jpeg,png,webp|max:20480',
+        ]);
+
+        app(ScholarshipApplicationService::class)->attachRenewalDocument(
+            $this->existingRequest,
+            $type,
+            $this->{$property},
+            auth()->user(),
+        );
+
+        $this->reset($property);
+        $this->dispatch('toast', message: 'Document uploaded and queued for verification.', type: 'success');
     }
 }

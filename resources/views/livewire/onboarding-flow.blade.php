@@ -35,11 +35,11 @@
         </div>
 
         <div class="flex flex-col gap-3">
-            <flux:button variant="primary" icon="check-circle" wire:click="chooseRetain" class="w-full justify-center">
+            <flux:button variant="primary" wire:click="chooseRetain" class="w-full justify-center">
                 {{ __('Retain Current Password') }}
             </flux:button>
 
-            <flux:button variant="ghost" icon="pencil" type="button" wire:click="chooseChange" class="w-full justify-center">
+            <flux:button variant="ghost" type="button" wire:click="chooseChange" class="w-full justify-center">
                 {{ __('Change Password') }}
             </flux:button>
         </div>
@@ -54,27 +54,27 @@
         <div class="flex flex-col gap-3">
             <flux:field>
                 <flux:label>{{ __('Current Password') }}</flux:label>
-                <flux:input type="password" required wire:model="currentPassword" placeholder="{{ __('Enter your current password') }}" viewable />
+                <flux:input type="password" required wire:model="currentPassword" placeholder="{{ __('Enter your current password') }}" />
                 <flux:error name="currentPassword" />
             </flux:field>
 
             <flux:field>
                 <flux:label>{{ __('New Password') }}</flux:label>
-                <flux:input type="password" required wire:model="newPassword" placeholder="{{ __('At least 8 characters') }}" viewable />
+                <flux:input type="password" required wire:model="newPassword" placeholder="{{ __('At least 8 characters') }}" />
                 <flux:error name="newPassword" />
             </flux:field>
 
             <flux:field>
                 <flux:label>{{ __('Confirm New Password') }}</flux:label>
-                <flux:input type="password" required wire:model="newPasswordConfirmation" placeholder="{{ __('Re-enter your new password') }}" viewable />
+                <flux:input type="password" required wire:model="newPasswordConfirmation" placeholder="{{ __('Re-enter your new password') }}" />
                 <flux:error name="newPasswordConfirmation" />
             </flux:field>
 
-            <flux:button variant="primary" icon="check" wire:click="savePasswordDecision" class="w-full justify-center">
+            <flux:button variant="primary" wire:click="savePasswordDecision" class="w-full justify-center">
                 {{ __('Save Password Decision') }}
             </flux:button>
 
-            <flux:button variant="ghost" icon="arrow-left" type="button" wire:click="backToPasswordChoice" class="w-full justify-center">
+            <flux:button variant="ghost" type="button" wire:click="backToPasswordChoice" class="w-full justify-center">
                 {{ __('Back') }}
             </flux:button>
         </div>
@@ -93,7 +93,7 @@
                 <flux:error name="email" />
             </flux:field>
 
-            <flux:button variant="primary" icon="paper-airplane" wire:click="submitEmail" wire:loading.attr="disabled" wire:target="submitEmail" class="w-full justify-center">
+            <flux:button variant="primary" wire:click="submitEmail" wire:loading.attr="disabled" wire:target="submitEmail" class="w-full justify-center">
                 {{ __('Save Email and Send OTP') }}
             </flux:button>
 
@@ -118,7 +118,7 @@
                 <flux:error name="otp" />
             </flux:field>
 
-            <flux:button variant="primary" icon="shield-check" wire:click="verifyOtp" wire:loading.attr="disabled" wire:target="verifyOtp" class="w-full justify-center">
+            <flux:button variant="primary" wire:click="verifyOtp" wire:loading.attr="disabled" wire:target="verifyOtp" class="w-full justify-center">
                 {{ __('Verify OTP') }}
             </flux:button>
 
@@ -129,10 +129,10 @@
             @endif
 
             <div class="mt-4 flex items-center justify-between gap-3">
-                <flux:button variant="ghost" icon="arrow-left" wire:click="backToEmail">
+                <flux:button variant="ghost" wire:click="backToEmail">
                     {{ __('Change email') }}
                 </flux:button>
-                <flux:button variant="ghost" icon="arrow-path" wire:click="resendOtp">
+                <flux:button variant="ghost" wire:click="resendOtp">
                     {{ __('Resend Code') }}
                 </flux:button>
             </div>
@@ -167,4 +167,13 @@
             @endforeach
         </div>
     @endif
+
+    <div class="flex justify-center">
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <flux:button type="submit" variant="ghost">
+                {{ __('Log out') }}
+            </flux:button>
+        </form>
+    </div>
 </div>

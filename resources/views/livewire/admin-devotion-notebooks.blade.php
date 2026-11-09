@@ -180,10 +180,9 @@
                         <flux:table.column>Student Name</flux:table.column>
                         <flux:table.column>Code</flux:table.column>
                         <flux:table.column>Department</flux:table.column>
-                        <flux:table.column align="center">Month 1</flux:table.column>
-                        <flux:table.column align="center">Month 2</flux:table.column>
-                        <flux:table.column align="center">Month 3</flux:table.column>
-                        <flux:table.column align="center">Month 4</flux:table.column>
+                        @foreach (range(1, $requiredDevotionMonths) as $monthNum)
+                            <flux:table.column align="center">Month {{ $monthNum }}</flux:table.column>
+                        @endforeach
                         <flux:table.column>Actions</flux:table.column>
                     </flux:table.columns>
                 <flux:table.rows>
@@ -198,7 +197,7 @@
                             <flux:table.cell>
                                 {{ $student->department?->name ?? '-' }}
                             </flux:table.cell>
-                            @foreach (range(1, 4) as $monthNum)
+                            @foreach (range(1, $requiredDevotionMonths) as $monthNum)
                                 @php
                                     $notebook = $student->devotionNotebooks->firstWhere('month_number', $monthNum);
                                     $monthStatus = $notebook?->status ?? 'not_started';
@@ -225,7 +224,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="8" class="py-0">
+                            <flux:table.cell colspan="{{ $requiredDevotionMonths + 4 }}" class="py-0">
                                 <x-attendance-empty-state icon="book-open" title="No students found." />
                             </flux:table.cell>
                         </flux:table.row>

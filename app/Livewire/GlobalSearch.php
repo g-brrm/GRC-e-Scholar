@@ -58,10 +58,10 @@ class GlobalSearch extends Component
         foreach ($navigation as $group) {
             $heading = (string) __($group['heading']);
 
-            foreach ($group['items'] as $item) {
+            foreach ($this->leafNavigationItems($group['items']) as $item) {
                 $title = (string) __($item['title'] ?? $item['label']);
                 $label = (string) __($item['label']);
-                $searchable = mb_strtolower($label.' '.$title.' '.$heading);
+                $searchable = mb_strtolower($label.' '.$title);
 
                 if (! str_contains($searchable, $query)) {
                     continue;
@@ -81,5 +81,24 @@ class GlobalSearch extends Component
         }
 
         return $results;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    private function leafNavigationItems(array $items): array
+    {
+        return collect($items)
+            ->flatMap(function (array $item): array {
+                $children = $this->leafNavigationItems($item['children'] ?? []);
+
+                return [
+                    ...(! empty($item['route'] ?? null) ? [$item] : []),
+                    ...$children,
+                ];
+            })
+            ->values()
+            ->all();
     }
 }

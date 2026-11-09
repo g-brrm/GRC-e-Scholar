@@ -51,7 +51,8 @@
     {{-- Section B: Attendance History Table --}}
     <section class="admin-card mt-6">
         <div class="admin-table-panel">
-            <flux:table class="min-w-full text-sm">
+            <div class="overflow-x-auto scrollbar-hide">
+                <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
                         <flux:table.column>Meeting Date</flux:table.column>
                         <flux:table.column>Attended</flux:table.column>
@@ -92,7 +93,8 @@
                         </flux:table.row>
                     @endforelse
                 </flux:table.rows>
-            </flux:table>
+                </flux:table>
+            </div>
         </div>
     </section>
 </div>

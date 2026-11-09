@@ -92,7 +92,7 @@
                     {{ $status === 'rejected' ? 'Resubmit Grade Slip' : 'Upload Grade Slip' }}
                 </h3>
                 <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                    Upload your grade slip for verification. Accepted formats: PDF, JPG, PNG (max 10 MB).
+                    Upload your grade slip for verification. Required GWA: {{ number_format($maximumGwa, 2) }} or better. Accepted formats: PDF, JPG, PNG (max 10 MB).
                 </p>
 
                 <form

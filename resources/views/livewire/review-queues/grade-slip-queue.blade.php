@@ -157,7 +157,7 @@
                     @forelse ($items as $item)
                         @php
                             $gwa = $item->gwa;
-                            $gwaPass = !is_null($gwa) && $gwa <= 2.50;
+                            $gwaPass = !is_null($gwa) && $gwa <= $maximumGwa;
                         @endphp
                         <flux:table.row wire:key="gsq-row-{{ $item->id }}">
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -221,7 +221,7 @@
                 $fileName = $filePath ? basename($filePath) : null;
                 $alreadyReviewed = !is_null($reviewingItem->verified_at);
                 $gwa = $reviewingItem->gwa;
-                $gwaPass = !is_null($gwa) && $gwa <= 2.50;
+                $gwaPass = !is_null($gwa) && $gwa <= $maximumGwa;
             @endphp
 
             <div class="space-y-5">

@@ -1,60 +1,415 @@
-<div class="dash" data-dashboard-shell="scholarship">
+@php
+    $stats = [
+        ['label' => 'Total Scholars', 'value' => $totalScholars, 'caption' => 'Scholar accounts in scope', 'accent' => '#3b82f6', 'badge' => 'Scope', 'badgeClass' => 'dash-badge-maroon'],
+        ['label' => 'Active Scholars', 'value' => $activeScholars, 'caption' => 'Accounts currently active', 'accent' => '#10b981', 'badge' => 'Healthy', 'badgeClass' => 'dash-badge-green'],
+        ['label' => 'Inactive Scholars', 'value' => $inactiveScholars, 'caption' => 'Accounts needing review', 'accent' => '#ef4444', 'badge' => 'Review', 'badgeClass' => 'dash-badge-red'],
+        ['label' => 'Pending Scholarship Reviews', 'value' => $pendingReviewCount, 'caption' => 'Updating, renewals, documents, and Gratis records', 'accent' => '#AB0A0A', 'badge' => 'Queue', 'badgeClass' => 'dash-badge-maroon'],
+    ];
+@endphp
+
+<div class="dash" data-dashboard-shell="scholarship" wire:poll.visible.60s="refreshDashboard">
     <header class="dash-header">
         <div>
-            <flux:heading level="1" size="xl" class="dash-title">Scholarship Dashboard</flux:heading>
-            <flux:subheading class="dash-subtitle">Renewal, compliance, and scholarship operations.</flux:subheading>
+            <flux:heading level="1" size="xl" class="dash-title">Scholarship Overview</flux:heading>
+            <flux:subheading class="dash-subtitle">A live view of scholars, compliance activity, and renewal work.</flux:subheading>
         </div>
 
-        <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live workspace</span>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <span class="dash-freshness" aria-live="polite"><span class="dash-freshness-dot"></span>Live dashboard</span>
+
+            <details class="group relative w-56">
+                <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
+                    <span class="truncate">{{ $selectedTermLabel }}</span>
+                    <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
+                </summary>
+
+                <div class="absolute right-0 z-30 mt-2 w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-1 shadow-xl" role="listbox">
+                    <button type="button" wire:click="$set('termScope', 'active')" class="term-option term-option-primary" data-selected="{{ $termScope === 'active' ? 'true' : 'false' }}">
+                        <span class="inline-flex items-center gap-2"><flux:icon.check-circle class="size-4 text-emerald-500" />Current Active Term</span>
+                    </button>
+                    <button type="button" wire:click="$set('termScope', 'all')" class="term-option term-option-muted mt-1" data-selected="{{ $termScope === 'all' ? 'true' : 'false' }}">
+                        <span class="inline-flex items-center gap-2"><flux:icon.squares-2x2 class="size-4 text-[var(--admin-text-subtle)]" />Show All Academic Terms</span>
+                    </button>
+
+                    @foreach ($academicTerms as $term)
+                        <button type="button" wire:click="$set('termScope', 'term:{{ $term['id'] }}')" class="term-option term-option-primary mt-1" data-selected="{{ $termScope === 'term:'.$term['id'] ? 'true' : 'false' }}" wire:key="scholarship-term-option-{{ $term['id'] }}">
+                            <span class="flex items-center gap-2">
+                                <flux:icon.calendar-days class="size-4 shrink-0 text-sky-500" />
+                                <span class="truncate">{{ $term['label'] }}</span>
+                                @if ($term['is_active'])
+                                    <flux:badge class="grc-tag dash-badge dash-badge-green ml-auto" size="sm">Active</flux:badge>
+                                @endif
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
+            </details>
+
+            @can('scholarship.scholars.view')
+                <flux:button variant="primary" icon="users" :href="route('scholarship.scholars')" wire:navigate>View scholars</flux:button>
+            @endcan
+        </div>
     </header>
 
     <flux:separator variant="subtle" />
 
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <flux:card class="dash-card !p-5">
-            <p class="admin-user-meta">Pending renewals</p>
-            <p data-stat="pending-renewals" class="mt-2 text-3xl font-bold text-[var(--admin-text)]">{{ $pendingRenewals }}</p>
-        </flux:card>
-        <flux:card class="dash-card !p-5">
-            <p class="admin-user-meta">Documents to review</p>
-            <p data-stat="pending-documents" class="mt-2 text-3xl font-bold text-[var(--admin-text)]">{{ $pendingDocuments }}</p>
-        </flux:card>
-        <flux:card class="dash-card !p-5">
-            <p class="admin-user-meta">Gratis records</p>
-            <p data-stat="unverified-gratis" class="mt-2 text-3xl font-bold text-[var(--admin-text)]">{{ $unverifiedGratis }}</p>
-        </flux:card>
-        <flux:card class="dash-card !p-5">
-            <p class="admin-user-meta">Incomplete compliance</p>
-            <p data-stat="incomplete-compliance" class="mt-2 text-3xl font-bold text-[var(--admin-text)]">{{ $incompleteCompliance }}</p>
-        </flux:card>
+    <div class="dash-stats">
+        @foreach ($stats as $stat)
+            <flux:card class="dash-stat !p-0" wire:key="scholarship-stat-{{ $stat['label'] }}">
+                <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
+                <div class="dash-stat-body">
+                    <div>
+                        <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
+                        <div class="dash-stat-label">{{ $stat['label'] }}</div>
+                        <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+                    </div>
+                    <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
+                </div>
+            </flux:card>
+        @endforeach
     </div>
 
-    <flux:card class="dash-card mt-4 !p-5">
-        <flux:heading level="2" size="lg" class="dash-card-title">Scholarship Operations</flux:heading>
-        <flux:subheading class="mt-1 admin-user-meta">
-            {{ $activeTerm?->label ?? 'No active academic term' }} · Use the workspace to review scholar requirements and renewal requests.
-        </flux:subheading>
+    <section class="dash-card !p-0" data-dashboard-action-center aria-labelledby="scholarship-action-center-title">
+        <header class="dash-card-head">
+            <div>
+                <flux:heading id="scholarship-action-center-title" level="2" size="lg" class="dash-card-title">Needs attention</flux:heading>
+                <flux:subheading size="sm" class="admin-user-meta">Open the next review task for {{ $selectedTermLabel }}.</flux:subheading>
+            </div>
+            <flux:badge class="grc-tag dash-badge {{ $pendingReviewCount > 0 ? 'dash-badge-amber' : 'dash-badge-green' }}" size="sm" aria-live="polite">
+                {{ number_format($pendingReviewCount) }} open
+            </flux:badge>
+        </header>
 
-        <div class="mt-5 grid gap-3 md:grid-cols-2">
-            <div class="rounded-xl border border-zinc-200/80 bg-white/60 p-4 dark:border-zinc-800 dark:bg-zinc-950/40">
-                <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Upcoming activities</p>
-                <div class="mt-3 space-y-2">
+        <div class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
+            @can('scholarship.applications.review')
+                <a
+                    href="{{ route('admin.queues.updating-approvals') }}"
+                    wire:navigate
+                    data-action-card="updating"
+                    aria-label="Open Updating applications review queue"
+                    class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <span class="inline-flex size-9 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-300"><flux:icon.clipboard-document-check class="size-4" /></span>
+                        <span class="text-xl font-semibold text-[var(--admin-text)]">{{ number_format($pendingUpdatingApplications) }}</span>
+                    </div>
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Updating applications</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Review submitted Midterm and Finals work.</p>
+                    <span class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--admin-link)]">Open queue <flux:icon.arrow-up-right class="size-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
+                </a>
+            @endcan
+
+            @can('renewal.requests.review')
+                <a
+                    href="{{ route('admin.queues.renewal-approvals') }}"
+                    wire:navigate
+                    data-action-card="renewal"
+                    aria-label="Open Renewal requests review queue"
+                    class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <span class="inline-flex size-9 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-300"><flux:icon.arrow-path class="size-4" /></span>
+                        <span class="text-xl font-semibold text-[var(--admin-text)]">{{ number_format($pendingRenewals) }}</span>
+                    </div>
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Renewal requests</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Check eligibility, evidence, and approval status.</p>
+                    <span class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--admin-link)]">Open queue <flux:icon.arrow-up-right class="size-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
+                </a>
+            @endcan
+
+            @can('grade.slips.verify')
+                <a
+                    href="{{ route('admin.grade-slips') }}"
+                    wire:navigate
+                    data-action-card="documents"
+                    aria-label="Open documents to verify"
+                    class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <span class="inline-flex size-9 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-300"><flux:icon.document-magnifying-glass class="size-4" /></span>
+                        <span class="text-xl font-semibold text-[var(--admin-text)]">{{ number_format($pendingDocuments) }}</span>
+                    </div>
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Documents to verify</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Review Gradeslips and supporting evidence.</p>
+                    <span class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--admin-link)]">Open records <flux:icon.arrow-up-right class="size-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
+                </a>
+            @endcan
+
+            @can('gratis.hours.verify')
+                <a
+                    href="{{ route('admin.gratis-hours') }}"
+                    wire:navigate
+                    data-action-card="gratis"
+                    aria-label="Open Gratis exceptions"
+                    class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <span class="inline-flex size-9 items-center justify-center rounded-lg bg-rose-500/12 text-rose-600 dark:text-rose-300"><flux:icon.clock class="size-4" /></span>
+                        <span class="text-xl font-semibold text-[var(--admin-text)]">{{ number_format($unverifiedGratis) }}</span>
+                    </div>
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Gratis exceptions</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Verify unconfirmed duty records before approval.</p>
+                    <span class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--admin-link)]">Open records <flux:icon.arrow-up-right class="size-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
+                </a>
+            @endcan
+
+            @can('scholarship.scholars.view')
+                <a
+                    href="{{ route('scholarship.scholars') }}"
+                    wire:navigate
+                    data-action-card="compliance"
+                    aria-label="Open incomplete compliance scholars"
+                    class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <span class="inline-flex size-9 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"><flux:icon.exclamation-triangle class="size-4" /></span>
+                        <span class="text-xl font-semibold text-[var(--admin-text)]">{{ number_format($incompleteCompliance) }}</span>
+                    </div>
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Incomplete compliance</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Find scholars who still need a requirement.</p>
+                    <span class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--admin-link)]">Open scholars <flux:icon.arrow-up-right class="size-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></span>
+                </a>
+            @endcan
+        </div>
+
+        @if ($pendingReviewCount === 0)
+            <div class="mx-4 mb-4 flex items-start gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/8 p-3 text-sm text-emerald-700 dark:text-emerald-300" role="status">
+                <flux:icon.check-circle class="mt-0.5 size-4 shrink-0" />
+                <span>No review items need attention in this term scope.</span>
+            </div>
+        @endif
+    </section>
+
+    <div class="dash-mid">
+        <section class="dash-card">
+            <div class="dash-card-head">
+                <div>
+                    <h2 class="dash-card-title">Scholarship Overview</h2>
+                    <p class="admin-user-meta">Compliance readiness and review workload</p>
+                </div>
+                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+            </div>
+
+            @foreach ($overviewRows as $row)
+                <div class="dash-dept" wire:key="scholarship-overview-{{ $row['name'] }}">
+                    <div class="dash-dept-icon" style="background: {{ $row['icon_bg'] }}; color: {{ $row['icon_color'] }}">
+                        <flux:icon name="chart-bar" class="size-4" />
+                    </div>
+                    <div class="dash-dept-main">
+                        <div class="dash-dept-row">
+                            <span class="dash-dept-name">{{ $row['name'] }}</span>
+                            <span class="dash-dept-pct">{{ $row['percent'] }}%</span>
+                        </div>
+                        <div class="dash-progress-track">
+                            <div class="dash-progress-fill" style="width: {{ $row['percent'] }}%; background: {{ $row['bar'] }}"></div>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+
+            <div class="dash-queue-wrap">
+                <h3 class="dash-queue-title">Recent Activity</h3>
+                @forelse ($recentActivities as $activity)
+                    <div class="dash-queue-item" wire:key="scholarship-activity-{{ $activity['id'] }}">
+                        <div class="admin-user-cell">
+                            <span class="size-2 shrink-0 rounded-full" style="background: {{ $activity['status_tone'] === 'success' ? '#10b981' : ($activity['status_tone'] === 'danger' ? '#dc2626' : '#f59e0b') }}"></span>
+                            <div>
+                                <div class="admin-user-name" style="font-size:0.72rem;">{{ $activity['user'] }}</div>
+                                <div class="admin-user-meta">{{ $activity['category'] }} · {{ $activity['status'] }}</div>
+                            </div>
+                        </div>
+                        <span class="dash-badge {{ $activity['status_tone'] === 'success' ? 'dash-badge-green' : ($activity['status_tone'] === 'danger' ? 'dash-badge-red' : 'dash-badge-amber') }}">{{ $activity['recorded'] }}</span>
+                    </div>
+                @empty
+                    <div class="dash-queue-item"><span class="admin-user-meta">No scholarship activity yet.</span></div>
+                @endforelse
+            </div>
+
+        </section>
+
+        <div class="dash-right scholarship-dash-right">
+            <section class="dash-card dash-pad">
+                <div class="dash-card-head dash-card-head-compact">
+                    <h2 class="dash-card-title">Scholarship Activity</h2>
+                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+                </div>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Submissions and verification records · {{ $selectedTermLabel }}</p>
+
+                @php
+                    $lastChartIndex = max(1, count($activitySeries) - 1);
+                    $chartPoints = collect($activitySeries)->values()->map(function (int $value, int $index) use ($lastChartIndex, $maxActivityValue, $activityLabels): array {
+                        $height = min(88, max(8, (int) round(($value / max(1, $maxActivityValue)) * 88)));
+
+                        return [
+                            'x' => round($index * (700 / $lastChartIndex), 2),
+                            'y' => round(92 - ($height * 0.78), 2),
+                            'day' => $activityLabels[$index] ?? '',
+                            'index' => $index,
+                        ];
+                    })->all();
+
+                    $linePath = '';
+
+                    if (count($chartPoints) > 1) {
+                        $linePath = sprintf('M %.2f %.2f', $chartPoints[0]['x'], $chartPoints[0]['y']);
+
+                        for ($index = 1; $index < count($chartPoints); $index++) {
+                            $previous = $chartPoints[$index - 1];
+                            $current = $chartPoints[$index];
+                            $controlOffset = ($current['x'] - $previous['x']) * 0.45;
+
+                            $linePath .= sprintf(
+                                ' C %.2f %.2f %.2f %.2f %.2f %.2f',
+                                $previous['x'] + $controlOffset,
+                                $previous['y'],
+                                $current['x'] - $controlOffset,
+                                $current['y'],
+                                $current['x'],
+                                $current['y'],
+                            );
+                        }
+                    }
+
+                    $areaPath = $linePath !== ''
+                        ? $linePath.' L '.$chartPoints[array_key_last($chartPoints)]['x'].' 92 L '.$chartPoints[0]['x'].' 92 Z'
+                        : '';
+                @endphp
+
+                <div class="dash-line-chart">
+                    @if ($linePath !== '')
+                        <svg
+                            class="dash-chart-svg"
+                            viewBox="0 0 700 100"
+                            role="img"
+                            aria-labelledby="scholarship-activity-title scholarship-activity-description"
+                        >
+                            <title id="scholarship-activity-title">Scholarship activity line chart</title>
+                            <desc id="scholarship-activity-description">Scholarship submissions and verification records for the last seven days.</desc>
+
+                            <g class="dash-chart-grid" aria-hidden="true">
+                                <line x1="0" y1="24" x2="700" y2="24" />
+                                <line x1="0" y1="58" x2="700" y2="58" />
+                                <line x1="0" y1="92" x2="700" y2="92" />
+                            </g>
+
+                            <path class="dash-chart-area" d="{{ $areaPath }}" />
+                            <path class="dash-chart-line" pathLength="1000" d="{{ $linePath }}" />
+
+                            @foreach ($chartPoints as $point)
+                                <circle
+                                    wire:key="scholarship-chart-point-{{ $point['day'] }}"
+                                    class="dash-chart-point"
+                                    cx="{{ $point['x'] }}"
+                                    cy="{{ $point['y'] }}"
+                                    r="4"
+                                    style="--chart-point-delay: {{ $point['index'] * 75 }}ms"
+                                >
+                                    <title>{{ $point['day'] }} activity</title>
+                                </circle>
+                            @endforeach
+                        </svg>
+
+                        <div class="dash-chart-labels" aria-hidden="true">
+                            @foreach ($chartPoints as $point)
+                                <span wire:key="scholarship-chart-label-{{ $point['day'] }}" class="dash-chart-label">{{ $point['day'] }}</span>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            </section>
+
+            <section class="dash-card dash-pad">
+                <div class="dash-card-head dash-card-head-compact">
+                    <h2 class="dash-card-title">Quick Actions</h2>
+                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Ready</span>
+                </div>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Frequently used scholarship tasks</p>
+                <div class="dash-actions">
+                    @can('scholarship.scholars.view')
+                        <a href="{{ route('scholarship.scholars') }}" class="dash-action-btn" wire:navigate><flux:icon.users class="size-4" /><span>Review scholars</span></a>
+                    @endcan
+                    @can('renewal.requests.review')
+                        <a href="{{ route('admin.renewal-requests') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review renewals</span></a>
+                    @endcan
+                    @can('grade.slips.verify')
+                        <a href="{{ route('admin.grade-slips') }}" class="dash-action-btn" wire:navigate><flux:icon.document-text class="size-4" /><span>Review grade slips</span></a>
+                    @endcan
+                    @can('devotion.notebooks.review')
+                        <a href="{{ route('admin.devotion-notebooks') }}" class="dash-action-btn" wire:navigate><flux:icon.book-open class="size-4" /><span>Review devotion</span></a>
+                    @endcan
+                </div>
+            </section>
+
+            <section class="dash-card dash-pad scholarship-upcoming-card">
+                <div class="dash-card-head dash-card-head-compact">
+                    <h2 class="dash-card-title">Upcoming Activities</h2>
+                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Next</span>
+                </div>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Scheduled fellowship activities · {{ $selectedTermLabel }}</p>
+
+                <div class="dash-upcoming-list">
                     @forelse ($upcomingActivities as $activity)
-                        <div class="flex items-center justify-between gap-3 text-sm">
-                            <span class="truncate text-zinc-700 dark:text-zinc-300">{{ $activity->title }}</span>
-                            <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ $activity->scheduled_date?->format('M d') }}</span>
+                        <div class="dash-queue-item" wire:key="scholarship-upcoming-{{ $activity->id }}">
+                            <span class="admin-user-name" style="font-size:0.72rem;">{{ $activity->title }}</span>
+                            <span class="admin-user-meta">{{ $activity->scheduled_date?->format('M d') }}</span>
                         </div>
                     @empty
-                        <p class="text-sm text-zinc-500 dark:text-zinc-400">No upcoming fellowship activities.</p>
+                        <div class="dash-queue-item"><span class="admin-user-meta">No upcoming fellowship activities.</span></div>
                     @endforelse
                 </div>
+            </section>
+        </div>
+    </div>
+
+    <flux:card class="dash-card admin-table-panel !p-0">
+        <header class="dash-card-head">
+            <div>
+                <flux:heading level="2" size="lg" class="dash-card-title">Recent Activities</flux:heading>
+                <flux:subheading size="sm" class="admin-user-meta">Latest scholarship records in the selected term scope</flux:subheading>
             </div>
-            <div class="rounded-xl border border-zinc-200/80 bg-white/60 p-4 dark:border-zinc-800 dark:bg-zinc-950/40">
-                <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Review order</p>
-                <p class="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                    Review documents and records first, then finalize renewal requests with a voucher and control number.
-                </p>
-            </div>
+            <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+        </header>
+
+        <div class="overflow-x-auto">
+            <flux:table class="min-w-[820px] text-sm">
+                <flux:table.columns>
+                    <flux:table.column>Recorded</flux:table.column>
+                    <flux:table.column>Scholar</flux:table.column>
+                    <flux:table.column>Requirement</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
+                    <flux:table.column>Activity Date</flux:table.column>
+                    <flux:table.column>Academic Term</flux:table.column>
+                </flux:table.columns>
+                <flux:table.rows>
+                    @forelse ($recentActivities as $activity)
+                        @php
+                            $badgeClass = match ($activity['status_tone']) {
+                                'danger' => 'dash-badge-red',
+                                'success' => 'dash-badge-green',
+                                default => 'dash-badge-amber',
+                            };
+                        @endphp
+                        <flux:table.row wire:key="scholarship-table-activity-{{ $activity['id'] }}">
+                            <flux:table.cell>{{ $activity['recorded'] }}</flux:table.cell>
+                            <flux:table.cell><span class="admin-user-name">{{ $activity['user'] }}</span></flux:table.cell>
+                            <flux:table.cell>{{ $activity['category'] }}</flux:table.cell>
+                            <flux:table.cell><flux:badge class="grc-tag dash-badge {{ $badgeClass }}" size="sm">{{ $activity['status'] }}</flux:badge></flux:table.cell>
+                            <flux:table.cell>{{ $activity['activity_date'] }}</flux:table.cell>
+                            <flux:table.cell>{{ $activity['term'] }}</flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="6" class="py-0">
+                                <x-attendance-empty-state
+                                    icon="clipboard-document-list"
+                                    title="No scholarship activity found."
+                                    description="New submissions and verification records will appear here."
+                                />
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
         </div>
     </flux:card>
 </div>

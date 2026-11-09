@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Contracts\PrivateDocumentStorage;
+use App\Services\FilesystemPrivateDocumentStorage;
+use App\Services\GoogleDrivePrivateDocumentStorage;
+use App\Support\ViteHotFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +21,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(PrivateDocumentStorage::class, function (): PrivateDocumentStorage {
+            if (config('services.google_drive.enabled')) {
+                return new GoogleDrivePrivateDocumentStorage(config('services.google_drive'));
+            }
+
+            if (app()->environment('testing')) {
+                return new FilesystemPrivateDocumentStorage;
+            }
+
+            throw new \RuntimeException('Private scholarship document storage is not configured. Enable the office Google Drive adapter before accepting uploads.');
+        });
     }
 
     /**
@@ -35,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Date::use(CarbonImmutable::class);
         $this->configureTunnelAwareRootUrl();
+        $this->ignoreHotFileForRemoteRequests();
 
         Vite::createAssetPathsUsing(static function (string $path): string {
             if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
@@ -59,6 +74,33 @@ class AppServiceProvider extends ServiceProvider
         );
     }
 
+    /**
+     * Fall back to the compiled build manifest when the Vite dev server is
+     * bound to loopback but the request arrives through a tunnel or LAN
+     * address, where http://127.0.0.1:5173 is unreachable.
+     */
+    protected function ignoreHotFileForRemoteRequests(): void
+    {
+        $hotFile = public_path('hot');
+
+        if (! is_file($hotFile)) {
+            return;
+        }
+
+        $hotUrl = trim((string) file_get_contents($hotFile));
+
+        if (ViteHotFile::isReachableFrom(request()->getHost(), $hotUrl)) {
+            return;
+        }
+
+        Vite::useHotFile(public_path('hot.remote-disabled'));
+    }
+
+    /**
+     * Keep generated absolute URLs on the host the visitor actually used.
+     * Without this, tunnel and LAN visitors get http://localhost:8000 links
+     * (mixed content on an https tunnel) even though the page itself loads.
+     */
     protected function configureTunnelAwareRootUrl(): void
     {
         if (app()->runningInConsole() || ! app()->isLocal()) {
@@ -66,24 +108,20 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $request = request();
-        $forwardedHost = (string) $request->headers->get('x-forwarded-host', '');
+        $publicHost = (string) $request->headers->get('x-forwarded-host', '');
 
-        if ($forwardedHost === '') {
-            return;
+        if ($publicHost === '') {
+            $publicHost = $request->getHost();
         }
 
-        $isTunnelHost = str_contains($forwardedHost, 'ngrok')
-            || str_contains($forwardedHost, 'loca.lt')
-            || str_contains($forwardedHost, 'localtunnel.me');
-
-        if (! $isTunnelHost) {
+        if (ViteHotFile::isLocalOnlyHost($publicHost)) {
             return;
         }
 
         $forwardedProto = (string) $request->headers->get('x-forwarded-proto', $request->getScheme());
         $scheme = in_array($forwardedProto, ['http', 'https'], true) ? $forwardedProto : $request->getScheme();
 
-        URL::forceRootUrl($scheme.'://'.$forwardedHost);
+        URL::forceRootUrl($scheme.'://'.$request->getHttpHost());
         URL::forceScheme($scheme);
     }
 }

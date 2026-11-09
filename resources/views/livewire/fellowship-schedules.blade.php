@@ -161,7 +161,8 @@
     <div x-show="showDeleteModal" x-cloak class="grc-modal-backdrop z-[60]">
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
             <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Schedule</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this schedule? All associated attendance records will also be removed.</p>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this schedule? All associated attendance records will be removed. Remove its caregroups first to preserve the structure.</p>
+            @error('delete') <p class="mt-2 text-sm text-rose-500">{{ $message }}</p> @enderror
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showDeleteModal = false" wire:click="cancelDelete">Cancel</flux:button>
                 <flux:button type="button" variant="danger" wire:click="proceedDelete">
@@ -179,7 +180,8 @@
                 </div>
 
                 <div class="admin-table-panel">
-                    <flux:table class="min-w-full text-sm">
+                    <div class="overflow-x-auto scrollbar-hide">
+                        <flux:table class="min-w-full text-sm">
                         <flux:table.columns>
                                 <flux:table.column>Student Name</flux:table.column>
                                 <flux:table.column align="center">Attended</flux:table.column>
@@ -218,7 +220,8 @@
                                 </flux:table.row>
                             @endforelse
                         </flux:table.rows>
-                    </flux:table>
+                        </flux:table>
+                    </div>
                 </div>
 
                 <div class="grc-modal-footer">

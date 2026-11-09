@@ -3,10 +3,14 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\User;
 use App\Services\BulkPermissionService;
+use App\Services\PrimaryRoleService;
 use App\Services\SecurityAuditService;
+use App\Services\UserPasswordResetService;
 use App\Support\PermissionMatrix;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +26,9 @@ use Spatie\Permission\Models\Role;
 class UserAccess extends Component
 {
     use EnsuresSuperAdminAccess;
+    use ExclusiveModalState;
     use HandlesFilterDropdowns;
+    use RevealsGeneratedPassword;
     use WithPagination;
 
     public string $search = '';
@@ -34,6 +40,10 @@ class UserAccess extends Component
     public string $roleFilter = 'all';
 
     public bool $showAccessModal = false;
+
+    public bool $showResetUserPasswordModal = false;
+
+    public ?int $pendingResetUserPasswordId = null;
 
     public ?int $editingUserId = null;
 
@@ -133,6 +143,39 @@ class UserAccess extends Component
         $this->resetEditState();
     }
 
+    public function confirmResetUserPassword(int $userId): void
+    {
+        $this->ensureSuperAdminAccess();
+        User::query()->visibleTo(auth()->user())->findOrFail($userId);
+        $this->pendingResetUserPasswordId = $userId;
+        $this->showOnlyModal('showResetUserPasswordModal');
+    }
+
+    public function cancelResetUserPassword(): void
+    {
+        $this->showResetUserPasswordModal = false;
+        $this->pendingResetUserPasswordId = null;
+    }
+
+    public function proceedResetUserPassword(UserPasswordResetService $passwordResetService): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        if ($this->pendingResetUserPasswordId === null) {
+            $this->cancelResetUserPassword();
+
+            return;
+        }
+
+        $user = User::query()->visibleTo(auth()->user())->findOrFail($this->pendingResetUserPasswordId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $temporaryPassword = $passwordResetService->reset($user, $actor);
+
+        $this->cancelResetUserPassword();
+        $this->revealGeneratedPassword($temporaryPassword);
+    }
+
     public function selectAllDirectPermissions(): void
     {
         $this->ensureSuperAdminAccess();
@@ -191,12 +234,13 @@ class UserAccess extends Component
         }
 
         $validated = $this->validate([
-            'selectedRoles' => ['required', 'array', 'min:1'],
+            'selectedRoles' => ['required', 'array', 'size:1'],
             'selectedRoles.*' => ['integer', Rule::exists('roles', 'id')],
             'selectedPermissions' => ['array'],
             'selectedPermissions.*' => ['integer', Rule::exists('permissions', 'id')],
         ], [
-            'selectedRoles.required' => 'At least one role is required.',
+            'selectedRoles.required' => 'Select one primary system role.',
+            'selectedRoles.size' => 'Select exactly one primary system role.',
         ]);
 
         $user = User::query()->findOrFail($this->editingUserId);
@@ -220,8 +264,7 @@ class UserAccess extends Component
             }
         }
 
-        // Keep role sync via Eloquent for Spatie's model events
-        $user->syncRoles($roleNames);
+        app(PrimaryRoleService::class)->replace($user, $roleNames[0], 'selectedRoles');
 
         // Use batch operations for direct permissions (no N+1)
         $currentDirectPermissionIds = $user->permissions()
@@ -296,6 +339,7 @@ class UserAccess extends Component
     {
         $roles = Role::query()
             ->with('permissions:id')
+            ->whereIn('name', PrimaryRoleService::PRIMARY_ROLES)
             ->orderBy('name')
             ->get(['id', 'name']);
 

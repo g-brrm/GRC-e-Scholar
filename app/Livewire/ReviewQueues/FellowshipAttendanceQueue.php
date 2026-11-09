@@ -22,7 +22,11 @@ class FellowshipAttendanceQueue extends ReviewQueue
 
     protected function accessPermissions(): array
     {
-        return ['requirements.verify.group', 'fellowship.attendance.manage'];
+        return [
+            'requirements.verify.group',
+            'requirements.verify.pastoral',
+            'fellowship.attendance.manage',
+        ];
     }
 
     protected function modelClass(): string

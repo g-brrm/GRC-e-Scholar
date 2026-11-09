@@ -7,6 +7,7 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\GratisHour;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,8 +45,6 @@ class AdminGratisHours extends Component
     public string $hours = '';
 
     public string $description = '';
-
-    public string $dutyType = 'regular_duty';
 
     public string $userSearch = '';
 
@@ -143,6 +142,7 @@ class AdminGratisHours extends Component
             'students' => $students,
             'termOptions' => $this->termOptions(),
             'currentTerm' => AcademicTerm::find($termId),
+            'selectedDutyAssignment' => $this->selectedDutyAssignment(),
         ]);
     }
 
@@ -159,12 +159,12 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.manage');
 
         $entry = GratisHour::query()->findOrFail($id);
+        $this->ensureMutableEntry($entry);
 
         $this->editingEntryId = $entry->id;
         $this->userId = (string) $entry->user_id;
         $this->hours = (string) $entry->hours;
         $this->description = (string) ($entry->description ?? '');
-        $this->dutyType = $entry->duty_type ?? 'regular_duty';
         $this->showOnlyModal('showModal');
     }
 
@@ -183,7 +183,6 @@ class AdminGratisHours extends Component
             'userId' => ['required', 'integer', Rule::exists('users', 'id')],
             'hours' => ['required', 'numeric', 'min:0', 'max:9999.99'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'dutyType' => ['required', Rule::in(['regular_duty', 'advance_duty', 'beadle_credit'])],
         ]);
 
         $isStudent = User::query()
@@ -198,18 +197,59 @@ class AdminGratisHours extends Component
             ]);
         }
 
-        $termId = AcademicTerm::activeId()
-            ?? throw new RuntimeException('No active academic term found.');
-
         $entry = $this->editingEntryId !== null
             ? GratisHour::query()->findOrFail($this->editingEntryId)
             : new GratisHour;
+
+        if ($entry->exists) {
+            $this->ensureMutableEntry($entry);
+        }
+
+        if ($this->editingEntryId !== null && (int) $entry->user_id !== (int) $validated['userId']) {
+            throw ValidationException::withMessages([
+                'userId' => 'A saved duty record cannot be reassigned to another student. Create a new record instead.',
+            ]);
+        }
+
+        $termId = $this->editingEntryId !== null
+            ? (int) $entry->academic_term_id
+            : AcademicTerm::activeId() ?? throw new RuntimeException('No active academic term found.');
+        $assignment = StudentDutyAssignment::query()
+            ->where('student_id', (int) $validated['userId'])
+            ->where('academic_term_id', $termId)
+            ->first();
+
+        if ($this->editingEntryId === null && $assignment === null) {
+            throw ValidationException::withMessages([
+                'userId' => 'Assign a duty track to this student before recording Gratis hours.',
+            ]);
+        }
+
+        if ($assignment?->duty_type === 'beadle') {
+            throw ValidationException::withMessages([
+                'entry' => 'Historical duty records are read-only.',
+            ]);
+        }
+
+        if ($assignment !== null && $entry->exists && $entry->duty_type !== $assignment->hourEntryType()) {
+            throw ValidationException::withMessages([
+                'userId' => 'This record belongs to a different duty track. Contact the Scholarship Office before editing it.',
+            ]);
+        }
+
+        if ($entry->exists && $entry->student_duty_assignment_id !== null
+            && (int) $entry->student_duty_assignment_id !== (int) $assignment?->id) {
+            throw ValidationException::withMessages([
+                'userId' => 'This record is no longer linked to the student’s current duty assignment.',
+            ]);
+        }
 
         $entry->fill([
             'user_id' => (int) $validated['userId'],
             'hours' => $validated['hours'],
             'description' => $validated['description'] !== '' ? $validated['description'] : null,
-            'duty_type' => $validated['dutyType'],
+            'student_duty_assignment_id' => $assignment?->id,
+            'duty_type' => $assignment?->hourEntryType() ?? $entry->duty_type,
         ]);
 
         if ($this->editingEntryId === null) {
@@ -229,12 +269,13 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.verify');
 
         $entry = GratisHour::query()->findOrFail($id);
+        $this->ensureMutableEntry($entry);
 
         if ($entry->duty_type === 'advance_duty') {
             $this->ensurePermissionAccess('duty.advance.approve');
-        } elseif ($entry->duty_type === 'beadle_credit') {
-            $this->ensurePermissionAccess('beadle.credits.approve');
         }
+
+        $this->ensureEntryMatchesCurrentAssignment($entry);
 
         $entry->update([
             'verified_by' => auth()->id(),
@@ -249,6 +290,7 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.verify');
 
         $entry = GratisHour::query()->findOrFail($id);
+        $this->ensureMutableEntry($entry);
 
         $entry->update([
             'verified_by' => null,
@@ -263,6 +305,7 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.manage');
 
         $this->pendingDeleteEntryId = $id;
+        $this->ensureMutableEntry(GratisHour::query()->findOrFail($id));
         $this->showOnlyModal('showDeleteModal');
     }
 
@@ -272,6 +315,7 @@ class AdminGratisHours extends Component
 
         if ($this->pendingDeleteEntryId !== null) {
             $entry = GratisHour::query()->findOrFail($this->pendingDeleteEntryId);
+            $this->ensureMutableEntry($entry);
             $entry->delete();
             $this->dispatch('toast', message: 'Entry deleted successfully.', type: 'success');
         }
@@ -320,7 +364,52 @@ class AdminGratisHours extends Component
         $this->userId = '';
         $this->hours = '';
         $this->description = '';
-        $this->dutyType = 'regular_duty';
         $this->userSearch = '';
+    }
+
+    private function selectedDutyAssignment(): ?StudentDutyAssignment
+    {
+        if ($this->userId === '') {
+            return null;
+        }
+
+        $termId = $this->editingEntryId !== null
+            ? GratisHour::query()->whereKey($this->editingEntryId)->value('academic_term_id')
+            : AcademicTerm::activeId();
+
+        if ($termId === null) {
+            return null;
+        }
+
+        return StudentDutyAssignment::query()
+            ->with('batch')
+            ->where('student_id', (int) $this->userId)
+            ->where('academic_term_id', (int) $termId)
+            ->first();
+    }
+
+    private function ensureEntryMatchesCurrentAssignment(GratisHour $entry): void
+    {
+        $assignment = StudentDutyAssignment::query()
+            ->where('student_id', $entry->user_id)
+            ->where('academic_term_id', $entry->academic_term_id)
+            ->first();
+
+        if ($assignment === null
+            || (int) $entry->student_duty_assignment_id !== (int) $assignment->id
+            || $entry->duty_type !== $assignment->hourEntryType()) {
+            throw ValidationException::withMessages([
+                'entry' => 'This record does not match the student’s assigned duty track and cannot be verified.',
+            ]);
+        }
+    }
+
+    private function ensureMutableEntry(GratisHour $entry): void
+    {
+        if ($entry->duty_type === 'beadle_credit') {
+            throw ValidationException::withMessages([
+                'entry' => 'Historical duty records are read-only.',
+            ]);
+        }
     }
 }

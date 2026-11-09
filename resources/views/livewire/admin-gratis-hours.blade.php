@@ -89,9 +89,9 @@
             color: #c084fc !important;
         }
 
-        .gh-duty-beadle_credit {
-            background: rgba(251, 146, 60, 0.14) !important;
-            color: #fdba74 !important;
+        .gh-duty-legacy {
+            background: rgba(148, 163, 184, 0.14) !important;
+            color: #cbd5e1 !important;
         }
 
         :root:not(.dark) .gh-duty-regular_duty {
@@ -104,9 +104,9 @@
             color: #7c3aed !important;
         }
 
-        :root:not(.dark) .gh-duty-beadle_credit {
-            background: #ffedd5 !important;
-            color: #c2410c !important;
+        :root:not(.dark) .gh-duty-legacy {
+            background: #f1f5f9 !important;
+            color: #475569 !important;
         }
 
         .gh-user-option {
@@ -195,7 +195,6 @@
                         'all' => 'All Duty Types',
                         'regular_duty' => 'Regular Duty',
                         'advance_duty' => 'Advance Duty',
-                        'beadle_credit' => 'Beadle Credit',
                     ]"
                 />
             </div>
@@ -228,7 +227,7 @@
                                 {{ number_format((float) $entry->hours, 2) }}
                             </flux:table.cell>
                             <flux:table.cell>
-                                <span class="grc-tag gh-duty-badge gh-duty-{{ $entry->duty_type }}">
+                                <span class="grc-tag gh-duty-badge gh-duty-{{ $entry->duty_type === 'beadle_credit' ? 'legacy' : $entry->duty_type }}">
                                     {{ $entry->dutyTypeLabel() }}
                                 </span>
                             </flux:table.cell>
@@ -243,18 +242,22 @@
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell data-col="actions">
-                                <flux:dropdown position="bottom">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        @if ($entry->verified_at)
-                                            <flux:menu.item wire:click="unverifyEntry({{ $entry->id }})" icon="x-circle">Unverify</flux:menu.item>
-                                        @else
-                                            <flux:menu.item wire:click="verifyEntry({{ $entry->id }})" icon="check-circle">Verify</flux:menu.item>
-                                        @endif
-                                        <flux:menu.item wire:click="openEditModal({{ $entry->id }})" icon="pencil-square">Edit</flux:menu.item>
-                                        <flux:menu.item wire:click="confirmDelete({{ $entry->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
+                                @if ($entry->duty_type === 'beadle_credit')
+                                    <span class="text-xs text-zinc-500">Historical record</span>
+                                @else
+                                    <flux:dropdown position="bottom">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            @if ($entry->verified_at)
+                                                <flux:menu.item wire:click="unverifyEntry({{ $entry->id }})" icon="x-circle">Unverify</flux:menu.item>
+                                            @else
+                                                <flux:menu.item wire:click="verifyEntry({{ $entry->id }})" icon="check-circle">Verify</flux:menu.item>
+                                            @endif
+                                            <flux:menu.item wire:click="openEditModal({{ $entry->id }})" icon="pencil-square">Edit</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmDelete({{ $entry->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                @endif
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
@@ -338,22 +341,18 @@
                         @enderror
                     </div>
 
-                    {{-- Duty Type --}}
-                    <div>
-                        <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                            Duty Type <span class="text-rose-500">*</span>
-                        </label>
-                        <select
-                            wire:model="dutyType"
-                            class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                        >
-                            <option value="regular_duty">Regular Duty</option>
-                            <option value="advance_duty">Advance Duty</option>
-                            <option value="beadle_credit">Beadle Credit</option>
-                        </select>
-                        @error('dutyType')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                        @enderror
+                    <div class="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-900">
+                        <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Assigned duty type</p>
+                        @if ($selectedDutyAssignment)
+                            <p class="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $selectedDutyAssignment->label() }}{{ $selectedDutyAssignment->duty_type === 'beadle' ? ' Credit' : '' }}</p>
+                            @if ($selectedDutyAssignment->duty_type === 'regular_duty')
+                                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $selectedDutyAssignment->batch?->label() }} · {{ $selectedDutyAssignment->batch?->starts_on?->format('M d, Y') }} – {{ $selectedDutyAssignment->batch?->ends_on?->format('M d, Y') }}</p>
+                            @elseif ($selectedDutyAssignment->duty_type === 'advance_duty')
+                                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Department paper {{ $selectedDutyAssignment->paper_reference }}</p>
+                            @endif
+                        @else
+                            <p class="mt-1 text-sm text-amber-700 dark:text-amber-300">No assignment found for this term. Assign the student before adding new hours.</p>
+                        @endif
                     </div>
 
                     {{-- Description --}}

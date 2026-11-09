@@ -8,6 +8,7 @@ use App\Models\EmailOtp;
 use App\Models\User;
 use App\Services\LoginSecurityService;
 use App\Support\UserPasswordGenerator;
+use Database\Seeders\DefaultSuperAdminSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -156,12 +157,116 @@ test('password reset rotates the remember token and clears login lockout state',
         ->and($freshUser->locked_until)->toBeNull();
 });
 
-test('generated temporary passwords are high entropy and do not use public identity data', function () {
-    $password = UserPasswordGenerator::generate('Santos', 'GRC-0726-001');
+test('superadmin can reset an administrator password with a generated temporary password', function (): void {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $superAdmin = User::factory()->create([
+        'user_code' => 'SAD-RESET-01',
+        'password' => 'superadmin-password',
+        'status' => 'active',
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $administrator = User::factory()->create([
+        'last_name' => 'Dela Cruz',
+        'user_code' => 'GRC-100',
+        'password' => 'old-administrator-password',
+        'status' => 'active',
+    ]);
+    $administrator->assignRole('admin');
+
+    Livewire::actingAs($superAdmin)
+        ->test(Administrators::class)
+        ->assertSee('Reset Password')
+        ->assertSee('delacruzGRC100')
+        ->call('confirmResetAdministratorPassword', $administrator->id)
+        ->assertSet('showResetAdministratorPasswordModal', true)
+        ->call('proceedResetAdministratorPassword')
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC100')
+        ->assertSet('showResetAdministratorPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false);
+
+    expect(Hash::check('old-administrator-password', $administrator->fresh()->password))->toBeFalse();
+
+    expect(Hash::check('delacruzGRC100', $administrator->fresh()->password))->toBeTrue();
+
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'user_management',
+        'action' => 'password_reset',
+        'user_id' => $superAdmin->id,
+        'target_id' => $administrator->id,
+    ]);
+});
+
+test('superadmin can reset a user password from user access with the generated temporary password', function (): void {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $superAdmin = User::factory()->create([
+        'user_code' => 'SAD-RESET-02',
+        'password' => 'superadmin-password',
+        'status' => 'active',
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $user = User::factory()->create([
+        'last_name' => 'Dela Cruz',
+        'user_code' => 'GRC-101',
+        'password' => 'old-user-password',
+        'status' => 'active',
+    ]);
+    $user->assignRole('student');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->assertSee('Reset Password')
+        ->call('confirmResetUserPassword', $user->id)
+        ->assertSet('showResetUserPasswordModal', true)
+        ->call('proceedResetUserPassword')
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC101')
+        ->assertSet('showResetUserPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false);
+
+    expect(Hash::check('old-user-password', $user->fresh()->password))->toBeFalse()
+        ->and(Hash::check('delacruzGRC101', $user->fresh()->password))->toBeTrue();
+
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'user_management',
+        'action' => 'password_reset',
+        'user_id' => $superAdmin->id,
+        'target_id' => $user->id,
+    ]);
+});
+
+test('default passwords follow the queueing system format when identity fields exist', function (): void {
+    expect(UserPasswordGenerator::generate('Tongol', 'GRC100'))->toBe('tongolGRC100')
+        ->and(UserPasswordGenerator::generate('Dela Cruz', 'GRC-100'))->toBe('delacruzGRC100')
+        ->and(UserPasswordGenerator::generate('Li', 'E1'))->toBe('liE100000000');
+});
+
+test('default password generation falls back to a high entropy password when identity fields are missing', function (): void {
+    $password = UserPasswordGenerator::generate('Santos', null);
 
     expect(strlen($password))->toBeGreaterThanOrEqual(16)
-        ->and($password)->not->toContain('Santos')
-        ->and($password)->not->toContain('GRC-0726-001');
+        ->and($password)->not->toContain('Santos');
+});
+
+test('the default super admin seeder does not reset an existing password', function (): void {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $existing = User::factory()->create([
+        'email' => 'superadmin@grc-attendance.local',
+        'password' => 'office-managed-password',
+    ]);
+
+    $this->seed(DefaultSuperAdminSeeder::class);
+
+    expect(Hash::check('office-managed-password', $existing->fresh()->password))->toBeTrue();
 });
 
 test('authentication failures never write a password or otp to the audit log', function () {
@@ -218,7 +323,7 @@ test('the last superadmin role cannot be removed through user management', funct
             'password' => '',
             'passwordConfirmation' => '',
         ])
-        ->assertHasErrors('selectedRoles');
+        ->assertHasErrors('selectedRole');
 
     expect($superAdmin->fresh()->hasRole('superadmin'))->toBeTrue();
 });
@@ -285,7 +390,7 @@ test('the last active superadmin cannot be removed when another superadmin is in
             'password' => '',
             'passwordConfirmation' => '',
         ])
-        ->assertHasErrors('selectedRoles');
+        ->assertHasErrors('selectedRole');
 
     expect($activeSuperAdmin->fresh()->hasRole('superadmin'))->toBeTrue();
 });

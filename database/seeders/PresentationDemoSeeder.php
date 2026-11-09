@@ -15,6 +15,7 @@ use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipScannerAssignment;
 use App\Models\User;
+use App\Services\StudentComplianceService;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
@@ -72,7 +73,7 @@ class PresentationDemoSeeder extends Seeder
                 'user_code' => 'DEMO-SCH-001',
                 'first_name' => 'Demo Scholarship',
                 'last_name' => 'Head',
-            ], 'scholarship_head', $department->id);
+            ], 'admin', $department->id, null, 'scholar_head');
 
             $saScanner = $this->upsertUser([
                 'email' => 'demo.scanner.sa@grc-attendance.local',
@@ -235,7 +236,7 @@ class PresentationDemoSeeder extends Seeder
 
     private function assertPrerequisites(): void
     {
-        $requiredRoles = ['admin', 'employee', 'student', 'scholarship_head'];
+        $requiredRoles = ['admin', 'employee', 'student'];
         $availableRoles = Role::query()
             ->where('guard_name', 'web')
             ->whereIn('name', $requiredRoles)
@@ -253,8 +254,13 @@ class PresentationDemoSeeder extends Seeder
     /**
      * @param  array{email: string, user_code: string, first_name: string, last_name: string, middle_name?: string|null, year_level?: string, scholarship_type?: string}  $account
      */
-    private function upsertUser(array $account, string $role, int $departmentId, ?AcademicTerm $term = null): User
-    {
+    private function upsertUser(
+        array $account,
+        string $role,
+        int $departmentId,
+        ?AcademicTerm $term = null,
+        ?string $scholarshipPosition = null,
+    ): User {
         $user = User::query()->firstOrNew(['email' => $account['email']]);
         $isNew = ! $user->exists;
 
@@ -273,6 +279,7 @@ class PresentationDemoSeeder extends Seeder
             'added_academic_term_id' => $term?->id,
             'year_level' => $account['year_level'] ?? null,
             'scholarship_type' => $account['scholarship_type'] ?? null,
+            'scholarship_position' => $scholarshipPosition,
         ]);
 
         if ($isNew) {
@@ -338,14 +345,16 @@ class PresentationDemoSeeder extends Seeder
         User $completeStudent,
         User $pendingStudent,
     ): void {
+        $rules = app(StudentComplianceService::class)->currentRuleSet();
         $termEnd = $term->ends_on?->copy()->startOfDay()
             ?? Carbon::today('Asia/Manila')->addDays(7);
 
-        foreach ([28, 21, 14, 7] as $index => $daysAgo) {
+        foreach (range(1, $rules->fellowship_required_count) as $index) {
+            $daysAgo = 7 * ($rules->fellowship_required_count - $index + 1);
             $schedule = FellowshipSchedule::query()->updateOrCreate(
                 [
                     'academic_term_id' => $term->id,
-                    'title' => 'Presentation Fellowship '.($index + 1),
+                    'title' => 'Presentation Fellowship '.$index,
                 ],
                 [
                     'scheduled_date' => $termEnd->copy()->subDays($daysAgo)->toDateString(),
@@ -367,7 +376,7 @@ class PresentationDemoSeeder extends Seeder
                 ],
             );
 
-            if ($index < 2) {
+            if ($index <= min(2, $rules->fellowship_required_count)) {
                 FellowshipAttendance::query()->updateOrCreate(
                     [
                         'user_id' => $pendingStudent->id,
@@ -395,7 +404,7 @@ class PresentationDemoSeeder extends Seeder
             ],
         );
 
-        for ($meeting = 1; $meeting <= 8; $meeting++) {
+        foreach (range(1, $rules->caregroup_required_count) as $meeting) {
             $meetingDate = $termEnd->copy()->subDays($meeting)->toDateString();
 
             $this->upsertCaregroupAttendance(
@@ -406,7 +415,7 @@ class PresentationDemoSeeder extends Seeder
                 $termEnd->copy()->subDays($meeting)->addHours(3),
             );
 
-            if ($meeting <= 3) {
+            if ($meeting <= min(3, $rules->caregroup_required_count)) {
                 $this->upsertCaregroupAttendance(
                     $pendingStudent,
                     $term,
@@ -417,7 +426,11 @@ class PresentationDemoSeeder extends Seeder
             }
         }
 
-        for ($duty = 1; $duty <= 4; $duty++) {
+        $gratisDutyCount = (int) ceil($rules->gratis_required_hours / 15);
+
+        for ($duty = 1; $duty <= $gratisDutyCount; $duty++) {
+            $hoursBeforeDuty = ($duty - 1) * 15;
+
             GratisHour::query()->updateOrCreate(
                 [
                     'user_id' => $completeStudent->id,
@@ -425,7 +438,7 @@ class PresentationDemoSeeder extends Seeder
                     'description' => "Presentation demo duty {$duty}",
                 ],
                 [
-                    'hours' => 15,
+                    'hours' => min(15, $rules->gratis_required_hours - $hoursBeforeDuty),
                     'duty_type' => 'regular_duty',
                     'verified_by' => $reviewer->id,
                     'verified_at' => $termEnd->copy()->subDays(5 - $duty)->addHours(3),
@@ -433,7 +446,7 @@ class PresentationDemoSeeder extends Seeder
             );
         }
 
-        for ($month = 1; $month <= 4; $month++) {
+        for ($month = 1; $month <= $rules->devotion_required_months; $month++) {
             DevotionNotebook::query()->updateOrCreate(
                 [
                     'user_id' => $completeStudent->id,

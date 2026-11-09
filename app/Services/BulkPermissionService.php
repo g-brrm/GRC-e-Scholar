@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class BulkPermissionService
@@ -118,10 +120,37 @@ class BulkPermissionService
      */
     public function assignBulkUserRoles(int $userId, array $roleIds): int
     {
-        $roleIds = array_map('intval', $roleIds);
+        $roleIds = array_values(array_unique(array_map('intval', $roleIds)));
 
         if ($roleIds === []) {
             return 0;
+        }
+
+        if (count($roleIds) !== 1) {
+            throw ValidationException::withMessages([
+                'roles' => 'A user can have only one primary system role.',
+            ]);
+        }
+
+        $roleName = Role::query()->whereKey($roleIds[0])->value('name');
+
+        if (! in_array($roleName, PrimaryRoleService::PRIMARY_ROLES, true)) {
+            throw ValidationException::withMessages([
+                'roles' => 'Select a valid primary system role.',
+            ]);
+        }
+
+        $existingRoleIds = DB::table('model_has_roles')
+            ->where('model_type', User::class)
+            ->where('model_id', $userId)
+            ->pluck('role_id')
+            ->map(static fn (mixed $roleId): int => (int) $roleId)
+            ->all();
+
+        if (count($existingRoleIds) > 1 || ($existingRoleIds !== [] && $existingRoleIds[0] !== $roleIds[0])) {
+            throw ValidationException::withMessages([
+                'roles' => 'Resolve the user’s existing primary role before assigning another role.',
+            ]);
         }
 
         $rows = collect($roleIds)

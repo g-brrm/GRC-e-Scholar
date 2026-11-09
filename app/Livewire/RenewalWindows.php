@@ -6,6 +6,7 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
 use App\Models\RenewalWindow;
+use App\Services\ScholarshipApplicationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
@@ -112,6 +113,7 @@ class RenewalWindows extends Component
         ]);
 
         $window->save();
+        app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window->fresh());
 
         $this->closeModal();
         $this->resetPage();

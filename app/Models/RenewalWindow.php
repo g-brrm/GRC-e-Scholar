@@ -48,6 +48,6 @@ class RenewalWindow extends Model
     {
         $query->where('is_active', true)
             ->where('opens_at', '<=', now())
-            ->where('closes_at', '>=', now());
+            ->where('closes_at', '>', now());
     }
 }

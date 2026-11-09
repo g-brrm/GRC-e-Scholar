@@ -33,8 +33,20 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'department_id',
         'added_academic_term_id',
         'status',
+        'scholarship_position',
         'year_level',
         'scholarship_type',
+        'course_program',
+        'gender',
+        'faction',
+        'scholarship_value',
+        'duty_type',
+        'contact_no',
+        'address',
+        'church',
+        'fellowship',
+        'caregroup',
+        'gratis',
         'managed_by',
         'password',
         'current_team_id',
@@ -71,15 +83,73 @@ class User extends Authenticatable implements MustVerifyEmailContract
     /**
      * Determine if the user needs to complete the onboarding wizard.
      *
-     * Super admins and admins are exempt from onboarding.
+     * Technical admins and scholarship operators with one primary role are exempt.
      */
     public function needsOnboarding(): bool
     {
-        if ($this->hasAnyRole(['superadmin', 'admin', 'scholarship_head', 'scholarship_assistant'])) {
+        if (in_array($this->primaryRoleName(), ['superadmin', 'admin', 'scholarship_head', 'scholarship_assistant'], true)) {
             return false;
         }
 
         return is_null($this->onboarding_completed_at);
+    }
+
+    public function primaryRoleName(): ?string
+    {
+        $roles = $this->relationLoaded('roles')
+            ? $this->roles->pluck('name')
+            : $this->roles()->pluck('name');
+
+        return $roles->count() === 1 ? (string) $roles->first() : null;
+    }
+
+    public function hasAmbiguousPrimaryRoles(): bool
+    {
+        $roleCount = $this->relationLoaded('roles')
+            ? $this->roles->count()
+            : $this->roles()->count();
+
+        return $roleCount > 1;
+    }
+
+    public function scholarshipPosition(): ?string
+    {
+        $primaryRole = $this->primaryRoleName();
+
+        if ($primaryRole === 'admin' && in_array($this->scholarship_position, ['scholar_head', 'assistant'], true)) {
+            return $this->scholarship_position;
+        }
+
+        return match ($primaryRole) {
+            'scholarship_head' => 'scholar_head',
+            'scholarship_assistant' => 'assistant',
+            default => null,
+        };
+    }
+
+    public function isScholarshipOperator(): bool
+    {
+        return in_array($this->primaryRoleName(), ['admin', 'scholarship_head', 'scholarship_assistant'], true);
+    }
+
+    public function isScholarshipHead(): bool
+    {
+        return $this->scholarshipPosition() === 'scholar_head';
+    }
+
+    public function isScholarshipAssistant(): bool
+    {
+        return $this->scholarshipPosition() === 'assistant';
+    }
+
+    public function isTechnicalSuperAdmin(): bool
+    {
+        return $this->hasRole('superadmin');
+    }
+
+    public function hasEffectivePermission(string $permission): bool
+    {
+        return $this->can($permission);
     }
 
     protected static function booted(): void
@@ -122,9 +192,32 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasMany(GratisHour::class);
     }
 
+    public function studentDutyAssignments(): HasMany
+    {
+        return $this->hasMany(StudentDutyAssignment::class, 'student_id');
+    }
+
     public function fellowshipAttendances(): HasMany
     {
         return $this->hasMany(FellowshipAttendance::class);
+    }
+
+    public function pastoredFellowships(): BelongsToMany
+    {
+        return $this->belongsToMany(FellowshipSchedule::class, 'fellowship_schedule_pastor', 'pastor_id', 'fellowship_schedule_id')
+            ->withTimestamps();
+    }
+
+    public function ledCaregroups(): BelongsToMany
+    {
+        return $this->belongsToMany(Caregroup::class, 'caregroup_leader', 'leader_id', 'caregroup_id')
+            ->withTimestamps();
+    }
+
+    public function caregroups(): BelongsToMany
+    {
+        return $this->belongsToMany(Caregroup::class, 'caregroup_student', 'student_id', 'caregroup_id')
+            ->withTimestamps();
     }
 
     public function caregroupAttendances(): HasMany
@@ -135,6 +228,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function devotionNotebooks(): HasMany
     {
         return $this->hasMany(DevotionNotebook::class);
+    }
+
+    public function devotionVerifications(): HasMany
+    {
+        return $this->hasMany(DevotionVerification::class);
     }
 
     public function gradeSlipSubmissions(): HasMany
@@ -155,6 +253,21 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function scholarshipScannerAssignments(): HasMany
     {
         return $this->hasMany(ScholarshipScannerAssignment::class);
+    }
+
+    public function departmentEmployeeAssignments(): HasMany
+    {
+        return $this->hasMany(DepartmentEmployeeAssignment::class);
+    }
+
+    public function employeeDutySchedules(): HasMany
+    {
+        return $this->hasMany(EmployeeDutySchedule::class, 'employee_id');
+    }
+
+    public function scholarshipSessionAttendances(): HasMany
+    {
+        return $this->hasMany(ScholarshipSessionAttendance::class);
     }
 
     public function qrTokens(): HasMany

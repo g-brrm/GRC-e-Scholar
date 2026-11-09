@@ -173,6 +173,10 @@ class TeamRosterImportService
                         'user_id' => $row['student_id'],
                         'role' => TeamRole::Member->value,
                     ]);
+                    DB::table('users')
+                        ->where('id', $row['student_id'])
+                        ->update(['current_team_id' => $team->id]);
+
                     $existingMemberships->put($membershipKey, true);
                     $connected++;
                 }

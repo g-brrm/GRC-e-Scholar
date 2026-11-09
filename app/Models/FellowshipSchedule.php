@@ -6,6 +6,7 @@ use Database\Factories\FellowshipScheduleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class FellowshipSchedule extends Model
@@ -39,6 +40,17 @@ class FellowshipSchedule extends Model
     public function attendances(): HasMany
     {
         return $this->hasMany(FellowshipAttendance::class);
+    }
+
+    public function pastors(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'fellowship_schedule_pastor', 'fellowship_schedule_id', 'pastor_id')
+            ->withTimestamps();
+    }
+
+    public function caregroups(): HasMany
+    {
+        return $this->hasMany(Caregroup::class);
     }
 
     public function scopeForCurrentUser($query): void

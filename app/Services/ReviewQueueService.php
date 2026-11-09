@@ -8,6 +8,7 @@ use App\Models\FellowshipAttendance;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalRequest;
+use App\Models\UpdatingApplication;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -78,11 +79,9 @@ class ReviewQueueService
         return $query->latest('created_at');
     }
 
-    public function pendingBeadleCredits(?int $termId): Builder
+    public function pendingRenewalRequests(?int $termId): Builder
     {
-        $query = GratisHour::query()
-            ->where('duty_type', 'beadle_credit')
-            ->whereNull('verified_at');
+        $query = RenewalRequest::query()->whereIn('status', ['submitted', 'pending_review']);
 
         if ($termId) {
             $query->where('academic_term_id', $termId);
@@ -91,9 +90,9 @@ class ReviewQueueService
         return $query->latest('created_at');
     }
 
-    public function pendingRenewalRequests(?int $termId): Builder
+    public function pendingUpdatingApplications(?int $termId): Builder
     {
-        $query = RenewalRequest::query()->where('status', 'submitted');
+        $query = UpdatingApplication::query()->whereIn('status', ['submitted', 'pending_review']);
 
         if ($termId) {
             $query->where('academic_term_id', $termId);

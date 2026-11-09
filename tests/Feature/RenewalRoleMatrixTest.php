@@ -37,7 +37,6 @@ test('admin owns renewal and updating authority in option one', function (): voi
         'requirements.verify.pastoral',
         'vouchers.manage',
         'duty.advance.approve',
-        'beadle.credits.approve',
         'scholar.compliance.view.department',
     ];
 
@@ -63,7 +62,6 @@ test('cell group leader and pastor keep scoped renewal responsibilities', functi
         'renewal.requests.approve',
         'vouchers.manage',
         'duty.advance.approve',
-        'beadle.credits.approve',
     ];
 
     foreach ($cellGroupLeaderRestrictedPermissions as $permission) {
@@ -84,7 +82,6 @@ test('cell group leader and pastor keep scoped renewal responsibilities', functi
         'renewal.requests.approve',
         'vouchers.manage',
         'duty.advance.approve',
-        'beadle.credits.approve',
     ];
 
     foreach ($pastorRestrictedPermissions as $permission) {

@@ -1011,6 +1011,25 @@ html.light [data-flux-main]  {
     gap: 0.75rem;
 
 }
+.scholarship-dash-right  {
+    min-height: 100%;
+
+}
+.scholarship-upcoming-card  {
+    flex: 1;
+
+}
+@media (max-width: 1279px)  {
+    .scholarship-dash-right  {
+        min-height: 0;
+
+    }
+    .scholarship-upcoming-card  {
+        flex: 0 1 auto;
+
+    }
+
+}
 .dash-chart-wrap  {
     display: flex;
     height: 7.5rem;
@@ -1019,6 +1038,68 @@ html.light [data-flux-main]  {
     gap: 0.45rem;
     margin-top: 1rem;
     padding: 0 0.15rem;
+
+}
+.dash-line-chart  {
+    display: flex;
+    flex-direction: column;
+    height: 7.5rem;
+    margin-top: 1rem;
+    padding: 0 0.15rem;
+
+}
+.dash-chart-svg  {
+    display: block;
+    width: 100%;
+    height: 5.55rem;
+    overflow: visible;
+
+}
+.dash-line-chart .dash-chart-grid line  {
+    stroke: var(--admin-border-subtle);
+    stroke-dasharray: 3 7;
+    stroke-width: 1;
+
+}
+.dash-chart-area  {
+    fill: var(--admin-row-highlight);
+    opacity: 0;
+    transform-origin: center;
+    animation: dash-chart-area-in 0.8s ease-out 0.15s forwards;
+
+}
+.dash-chart-line  {
+    fill: none;
+    stroke: var(--admin-link);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 3;
+    stroke-dasharray: 1000;
+    stroke-dashoffset: 1000;
+    animation: dash-chart-line-draw 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards, dash-chart-line-glow 3.8s ease-in-out 1.2s infinite alternate;
+
+}
+.dash-chart-point  {
+    fill: var(--admin-surface);
+    stroke: var(--admin-link);
+    stroke-width: 2;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: dash-chart-point-in 0.45s ease-out var(--chart-point-delay) forwards;
+
+}
+.dash-chart-labels  {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    margin-top: 0.35rem;
+
+}
+.dash-line-chart .dash-chart-label  {
+    margin-top: 0;
+    font-size: 0.62rem;
+    color: var(--admin-text-subtle);
+    text-align: center;
 
 }
 .dash-chart-bar  {
@@ -1075,6 +1156,16 @@ html.light [data-flux-main]  {
     color: #D43434;
 
 }
+.dash-upcoming-list  {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.85rem;
+
+}
+@keyframes dash-chart-line-draw { to { stroke-dashoffset: 0; } }
+@keyframes dash-chart-line-glow { from { opacity: 0.78; } to { opacity: 1; } }
+@keyframes dash-chart-area-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dash-chart-point-in { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
 .staff-queue-action  {
     display: flex;
     justify-content: center;
@@ -1244,19 +1335,41 @@ html.light [data-flux-main]  {
     padding: 1rem 1.1rem 1.1rem;
 
 }
+.admin-table-panel,
+[data-responsive-table]  {
+    --table-cell-padding-y: 0.7rem;
+    --table-cell-padding-x: 0.95rem;
+    --table-row-hover: var(--admin-row-hover);
+    min-width: 0;
+
+}
+.admin-table-panel[data-table-density="compact"],
+[data-responsive-table][data-table-density="compact"]  {
+    --table-cell-padding-y: 0.55rem;
+
+}
+.admin-table-panel[data-table-density="comfortable"],
+[data-responsive-table][data-table-density="comfortable"]  {
+    --table-cell-padding-y: 0.85rem;
+
+}
 .admin-table-panel  {
     overflow: hidden;
 
 }
-.admin-table-panel [data-flux-table]  {
+.admin-table-panel :is([data-flux-table], table),
+[data-responsive-table] table  {
     width: 100%;
-    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
 
 }
-.admin-table-panel [data-flux-columns] th  {
+.admin-table-panel :is([data-flux-columns], thead) th,
+[data-responsive-table] thead th  {
     border-bottom: 1px solid var(--admin-border);
     min-width: 0;
-    padding: 0.85rem 0.95rem;
+    padding: var(--table-cell-padding-y) var(--table-cell-padding-x);
     font-size: 0.68rem;
     font-weight: 600;
     color: var(--admin-text-subtle);
@@ -1266,10 +1379,11 @@ html.light [data-flux-main]  {
     white-space: nowrap;
 
 }
-.admin-table-panel [data-flux-cell]  {
+.admin-table-panel :is([data-flux-cell], tbody > tr > td),
+[data-responsive-table] tbody > tr > td  {
     border-bottom: 1px solid var(--admin-border-subtle);
     min-width: 0;
-    padding: 0.95rem 0.95rem;
+    padding: var(--table-cell-padding-y) var(--table-cell-padding-x);
     vertical-align: middle;
     color: var(--admin-text-muted);
     overflow: hidden;
@@ -1277,32 +1391,71 @@ html.light [data-flux-main]  {
     white-space: nowrap;
 
 }
-.admin-table-panel [data-flux-columns] th:last-child,.admin-table-panel [data-flux-cell]:last-child  {
-    padding-right: 0.95rem;
+.admin-table-panel :is([data-flux-columns], thead) th:last-child,
+.admin-table-panel :is([data-flux-cell], tbody > tr > td):last-child,
+[data-responsive-table] :is(thead th, tbody > tr > td):last-child  {
+    padding-right: var(--table-cell-padding-x);
 
 }
-.admin-table-panel [data-flux-cell]:last-child  {
+[data-table-column-type="numeric"]  {
+    font-variant-numeric: tabular-nums;
+    text-align: right !important;
+
+}
+[data-table-actions]  {
+    text-align: left !important;
+    white-space: nowrap;
+
+}
+[data-table-empty]  {
+    color: var(--admin-text-subtle) !important;
+    font-variant-numeric: normal;
+
+}
+[data-table-empty="blank"]::after  {
+    content: '—';
+
+}
+.admin-table-panel :is([data-flux-cell], tbody > tr > td):last-child,
+[data-responsive-table] tbody > tr > td:last-child  {
     text-align: left;
 
 }
-.admin-table-panel [data-flux-columns] th:last-child  {
+.admin-table-panel :is([data-flux-columns], thead) th:last-child,
+[data-responsive-table] thead th:last-child  {
     text-align: left;
 
 }
-.admin-table-panel [data-flux-cell]:has([data-flux-dropdown])  {
+.admin-table-panel :is([data-flux-cell], tbody > tr > td):has([data-flux-dropdown]),
+[data-responsive-table] tbody > tr > td:has([data-flux-dropdown])  {
     text-align: left;
 
 }
-.admin-table-panel [data-flux-columns] th:has([data-flux-dropdown])  {
+.admin-table-panel :is([data-flux-columns], thead) th:has([data-flux-dropdown]),
+[data-responsive-table] thead th:has([data-flux-dropdown])  {
     text-align: left;
 
 }
-.admin-table-panel [data-flux-row]:hover [data-flux-cell]  {
-    background: var(--admin-row-hover);
+.admin-table-panel :is([data-flux-row], tbody > tr):hover :is([data-flux-cell], td),
+[data-responsive-table] tbody > tr:hover > td  {
+    background: var(--table-row-hover);
 
 }
 .admin-table-panel [data-flux-row].admin-row-highlight [data-flux-cell]  {
     background: var(--admin-row-highlight);
+
+}
+@media (hover: hover) and (min-width: 640px) {
+    [data-table-actions] {
+        opacity: 0.78;
+        transition: opacity 150ms ease;
+
+    }
+    :is([data-flux-row], tbody > tr):hover [data-table-actions],
+    [data-table-actions]:focus-within {
+        opacity: 1;
+
+    }
 
 }
 .admin-user-cell  {
@@ -1381,42 +1534,59 @@ html.light [data-flux-main]  {
 
 }
 
-/* Responsive table contract: cards on phones, explicit scroll for wide logs. */
-[data-responsive-table="scroll"] {
+/* Responsive table contract: keep desktop columns and scroll horizontally when needed. */
+.admin-table-panel > .overflow-x-auto,
+.admin-table-panel > ui-table-scroll-area,
+[data-responsive-table="scroll"],
+[data-responsive-table="scroll"] > .overflow-x-auto,
+[data-responsive-table="scroll"] ui-table-scroll-area {
     min-width: 0;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
 
 }
-[data-responsive-table="scroll"] > table {
-    min-width: max-content;
-
-}
-[data-responsive-table="scroll"] [data-flux-table],
-[data-responsive-table="scroll"] > table {
-    width: max-content !important;
-    min-width: 100%;
+.admin-table-panel :is([data-flux-table], table),
+[data-responsive-table="scroll"] :is([data-flux-table], table) {
+    width: 100% !important;
     table-layout: auto;
 
 }
-.admin-table-panel:not([data-responsive-table="scroll"]),
-[data-responsive-table="cards"] {
-    min-width: 0;
+@media (min-width: 640px) {
+    .admin-table-panel :is([data-flux-table], table) {
+        min-width: 100% !important;
+
+    }
 
 }
-[data-responsive-table="cards"] {
-    --responsive-table-row-bg: #ffffff;
-    --responsive-table-border: #e5e7eb;
-    --responsive-table-cell-border: #e5e7eb;
-    --responsive-table-label: #64748b;
+@media (max-width: 639px) {
+    .admin-table-panel > .overflow-x-auto :is([data-flux-table], table),
+    .admin-table-panel > ui-table-scroll-area :is([data-flux-table], table),
+    [data-responsive-table="scroll"] :is([data-flux-table], table) {
+        width: max-content !important;
+        table-layout: auto;
+
+    }
 
 }
-.dark [data-responsive-table="cards"] {
-    --responsive-table-row-bg: var(--admin-surface);
-    --responsive-table-border: var(--admin-border);
-    --responsive-table-cell-border: var(--admin-border-subtle);
-    --responsive-table-label: var(--admin-text-subtle);
+[data-responsive-table="scroll"] :is([data-flux-columns], thead) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--admin-surface-muted, #f4f4f5);
+    box-shadow: 0 1px 0 var(--admin-border);
+
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+
+    }
 
 }
 @media (max-width: 639px) {
@@ -1447,119 +1617,6 @@ html.light [data-flux-main]  {
         justify-content: flex-start;
 
     }
-    .admin-table-panel:not([data-responsive-table="scroll"]) > .overflow-x-auto,
-    .admin-table-panel:not([data-responsive-table="scroll"]) ui-table-scroll-area,
-    [data-responsive-table="cards"].overflow-x-auto,
-    [data-responsive-table="cards"] > .overflow-x-auto,
-    [data-responsive-table="cards"] ui-table-scroll-area {
-        overflow: visible !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-table], table),
-    [data-responsive-table="cards"] table {
-        display: block;
-        width: 100%;
-        min-width: 0 !important;
-        table-layout: auto;
-        white-space: normal !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-columns], thead),
-    [data-responsive-table="cards"] thead {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-        border: 0;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-rows], tbody),
-    [data-responsive-table="cards"] tbody {
-        display: grid;
-        gap: 0.75rem;
-        padding: 0.75rem;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-row], tbody > tr),
-    [data-responsive-table="cards"] tbody > tr {
-        display: grid;
-        gap: 0;
-        padding: 0.45rem 0.7rem;
-        border: 1px solid var(--responsive-table-border, var(--admin-border));
-        border-radius: 0.75rem;
-        background: var(--responsive-table-row-bg, var(--admin-surface));
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td),
-    [data-responsive-table="cards"] tbody > tr > td {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 0.75rem;
-        min-width: 0;
-        padding: 0.55rem 0 !important;
-        border: 0 !important;
-        border-bottom: 1px solid var(--responsive-table-cell-border, var(--admin-border-subtle)) !important;
-        color: var(--admin-text-muted, #52525b);
-        overflow: visible;
-        text-overflow: clip;
-        white-space: normal !important;
-        text-align: left !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td):last-child,
-    [data-responsive-table="cards"] tbody > tr > td:last-child {
-        border-bottom: 0 !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td)[data-column-label],
-    [data-responsive-table="cards"] tbody > tr > td[data-column-label] {
-        justify-content: space-between;
-        text-align: right !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td)[data-column-label]::before,
-    [data-responsive-table="cards"] tbody > tr > td[data-column-label]::before {
-        flex: 0 0 35%;
-        color: var(--responsive-table-label, var(--admin-text-subtle));
-        content: attr(data-column-label);
-        font-size: 0.68rem;
-        font-weight: 600;
-        line-height: 1.3;
-        text-align: left;
-        white-space: normal;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td)[data-column-label] > *,
-    [data-responsive-table="cards"] tbody > tr > td[data-column-label] > * {
-        min-width: 0;
-        max-width: 65%;
-        overflow-wrap: anywhere;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td):not([data-column-label]) {
-        justify-content: flex-start;
-        text-align: left !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td)[colspan],
-    [data-responsive-table="cards"] tbody > tr > td[colspan] {
-        display: block;
-        padding: 0 !important;
-        border: 0 !important;
-        text-align: left !important;
-
-    }
-    .admin-table-panel:not([data-responsive-table="scroll"]) :is([data-flux-cell], tbody > tr > td)[colspan]::before,
-    [data-responsive-table="cards"] tbody > tr > td[colspan]::before {
-        display: none;
-
-    }
-
 }
 .dash-alerts  {
     display: grid;

@@ -106,10 +106,12 @@ class AdminDevotionNotebooks extends Component
             ->paginate($this->perPage);
 
         $currentTerm = AcademicTerm::find($termId);
+        $requiredDevotionMonths = app(StudentComplianceService::class)->devotionRequiredMonths();
 
         return view('livewire.admin-devotion-notebooks', [
             'students' => $students,
             'currentTerm' => $currentTerm,
+            'requiredDevotionMonths' => $requiredDevotionMonths,
         ]);
     }
 

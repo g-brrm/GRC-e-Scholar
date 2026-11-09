@@ -19,12 +19,60 @@
         <div class="flex flex-wrap items-center gap-2">
             <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live operations</span>
             @if ($hasTerminalAccess)
-                <flux:button variant="primary" icon="qr-code" :href="route('attendance-terminal')" wire:navigate>Open attendance terminal</flux:button>
+                <flux:button variant="primary" icon="qr-code" :href="route('attendance-terminal')" wire:navigate>Open Gratis scanner</flux:button>
+            @else
+                <flux:button variant="primary" icon="qr-code" :href="route('scholarship.attendance.terminal')" wire:navigate>Open session scanner</flux:button>
             @endif
         </div>
     </header>
 
     <flux:separator variant="subtle" />
+
+    <section data-role-workspace="employee" aria-labelledby="employee-workspace-title" class="space-y-3">
+        <header class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <flux:heading id="employee-workspace-title" level="2" size="lg" class="dash-card-title">Department work</flux:heading>
+                <flux:subheading size="sm" class="admin-user-meta">Use the assigned scanner, review your shifts, and keep attendance activity in one place.</flux:subheading>
+            </div>
+            <flux:badge class="grc-tag dash-badge dash-badge-maroon" size="sm">Employee workspace</flux:badge>
+        </header>
+
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            @if ($hasTerminalAccess)
+                <a data-role-action="gratis-scanner" href="{{ route('attendance-terminal') }}" wire:navigate aria-label="Open Gratis scanner" class="group rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]">
+                    <div class="flex items-start justify-between gap-3"><flux:icon.qr-code class="size-5 text-[var(--admin-link)]" /><flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:text-[var(--admin-link)]" /></div>
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Gratis scanner</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Record student time-in and time-out.</p>
+                </a>
+            @else
+                <div data-role-action="gratis-scanner" class="rounded-lg border border-dashed border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4" aria-label="Gratis scanner awaiting assignment">
+                    <flux:icon.lock-closed class="size-5 text-[var(--admin-text-subtle)]" />
+                    <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Gratis scanner</p>
+                    <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Awaiting department terminal assignment.</p>
+                </div>
+            @endif
+
+            <a data-role-action="session-scanner" href="{{ route('scholarship.attendance.terminal') }}" wire:navigate aria-label="Open scholarship session scanner" class="group rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]">
+                <div class="flex items-start justify-between gap-3"><flux:icon.calendar-days class="size-5 text-[var(--admin-link)]" /><flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:text-[var(--admin-link)]" /></div>
+                <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Session scanner</p>
+                <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Scan assigned Caregroup or Fellowship sessions.</p>
+            </a>
+
+            <a data-role-action="duty-schedules" href="{{ route('duty-schedules') }}" wire:navigate aria-label="Open duty schedules" class="group rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]">
+                <div class="flex items-start justify-between gap-3"><flux:icon.calendar class="size-5 text-[var(--admin-link)]" /><flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:text-[var(--admin-link)]" /></div>
+                <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Duty schedules</p>
+                <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">See scheduled scholars and assigned shifts.</p>
+            </a>
+
+            <a data-role-action="attendance" href="{{ route('employee.attendance') }}" wire:navigate aria-label="Open my attendance" class="group rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]">
+                <div class="flex items-start justify-between gap-3"><flux:icon.clipboard-document-list class="size-5 text-[var(--admin-link)]" /><flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:text-[var(--admin-link)]" /></div>
+                <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">My attendance</p>
+                <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Review your own recorded attendance.</p>
+            </a>
+        </div>
+
+        <p class="text-xs text-[var(--admin-text-muted)]" role="note">Completed Gratis hours come from verified scans. A planned duty schedule never credits hours by itself.</p>
+    </section>
 
     <flux:card class="dash-card dash-pad !p-0">
         <div class="dash-card-head dash-card-head-compact">

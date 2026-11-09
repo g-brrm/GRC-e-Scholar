@@ -5,14 +5,17 @@ namespace App\Livewire\UserManagement;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\AcademicTerm;
 use App\Models\Department;
 use App\Models\ImportSession;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\ChunkedImportService;
+use App\Services\PrimaryRoleService;
 use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
+use App\Services\UserPasswordResetService;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +36,7 @@ abstract class ManagedRoleUsers extends Component
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use HandlesFilterDropdowns;
+    use RevealsGeneratedPassword;
     use WithFileUploads;
     use WithPagination;
 
@@ -90,6 +94,10 @@ abstract class ManagedRoleUsers extends Component
     public bool $showDeleteUserModal = false;
 
     public ?int $pendingDeleteUserId = null;
+
+    public bool $showResetUserPasswordModal = false;
+
+    public ?int $pendingResetUserPasswordId = null;
 
     public bool $showDeleteSelectedUsersModal = false;
 
@@ -278,13 +286,11 @@ abstract class ManagedRoleUsers extends Component
 
         $user->save();
 
-        if (! $this->isEditing && $password !== null && blank($validated['password'] ?? null)) {
-            session()->flash('generated_password', $password);
-        }
+        $generatedPassword = ! $this->isEditing && $password !== null && blank($validated['password'] ?? null)
+            ? $password
+            : null;
 
-        if (! $user->hasRole($this->roleName())) {
-            $user->assignRole($this->roleName());
-        }
+        app(PrimaryRoleService::class)->ensureAssigned($user, $this->roleName());
 
         if ($addedAcademicTermId !== null) {
             $existingTermIds = $user->academicTerms()->pluck('academic_terms.id')->all();
@@ -303,6 +309,11 @@ abstract class ManagedRoleUsers extends Component
         );
 
         $this->closeUserModal();
+
+        if ($generatedPassword !== null) {
+            $this->revealGeneratedPassword($generatedPassword);
+        }
+
         $this->resetPage();
     }
 
@@ -353,6 +364,39 @@ abstract class ManagedRoleUsers extends Component
             ['role' => $this->roleName()],
         );
         $this->resetPage();
+    }
+
+    public function confirmResetUserPassword(int $userId): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+        $this->baseQuery()->findOrFail($userId);
+        $this->pendingResetUserPasswordId = $userId;
+        $this->showOnlyModal('showResetUserPasswordModal');
+    }
+
+    public function cancelResetUserPassword(): void
+    {
+        $this->showResetUserPasswordModal = false;
+        $this->pendingResetUserPasswordId = null;
+    }
+
+    public function proceedResetUserPassword(UserPasswordResetService $passwordResetService): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->pendingResetUserPasswordId === null) {
+            $this->cancelResetUserPassword();
+
+            return;
+        }
+
+        $user = $this->baseQuery()->findOrFail($this->pendingResetUserPasswordId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $temporaryPassword = $passwordResetService->reset($user, $actor);
+
+        $this->cancelResetUserPassword();
+        $this->revealGeneratedPassword($temporaryPassword);
     }
 
     public function confirmDeleteUser(int $userId): void

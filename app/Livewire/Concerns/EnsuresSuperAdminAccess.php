@@ -35,7 +35,7 @@ trait EnsuresSuperAdminAccess
             return false;
         }
 
-        return $this->isSuperAdmin() || $user->can($permission);
+        return $user->hasEffectivePermission($permission);
     }
 
     /**
@@ -49,12 +49,8 @@ trait EnsuresSuperAdminAccess
             return false;
         }
 
-        if ($this->isSuperAdmin()) {
-            return true;
-        }
-
         foreach ($permissions as $permission) {
-            if ($permission !== '' && $user->can($permission)) {
+            if ($permission !== '' && $user->hasEffectivePermission($permission)) {
                 return true;
             }
         }

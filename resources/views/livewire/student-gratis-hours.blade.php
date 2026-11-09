@@ -40,61 +40,56 @@
             </div>
         </flux:card>
 
-        {{-- Section B: Breakdown Card --}}
+        {{-- Section B: Assigned duty track only --}}
         <flux:card class="p-6">
-            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Duty Type Breakdown</h3>
-
-            {{-- Regular Duty --}}
-            <div class="mt-4">
-                <div class="flex items-center justify-between text-sm">
-                    <span class="font-medium text-zinc-900 dark:text-zinc-100">Regular Duty</span>
-                    <span class="text-zinc-500 dark:text-zinc-400">{{ (int) $regularDuty['hours'] }} hrs ({{ (int) $regularDuty['verifiedHours'] }} verified)</span>
+            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Assigned Duty</h3>
+            @if ($assignment)
+                @php
+                    $dutyBreakdown = match ($assignment->duty_type) {
+                        'regular_duty' => $regularDuty,
+                        'advance_duty' => $advanceDuty,
+                        default => ['hours' => 0, 'verifiedHours' => 0],
+                    };
+                    $dutyTone = match ($assignment->duty_type) {
+                        'regular_duty' => 'bg-blue-500',
+                        'advance_duty' => 'bg-amber-500',
+                        default => 'bg-zinc-500',
+                    };
+                @endphp
+                <div class="mt-4 flex items-start justify-between gap-3">
+                    <div>
+                        <p class="font-medium text-zinc-900 dark:text-zinc-100">{{ $assignment->duty_type === 'beadle' ? 'Historical duty' : $assignment->label() }}</p>
+                        @if ($assignment->duty_type === 'regular_duty')
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $assignment->batch?->label() ?? 'Batch not set' }} · {{ $assignment->batch?->starts_on?->format('M d, Y') ?? '—' }} – {{ $assignment->batch?->ends_on?->format('M d, Y') ?? '—' }}</p>
+                        @elseif ($assignment->duty_type === 'advance_duty')
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Paper reference: {{ $assignment->paper_reference }}</p>
+                        @elseif ($assignment->duty_type === 'beadle')
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Historical record retained and excluded from current requirements.</p>
+                        @endif
+                    </div>
+                    <span class="shrink-0 text-right text-sm text-zinc-500 dark:text-zinc-400">{{ (int) $dutyBreakdown['hours'] }} hrs · {{ (int) $dutyBreakdown['verifiedHours'] }} verified</span>
                 </div>
-                <div class="mt-1 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div
-                        class="h-2 rounded-full bg-blue-500"
-                        style="width: {{ $totalGratisHours > 0 ? min(100, ($regularDuty['hours'] / $totalGratisHours) * 100) : 0 }}%"
-                    ></div>
+                <div class="mt-3 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div class="h-2 rounded-full {{ $dutyTone }}" style="width: {{ $requiredHours > 0 ? min(100, ($dutyBreakdown['verifiedHours'] / $requiredHours) * 100) : 0 }}%"></div>
                 </div>
-            </div>
-
-            {{-- Advance Duty --}}
-            <div class="mt-3">
-                <div class="flex items-center justify-between text-sm">
-                    <span class="font-medium text-zinc-900 dark:text-zinc-100">Advance Duty</span>
-                    <span class="text-zinc-500 dark:text-zinc-400">{{ (int) $advanceDuty['hours'] }} hrs ({{ (int) $advanceDuty['verifiedHours'] }} verified)</span>
-                </div>
-                <div class="mt-1 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div
-                        class="h-2 rounded-full bg-amber-500"
-                        style="width: {{ $totalGratisHours > 0 ? min(100, ($advanceDuty['hours'] / $totalGratisHours) * 100) : 0 }}%"
-                    ></div>
-                </div>
-            </div>
-
-            {{-- Beadle Credits --}}
-            <div class="mt-3">
-                <div class="flex items-center justify-between text-sm">
-                    <span class="font-medium text-zinc-900 dark:text-zinc-100">Beadle Credits</span>
-                    <span class="text-zinc-500 dark:text-zinc-400">{{ (int) $beadleCredits['hours'] }} hrs ({{ (int) $beadleCredits['verifiedHours'] }} verified)</span>
-                </div>
-                <div class="mt-1 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div
-                        class="h-2 rounded-full bg-indigo-500"
-                        style="width: {{ $totalGratisHours > 0 ? min(100, ($beadleCredits['hours'] / $totalGratisHours) * 100) : 0 }}%"
-                    ></div>
-                </div>
-            </div>
+            @else
+                <x-attendance-empty-state icon="clipboard-document-list" title="Your duty assignment has not been set for this term." />
+            @endif
         </flux:card>
     </div>
 
     {{-- Section C: Entries Table --}}
     <div class="mt-6">
-        <flux:card class="p-6">
-            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h3>
+        <section class="admin-card admin-table-panel">
+            <div class="admin-card-head">
+                <div>
+                    <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h2>
+                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Only records linked to your assigned duty count toward this term.</p>
+                </div>
+            </div>
 
-            <div class="mt-4 overflow-x-auto" data-responsive-table="cards">
-                <flux:table class="min-w-full text-sm">
+            <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll">
+                <flux:table class="min-w-[680px] text-sm">
                     <flux:table.columns>
                             <flux:table.column>Date</flux:table.column>
                             <flux:table.column>Hours</flux:table.column>
@@ -110,10 +105,12 @@
                                 <flux:table.cell class="text-zinc-600">{{ $entry->dutyTypeLabel() }}</flux:table.cell>
                                 <flux:table.cell class="text-zinc-600">{{ $entry->description }}</flux:table.cell>
                                 <flux:table.cell>
-                                    @if ($entry->verified_at)
+                                    @if ($assignment && (int) $entry->student_duty_assignment_id === (int) $assignment->id && $entry->verified_at)
                                         <flux:badge class="grc-tag" color="emerald" size="sm">Verified</flux:badge>
-                                    @else
+                                    @elseif ($assignment && (int) $entry->student_duty_assignment_id === (int) $assignment->id)
                                         <flux:badge class="grc-tag" color="amber" size="sm">Pending</flux:badge>
+                                    @else
+                                        <flux:badge class="grc-tag" color="zinc" size="sm">Historical · not counted</flux:badge>
                                     @endif
                                 </flux:table.cell>
                             </flux:table.row>
@@ -127,6 +124,6 @@
                     </flux:table.rows>
                 </flux:table>
             </div>
-        </flux:card>
+        </section>
     </div>
 </div>

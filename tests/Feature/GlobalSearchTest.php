@@ -39,15 +39,16 @@ test('sidebar places the search and toggle controls beside the logo', function (
         ->assertDontSee('attendance-sidebar-scroll-top', false);
 });
 
-test('global search returns only visible navigation modules', function (): void {
+test('global search returns technical and scholarship navigation modules for superadmins', function (): void {
     $superAdmin = createGlobalSearchSuperAdmin();
 
     Livewire::actingAs($superAdmin)
         ->test(GlobalSearch::class)
         ->call('toggle')
-        ->set('query', 'attendance')
-        ->assertSee('Attendance Logs')
-        ->assertSee('Fellowship Attendance');
+        ->set('query', 'fellowship')
+        ->assertSee('Fellowship')
+        ->set('query', 'roles')
+        ->assertSee('Roles');
 });
 
 test('global search does not expose modules outside the user navigation', function (): void {

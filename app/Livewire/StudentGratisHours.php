@@ -13,16 +13,17 @@ class StudentGratisHours extends StudentBaseComponent
     public function render(): View
     {
         $service = app(StudentComplianceService::class);
+        $requiredHours = $service->requiredGratisHours();
         $user = auth()->user();
         $termId = AcademicTerm::activeId();
 
         if ($termId === null) {
             $breakdown = [
+                'assignment' => null,
                 'totalHours' => 0.0,
                 'verifiedHours' => 0.0,
                 'regularDuty' => ['hours' => 0.0, 'verifiedHours' => 0.0],
                 'advanceDuty' => ['hours' => 0.0, 'verifiedHours' => 0.0],
-                'beadleCredits' => ['hours' => 0.0, 'verifiedHours' => 0.0],
                 'entries' => collect(),
             ];
             $status = 'not_started';
@@ -33,21 +34,21 @@ class StudentGratisHours extends StudentBaseComponent
 
             $status = match (true) {
                 $totalHours == 0.0 => 'not_started',
-                $verifiedHours >= StudentComplianceService::MIN_GRATIS_HOURS => 'complete',
-                $totalHours >= StudentComplianceService::MIN_GRATIS_HOURS => 'pending_verification',
+                $verifiedHours >= $requiredHours => 'complete',
+                $totalHours >= $requiredHours => 'pending_verification',
                 default => 'in_progress',
             };
         }
 
         return view('livewire.student-gratis-hours', [
             'gratisStatus' => $status,
+            'assignment' => $breakdown['assignment'],
             'totalGratisHours' => (int) $breakdown['totalHours'],
             'verifiedHours' => (int) $breakdown['verifiedHours'],
             'regularDuty' => $breakdown['regularDuty'],
             'advanceDuty' => $breakdown['advanceDuty'],
-            'beadleCredits' => $breakdown['beadleCredits'],
             'entries' => $breakdown['entries'],
-            'requiredHours' => StudentComplianceService::MIN_GRATIS_HOURS,
+            'requiredHours' => $requiredHours,
         ]);
     }
 }

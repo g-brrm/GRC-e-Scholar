@@ -3,6 +3,7 @@ x-data="{
         showUserModal: $wire.entangle('showUserModal'),
         showImportModal: $wire.entangle('showImportModal'),
         showDeleteUserModal: $wire.entangle('showDeleteUserModal'),
+        showResetUserPasswordModal: $wire.entangle('showResetUserPasswordModal'),
         showDeleteSelectedUsersModal: $wire.entangle('showDeleteSelectedUsersModal'),
         showImportProgressModal: $wire.entangle('showImportProgressModal'),
     }"
@@ -16,14 +17,6 @@ x-data="{
         <span class="text-zinc-900 dark:text-zinc-100">List</span>
     </div>
 
-    @if (session('generated_password'))
-        <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
-            <strong>Temporary password:</strong>
-            <code class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold dark:bg-emerald-950/60">{{ session('generated_password') }}</code>
-            <span class="ml-1">Share it securely. It will not be shown again.</span>
-        </div>
-    @endif
-
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $moduleTitle }}</h1>
         <div class="w-full sm:w-auto">
@@ -34,6 +27,7 @@ x-data="{
                         size="sm"
                         variant="danger"
                         icon="trash"
+                        x-on:click="showDeleteSelectedUsersModal = true"
                         wire:click="confirmDeleteSelectedUsers"
                     >
                         <span>Delete Selected ({{ count($selectedUserIds) }})</span>
@@ -190,6 +184,11 @@ x-data="{
                                             wire:click="openEditModal({{ $record->id }})"
                                             icon="pencil-square"
                                         >Edit</flux:menu.item>
+                                        <flux:menu.item
+                                            x-on:click="showResetUserPasswordModal = true"
+                                            wire:click="confirmResetUserPassword({{ $record->id }})"
+                                            icon="key"
+                                        >Reset Password</flux:menu.item>
                                         <flux:menu.item
                                             x-on:click="showDeleteUserModal = true"
                                             wire:click="confirmDeleteUser({{ $record->id }})"
@@ -668,6 +667,19 @@ x-data="{
             </div>
     </div>
 
+    <div x-show="showResetUserPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset {{ rtrim($moduleTitle, 's') }} Password</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showResetUserPasswordModal = false" wire:click="cancelResetUserPassword">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword">
+                        <span>Reset Password</span>
+                    </flux:button>
+                </div>
+            </div>
+    </div>
+
     <div x-show="showDeleteSelectedUsersModal" x-cloak class="grc-modal-backdrop z-[60]">
             <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
                 <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected {{ $moduleTitle }}</h3>
@@ -680,6 +692,8 @@ x-data="{
                 </div>
             </div>
     </div>
+
+    <x-temp-password-modal :password="$generatedPassword" />
 </div>
 
 

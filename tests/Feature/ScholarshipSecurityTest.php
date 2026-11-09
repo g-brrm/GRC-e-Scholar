@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ScholarshipApplicationPurpose;
 use App\Livewire\AdminDevotionNotebooks;
 use App\Livewire\AdminGradeSlips;
 use App\Livewire\RenewalRequests;
@@ -8,13 +9,20 @@ use App\Livewire\StudentDevotionNotebook;
 use App\Livewire\StudentGradeSlip;
 use App\Models\AcademicTerm;
 use App\Models\AuditLog;
+use App\Models\CaregroupAttendance;
 use App\Models\DevotionNotebook;
+use App\Models\FellowshipAttendance;
+use App\Models\FellowshipSchedule;
 use App\Models\GradeSlipSubmission;
+use App\Models\GratisHour;
+use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
+use App\Models\ScholarshipRuleSet;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
+use App\Services\StudentComplianceService;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -37,20 +45,156 @@ function scholarshipSecurityUser(string $role): User
 function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
 {
     $termId = AcademicTerm::activeId();
+    $rules = ScholarshipRuleSet::createPublished(
+        $termId,
+        ScholarshipApplicationPurpose::Renewal->value,
+        [
+            'gratis_required_hours' => 60,
+            'fellowship_required_count' => 4,
+            'caregroup_required_count' => 8,
+            'devotion_required_months' => 4,
+            'maximum_gwa' => 2.50,
+            'configuration' => ['approval_policy' => 'confirmed'],
+        ],
+        $student->id,
+    );
     $window = RenewalWindow::query()->create([
         'academic_term_id' => $termId,
         'opens_at' => now()->subDay(),
         'closes_at' => now()->addDay(),
         'is_active' => true,
     ]);
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $termId,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-SECURITY-001',
+    ]);
 
-    return RenewalRequest::query()->create([
+    GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $termId,
+        'student_duty_assignment_id' => $assignment->id,
+        'hours' => 60,
+        'verified_at' => now(),
+        'duty_type' => 'advance_duty',
+    ]);
+
+    foreach (range(1, 4) as $index) {
+        $schedule = FellowshipSchedule::query()->create([
+            'academic_term_id' => $termId,
+            'title' => 'Security Test Fellowship '.$index,
+            'scheduled_date' => now()->subDays($index)->toDateString(),
+        ]);
+
+        FellowshipAttendance::query()->create([
+            'user_id' => $student->id,
+            'fellowship_schedule_id' => $schedule->id,
+            'attended' => true,
+            'verified_at' => now(),
+        ]);
+    }
+
+    foreach (range(1, 8) as $index) {
+        CaregroupAttendance::query()->create([
+            'user_id' => $student->id,
+            'academic_term_id' => $termId,
+            'meeting_date' => now()->subDays($index + 10)->toDateString(),
+            'attended' => true,
+            'verified_at' => now(),
+        ]);
+    }
+
+    GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $termId,
+        'submission_date' => now()->toDateString(),
+        'file_path' => 'grade-slips/security-test.pdf',
+        'status' => 'verified',
+        'verified_at' => now(),
+        'gwa' => 2.25,
+    ]);
+
+    $request = RenewalRequest::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $termId,
         'renewal_window_id' => $window->id,
+        'scholarship_rule_set_id' => $rules->id,
         'status' => 'submitted',
+        'rule_snapshot' => $rules->snapshot(),
     ]);
+
+    RenewalDocument::query()->create([
+        'renewal_request_id' => $request->id,
+        'type' => 'old_cor',
+        'original_name' => 'old-cor.pdf',
+        'mime_type' => 'application/pdf',
+        'size_bytes' => 100,
+        'checksum' => 'security-test',
+        'provider' => 'filesystem',
+        'provider_key' => 'renewal-documents/security-test.pdf',
+        'status' => 'verified',
+        'submitted_by' => $student->id,
+    ]);
+
+    RenewalDocument::query()->create([
+        'renewal_request_id' => $request->id,
+        'type' => 'gradeslip',
+        'original_name' => 'gradeslip.pdf',
+        'mime_type' => 'application/pdf',
+        'size_bytes' => 100,
+        'checksum' => 'security-gradeslip',
+        'provider' => 'filesystem',
+        'provider_key' => 'renewal-documents/security-gradeslip.pdf',
+        'status' => 'verified',
+        'submitted_by' => $student->id,
+    ]);
+
+    $request->forceFill([
+        'compliance_snapshot' => app(StudentComplianceService::class)->evaluationSnapshot(
+            $student,
+            $termId,
+            ScholarshipApplicationPurpose::Renewal->value,
+            $rules,
+        ),
+    ])->save();
+
+    return $request->fresh();
 }
+
+test('legacy grade slips do not satisfy the Renewal gradeslip evidence requirement', function (): void {
+    $student = scholarshipSecurityUser('student');
+    $termId = AcademicTerm::activeId();
+
+    GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $termId,
+        'submission_date' => now()->toDateString(),
+        'file_path' => 'grade-slips/legacy-only.pdf',
+        'status' => 'verified',
+        'verified_at' => now(),
+        'gwa' => 2.25,
+    ]);
+
+    expect(collect(app(StudentComplianceService::class)->renewalChecklist($student, $termId))
+        ->firstWhere('key', 'grade_slip')['isComplete'])->toBeFalse();
+});
+
+test('Pastors and Cell Leaders cannot view confidential Renewal documents by review permissions alone', function (): void {
+    $student = scholarshipSecurityUser('student');
+    $request = scholarshipSecurityRenewalRequest($student);
+    $document = $request->renewalDocuments()->where('type', 'old_cor')->firstOrFail();
+    $url = route('scholarship.documents.file', [
+        'type' => 'renewal-document',
+        'document' => $document->id,
+    ]);
+
+    foreach (['pastor', 'cell_group_leader'] as $role) {
+        $reviewer = scholarshipSecurityUser($role);
+
+        $this->actingAs($reviewer)->get($url)->assertForbidden();
+    }
+});
 
 test('a finalized renewal request cannot be overwritten by another scholarship staff member', function (): void {
     $head = scholarshipSecurityUser('scholarship_head');
@@ -213,10 +357,10 @@ test('legacy document review actions are audited and finalized notebooks stay lo
             ->where('target_id', $notebook->id)
             ->exists())->toBeTrue();
 
-    expect(fn () => Livewire::actingAs($head)
+    Livewire::actingAs($head)
         ->test(AdminDevotionNotebooks::class)
-        ->call('approveMonth', $notebook->id))
-        ->toThrow(ModelNotFoundException::class);
+        ->call('approveMonth', $notebook->id)
+        ->assertStatus(404);
 });
 
 test('students cannot reopen approved scholarship documents through Livewire actions', function (): void {

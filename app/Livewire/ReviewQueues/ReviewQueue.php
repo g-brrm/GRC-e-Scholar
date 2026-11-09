@@ -3,12 +3,22 @@
 namespace App\Livewire\ReviewQueues;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
+use App\Models\GratisHour;
 use App\Models\RenewalRequest;
+use App\Models\StudentDutyAssignment;
+use App\Models\UpdatingApplication;
+use App\Notifications\StudentPortalNotification;
+use App\Services\ScholarshipApplicationReadinessService;
+use App\Services\ScholarshipReviewService;
 use App\Services\SecurityAuditService;
+use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -17,11 +27,15 @@ use Livewire\WithPagination;
 
 abstract class ReviewQueue extends Component
 {
-    use EnsuresSuperAdminAccess, WithPagination;
+    private const BULK_APPROVAL_CHUNK_SIZE = 25;
+
+    use EnsuresSuperAdminAccess, HandlesFilterDropdowns, WithPagination;
 
     public string $search = '';
 
     public string $statusFilter = 'all';
+
+    public string $readinessFilter = 'all';
 
     public string $termFilter = 'current';
 
@@ -29,9 +43,37 @@ abstract class ReviewQueue extends Component
 
     public bool $showReviewModal = false;
 
+    public bool $showBulkApprovalModal = false;
+
+    public bool $selectPage = false;
+
+    /** @var array<int, int|string> */
+    public array $selectedItemIds = [];
+
+    /** @var array{requested?: int, processed?: int, pending?: int, approved?: array<int, array<string, mixed>>, skipped?: array<int, array<string, mixed>>} */
+    public array $bulkResult = [];
+
+    public bool $bulkApprovalInProgress = false;
+
+    /** @var array<int, int> */
+    public array $bulkPendingIds = [];
+
+    public string $bulkSelectionMode = 'manual';
+
+    public ?int $bulkSelectionCursor = null;
+
+    public int $bulkSelectionTotal = 0;
+
     public ?int $reviewingItemId = null;
 
     public mixed $reviewingItem = null;
+
+    /**
+     * Read-only context for the selected Updating or Renewal application.
+     *
+     * @var array<string, mixed>
+     */
+    public array $reviewEvidence = [];
 
     public string $action = '';
 
@@ -49,35 +91,412 @@ abstract class ReviewQueue extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
+        $this->clearBulkSelection();
     }
 
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
+        $this->clearBulkSelection();
+    }
+
+    public function updatedReadinessFilter(): void
+    {
+        $this->resetPage();
+        $this->clearBulkSelection();
+    }
+
+    public function updatedTermFilter(): void
+    {
+        $this->resetPage();
+        $this->clearBulkSelection();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        $this->bulkSelectionMode = 'manual';
+        $this->bulkSelectionCursor = null;
+        $this->bulkSelectionTotal = 0;
+
+        if (! $selected || ! $this->canBulkApprove()) {
+            $this->selectedItemIds = [];
+
+            return;
+        }
+
+        $this->selectedItemIds = $this->readyIdsForCurrentPage();
+    }
+
+    public function updatedSelectedItemIds(): void
+    {
+        if ($this->bulkSelectionMode !== 'filtered') {
+            return;
+        }
+
+        $this->bulkSelectionMode = 'manual';
+        $this->bulkSelectionCursor = null;
+        $this->bulkSelectionTotal = 0;
+    }
+
+    public function selectAllFiltered(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if (! $this->canBulkApprove()) {
+            throw ValidationException::withMessages([
+                'bulk' => 'Bulk approval is not available for this workflow or role.',
+            ]);
+        }
+
+        if ($this->readinessFilter !== 'all' && $this->readinessFilter !== 'ready') {
+            throw ValidationException::withMessages([
+                'bulk' => 'Choose All readiness or Ready before selecting applications for approval.',
+            ]);
+        }
+
+        $total = $this->filteredPendingQuery($this->resolveTermId())->count();
+
+        if ($total === 0) {
+            $this->selectedItemIds = [];
+            $this->bulkSelectionMode = 'manual';
+            $this->bulkSelectionCursor = null;
+            $this->bulkSelectionTotal = 0;
+            $this->addError('bulk', 'No pending applications match the current filters.');
+
+            return;
+        }
+
+        $this->selectedItemIds = [];
+        $this->bulkPendingIds = [];
+        $this->bulkResult = [];
+        $this->bulkSelectionMode = 'filtered';
+        $this->bulkSelectionCursor = null;
+        $this->bulkSelectionTotal = $total;
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
+    }
+
+    public function prepareBulkApproval(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if (! $this->canBulkApprove()) {
+            throw ValidationException::withMessages([
+                'bulk' => 'Bulk approval is not available for this workflow or role.',
+            ]);
+        }
+
+        if ($this->selectedItemIds === [] && $this->bulkSelectionMode !== 'filtered') {
+            $this->addError('bulk', 'Select at least one ready application.');
+
+            return;
+        }
+
+        $this->bulkApprovalInProgress = false;
+        $this->bulkPendingIds = [];
+        $this->bulkResult = [];
+        $this->resetValidation('bulk');
+        $this->showBulkApprovalModal = true;
+    }
+
+    public function cancelBulkApproval(): void
+    {
+        $this->showBulkApprovalModal = false;
+        $this->resetValidation('bulk');
+    }
+
+    public function clearBulkSelection(): void
+    {
+        $this->selectPage = false;
+        $this->selectedItemIds = [];
+        $this->bulkPendingIds = [];
+        $this->bulkApprovalInProgress = false;
+        $this->bulkSelectionMode = 'manual';
+        $this->bulkSelectionCursor = null;
+        $this->bulkSelectionTotal = 0;
+    }
+
+    public function bulkApprove(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if (! $this->canBulkApprove()) {
+            throw ValidationException::withMessages([
+                'bulk' => 'Bulk approval is not available for this workflow or role.',
+            ]);
+        }
+
+        if ($this->bulkSelectionMode === 'filtered') {
+            $this->bulkApproveFiltered();
+
+            return;
+        }
+
+        if (! $this->bulkApprovalInProgress) {
+            $this->validate([
+                'selectedItemIds' => ['array'],
+                'selectedItemIds.*' => ['integer', 'min:1'],
+            ]);
+
+            $selectedIds = collect($this->selectedItemIds)
+                ->map(fn (int|string $id): int => (int) $id)
+                ->unique()
+                ->values();
+
+            if ($selectedIds->isEmpty()) {
+                $this->addError('bulk', 'Select at least one ready application.');
+
+                return;
+            }
+
+            $this->bulkPendingIds = $selectedIds->all();
+            $this->bulkResult = [
+                'requested' => $selectedIds->count(),
+                'processed' => 0,
+                'pending' => $selectedIds->count(),
+                'approved' => [],
+                'skipped' => [],
+            ];
+            $this->bulkApprovalInProgress = true;
+        }
+
+        $selectedIds = collect($this->bulkPendingIds);
+        $chunkIds = $selectedIds->take(self::BULK_APPROVAL_CHUNK_SIZE)->values();
+        $this->bulkPendingIds = $selectedIds->slice($chunkIds->count())->values()->all();
+        [$scopedItems, $readinessById] = $this->scopedReadinessForIds($chunkIds);
+        $readyIds = [];
+        $skipped = [];
+
+        foreach ($chunkIds as $id) {
+            $item = $scopedItems->firstWhere('id', $id);
+
+            if ($item === null) {
+                $reason = 'The selected record is outside the current filtered result set.';
+                $skipped[] = ['id' => $id, 'student' => "Record #{$id}", 'reason' => $reason];
+                $this->recordBulkSkipAudit(null, $id, $reason);
+
+                continue;
+            }
+
+            $readiness = $readinessById[$id] ?? [];
+
+            if (($readiness['state'] ?? null) !== 'ready') {
+                $reason = (string) ($readiness['blocking_reasons'][0] ?? 'The application is not ready for approval.');
+                $skipped[] = [
+                    'id' => $id,
+                    'student' => $item->user?->name ?? "Record #{$id}",
+                    'reason' => $reason,
+                ];
+                $this->recordBulkSkipAudit($item, $id, $reason);
+
+                continue;
+            }
+
+            $readyIds[] = $id;
+        }
+
+        if ($readyIds !== []) {
+            $service = app(ScholarshipReviewService::class);
+            $result = $this->bulkApprovalType() === 'renewal'
+                ? $service->bulkApproveRenewal($readyIds, auth()->user())
+                : $service->bulkApproveUpdating($readyIds, auth()->user());
+            $approved = $result['approved'];
+            $skipped = [...$skipped, ...$result['skipped']];
+        } else {
+            $approved = [];
+        }
+
+        $this->bulkResult['approved'] = [
+            ...($this->bulkResult['approved'] ?? []),
+            ...$approved,
+        ];
+        $this->bulkResult['skipped'] = [
+            ...($this->bulkResult['skipped'] ?? []),
+            ...$skipped,
+        ];
+        $this->bulkResult['processed'] = (int) ($this->bulkResult['requested'] ?? 0)
+            - count($this->bulkPendingIds);
+        $this->bulkResult['pending'] = count($this->bulkPendingIds);
+        $this->showBulkApprovalModal = false;
+
+        if ($this->bulkPendingIds !== []) {
+            $this->dispatch(
+                'toast',
+                message: $this->bulkResult['processed'].' of '.$this->bulkResult['requested'].' processed. Continue when ready.',
+                type: 'success',
+            );
+
+            return;
+        }
+
+        $approvedCount = count($this->bulkResult['approved'] ?? []);
+        $skippedCount = count($this->bulkResult['skipped'] ?? []);
+        $this->bulkApprovalInProgress = false;
+        $this->clearBulkSelection();
+        $this->dispatch(
+            'toast',
+            message: $approvedCount.' approved, '.$skippedCount.' skipped.',
+            type: $skippedCount > 0 ? 'warning' : 'success',
+        );
+    }
+
+    private function bulkApproveFiltered(): void
+    {
+        $modelClass = $this->modelClass();
+        $table = (new $modelClass)->getTable();
+
+        if (! $this->bulkApprovalInProgress) {
+            $this->bulkPendingIds = [];
+            $this->bulkResult = [
+                'requested' => $this->bulkSelectionTotal,
+                'processed' => 0,
+                'pending' => $this->bulkSelectionTotal,
+                'approved' => [],
+                'skipped' => [],
+            ];
+            $this->bulkApprovalInProgress = true;
+        }
+
+        $items = $this->filteredPendingQuery($this->resolveTermId())
+            ->when(
+                $this->bulkSelectionCursor !== null,
+                fn (Builder $query): Builder => $query->where(
+                    $table.'.id',
+                    '>',
+                    $this->bulkSelectionCursor,
+                ),
+            )
+            ->with($this->queryWith())
+            ->reorder($table.'.id')
+            ->limit(self::BULK_APPROVAL_CHUNK_SIZE)
+            ->get();
+
+        if ($items->isEmpty()) {
+            $this->finishFilteredBulkApproval();
+
+            return;
+        }
+
+        $this->bulkSelectionCursor = (int) $items->last()->getKey();
+        $readinessService = app(ScholarshipApplicationReadinessService::class);
+        $readyIds = $items
+            ->filter(fn (Model $item): bool => $readinessService->evaluate($item)['state'] === 'ready')
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+
+        if ($readyIds !== []) {
+            $service = app(ScholarshipReviewService::class);
+            $result = $this->bulkApprovalType() === 'renewal'
+                ? $service->bulkApproveRenewal($readyIds, auth()->user())
+                : $service->bulkApproveUpdating($readyIds, auth()->user());
+
+            $this->bulkResult['approved'] = [
+                ...($this->bulkResult['approved'] ?? []),
+                ...$result['approved'],
+            ];
+            $this->bulkResult['skipped'] = [
+                ...($this->bulkResult['skipped'] ?? []),
+                ...$result['skipped'],
+            ];
+        }
+
+        $this->bulkResult['processed'] = (int) ($this->bulkResult['processed'] ?? 0) + $items->count();
+        $remaining = $this->filteredPendingQuery($this->resolveTermId())
+            ->where(
+                $table.'.id',
+                '>',
+                $this->bulkSelectionCursor,
+            )
+            ->count();
+        $this->bulkResult['pending'] = $remaining;
+
+        if ($remaining > 0) {
+            $this->showBulkApprovalModal = false;
+            $this->dispatch(
+                'toast',
+                message: $this->bulkResult['processed'].' of '.$this->bulkResult['requested'].' filtered records scanned. Continue when ready.',
+                type: 'success',
+            );
+
+            return;
+        }
+
+        $this->finishFilteredBulkApproval();
+    }
+
+    private function finishFilteredBulkApproval(): void
+    {
+        $approvedCount = count($this->bulkResult['approved'] ?? []);
+        $skippedCount = count($this->bulkResult['skipped'] ?? []);
+        $this->bulkApprovalInProgress = false;
+        $this->showBulkApprovalModal = false;
+        $this->clearBulkSelection();
+
+        if ($approvedCount === 0 && $skippedCount === 0) {
+            $this->addError('bulk', 'No ready applications match the current filters.');
+
+            return;
+        }
+
+        $this->dispatch(
+            'toast',
+            message: $approvedCount.' approved, '.$skippedCount.' skipped.',
+            type: $skippedCount > 0 ? 'warning' : 'success',
+        );
     }
 
     public function render(): View
     {
+        $this->ensureAnyPermissionAccess($this->accessPermissions());
+
         $termId = $this->resolveTermId();
-        $query = $this->queryPendingItems($termId);
-        $query->with($this->queryWith());
+        $query = $this->filteredPendingQuery($termId);
+        $readinessService = $this->supportsReadiness()
+            ? app(ScholarshipApplicationReadinessService::class)
+            : null;
 
-        if ($this->search) {
-            $query->whereHas('user', function (Builder $q) {
-                $q->where('name', 'like', "%{$this->search}%")
-                    ->orWhere('user_code', 'like', "%{$this->search}%");
-            });
+        if (! $this->supportsReadiness() || $this->readinessFilter === 'all') {
+            $items = $query->orderByDesc('created_at')->paginate($this->perPage);
+            $readinessById = $readinessService === null
+                ? []
+                : $items->getCollection()
+                    ->mapWithKeys(fn (Model $item): array => [
+                        (int) $item->getKey() => $readinessService->evaluate($item),
+                    ])
+                    ->all();
+        } else {
+            $allItems = $query->orderByDesc('created_at')->get();
+            $readinessById = $allItems
+                ->mapWithKeys(fn (Model $item): array => [
+                    (int) $item->getKey() => $readinessService->evaluate($item),
+                ])
+                ->all();
+            $filteredItems = $allItems->filter(
+                fn (Model $item): bool => ($readinessById[$item->getKey()]['state'] ?? null) === $this->readinessFilter,
+            );
+            $items = new LengthAwarePaginator(
+                $filteredItems->forPage($this->getPage(), $this->perPage)->values(),
+                $filteredItems->count(),
+                $this->perPage,
+                $this->getPage(),
+                ['path' => request()->url()],
+            );
         }
-
-        if ($this->hasStatusFilter() && $this->statusFilter !== 'all') {
-            $query->where($this->statusField(), $this->statusFilter);
-        }
-
-        $items = $query->orderByDesc('created_at')->paginate($this->perPage);
 
         return view($this->queueView(), [
             'items' => $items,
             'currentTerm' => AcademicTerm::find($termId),
+            'maximumGwa' => app(StudentComplianceService::class)->maximumGwa(),
+            'readinessById' => $readinessById,
+            'readinessOptions' => [
+                'all' => 'All readiness',
+                'ready' => 'Ready',
+                'needs_attention' => 'Needs attention',
+                'awaiting_verification' => 'Awaiting verification',
+                'incomplete' => 'Incomplete',
+            ],
         ]);
     }
 
@@ -89,6 +508,11 @@ abstract class ReviewQueue extends Component
             ->with($this->reviewWith())
             ->findOrFail($id);
         $this->reviewingItemId = $id;
+        $this->reviewEvidence = $this->buildReviewEvidence($this->reviewingItem);
+        if ($this->supportsReadiness()) {
+            $this->reviewEvidence['readiness'] = app(ScholarshipApplicationReadinessService::class)
+                ->evaluate($this->reviewingItem);
+        }
         $this->showReviewModal = true;
     }
 
@@ -98,6 +522,7 @@ abstract class ReviewQueue extends Component
             'showReviewModal',
             'reviewingItemId',
             'reviewingItem',
+            'reviewEvidence',
             'action',
             'rejectionReason',
             'voucher',
@@ -115,7 +540,25 @@ abstract class ReviewQueue extends Component
             $this->validate($extraRules);
         }
 
+        if ($item instanceof RenewalRequest) {
+            $item->loadMissing(['user', 'scholarshipRuleSet']);
+
+            if (! app(StudentComplianceService::class)->renewalRequirementsComplete(
+                $item->user,
+                $item->academic_term_id,
+                $item->scholarshipRuleSet,
+            )) {
+                throw ValidationException::withMessages([
+                    'reviewingItemId' => 'Renewal requirements are no longer complete.',
+                ]);
+            }
+        }
+
         DB::transaction(function () use ($item): void {
+            if ($item instanceof GratisHour) {
+                $this->ensureGratisHourMatchesAssignment($item);
+            }
+
             $this->updatePendingItem($item, $this->approveUpdateData($item));
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
@@ -157,6 +600,17 @@ abstract class ReviewQueue extends Component
                 ['reason' => $this->rejectionReason],
             );
         });
+
+        if ($item instanceof RenewalRequest) {
+            $item->loadMissing('user');
+            $item->user?->notify(new StudentPortalNotification(
+                title: 'Renewal request update',
+                message: 'Your renewal request was not approved. Review the reason and contact the Scholarship Office if you need help: '.$this->rejectionReason,
+                url: route('student.renewal'),
+                icon: 'document-text',
+            ));
+        }
+
         $this->dispatch('toast', message: $this->rejectToastMessage(), type: 'warning');
         $this->closeReview();
     }
@@ -200,6 +654,23 @@ abstract class ReviewQueue extends Component
         }
     }
 
+    private function ensureGratisHourMatchesAssignment(GratisHour $entry): void
+    {
+        $assignment = StudentDutyAssignment::query()
+            ->where('student_id', $entry->user_id)
+            ->where('academic_term_id', $entry->academic_term_id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($assignment === null
+            || (int) $entry->student_duty_assignment_id !== (int) $assignment->id
+            || $entry->duty_type !== $assignment->hourEntryType()) {
+            throw ValidationException::withMessages([
+                'reviewingItemId' => 'This record does not match the student’s assigned duty track and cannot be approved.',
+            ]);
+        }
+    }
+
     protected function resolveTermId(): ?int
     {
         if ($this->termFilter === 'current') {
@@ -224,6 +695,31 @@ abstract class ReviewQueue extends Component
 
     abstract protected function approveUpdateData($item): array;
 
+    protected function supportsReadiness(): bool
+    {
+        return false;
+    }
+
+    protected function bulkApprovalType(): ?string
+    {
+        return null;
+    }
+
+    public function canBulkApprove(): bool
+    {
+        if (! $this->supportsReadiness() || $this->bulkApprovalType() === null) {
+            return false;
+        }
+
+        if (! $this->canAccessAnyPermission($this->approvePermissions())) {
+            return false;
+        }
+
+        return $this->bulkApprovalType() !== 'renewal'
+            || auth()->user()?->isScholarshipHead() === true
+            || auth()->user()?->hasRole('superadmin') === true;
+    }
+
     // ---- Default hooks ----
 
     protected function queueDescription(): string
@@ -236,6 +732,116 @@ abstract class ReviewQueue extends Component
         return 'livewire.review-queues.'.Str::kebab(class_basename(static::class));
     }
 
+    /**
+     * @return array<int, string>
+     */
+    protected function filterDropdownProperties(): array
+    {
+        return ['statusFilter', 'readinessFilter', 'termFilter'];
+    }
+
+    protected function filteredPendingQuery(?int $termId): Builder
+    {
+        $query = $this->queryPendingItems($termId);
+        $query->with($this->queryWith());
+
+        if ($this->search) {
+            $query->whereHas('user', function (Builder $q): void {
+                $q->where('name', 'like', "%{$this->search}%")
+                    ->orWhere('user_code', 'like', "%{$this->search}%");
+            });
+        }
+
+        if ($this->hasStatusFilter() && $this->statusFilter !== 'all') {
+            $query->where($this->statusField(), $this->statusFilter);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @return array{0: Collection<int, Model>, 1: array<int, array<string, mixed>>}
+     */
+    private function scopedReadiness(): array
+    {
+        $items = $this->filteredPendingQuery($this->resolveTermId())
+            ->orderByDesc('created_at')
+            ->get();
+        $readinessById = $items
+            ->mapWithKeys(fn (Model $item): array => [
+                (int) $item->getKey() => app(ScholarshipApplicationReadinessService::class)->evaluate($item),
+            ])
+            ->all();
+
+        if ($this->readinessFilter !== 'all') {
+            $items = $items->filter(
+                fn (Model $item): bool => ($readinessById[$item->getKey()]['state'] ?? null) === $this->readinessFilter,
+            )->values();
+        }
+
+        return [$items, $readinessById];
+    }
+
+    /**
+     * Evaluate only the current approval chunk. Final approval is revalidated
+     * again by ScholarshipReviewService inside its record lock.
+     *
+     * @param  Collection<int, int>  $ids
+     * @return array{0: Collection<int, Model>, 1: array<int, array<string, mixed>>}
+     */
+    private function scopedReadinessForIds(Collection $ids): array
+    {
+        $items = $this->filteredPendingQuery($this->resolveTermId())
+            ->whereKey($ids->all())
+            ->with($this->queryWith())
+            ->get();
+        $readinessService = app(ScholarshipApplicationReadinessService::class);
+        $readinessById = $items
+            ->mapWithKeys(fn (Model $item): array => [
+                (int) $item->getKey() => $readinessService->evaluate($item),
+            ])
+            ->all();
+
+        if ($this->readinessFilter !== 'all') {
+            $items = $items->filter(
+                fn (Model $item): bool => ($readinessById[$item->getKey()]['state'] ?? null) === $this->readinessFilter,
+            )->values();
+        }
+
+        return [$items, $readinessById];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function readyIdsForCurrentPage(): array
+    {
+        [$items, $readinessById] = $this->scopedReadiness();
+
+        return $items
+            ->forPage($this->getPage(), $this->perPage)
+            ->filter(fn (Model $item): bool => ($readinessById[$item->getKey()]['state'] ?? null) === 'ready')
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    private function recordBulkSkipAudit(?Model $item, int $id, string $reason): void
+    {
+        app(SecurityAuditService::class)->recordRequired(
+            'scholarship',
+            'scholarship_bulk_approval_skipped',
+            auth()->user(),
+            $item,
+            [
+                'workflow' => $this->bulkApprovalType(),
+                'requested_id' => $id,
+                'reason' => $reason,
+            ],
+        );
+    }
+
     protected function queryWith(): array
     {
         return ['user:id,name,user_code'];
@@ -244,6 +850,158 @@ abstract class ReviewQueue extends Component
     protected function reviewWith(): array
     {
         return $this->queryWith();
+    }
+
+    /**
+     * Build read-only review context without changing the submitted snapshot.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildReviewEvidence(Model $item): array
+    {
+        if (! $item instanceof UpdatingApplication && ! $item instanceof RenewalRequest) {
+            return [];
+        }
+
+        $user = $item->user;
+        $rules = $item->scholarshipRuleSet;
+        $snapshot = $item instanceof RenewalRequest
+            ? $item->compliance_snapshot
+            : $item->evaluation_snapshot;
+
+        if ($user === null || $rules === null) {
+            return [
+                'application' => [
+                    'snapshot_status' => 'Snapshot unavailable',
+                ],
+                'current_requirements' => [],
+                'documents' => [],
+            ];
+        }
+
+        $service = app(StudentComplianceService::class);
+        $termId = (int) $item->academic_term_id;
+        $fellowship = $service->deriveFellowshipStatus($user, $termId, $rules);
+        $caregroup = $service->deriveCaregroupStatus($user, $termId, $rules);
+        $devotion = $service->devotionMonthlyStatus($user, $termId, $rules);
+        $gratis = $service->deriveGratisStatus($user, $termId, $rules);
+        $devotionStatus = $service->devotionNotebookStatusWithDescription($user, $termId, $rules);
+        $documents = $item instanceof RenewalRequest
+            ? $item->renewalDocuments
+                ->map(fn (Model $document): array => [
+                    'id' => $document->getKey(),
+                    'type' => $document->type,
+                    'label' => $document->type === 'old_cor' ? 'Old COR' : 'Gradeslip',
+                    'status' => $document->status,
+                    'original_name' => $document->original_name,
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        $currentRequirements = [
+            'gratis_hours' => [
+                'label' => 'Gratis hours',
+                'completed' => $service->totalGratisHours($user, $termId),
+                'required' => $service->requiredGratisHours($rules),
+                'unit' => 'hours',
+                'status' => $gratis['status'],
+                'is_complete' => $gratis['status'] === 'complete',
+            ],
+            'fellowship' => [
+                'label' => 'Fellowship attendance',
+                'completed' => $fellowship['attended'],
+                'required' => $service->requiredFellowshipCount($rules),
+                'unit' => 'attendances',
+                'status' => $fellowship['status'],
+                'is_complete' => $fellowship['status'] === 'complete',
+            ],
+            'caregroup' => [
+                'label' => 'Caregroup attendance',
+                'completed' => $caregroup['attended'],
+                'required' => $service->requiredCaregroupCount($rules),
+                'unit' => 'attendances',
+                'status' => $caregroup['status'],
+                'is_complete' => $caregroup['status'] === 'complete',
+            ],
+            'devotion' => [
+                'label' => 'Devotion verification',
+                'completed' => collect($devotion)->where('status', 'approved')->count(),
+                'required' => $service->devotionRequiredMonths($rules),
+                'unit' => 'months',
+                'status' => $devotionStatus['status'],
+                'is_complete' => $devotionStatus['status'] === 'complete',
+            ],
+        ];
+
+        if ($item instanceof RenewalRequest) {
+            $renewalGradeslipStatus = $item->renewalDocuments
+                ->firstWhere('type', 'gradeslip')?->status;
+            $academicStatus = match ($renewalGradeslipStatus) {
+                'verified' => 'complete',
+                'pending' => 'pending_verification',
+                'rejected' => 'rejected',
+                default => 'not_started',
+            };
+
+            $currentRequirements['academic'] = [
+                'label' => 'Renewal gradeslip evidence',
+                'completed' => $academicStatus === 'complete' ? 1 : 0,
+                'required' => 1,
+                'unit' => 'verified document',
+                'status' => $academicStatus,
+                'is_complete' => $academicStatus === 'complete',
+            ];
+        }
+
+        $snapshotIntegrity = ! is_array($snapshot) || $snapshot === []
+            ? 'missing'
+            : (! filled(data_get($snapshot, 'evaluated_at'))
+                || ! is_array(data_get($snapshot, 'requirements'))
+                || ! array_key_exists('requirements_complete', $snapshot)
+                ? 'malformed'
+                : 'valid');
+        $snapshotRequirements = $snapshotIntegrity === 'valid'
+            ? data_get($snapshot, 'requirements', [])
+            : [];
+        $snapshotComplete = $snapshotIntegrity === 'valid'
+            && (bool) data_get($snapshot, 'requirements_complete', false);
+        $policyPending = $snapshotIntegrity === 'valid'
+            && (bool) data_get($snapshot, 'policy_pending', true);
+        $snapshotStatus = match ($snapshotIntegrity) {
+            'missing' => 'Submitted snapshot unavailable',
+            'malformed' => 'Submitted snapshot incomplete',
+            default => $policyPending
+                ? 'Policy pending at submission'
+                : ($snapshotComplete ? 'Eligible at submission' : 'Incomplete at submission'),
+        };
+
+        return [
+            'application' => [
+                'student_name' => $user->name,
+                'user_code' => $user->user_code,
+                'department' => $user->department?->name,
+                'term' => $item->academicTerm?->label,
+                'purpose' => str($item instanceof RenewalRequest ? 'Renewal' : ($item->scholarshipCycle?->purpose ?? 'Updating'))
+                    ->replace('_', ' ')
+                    ->title()
+                    ->toString(),
+                'status' => $item->status,
+                'submitted_at' => $item->submitted_at?->format('M d, Y h:i A'),
+                'rule_version' => data_get($item->rule_snapshot, 'version', $rules->version),
+                'evaluated_at' => data_get($snapshot, 'evaluated_at'),
+                'snapshot_integrity' => $snapshotIntegrity,
+                'snapshot_status' => $snapshotStatus,
+            ],
+            'snapshot' => [
+                'integrity_status' => $snapshotIntegrity,
+                'requirements_complete' => $snapshotComplete,
+                'policy_pending' => $policyPending,
+                'requirements' => $snapshotRequirements,
+            ],
+            'current_requirements' => $currentRequirements,
+            'documents' => $documents,
+        ];
     }
 
     protected function approvePermissions(): array
