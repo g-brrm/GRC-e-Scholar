@@ -159,6 +159,7 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.manage');
 
         $entry = GratisHour::query()->findOrFail($id);
+        $this->ensureMutableEntry($entry);
 
         $this->editingEntryId = $entry->id;
         $this->userId = (string) $entry->user_id;
@@ -200,6 +201,10 @@ class AdminGratisHours extends Component
             ? GratisHour::query()->findOrFail($this->editingEntryId)
             : new GratisHour;
 
+        if ($entry->exists) {
+            $this->ensureMutableEntry($entry);
+        }
+
         if ($this->editingEntryId !== null && (int) $entry->user_id !== (int) $validated['userId']) {
             throw ValidationException::withMessages([
                 'userId' => 'A saved duty record cannot be reassigned to another student. Create a new record instead.',
@@ -217,6 +222,12 @@ class AdminGratisHours extends Component
         if ($this->editingEntryId === null && $assignment === null) {
             throw ValidationException::withMessages([
                 'userId' => 'Assign a duty track to this student before recording Gratis hours.',
+            ]);
+        }
+
+        if ($assignment?->duty_type === 'beadle') {
+            throw ValidationException::withMessages([
+                'entry' => 'Historical duty records are read-only.',
             ]);
         }
 
@@ -258,11 +269,10 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.verify');
 
         $entry = GratisHour::query()->findOrFail($id);
+        $this->ensureMutableEntry($entry);
 
         if ($entry->duty_type === 'advance_duty') {
             $this->ensurePermissionAccess('duty.advance.approve');
-        } elseif ($entry->duty_type === 'beadle_credit') {
-            $this->ensurePermissionAccess('beadle.credits.approve');
         }
 
         $this->ensureEntryMatchesCurrentAssignment($entry);
@@ -280,6 +290,7 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.verify');
 
         $entry = GratisHour::query()->findOrFail($id);
+        $this->ensureMutableEntry($entry);
 
         $entry->update([
             'verified_by' => null,
@@ -294,6 +305,7 @@ class AdminGratisHours extends Component
         $this->ensurePermissionAccess('gratis.hours.manage');
 
         $this->pendingDeleteEntryId = $id;
+        $this->ensureMutableEntry(GratisHour::query()->findOrFail($id));
         $this->showOnlyModal('showDeleteModal');
     }
 
@@ -303,6 +315,7 @@ class AdminGratisHours extends Component
 
         if ($this->pendingDeleteEntryId !== null) {
             $entry = GratisHour::query()->findOrFail($this->pendingDeleteEntryId);
+            $this->ensureMutableEntry($entry);
             $entry->delete();
             $this->dispatch('toast', message: 'Entry deleted successfully.', type: 'success');
         }
@@ -387,6 +400,15 @@ class AdminGratisHours extends Component
             || $entry->duty_type !== $assignment->hourEntryType()) {
             throw ValidationException::withMessages([
                 'entry' => 'This record does not match the student’s assigned duty track and cannot be verified.',
+            ]);
+        }
+    }
+
+    private function ensureMutableEntry(GratisHour $entry): void
+    {
+        if ($entry->duty_type === 'beadle_credit') {
+            throw ValidationException::withMessages([
+                'entry' => 'Historical duty records are read-only.',
             ]);
         }
     }

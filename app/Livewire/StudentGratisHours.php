@@ -24,7 +24,6 @@ class StudentGratisHours extends StudentBaseComponent
                 'verifiedHours' => 0.0,
                 'regularDuty' => ['hours' => 0.0, 'verifiedHours' => 0.0],
                 'advanceDuty' => ['hours' => 0.0, 'verifiedHours' => 0.0],
-                'beadleCredits' => ['hours' => 0.0, 'verifiedHours' => 0.0],
                 'entries' => collect(),
             ];
             $status = 'not_started';
@@ -48,7 +47,6 @@ class StudentGratisHours extends StudentBaseComponent
             'verifiedHours' => (int) $breakdown['verifiedHours'],
             'regularDuty' => $breakdown['regularDuty'],
             'advanceDuty' => $breakdown['advanceDuty'],
-            'beadleCredits' => $breakdown['beadleCredits'],
             'entries' => $breakdown['entries'],
             'requiredHours' => $requiredHours,
         ]);

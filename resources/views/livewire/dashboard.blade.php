@@ -47,8 +47,8 @@
 <div class="dash" data-dashboard-shell="admin" wire:poll.visible.60s="refreshDashboardData">
     <header class="dash-header">
         <div>
-            <flux:heading level="1" size="xl" class="dash-title">Attendance Overview</flux:heading>
-            <flux:subheading class="dash-subtitle">A live view of users, attendance activity, and the selected academic term.</flux:subheading>
+            <flux:heading level="1" size="xl" class="dash-title">Admin Operations</flux:heading>
+            <flux:subheading class="dash-subtitle">Attendance Overview and the daily tools for scholars, attendance, and fellowship structure.</flux:subheading>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2">
@@ -103,6 +103,92 @@
             </flux:card>
         @endforeach
     </div>
+
+    @canany(['scholarship.scholars.view', 'attendance_terminal.manage', 'attendance.terminal.use', 'fellowship.structure.manage', 'attendance_logs.manage', 'academic_terms.manage'])
+        <section class="dash-card !p-0" data-admin-operations aria-labelledby="admin-operations-title">
+            <header class="dash-card-head">
+                <div>
+                    <flux:heading id="admin-operations-title" level="2" size="lg" class="dash-card-title">Admin Operations</flux:heading>
+                    <flux:subheading size="sm" class="admin-user-meta">Open the focused workspace for each agreed workflow.</flux:subheading>
+                </div>
+                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Ready</span>
+            </header>
+
+            <div class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+                @can('scholarship.scholars.view')
+                    <a
+                        href="{{ route('scholarship.scholars') }}"
+                        wire:navigate
+                        data-admin-workspace="student-records"
+                        class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-300"><flux:icon.users class="size-4" /></span>
+                            <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Student Records</p>
+                        <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Edit scholar data from the Excel-style records table.</p>
+                    </a>
+                @endcan
+
+                @canany(['attendance_terminal.manage', 'attendance.terminal.use'])
+                    <a
+                        href="{{ route('scholarship.attendance.station') }}"
+                        wire:navigate
+                        data-admin-workspace="attendance-station"
+                        class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"><flux:icon.qr-code class="size-4" /></span>
+                            <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Attendance Station</p>
+                        <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Use manual Student ID input when the department scanner is unavailable.</p>
+                    </a>
+                @endcanany
+
+                @can('fellowship.structure.manage')
+                    <a
+                        href="{{ route('admin.fellowship-caregroup') }}"
+                        wire:navigate
+                        data-admin-workspace="fellowship-caregroup"
+                        class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--admin-link)] hover:bg-[var(--admin-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-300"><flux:icon.user-group class="size-4" /></span>
+                            <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Fellowship &amp; Caregroup</p>
+                        <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Connect pastors, caregroups, cell leaders, and scholars.</p>
+                    </a>
+                @endcan
+
+                @canany(['attendance_logs.manage', 'academic_terms.manage', 'fellowship.schedules.manage'])
+                    <div data-admin-workspace="reviews-setup" class="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-300"><flux:icon.clipboard-document-check class="size-4" /></span>
+                            <span class="text-xs font-semibold uppercase tracking-wide text-[var(--admin-text-subtle)]">Tools</span>
+                        </div>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Reviews &amp; Setup</p>
+                        <div class="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                            @can('scholarship.dashboard.access')
+                                <a href="{{ route('scholarship.dashboard') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Scholarship review center</a>
+                            @endcan
+                            @can('attendance_logs.manage')
+                                <a href="{{ route('attendance-logs') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Attendance logs</a>
+                            @endcan
+                            @can('fellowship.schedules.manage')
+                                <a href="{{ route('admin.fellowship-schedules') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Fellowship schedules</a>
+                            @endcan
+                            @can('academic_terms.manage')
+                                <a href="{{ route('academic-year-semester') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Academic terms</a>
+                            @endcan
+                        </div>
+                    </div>
+                @endcanany
+            </div>
+        </section>
+    @endcanany
 
     <div class="dash-mid">
         <section class="dash-card">

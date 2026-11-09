@@ -159,6 +159,12 @@ class StudentDutyAssignments extends Component
             ->where('academic_term_id', $this->selectedTerm()->id)
             ->first();
 
+        if ($assignment?->duty_type === 'beadle') {
+            $this->addError('studentId', 'Historical duty assignments are read-only.');
+
+            return;
+        }
+
         $this->studentId = (string) $student->id;
         $this->dutyType = $assignment?->duty_type ?? 'regular_duty';
         $this->studentDutyBatchId = (string) ($assignment?->student_duty_batch_id ?? '');

@@ -34,6 +34,7 @@ test('admin role has operations permissions and cannot manage security matrix mo
         'users.employees.manage',
         'users.cell_group_leaders.manage',
         'users.pastors.manage',
+        'fellowship.structure.manage',
         'academic_terms.manage',
         'departments.manage',
         'attendance_terminal.manage',

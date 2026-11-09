@@ -76,7 +76,6 @@ test('gratis hours only accept student accounts', function (): void {
         ->set('userId', (string) $employee->id)
         ->set('hours', '2.5')
         ->set('description', 'Invalid employee assignment')
-        ->set('dutyType', 'regular_duty')
         ->call('save')
         ->assertHasErrors('userId');
 

@@ -68,7 +68,7 @@
                         </div>
 
                         <flux:sidebar.item
-                            icon="home"
+                            icon="layout-grid"
                             :href="route('dashboard')"
                             :current="request()->routeIs('dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard')"
                             wire:navigate
@@ -176,8 +176,9 @@
                         <div class="{{ $platformHeadingClass }}">
                             <div class="text-xs font-medium leading-none text-zinc-400">{{ __('Platform') }}</div>
                         </div>
+
                         <flux:sidebar.item
-                            icon="home"
+                            icon="layout-grid"
                             :href="route('dashboard')"
                             :current="request()->routeIs('dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard')"
                             wire:navigate

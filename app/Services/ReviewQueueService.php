@@ -79,19 +79,6 @@ class ReviewQueueService
         return $query->latest('created_at');
     }
 
-    public function pendingBeadleCredits(?int $termId): Builder
-    {
-        $query = GratisHour::query()
-            ->where('duty_type', 'beadle_credit')
-            ->whereNull('verified_at');
-
-        if ($termId) {
-            $query->where('academic_term_id', $termId);
-        }
-
-        return $query->latest('created_at');
-    }
-
     public function pendingRenewalRequests(?int $termId): Builder
     {
         $query = RenewalRequest::query()->whereIn('status', ['submitted', 'pending_review']);

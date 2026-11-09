@@ -20,6 +20,7 @@ use App\Livewire\DutySchedules;
 use App\Livewire\EmployeeAttendance;
 use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
+use App\Livewire\FellowshipCaregroup;
 use App\Livewire\FellowshipSchedules;
 use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
@@ -27,7 +28,6 @@ use App\Livewire\Permissions;
 use App\Livewire\RenewalRequests;
 use App\Livewire\RenewalWindows;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
-use App\Livewire\ReviewQueues\BeadleCreditQueue;
 use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
 use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
@@ -140,6 +140,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('attendance-terminal', AttendanceTerminal::class)
         ->middleware('role_or_permission:superadmin|admin|attendance_terminal.manage|attendance.terminal.use')
         ->name('attendance-terminal');
+    Route::livewire('scholarship/attendance-station', AttendanceTerminal::class)
+        ->middleware('role_or_permission:superadmin|admin|attendance_terminal.manage|attendance.terminal.use')
+        ->name('scholarship.attendance.station');
     Route::livewire('attendance-logs', AttendanceLogs::class)
         ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
         ->name('attendance-logs');
@@ -171,6 +174,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('admin.scholarship-periods');
 
         // === Scholarship Compliance Admin ===
+        Route::livewire('admin/fellowship-caregroup', FellowshipCaregroup::class)
+            ->middleware('permission:fellowship.structure.manage')
+            ->name('admin.fellowship-caregroup');
         Route::livewire('admin/fellowship-schedules', FellowshipSchedules::class)
             ->middleware('permission:fellowship.schedules.manage')
             ->name('admin.fellowship-schedules');
@@ -203,9 +209,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('admin/queues/advance-duty', AdvanceDutyQueue::class)
             ->middleware('permission:duty.advance.approve')
             ->name('admin.queues.advance-duty');
-        Route::livewire('admin/queues/beadle-credits', BeadleCreditQueue::class)
-            ->middleware('permission:beadle.credits.approve')
-            ->name('admin.queues.beadle-credits');
         Route::livewire('admin/queues/renewal-approvals', RenewalApprovalQueue::class)
             ->middleware('permission:renewal.requests.review|renewal.requests.approve')
             ->name('admin.queues.renewal-approvals');

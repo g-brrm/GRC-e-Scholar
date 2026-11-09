@@ -17,6 +17,8 @@ use App\Models\RenewalWindow;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipVoucher;
+use App\Models\StudentDutyAssignment;
+use App\Models\StudentDutyBatch;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\StudentComplianceService;
@@ -282,12 +284,32 @@ class BrowserUatScholarshipSeeder extends Seeder
 
     private function seedAcademicEvidence(AcademicTerm $term, User $reviewer, $students): void
     {
+        $batch = StudentDutyBatch::query()->updateOrCreate(
+            ['academic_term_id' => $term->id, 'batch_number' => 1],
+            [
+                'starts_on' => $term->starts_on ?? now('Asia/Manila')->subMonth()->toDateString(),
+                'ends_on' => $term->ends_on ?? now('Asia/Manila')->addMonth()->toDateString(),
+                'created_by' => $reviewer->id,
+            ],
+        );
+
         foreach ($students as $key => $student) {
             $hours = $key === 'incomplete_gratis' ? 20 : 60;
+            $assignment = StudentDutyAssignment::query()->updateOrCreate(
+                ['student_id' => $student->id, 'academic_term_id' => $term->id],
+                [
+                    'duty_type' => 'regular_duty',
+                    'student_duty_batch_id' => $batch->id,
+                    'starts_on' => $batch->starts_on,
+                    'ends_on' => $batch->ends_on,
+                    'assigned_by' => $reviewer->id,
+                ],
+            );
 
             GratisHour::query()->create([
                 'user_id' => $student->id,
                 'academic_term_id' => $term->id,
+                'student_duty_assignment_id' => $assignment->id,
                 'hours' => $hours,
                 'description' => "Browser UAT {$key} verified duty",
                 'verified_by' => $reviewer->id,

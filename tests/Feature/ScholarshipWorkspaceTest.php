@@ -94,7 +94,8 @@ test('scholarship staff can update scholarship fields without account controls',
         ->call('openEditModal', $scholar->id)
         ->set('yearLevel', '2nd Year')
         ->set('scholarshipType', 'MLALAF')
-        ->call('saveScholar');
+        ->call('saveScholar')
+        ->assertHasNoErrors();
 
     expect($scholar->fresh()->year_level)->toBe('2nd Year')
         ->and($scholar->fresh()->scholarship_type)->toBe('MLALAF')

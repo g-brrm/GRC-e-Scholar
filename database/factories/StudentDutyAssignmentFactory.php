@@ -54,12 +54,4 @@ class StudentDutyAssignmentFactory extends Factory
         ]);
     }
 
-    public function beadle(): static
-    {
-        return $this->state(fn (array $attributes): array => [
-            'duty_type' => 'beadle',
-            'student_duty_batch_id' => null,
-            'paper_reference' => null,
-        ]);
-    }
 }

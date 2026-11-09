@@ -8,6 +8,7 @@ use App\Models\AttendanceLog;
 use App\Services\AttendanceTerminalService;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -23,6 +24,9 @@ class AttendanceTerminal extends Component
 
     public string $userCode = '';
 
+    #[Locked]
+    public bool $manualOnly = false;
+
     /** @var array<string, string>|null */
     public ?array $lookup = null;
 
@@ -34,6 +38,8 @@ class AttendanceTerminal extends Component
 
     public function mount(): void
     {
+        $this->manualOnly = request()->routeIs('scholarship.attendance.station');
+
         $this->ensureAnyPermissionAccess([
             'attendance_terminal.manage',
             'attendance.terminal.use',
@@ -57,7 +63,7 @@ class AttendanceTerminal extends Component
         }
 
         try {
-            $result = $attendanceTerminalService->recordByEntry($code, (int) auth()->id());
+            $result = $attendanceTerminalService->recordByEntry($code, (int) auth()->id(), $this->manualOnly);
             $attendanceLog = $result['attendance_log'];
 
             $this->lookup = $this->formatLookup($attendanceLog, $result['action'] ?? null);
@@ -98,7 +104,7 @@ class AttendanceTerminal extends Component
 
     public function render()
     {
-        return view('livewire.attendance-terminal')
+        return view($this->manualOnly ? 'livewire.attendance-station' : 'livewire.attendance-terminal')
             ->layout('layouts.terminal');
     }
 

@@ -36,6 +36,7 @@ test('the admin menu exposes operational modules without technical settings', fu
 
     expect($menu->pluck('heading')->all())
         ->toContain(
+            'Overview',
             'Scholar Management',
             'Department & Duty Management',
             'Attendance Management',

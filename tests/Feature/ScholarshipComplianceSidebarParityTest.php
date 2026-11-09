@@ -23,7 +23,7 @@ function sidebarNavigationLabels(array $items): array
         ->all();
 }
 
-it('gives superadmin the scholarship and technical management sidebar', function (): void {
+it('gives superadmin a flat scholarship and technical management sidebar', function (): void {
     $superAdmin = User::factory()->create([
         'first_name' => 'Sidebar',
         'last_name' => 'Admin',
@@ -36,18 +36,21 @@ it('gives superadmin the scholarship and technical management sidebar', function
     $this->actingAs($superAdmin)
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Scholarship Operations')
-        ->assertSee('System Administration')
+        ->assertSee('Platform')
+        ->assertSee('Scholar Management')
+        ->assertSee('Attendance Management')
+        ->assertSee('Scholarship Requirements')
+        ->assertDontSee('Scholarship Operations')
+        ->assertDontSee('System Administration')
         ->assertSee('System Settings')
-        ->assertSee('People &amp; Access', false)
         ->assertSee('Roles')
         ->assertSee('Administrators')
-        ->assertSee('Fellowship Management')
-        ->assertSee('Grades &amp; Documents', false)
+        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertDontSee('data-navigation-branch=', false)
         ->assertSee('Renewal Queue');
 });
 
-it('renders scholarship branches in the superadmin sidebar', function (): void {
+it('renders scholarship modules directly in the superadmin sidebar', function (): void {
     $superAdmin = User::factory()->create([
         'first_name' => 'Branch',
         'last_name' => 'Admin',
@@ -60,9 +63,10 @@ it('renders scholarship branches in the superadmin sidebar', function (): void {
     $this->actingAs($superAdmin)
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('data-navigation-branch="Fellowship Management"', false)
+        ->assertSee('Fellowship &amp; Caregroup', false)
         ->assertSee('Fellowship Verify')
-        ->assertSee('Caregroup Management');
+        ->assertSee('Caregroup Records')
+        ->assertDontSee('data-navigation-branch=', false);
 });
 
 it('exposes technical administration in superadmin navigation', function (): void {

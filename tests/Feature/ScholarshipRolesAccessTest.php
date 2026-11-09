@@ -76,7 +76,6 @@ test('scholarship roles have the shared operational modules without generic admi
         'grade.slips.verify',
         'caregroup.attendance.verify',
         'duty.advance.approve',
-        'beadle.credits.approve',
         'scholarship.attendance.sessions.manage',
     ];
 
@@ -178,8 +177,8 @@ test('scholarship roles land on the dedicated dashboard and not the generic admi
 test('every scholarship role lands on its permitted dashboard and receives role-specific navigation', function (): void {
     $destinations = [
         'superadmin' => ['dashboard.admin', 'System Settings'],
-        'scholarship_head' => ['scholarship.dashboard', 'Applications'],
-        'scholarship_assistant' => ['scholarship.dashboard', 'Applications'],
+        'scholarship_head' => ['scholarship.dashboard', 'Student Records'],
+        'scholarship_assistant' => ['scholarship.dashboard', 'Student Records'],
         'employee' => ['employee.dashboard', 'Gratis Duty'],
         'cell_group_leader' => ['admin.queues.caregroup-attendance', 'Caregroup'],
         'pastor' => ['admin.queues.renewal-approvals', 'Fellowship'],
@@ -205,7 +204,7 @@ test('every scholarship role lands on its permitted dashboard and receives role-
     }
 });
 
-test('superadmins see full scholarship and technical management navigation', function (): void {
+test('superadmins see full scholarship and technical management navigation as direct modules', function (): void {
     $superAdmin = createScholarshipRoleUser('superadmin', 'SCH-NAV-SUPER-001');
 
     $menu = collect(app(NavigationService::class)->menuFor($superAdmin))->keyBy('heading');
@@ -216,8 +215,14 @@ test('superadmins see full scholarship and technical management navigation', fun
     expect($menu->keys()->all())
         ->toContain(
             'Overview',
-            'Scholarship Operations',
-            'System Administration',
+            'Scholar Management',
+            'Department & Duty Management',
+            'Attendance Management',
+            'Scholarship Requirements',
+            'Updating',
+            'Renewal',
+            'Configuration',
+            'People & Access',
         )
         ->and($labels)->toContain(
             'Dashboard',
@@ -230,13 +235,30 @@ test('superadmins see full scholarship and technical management navigation', fun
             'Roles',
             'Permissions',
             'Scholars',
-            'Fellowship Management',
-            'Caregroup Management',
-            'Gratis & Scanning',
-            'Updating',
-            'Renewal',
+            'Fellowship & Caregroup',
+            'Fellowship Schedules',
+            'Fellowship Verify',
+            'Caregroup Records',
+            'Caregroup Verify',
+            'Gratis Management',
+            'Attendance Terminal',
+            'Attendance Logs',
+            'Scholarship Periods',
+            'Updating Queue',
+            'Renewal Management',
+            'Renewal Records',
+            'Renewal Queue',
             'Vouchers',
-        );
+        )
+        ->and($labels)->not->toContain(
+            'Scholarship Operations',
+            'System Administration',
+            'Attendance Management',
+            'Fellowship',
+            'Caregroup',
+            'Gratis & Scanning',
+        )
+        ->and($labels)->not->toContain('Beadle Credit Queue');
 });
 
 test('superadmins retain renewal approval and voucher issuance authority', function (): void {
@@ -264,7 +286,7 @@ test('superadmins retain renewal approval and voucher issuance authority', funct
         ->not->toThrow(HttpException::class);
 });
 
-test('admins see the complete operational module navigation', function (): void {
+test('admins see the complete operational module navigation as direct modules', function (): void {
     $admin = createScholarshipRoleUser('admin', 'SCH-NAV-ADMIN-001');
 
     $menu = collect(app(NavigationService::class)->menuFor($admin))->keyBy('heading');
@@ -275,6 +297,7 @@ test('admins see the complete operational module navigation', function (): void 
     expect($menu->keys()->all())
         ->toHaveCount(count(array_unique($menu->keys()->all())))
         ->toContain(
+            'Overview',
             'Scholar Management',
             'Department & Duty Management',
             'Attendance Management',
@@ -282,7 +305,6 @@ test('admins see the complete operational module navigation', function (): void 
             'Updating',
             'Renewal',
             'Configuration',
-            'Employee Work',
         )
         ->and($labels)->toContain(
             'Scholars',
@@ -290,23 +312,19 @@ test('admins see the complete operational module navigation', function (): void 
             'Department Terminal Access',
             'Duty Schedules',
             'Advance Duty Queue',
-            'Beadle Credit Queue',
-            'Fellowship Management',
+            'Fellowship & Caregroup',
             'Fellowship Schedules',
             'Fellowship Verify',
             'Attendance Sessions',
             'Scanner Assignments',
-            'Pastors',
-            'Caregroup Management',
-            'Gratis & Scanning',
+            'Caregroup Records',
+            'Caregroup Verify',
             'Gratis Management',
             'Attendance Terminal',
             'Scholarship Attendance Terminal',
             'Attendance Logs',
-            'Devotion Management',
             'Devotion Records',
             'Devotion Queue',
-            'Grades & Documents',
             'Grade Slip Records',
             'Grade Slip Queue',
             'Scholarship Periods',
@@ -317,7 +335,13 @@ test('admins see the complete operational module navigation', function (): void 
             'Vouchers',
             'Academic Year & Semester',
             'Teams',
+        )
+        ->and($labels)->not->toContain(
+            'Devotion Management',
+            'Grades & Documents',
+            'Employee Work',
             'My Department',
+            'Beadle Credit Queue',
         );
 });
 
@@ -332,17 +356,19 @@ test('scholarship operators see one flat operational module list', function (): 
         )->all());
 
         expect($menu->keys()->all())
-            ->toContain('Overview', 'Scholarship Operations', 'Administration')
+            ->toContain('Overview', 'Scholarship Operations')
+            ->not->toContain('Administration')
             ->and($labels)->toContain(
                 'Dashboard',
+                'Student Records',
+                'Attendance',
+            )
+            ->and($labels)->not->toContain(
                 'Scholars',
                 'Gratis Duty',
-                'Attendance',
                 'Requirements',
                 'Applications',
                 'Vouchers',
-            )
-            ->and($labels)->not->toContain(
                 'Fellowship Management',
                 'Caregroup Management',
                 'Grades & Documents',
@@ -392,19 +418,30 @@ test('scholarship operators see one flat operational module list', function (): 
     expect($studentLabels)->toContain('Updating', 'Renewal', 'My QR Code');
 });
 
-test('superadmin navigation includes scholarship and technical branches', function (): void {
+test('superadmin navigation exposes scholarship and technical modules directly', function (): void {
     $superAdmin = createScholarshipRoleUser('superadmin', 'SCH-NAV-BRANCH-001');
 
     $menu = collect(app(NavigationService::class)->menuFor($superAdmin))->keyBy('heading');
 
     expect($menu->keys()->all())
-        ->toContain('Overview', 'Scholarship Operations', 'System Administration');
+        ->toContain(
+            'Overview',
+            'Scholar Management',
+            'Department & Duty Management',
+            'Attendance Management',
+            'Scholarship Requirements',
+            'Updating',
+            'Renewal',
+            'Configuration',
+            'People & Access',
+        );
 
     $labels = flattenNavigationLabels($menu->flatMap(
         fn (array $group): array => $group['items'] ?? []
     )->all());
 
-    expect($labels)->toContain('Scholar Management', 'Attendance Management', 'Renewal', 'Configuration', 'People & Access');
+    expect($labels)->toContain('Scholars', 'Attendance Terminal', 'Renewal Queue', 'System Settings');
+    expect($labels)->not->toContain('Scholar Management', 'Attendance Management', 'Configuration');
 });
 
 test('scholarship sidebar exposes the shared operational modules', function (): void {
@@ -421,26 +458,17 @@ test('scholarship sidebar exposes the shared operational modules', function (): 
 
     $sharedLabels = [
         'Dashboard',
-        'Academic Year & Semester',
-        'Cell Group Leaders',
-        'Pastors',
-        'Gratis Duty',
+        'Student Records',
         'Attendance',
-        'Requirements',
-        'Applications',
-        'Vouchers',
-        'Teams',
     ];
 
     expect($headLabels)->toContain(...$sharedLabels)
         ->not->toContain('Students', 'Employees')
-        ->toContain('Scholars')
-        ->not->toContain('Renewal Requests', 'Document Review', 'Fellowship Records', 'System Settings', 'Administrators', 'User Access', 'Departments', 'Roles', 'Permissions', 'Fellowship Schedules');
+        ->not->toContain('Scholars', 'Gratis Duty', 'Requirements', 'Applications', 'Vouchers', 'Administration', 'Renewal Requests', 'Document Review', 'Fellowship Records', 'System Settings', 'Administrators', 'User Access', 'Departments', 'Roles', 'Permissions', 'Fellowship Schedules');
 
     expect($assistantLabels)->toContain(...$sharedLabels)
         ->not->toContain('Students', 'Employees')
-        ->toContain('Scholars')
-        ->not->toContain('Renewal Requests', 'Document Review', 'Fellowship Records', 'System Settings', 'Administrators', 'User Access', 'Departments', 'Roles', 'Permissions', 'Scanner Assignments', 'Fellowship Schedules');
+        ->not->toContain('Scholars', 'Gratis Duty', 'Requirements', 'Applications', 'Vouchers', 'Administration', 'Renewal Requests', 'Document Review', 'Fellowship Records', 'System Settings', 'Administrators', 'User Access', 'Departments', 'Roles', 'Permissions', 'Scanner Assignments', 'Fellowship Schedules');
 });
 
 test('scholarship roles can open the Updating approval queue', function (): void {

@@ -147,6 +147,7 @@ class StudentComplianceService
         $activeAssignmentIds = StudentDutyAssignment::query()
             ->whereIn('student_id', $ids)
             ->where('academic_term_id', $termId)
+            ->whereIn('duty_type', StudentDutyAssignment::TYPES)
             ->select('id');
 
         $gratisHours = GratisHour::query()
@@ -298,6 +299,7 @@ class StudentComplianceService
         $assignmentId = StudentDutyAssignment::query()
             ->where('student_id', $user->id)
             ->where('academic_term_id', $termId)
+            ->whereIn('duty_type', StudentDutyAssignment::TYPES)
             ->value('id');
 
         if ($assignmentId === null) {
@@ -586,7 +588,7 @@ class StudentComplianceService
     /**
      * Get a breakdown of gratis hours by duty type for a user in a given term.
      *
-     * @return array{assignment: ?StudentDutyAssignment, totalHours: float, verifiedHours: float, regularDuty: array{hours: float, verifiedHours: float}, advanceDuty: array{hours: float, verifiedHours: float}, beadleCredits: array{hours: float, verifiedHours: float}, entries: Collection}
+     * @return array{assignment: ?StudentDutyAssignment, totalHours: float, verifiedHours: float, regularDuty: array{hours: float, verifiedHours: float}, advanceDuty: array{hours: float, verifiedHours: float}, entries: Collection}
      */
     public function gratisHourBreakdown(User $user, int $termId): array
     {
@@ -602,7 +604,7 @@ class StudentComplianceService
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $assignedEntries = $assignment === null
+        $assignedEntries = $assignment === null || ! in_array($assignment->duty_type, StudentDutyAssignment::TYPES, true)
             ? collect()
             : $entries->where('student_duty_assignment_id', $assignment->id);
         $totalHours = (float) $assignedEntries->sum('hours');
@@ -612,8 +614,6 @@ class StudentComplianceService
         $regularDutyVerified = $assignment?->duty_type === 'regular_duty' ? $verifiedHours : 0.0;
         $advanceDutyHours = $assignment?->duty_type === 'advance_duty' ? $totalHours : 0.0;
         $advanceDutyVerified = $assignment?->duty_type === 'advance_duty' ? $verifiedHours : 0.0;
-        $beadleCreditsHours = $assignment?->duty_type === 'beadle' ? $totalHours : 0.0;
-        $beadleCreditsVerified = $assignment?->duty_type === 'beadle' ? $verifiedHours : 0.0;
 
         return [
             'assignment' => $assignment,
@@ -626,10 +626,6 @@ class StudentComplianceService
             'advanceDuty' => [
                 'hours' => $advanceDutyHours,
                 'verifiedHours' => $advanceDutyVerified,
-            ],
-            'beadleCredits' => [
-                'hours' => $beadleCreditsHours,
-                'verifiedHours' => $beadleCreditsVerified,
             ],
             'entries' => $entries,
         ];
@@ -841,6 +837,7 @@ class StudentComplianceService
         $assignmentId = StudentDutyAssignment::query()
             ->where('student_id', $user->id)
             ->where('academic_term_id', $termId)
+            ->whereIn('duty_type', StudentDutyAssignment::TYPES)
             ->value('id');
 
         if ($assignmentId === null) {

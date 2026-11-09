@@ -136,6 +136,12 @@ class StudentDutyAssignmentService
             $wasCreated = $assignment === null;
             $previousType = $assignment?->duty_type;
 
+            if ($previousType === 'beadle') {
+                throw ValidationException::withMessages([
+                    'dutyType' => 'Historical duty assignments are read-only.',
+                ]);
+            }
+
             if ($assignment !== null && $assignment->gratisHours()->exists()) {
                 $isChangingMode = $assignment->duty_type !== $dutyType;
                 $isChangingBatch = (int) $assignment->student_duty_batch_id !== (int) $batch?->id;

@@ -73,7 +73,6 @@ test('superadmin can access technical and scholarship administration modules', f
         'admin.queues.devotion-notebooks',
         'admin.queues.grade-slips',
         'admin.queues.advance-duty',
-        'admin.queues.beadle-credits',
         'admin.queues.renewal-approvals',
         'admin.queues.updating-approvals',
     ];
@@ -154,6 +153,7 @@ test('non superadmin cannot access protected superadmin modules', function () {
     $departmentHeadAccessibleRoutes = [
         'department-terminal-access',
         'attendance-logs',
+        'attendance-terminal',
     ];
 
     foreach ($departmentHeadAccessibleRoutes as $routeName) {
@@ -174,7 +174,6 @@ test('non superadmin cannot access protected superadmin modules', function () {
         'employees',
         'cell-group-leaders',
         'pastors',
-        'attendance-terminal',
     ];
 
     foreach ($departmentHeadForbiddenRoutes as $routeName) {

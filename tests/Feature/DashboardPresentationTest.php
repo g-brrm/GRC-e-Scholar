@@ -9,6 +9,7 @@ use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipVoucher;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -41,6 +42,65 @@ test('admin dashboard uses the shared queueing presentation shell', function ():
         ->assertSee('data-flux-card', false)
         ->assertSee('data-flux-separator', false)
         ->assertSee('Attendance Overview');
+});
+
+test('admin dashboard exposes the agreed operations workspaces', function (): void {
+    $response = $this->actingAs(dashboardPresentationUser('admin', 'DASH-ADMIN-WORKSPACES'))
+        ->get(route('dashboard.admin'));
+
+    $response
+        ->assertOk()
+        ->assertSee('Admin Operations')
+        ->assertSee('Student Records')
+        ->assertSee('Attendance Station')
+        ->assertSee('Fellowship & Caregroup')
+        ->assertSee('Reviews & Setup')
+        ->assertSee(route('scholarship.scholars'))
+        ->assertSee(route('scholarship.attendance.station'))
+        ->assertSee(route('admin.fellowship-caregroup'));
+});
+
+test('dashboard workspace links stay permission-aware', function (): void {
+    $limitedAdmin = dashboardPresentationUser('department_head', 'DASH-LIMITED-WORKSPACES');
+    $limitedAdmin->syncRoles([]);
+    $limitedAdmin->givePermissionTo('admin.panel.access');
+
+    $this->actingAs($limitedAdmin)
+        ->get(route('dashboard.admin'))
+        ->assertOk()
+        ->assertSee('Admin Operations')
+        ->assertDontSee(route('scholarship.scholars'))
+        ->assertDontSee(route('admin.fellowship-caregroup'))
+        ->assertDontSee(route('scholarship.attendance.station'));
+});
+
+test('attendance station workspace follows its scanner use permission', function (): void {
+    $stationOperator = dashboardPresentationUser('department_head', 'DASH-STATION-WORKSPACE');
+    $stationOperator->syncRoles([]);
+    $stationOperator->givePermissionTo(['admin.panel.access', 'attendance.terminal.use']);
+    $stationOperator = $stationOperator->fresh();
+
+    expect($stationOperator->can('attendance.terminal.use'))->toBeTrue();
+    expect(Gate::forUser($stationOperator)->any(['attendance_terminal.manage', 'attendance.terminal.use']))->toBeTrue();
+
+    $response = $this->actingAs($stationOperator)
+        ->get(route('dashboard.admin'));
+
+    $response
+        ->assertOk()
+        ->assertSee('Attendance Station')
+        ->assertSee(route('scholarship.attendance.station'));
+});
+
+test('superadmins see the same admin operations hub', function (): void {
+    $this->actingAs(dashboardPresentationUser('superadmin', 'DASH-SUPERADMIN-WORKSPACES'))
+        ->get(route('dashboard.admin'))
+        ->assertOk()
+        ->assertSee('Admin Operations')
+        ->assertSee('Student Records')
+        ->assertSee('Attendance Station')
+        ->assertSee('Fellowship & Caregroup')
+        ->assertSee('Scholarship review center');
 });
 
 test('employee dashboard uses the shared queueing presentation shell', function (): void {

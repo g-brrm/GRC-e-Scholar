@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class StudentDutyAssignment extends Model
 {
-    public const TYPES = ['regular_duty', 'advance_duty', 'beadle'];
+    public const TYPES = ['regular_duty', 'advance_duty'];
 
     /** @use HasFactory<StudentDutyAssignmentFactory> */
     use HasFactory;
@@ -66,7 +66,7 @@ class StudentDutyAssignment extends Model
         return match ($this->duty_type) {
             'regular_duty' => 'Regular Duty',
             'advance_duty' => 'Advance Duty',
-            'beadle' => 'Beadle',
+            'beadle' => 'Historical Duty',
             default => Str::headline($this->duty_type),
         };
     }

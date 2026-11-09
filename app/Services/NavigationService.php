@@ -14,7 +14,7 @@ class NavigationService
     public function menuFor(?User $user): array
     {
         $menu = $user?->hasRole('superadmin')
-            ? $this->superAdminMenuItems()
+            ? $this->flatManagementMenuItems()
             : $this->flatMenuItems($user);
 
         return collect($menu)
@@ -33,15 +33,15 @@ class NavigationService
     }
 
     /**
-     * Keep scholarship-position operators on a short, flat task list. An
-     * unpositioned management admin retains the complete operational tree.
+     * Keep role-specific operators on short, flat task lists. An unpositioned
+     * management admin uses the same direct module list as Super Admin.
      *
      * @return array<int, array{heading: string, items: array<int, array<string, mixed>>}>
      */
     private function flatMenuItems(?User $user): array
     {
         if ($user?->hasRole('admin') && $user->scholarship_position === null) {
-            return $this->allMenuItems();
+            return $this->flatManagementMenuItems();
         }
 
         $items = collect($this->legacyMenuItems())
@@ -123,46 +123,21 @@ class NavigationService
                 return $item;
             };
 
+            $attendance = $operational($rename($pick('attendance-terminal'), 'Attendance', [
+                'scholarship.attendance.station',
+                'scholarship.attendance.terminal',
+                'admin.scholarship-attendance-sessions',
+                'attendance-logs',
+            ]));
+
+            if ($attendance !== null) {
+                $attendance['route'] = 'scholarship.attendance.station';
+            }
+
             return [
                 $group('Scholarship Operations', [
-                    $operational($rename($pick('scholarship.scholars'), 'Scholars')),
-                    $operational($rename($pick('admin.gratis-hours'), 'Gratis Duty', [
-                        'duty-schedules',
-                        'admin.queues.advance-duty',
-                        'admin.queues.beadle-credits',
-                        'attendance-terminal',
-                        'scholarship.attendance.terminal',
-                        'attendance-logs',
-                    ])),
-                    $operational($rename($pick('admin.scholarship-attendance-sessions'), 'Attendance', [
-                        'admin.fellowship-schedules',
-                        'admin.queues.fellowship-attendance',
-                        'scholarship.scanners',
-                        'pastors',
-                        'cell-group-leaders',
-                        'admin.caregroup-attendance',
-                        'admin.queues.caregroup-attendance',
-                    ])),
-                    $operational($rename($pick('admin.grade-slips'), 'Requirements', [
-                        'admin.queues.grade-slips',
-                        'admin.devotion-notebooks',
-                        'admin.queues.devotion-notebooks',
-                    ])),
-                    $operational($rename($pick('admin.scholarship-periods'), 'Applications', [
-                        'admin.queues.updating-approvals',
-                        'admin.renewal-windows',
-                        'admin.renewal-requests',
-                        'admin.queues.renewal-approvals',
-                    ])),
-                    $voucher,
-                ]),
-                $group('Administration', [
-                    $operational($pick('academic-year-semester')),
-                    $operational($pick('departments')),
-                    $operational($pick('teams')),
-                    $operational($pick('cell-group-leaders')),
-                    $operational($pick('pastors')),
-                    $operational($pick('department-terminal-access')),
+                    $operational($rename($pick('scholarship.scholars'), 'Student Records', ['students'])),
+                    $attendance,
                 ]),
             ];
         }
@@ -262,68 +237,42 @@ class NavigationService
     }
 
     /**
-     * Super Admin receives the full grouped operational and technical tree.
+     * Management admins receive every available module as a direct one-click item.
      *
      * @return array<int, array{heading: string, items: array<int, array<string, mixed>>}>
      */
-    private function superAdminMenuItems(): array
+    private function flatManagementMenuItems(): array
     {
         $groups = collect($this->allMenuItems())->keyBy('heading');
-        $group = static fn (string $heading, array $groupItems): array => [
-            'heading' => $heading,
-            'items' => array_values(array_filter($groupItems)),
-        ];
-        $branch = static function (string $label, string $icon, array $children): array {
-            $children = array_values(array_filter($children));
-            $routes = collect($children)
-                ->flatMap(fn (array $child): array => [
-                    $child['route'] ?? null,
-                    ...($child['routes'] ?? []),
-                ])
-                ->filter()
-                ->unique()
+
+        $flatten = function (array $items) use (&$flatten): array {
+            return collect($items)
+                ->flatMap(fn (array $item): array => isset($item['children'])
+                    ? $flatten($item['children'])
+                    : [$item])
                 ->values()
                 ->all();
-
-            return [
-                'label' => $label,
-                'title' => $label,
-                'route' => null,
-                'routes' => $routes,
-                'icon' => $icon,
-                'can' => null,
-                'roles' => null,
-                'children' => $children,
-            ];
         };
 
-        $operationalGroups = [
-            ['heading' => 'Scholar Management', 'icon' => 'academic-cap'],
-            ['heading' => 'Department & Duty Management', 'icon' => 'building-office-2'],
-            ['heading' => 'Attendance Management', 'icon' => 'qr-code'],
-            ['heading' => 'Scholarship Requirements', 'icon' => 'book-open'],
-            ['heading' => 'Updating', 'icon' => 'arrow-path'],
-            ['heading' => 'Renewal', 'icon' => 'document-check'],
-        ];
-        $systemGroups = [
-            ['heading' => 'Configuration', 'icon' => 'wrench-screwdriver'],
-            ['heading' => 'People & Access', 'icon' => 'key'],
-        ];
+        return $groups
+            ->reject(fn (array $group): bool => in_array($group['heading'], ['My Scholarship', 'Employee Work'], true))
+            ->map(function (array $group) use ($flatten): array {
+                $group['items'] = collect($flatten($group['items']))
+                    ->map(function (array $item): array {
+                        if (($item['route'] ?? null) === 'admin.fellowship-caregroup') {
+                            $item['label'] = 'Fellowship & Caregroup';
+                            $item['title'] = 'Fellowship & Caregroup Structure';
+                        }
 
-        $wrapGroups = function (array $definitions) use ($groups, $branch): array {
-            return array_values(array_filter(array_map(
-                fn (array $definition): ?array => $groups->has($definition['heading'])
-                    ? $branch($definition['heading'], $definition['icon'], $groups->get($definition['heading'])['items'])
-                    : null,
-                $definitions,
-            )));
-        };
+                        return $item;
+                    })
+                    ->values()
+                    ->all();
 
-        return [
-            $groups->get('Overview'),
-            $group('Scholarship Operations', $wrapGroups($operationalGroups)),
-            $group('System Administration', $wrapGroups($systemGroups)),
-        ];
+                return $group;
+            })
+            ->values()
+            ->all();
     }
 
     /**
@@ -415,6 +364,10 @@ class NavigationService
         $scholars['label'] = 'Scholars';
         $scholars['title'] = 'Scholars';
 
+        $fellowshipStructure = $adminPick('admin.fellowship-caregroup');
+        $fellowshipStructure['label'] = 'Structure';
+        $fellowshipStructure['title'] = 'Fellowship & Caregroup Structure';
+
         return [
             $group('Overview', [$pick('dashboard')]),
             $group('Scholar Management', [
@@ -425,20 +378,20 @@ class NavigationService
                 $pick('department-terminal-access'),
                 $dutySchedules,
                 $pick('admin.queues.advance-duty'),
-                $pick('admin.queues.beadle-credits'),
             ]),
             $group('Attendance Management', [
-                $branch('Fellowship Management', 'user-group', [
-                    $adminPick('admin.fellowship-schedules'),
-                    $pick('admin.queues.fellowship-attendance'),
-                    $adminPick('admin.scholarship-attendance-sessions'),
-                    $adminPick('scholarship.scanners'),
-                    $pick('pastors'),
-                ]),
-                $branch('Caregroup Management', 'heart', [
-                    $pick('cell-group-leaders'),
-                    $pick('admin.caregroup-attendance'),
-                    $pick('admin.queues.caregroup-attendance'),
+                $branch('Fellowship & Caregroup', 'user-group', [
+                    $fellowshipStructure,
+                    $branch('Fellowship', 'calendar', [
+                        $adminPick('admin.fellowship-schedules'),
+                        $pick('admin.queues.fellowship-attendance'),
+                        $adminPick('admin.scholarship-attendance-sessions'),
+                        $adminPick('scholarship.scanners'),
+                    ]),
+                    $branch('Caregroup', 'heart', [
+                        $pick('admin.caregroup-attendance'),
+                        $pick('admin.queues.caregroup-attendance'),
+                    ]),
                 ]),
                 $branch('Gratis & Scanning', 'qr-code', [
                     $pick('admin.gratis-hours'),
@@ -839,6 +792,13 @@ class NavigationService
                 'heading' => 'Scholarship Compliance',
                 'items' => [
                     [
+                        'label' => 'Fellowship & Caregroup',
+                        'route' => 'admin.fellowship-caregroup',
+                        'icon' => 'user-group',
+                        'can' => 'fellowship.structure.manage',
+                        'roles' => null,
+                    ],
+                    [
                         'label' => 'Cell Group Leaders',
                         'route' => 'cell-group-leaders',
                         'icon' => 'users',
@@ -938,14 +898,6 @@ class NavigationService
                         'route' => 'admin.queues.advance-duty',
                         'icon' => 'arrow-trending-up',
                         'can' => 'duty.advance.approve',
-                        'roles' => null,
-                    ],
-                    [
-                        'label' => 'Beadle Credit Queue',
-                        'title' => 'Beadle Credit Approval Queue',
-                        'route' => 'admin.queues.beadle-credits',
-                        'icon' => 'credit-card',
-                        'can' => 'beadle.credits.approve',
                         'roles' => null,
                     ],
                     [

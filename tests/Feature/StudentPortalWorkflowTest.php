@@ -88,8 +88,7 @@ test('duty assignment keeps each scholar on one track and counts only linked ent
         ->and($breakdown['assignment']->duty_type)->toBe('advance_duty')
         ->and($breakdown['totalHours'])->toBe(6.5)
         ->and($breakdown['verifiedHours'])->toBe(6.5)
-        ->and($breakdown['regularDuty']['hours'])->toBe(0.0)
-        ->and($breakdown['beadleCredits']['hours'])->toBe(0.0);
+        ->and($breakdown['regularDuty']['hours'])->toBe(0.0);
 
     expect(fn (): StudentDutyAssignment => $service->assign(
         $student,
@@ -104,7 +103,7 @@ test('duty assignment keeps each scholar on one track and counts only linked ent
     ))->toThrow(ValidationException::class);
 });
 
-test('scholarship assistants can configure batches and assign a beadle from the duty page', function (): void {
+test('scholarship assistants cannot assign the retired beadle duty from the duty page', function (): void {
     $operator = studentPortalWorkflowUser('scholarship_assistant');
     $student = studentPortalWorkflowUser('student');
     $term = AcademicTerm::active();
@@ -122,50 +121,13 @@ test('scholarship assistants can configure batches and assign a beadle from the 
         ->call('openAssignmentModal', $student->id)
         ->set('dutyType', 'beadle')
         ->call('saveAssignment')
-        ->assertHasNoErrors();
+        ->assertHasErrors('dutyType');
 
     expect(StudentDutyBatch::query()->where('academic_term_id', $term->id)->count())->toBe(2)
         ->and(StudentDutyAssignment::query()
             ->where('student_id', $student->id)
             ->where('academic_term_id', $term->id)
-            ->value('duty_type'))->toBe('beadle');
-});
-
-test('beadle assignment counts beadle credits as the only active duty type', function (): void {
-    $operator = studentPortalWorkflowUser('scholarship_head');
-    $student = studentPortalWorkflowUser('student');
-    $term = AcademicTerm::active();
-    $student->academicTerms()->attach($term->id);
-
-    $assignment = app(StudentDutyAssignmentService::class)->assign(
-        $student,
-        $term,
-        'beadle',
-        null,
-        null,
-        null,
-        null,
-        null,
-        $operator,
-    );
-    GratisHour::query()->create([
-        'user_id' => $student->id,
-        'academic_term_id' => $term->id,
-        'student_duty_assignment_id' => $assignment->id,
-        'hours' => 2,
-        'verified_by' => $operator->id,
-        'verified_at' => now(),
-        'duty_type' => 'beadle_credit',
-    ]);
-
-    $breakdown = app(StudentComplianceService::class)->gratisHourBreakdown($student, $term->id);
-
-    expect($assignment->duty_type)->toBe('beadle')
-        ->and($assignment->hourEntryType())->toBe('beadle_credit')
-        ->and($breakdown['totalHours'])->toBe(2.0)
-        ->and($breakdown['beadleCredits']['verifiedHours'])->toBe(2.0)
-        ->and($breakdown['regularDuty']['hours'])->toBe(0.0)
-        ->and($breakdown['advanceDuty']['hours'])->toBe(0.0);
+            ->count())->toBe(0);
 });
 
 test('the student Gratis table uses the attendance-style scroll layout and marks historical rows', function (): void {

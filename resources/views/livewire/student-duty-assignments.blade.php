@@ -81,7 +81,7 @@
                             <flux:table.cell>{{ $student->department?->name ?? '—' }}</flux:table.cell>
                             <flux:table.cell>
                                 @if ($assignment)
-                                    <flux:badge color="{{ $assignment->duty_type === 'regular_duty' ? 'blue' : ($assignment->duty_type === 'advance_duty' ? 'amber' : 'indigo') }}" size="sm">{{ $assignment->label() }}</flux:badge>
+                                    <flux:badge color="{{ $assignment->duty_type === 'regular_duty' ? 'blue' : ($assignment->duty_type === 'advance_duty' ? 'amber' : 'zinc') }}" size="sm">{{ $assignment->duty_type === 'beadle' ? 'Historical duty' : $assignment->label() }}</flux:badge>
                                 @else
                                     <flux:badge color="zinc" size="sm">Not assigned</flux:badge>
                                 @endif
@@ -96,22 +96,26 @@
                                         <span class="block text-xs text-zinc-500">{{ $assignment->starts_on?->format('M d, Y') ?? '—' }} – {{ $assignment->ends_on?->format('M d, Y') ?? '—' }}</span>
                                     @endif
                                 @elseif ($assignment?->duty_type === 'beadle')
-                                    Assigned by {{ $assignment->assigner?->name ?? 'department staff' }}
+                                    Historical record
                                 @else
                                     —
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell class="text-right">
-                                <flux:button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    icon="pencil-square"
-                                    wire:click="openAssignmentModal({{ $student->id }})"
-                                    x-on:click="showAssignmentModal = true"
-                                >
-                                    {{ $assignment ? 'Update assignment' : 'Assign duty' }}
-                                </flux:button>
+                                @if ($assignment?->duty_type === 'beadle')
+                                    <span class="text-xs text-zinc-500">Historical record</span>
+                                @else
+                                    <flux:button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        icon="pencil-square"
+                                        wire:click="openAssignmentModal({{ $student->id }})"
+                                        x-on:click="showAssignmentModal = true"
+                                    >
+                                        {{ $assignment ? 'Update assignment' : 'Assign duty' }}
+                                    </flux:button>
+                                @endif
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
@@ -137,7 +141,6 @@
                 <flux:select wire:model.live="dutyType" label="Duty type" required>
                     <option value="regular_duty">Regular Duty</option>
                     <option value="advance_duty">Advance Duty</option>
-                    <option value="beadle">Beadle</option>
                 </flux:select>
 
                 @if ($dutyType === 'regular_duty')
@@ -158,8 +161,6 @@
                         <flux:input type="date" wire:model="endsOn" label="Duty end date" />
                     </div>
                     @error('paperReference') <flux:error name="paperReference" /> @enderror
-                @else
-                    <p class="rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-3 text-sm text-zinc-600 dark:text-zinc-300">This student will receive Beadle credits only. Verified credit entries remain subject to the Beadle approval queue.</p>
                 @endif
 
                 <flux:textarea wire:model="notes" label="Notes" rows="3" />

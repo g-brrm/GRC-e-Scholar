@@ -36,6 +36,17 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'scholarship_position',
         'year_level',
         'scholarship_type',
+        'course_program',
+        'gender',
+        'faction',
+        'scholarship_value',
+        'duty_type',
+        'contact_no',
+        'address',
+        'church',
+        'fellowship',
+        'caregroup',
+        'gratis',
         'managed_by',
         'password',
         'current_team_id',
@@ -189,6 +200,24 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function fellowshipAttendances(): HasMany
     {
         return $this->hasMany(FellowshipAttendance::class);
+    }
+
+    public function pastoredFellowships(): BelongsToMany
+    {
+        return $this->belongsToMany(FellowshipSchedule::class, 'fellowship_schedule_pastor', 'pastor_id', 'fellowship_schedule_id')
+            ->withTimestamps();
+    }
+
+    public function ledCaregroups(): BelongsToMany
+    {
+        return $this->belongsToMany(Caregroup::class, 'caregroup_leader', 'leader_id', 'caregroup_id')
+            ->withTimestamps();
+    }
+
+    public function caregroups(): BelongsToMany
+    {
+        return $this->belongsToMany(Caregroup::class, 'caregroup_student', 'student_id', 'caregroup_id')
+            ->withTimestamps();
     }
 
     public function caregroupAttendances(): HasMany

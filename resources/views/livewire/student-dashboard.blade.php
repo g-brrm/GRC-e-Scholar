@@ -213,8 +213,7 @@
                     $assignedDutyBreakdown = match ($currentDutyAssignment->duty_type) {
                         'regular_duty' => 'Regular Duty',
                         'advance_duty' => 'Advance Duty',
-                        'beadle' => 'Beadle Credits',
-                        default => 'Duty assignment',
+                        default => 'Historical duty',
                     };
                 @endphp
                 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -225,7 +224,7 @@
                         @elseif ($currentDutyAssignment->duty_type === 'advance_duty')
                             <p class="admin-user-meta mt-1">Department paper reference: {{ $currentDutyAssignment->paper_reference }}</p>
                         @else
-                            <p class="admin-user-meta mt-1">Beadle assignment for {{ $currentTermLabel ?: 'the current term' }}.</p>
+                            <p class="admin-user-meta mt-1">Historical duty assignment retained for this term.</p>
                         @endif
                     </div>
                     <flux:button variant="outline" size="sm" icon="arrow-up-right" :href="route('student.gratis-hours')" wire:navigate>View duty records</flux:button>

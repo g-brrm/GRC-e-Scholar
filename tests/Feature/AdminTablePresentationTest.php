@@ -281,7 +281,6 @@ test('action columns and sidebar profile use the queueing presentation contract'
         'admin-gratis-hours.blade.php',
         'teams.blade.php',
         'review-queues/advance-duty-queue.blade.php',
-        'review-queues/beadle-credit-queue.blade.php',
         'review-queues/caregroup-attendance-queue.blade.php',
         'review-queues/devotion-notebook-queue.blade.php',
         'review-queues/fellowship-attendance-queue.blade.php',

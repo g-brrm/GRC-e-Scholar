@@ -48,23 +48,23 @@
                     $dutyBreakdown = match ($assignment->duty_type) {
                         'regular_duty' => $regularDuty,
                         'advance_duty' => $advanceDuty,
-                        'beadle' => $beadleCredits,
                         default => ['hours' => 0, 'verifiedHours' => 0],
                     };
                     $dutyTone = match ($assignment->duty_type) {
                         'regular_duty' => 'bg-blue-500',
                         'advance_duty' => 'bg-amber-500',
-                        'beadle' => 'bg-indigo-500',
                         default => 'bg-zinc-500',
                     };
                 @endphp
                 <div class="mt-4 flex items-start justify-between gap-3">
                     <div>
-                        <p class="font-medium text-zinc-900 dark:text-zinc-100">{{ $assignment->label() }}@if ($assignment->duty_type === 'beadle') Credits @endif</p>
+                        <p class="font-medium text-zinc-900 dark:text-zinc-100">{{ $assignment->duty_type === 'beadle' ? 'Historical duty' : $assignment->label() }}</p>
                         @if ($assignment->duty_type === 'regular_duty')
                             <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $assignment->batch?->label() ?? 'Batch not set' }} · {{ $assignment->batch?->starts_on?->format('M d, Y') ?? '—' }} – {{ $assignment->batch?->ends_on?->format('M d, Y') ?? '—' }}</p>
                         @elseif ($assignment->duty_type === 'advance_duty')
                             <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Paper reference: {{ $assignment->paper_reference }}</p>
+                        @elseif ($assignment->duty_type === 'beadle')
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Historical record retained and excluded from current requirements.</p>
                         @endif
                     </div>
                     <span class="shrink-0 text-right text-sm text-zinc-500 dark:text-zinc-400">{{ (int) $dutyBreakdown['hours'] }} hrs · {{ (int) $dutyBreakdown['verifiedHours'] }} verified</span>

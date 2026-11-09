@@ -54,9 +54,9 @@ test('staff can assign an employee and employees can publish schedules visible t
 
     Livewire::actingAs($employee)
         ->test(DutySchedules::class)
-        ->set('employeeId', (string) $employee->id)
-        ->set('studentId', (string) $student->id)
         ->set('academicTermId', (string) $term->id)
+        ->set('studentId', (string) $student->id)
+        ->set('employeeId', (string) $employee->id)
         ->set('startsAt', '2026-11-10T09:00')
         ->set('endsAt', '2026-11-10T12:00')
         ->set('notes', 'Morning scholarship duty')

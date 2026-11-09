@@ -5,7 +5,6 @@ use App\Livewire\AdminDevotionNotebooks;
 use App\Livewire\FellowshipSchedules;
 use App\Livewire\RenewalRequests;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
-use App\Livewire\ReviewQueues\BeadleCreditQueue;
 use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
 use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
@@ -100,7 +99,6 @@ test('review queues render and role dashboards land on an authorized queue', fun
         'admin.queues.devotion-notebooks',
         'admin.queues.grade-slips',
         'admin.queues.advance-duty',
-        'admin.queues.beadle-credits',
         'admin.queues.renewal-approvals',
     ] as $routeName) {
         $this->actingAs($admin)
@@ -194,7 +192,6 @@ test('review queue views use the shared close action', function (): void {
         DevotionNotebookQueue::class,
         GradeSlipQueue::class,
         AdvanceDutyQueue::class,
-        BeadleCreditQueue::class,
         RenewalApprovalQueue::class,
     ] as $component) {
         Livewire::actingAs($admin)
