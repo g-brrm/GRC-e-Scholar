@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\User;
 use App\Services\BulkPermissionService;
 use App\Services\PrimaryRoleService;
@@ -27,6 +28,7 @@ class UserAccess extends Component
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use HandlesFilterDropdowns;
+    use RevealsGeneratedPassword;
     use WithPagination;
 
     public string $search = '';
@@ -170,8 +172,8 @@ class UserAccess extends Component
         abort_unless($actor instanceof User, 403);
         $temporaryPassword = $passwordResetService->reset($user, $actor);
 
-        session()->flash('generated_password', $temporaryPassword);
         $this->cancelResetUserPassword();
+        $this->revealGeneratedPassword($temporaryPassword);
     }
 
     public function selectAllDirectPermissions(): void

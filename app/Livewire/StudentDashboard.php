@@ -7,9 +7,13 @@ use App\Livewire\Concerns\AuthorizesStudentAccess;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\EmployeeDutySchedule;
+use App\Models\GratisHour;
 use App\Models\RenewalRequest;
+use App\Models\StudentDutyAssignment;
 use App\Services\StudentComplianceService;
+use App\Services\UserQrCodeService;
 use App\Support\SystemSettings;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -24,6 +28,9 @@ class StudentDashboard extends Component
     public ?AttendanceLog $latestLog = null;
 
     public int $totalAttendanceDays = 0;
+
+    #[Locked]
+    public string $qrSvg = '';
 
     // --- Compliance properties ---
     public string $currentTermLabel = '';
@@ -73,6 +80,10 @@ class StudentDashboard extends Component
     // Planned duty schedules (never counted as completed Gratis hours)
     public $upcomingDutySchedules = [];
 
+    public ?StudentDutyAssignment $currentDutyAssignment = null;
+
+    public $recentGratisHourEntries = [];
+
     // Renewal
     public bool $isEligibleForRenewal = false;
 
@@ -80,9 +91,10 @@ class StudentDashboard extends Component
 
     public ?string $approvedVoucherStatus = null;
 
-    public function mount(): void
+    public function mount(UserQrCodeService $userQrCodeService): void
     {
         $this->authorizeStudentAccess();
+        $this->qrSvg = $userQrCodeService->svgForUser(auth()->user(), 240);
         $this->loadSummary();
     }
 
@@ -107,6 +119,8 @@ class StudentDashboard extends Component
             $this->totalAttendanceDays = 0;
             $this->upcomingFellowshipSchedules = [];
             $this->upcomingDutySchedules = [];
+            $this->currentDutyAssignment = null;
+            $this->recentGratisHourEntries = [];
             $this->approvedVoucherCode = null;
             $this->approvedVoucherStatus = null;
 
@@ -159,6 +173,10 @@ class StudentDashboard extends Component
             $this->maximumGwa = StudentComplianceService::MIN_GWA;
             $this->upcomingFellowshipSchedules = [];
             $this->upcomingDutySchedules = [];
+            $this->currentDutyAssignment = null;
+            $this->recentGratisHourEntries = [];
+            $this->approvedVoucherCode = null;
+            $this->approvedVoucherStatus = null;
             $this->isEligibleForRenewal = false;
 
             return;
@@ -217,6 +235,22 @@ class StudentDashboard extends Component
             ->orderBy('starts_at')
             ->limit(5)
             ->get();
+
+        $this->currentDutyAssignment = StudentDutyAssignment::query()
+            ->with('batch')
+            ->where('student_id', $userId)
+            ->where('academic_term_id', $termId)
+            ->first();
+
+        $this->recentGratisHourEntries = $this->currentDutyAssignment === null
+            ? []
+            : GratisHour::query()
+                ->where('user_id', $userId)
+                ->where('academic_term_id', $termId)
+                ->where('student_duty_assignment_id', $this->currentDutyAssignment->id)
+                ->latest('created_at')
+                ->limit(5)
+                ->get();
 
         $voucher = RenewalRequest::query()
             ->with('scholarshipVoucher')

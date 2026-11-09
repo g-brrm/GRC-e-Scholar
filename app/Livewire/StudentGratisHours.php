@@ -19,6 +19,7 @@ class StudentGratisHours extends StudentBaseComponent
 
         if ($termId === null) {
             $breakdown = [
+                'assignment' => null,
                 'totalHours' => 0.0,
                 'verifiedHours' => 0.0,
                 'regularDuty' => ['hours' => 0.0, 'verifiedHours' => 0.0],
@@ -42,6 +43,7 @@ class StudentGratisHours extends StudentBaseComponent
 
         return view('livewire.student-gratis-hours', [
             'gratisStatus' => $status,
+            'assignment' => $breakdown['assignment'],
             'totalGratisHours' => (int) $breakdown['totalHours'],
             'verifiedHours' => (int) $breakdown['verifiedHours'],
             'regularDuty' => $breakdown['regularDuty'],

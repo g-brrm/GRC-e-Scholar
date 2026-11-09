@@ -17,14 +17,6 @@ x-data="{
         <span class="text-zinc-900 dark:text-zinc-100">List</span>
     </div>
 
-    @if (session('generated_password'))
-        <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
-            <strong>Temporary password:</strong>
-            <code class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold dark:bg-emerald-950/60">{{ session('generated_password') }}</code>
-            <span class="ml-1">Share it securely. It will not be shown again.</span>
-        </div>
-    @endif
-
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $moduleTitle }}</h1>
         <div class="w-full sm:w-auto">
@@ -35,6 +27,7 @@ x-data="{
                         size="sm"
                         variant="danger"
                         icon="trash"
+                        x-on:click="showDeleteSelectedUsersModal = true"
                         wire:click="confirmDeleteSelectedUsers"
                     >
                         <span>Delete Selected ({{ count($selectedUserIds) }})</span>
@@ -699,6 +692,8 @@ x-data="{
                 </div>
             </div>
     </div>
+
+    <x-temp-password-modal :password="$generatedPassword" />
 </div>
 
 

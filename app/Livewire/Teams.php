@@ -325,6 +325,11 @@ class Teams extends Component
         }
 
         $team->members()->attach($member->id, ['role' => $memberRole->value]);
+
+        if ($member->hasRole('student')) {
+            $member->switchTeam($team);
+        }
+
         $this->memberId = '';
         $this->dispatch('toast', message: 'Team member added.', type: 'success');
     }

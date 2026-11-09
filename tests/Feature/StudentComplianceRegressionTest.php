@@ -9,12 +9,13 @@ use App\Models\FellowshipSchedule;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\ScholarshipRuleSet;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use App\Services\StudentComplianceService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
-test('the legacy default compliance contract stays unchanged', function (): void {
+test('the default compliance contract counts verified hours from the assigned duty track', function (): void {
     $student = User::factory()->create();
     $term = AcademicTerm::active();
 
@@ -22,6 +23,12 @@ test('the legacy default compliance contract stays unchanged', function (): void
 
     $termId = $term->id;
     $rules = ScholarshipRuleSet::current();
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $termId,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-COMPLIANCE-001',
+    ]);
 
     expect($rules->gratis_required_hours)->toBe(60)
         ->and($rules->fellowship_required_count)->toBe(4)
@@ -32,9 +39,10 @@ test('the legacy default compliance contract stays unchanged', function (): void
     GratisHour::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $termId,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 60,
         'verified_at' => now(),
-        'duty_type' => 'regular_duty',
+        'duty_type' => 'advance_duty',
     ]);
 
     foreach (range(1, 4) as $index) {
@@ -114,13 +122,20 @@ test('batched Updating compliance matches the per-scholar contract with bounded 
             'configuration' => ['approval_policy' => 'confirmed'],
         ],
     );
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $completeStudent->id,
+        'academic_term_id' => $term->id,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-COMPLIANCE-002',
+    ]);
 
     GratisHour::query()->create([
         'user_id' => $completeStudent->id,
         'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 60,
         'verified_at' => now(),
-        'duty_type' => 'regular_duty',
+        'duty_type' => 'advance_duty',
     ]);
 
     foreach (range(1, 4) as $index) {

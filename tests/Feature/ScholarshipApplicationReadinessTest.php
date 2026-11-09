@@ -13,6 +13,7 @@ use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
+use App\Models\StudentDutyAssignment;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\ScholarshipApplicationReadinessService;
@@ -94,14 +95,21 @@ test('complete Updating evidence is automatically categorized as ready', functio
     $application = readinessUpdatingApplication($student, $rules);
     $termId = AcademicTerm::activeId();
     $verifier = readinessStudent('READINESS-VERIFIER');
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $termId,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-READINESS-001',
+    ]);
 
     GratisHour::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $termId,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 60,
         'verified_by' => $verifier->id,
         'verified_at' => now(),
-        'duty_type' => 'regular_duty',
+        'duty_type' => 'advance_duty',
     ]);
 
     foreach (range(1, 4) as $index) {

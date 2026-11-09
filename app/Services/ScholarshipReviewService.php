@@ -8,6 +8,7 @@ use App\Models\ScholarshipOverrideDecision;
 use App\Models\ScholarshipRuleSet;
 use App\Models\UpdatingApplication;
 use App\Models\User;
+use App\Notifications\StudentPortalNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +71,7 @@ class ScholarshipReviewService
     ): RenewalRequest {
         $this->ensureRenewalApprovalAccess($actor);
 
-        return DB::transaction(function () use ($request, $actor): RenewalRequest {
+        $approvedRequest = DB::transaction(function () use ($request, $actor): RenewalRequest {
             $locked = RenewalRequest::query()
                 ->with(['user', 'scholarshipRuleSet'])
                 ->whereKey($request->getKey())
@@ -112,8 +113,12 @@ class ScholarshipReviewService
                 ],
             );
 
-            return $locked->fresh();
+            return $locked->fresh(['user']);
         });
+
+        $this->notifyRenewalDecision($approvedRequest, true);
+
+        return $approvedRequest;
     }
 
     /**
@@ -177,7 +182,7 @@ class ScholarshipReviewService
             throw ValidationException::withMessages(['reason' => 'A rejection reason is required.']);
         }
 
-        return DB::transaction(function () use ($application, $actor, $reason): Model {
+        $rejectedApplication = DB::transaction(function () use ($application, $actor, $reason): Model {
             $modelClass = $application::class;
             $locked = $modelClass::query()->whereKey($application->getKey())->lockForUpdate()->first();
             $this->ensurePending($locked, 'scholarship application');
@@ -197,8 +202,14 @@ class ScholarshipReviewService
                 ['reason' => $reason],
             );
 
-            return $locked->fresh();
+            return $locked->fresh($locked instanceof RenewalRequest ? ['user'] : []);
         });
+
+        if ($rejectedApplication instanceof RenewalRequest) {
+            $this->notifyRenewalDecision($rejectedApplication, false, $reason);
+        }
+
+        return $rejectedApplication;
     }
 
     public function approveRenewalWithOverride(
@@ -222,7 +233,7 @@ class ScholarshipReviewService
             ]);
         }
 
-        return DB::transaction(function () use ($request, $actor, $reason): RenewalRequest {
+        $approvedRequest = DB::transaction(function () use ($request, $actor, $reason): RenewalRequest {
             $locked = RenewalRequest::query()
                 ->with(['user', 'scholarshipRuleSet'])
                 ->whereKey($request->getKey())
@@ -291,8 +302,12 @@ class ScholarshipReviewService
                 ],
             );
 
-            return $locked->fresh();
+            return $locked->fresh(['user']);
         });
+
+        $this->notifyRenewalDecision($approvedRequest, true);
+
+        return $approvedRequest;
     }
 
     private function ensureUpdatingApprovalAccess(User $actor): void
@@ -303,6 +318,18 @@ class ScholarshipReviewService
         }
 
         abort(403);
+    }
+
+    private function notifyRenewalDecision(RenewalRequest $request, bool $approved, ?string $reason = null): void
+    {
+        $request->user?->notify(new StudentPortalNotification(
+            title: $approved ? 'Renewal approved' : 'Renewal request update',
+            message: $approved
+                ? 'Your renewal request has been approved. Your voucher is ready to view.'
+                : 'Your renewal request was not approved. Review the reason and contact the Scholarship Office if you need help: '.(string) $reason,
+            url: $approved ? route('student.vouchers') : route('student.renewal'),
+            icon: $approved ? 'ticket' : 'document-text',
+        ));
     }
 
     private function ensureRenewalApprovalAccess(User $actor): void

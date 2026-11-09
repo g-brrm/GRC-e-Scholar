@@ -55,15 +55,7 @@
                             <livewire:team-switcher key="desktop-team-switcher" />
                         </div>
 
-                        <button
-                            @click="Alpine.store('kioskTheme').toggle()"
-                            class="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 in-data-flux-sidebar-collapsed-desktop:hidden"
-                            aria-label="Toggle theme"
-                            data-test="admin-theme-toggle"
-                        >
-                            <flux:icon name="sun" class="size-[18px]" x-show="$store.kioskTheme.theme === 'dark'" x-cloak />
-                            <flux:icon name="moon" class="size-[18px]" x-show="$store.kioskTheme.theme !== 'dark'" x-cloak />
-                        </button>
+                        <livewire:student-notification-bell key="desktop-notification-bell" />
                     </div>
 
                     <div class="mx-4 my-3 border-b border-zinc-200 dark:border-zinc-700 in-data-flux-sidebar-collapsed-desktop:hidden" aria-hidden="true"></div>
@@ -121,16 +113,7 @@
 
                 <flux:spacer />
 
-                <button
-                    type="button"
-                    @click="Alpine.store('kioskTheme').toggle()"
-                    class="me-1 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
-                    aria-label="Toggle theme"
-                    data-test="admin-theme-toggle"
-                >
-                    <flux:icon name="sun" class="size-4" x-show="$store.kioskTheme.theme === 'dark'" x-cloak />
-                    <flux:icon name="moon" class="size-4" x-show="$store.kioskTheme.theme !== 'dark'" x-cloak />
-                </button>
+                <livewire:student-notification-bell key="mobile-notification-bell" class="me-1" />
 
                 <flux:dropdown position="top" align="end">
                     <flux:profile
@@ -161,6 +144,7 @@
                         </flux:menu.radio.group>
                         <flux:menu.separator />
                         <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate>{{ __('Settings') }}</flux:menu.item>
+                        <flux:menu.item as="button" type="button" icon="sun" x-on:click="$store.kioskTheme.toggle()" data-test="admin-theme-toggle">{{ __('Toggle theme') }}</flux:menu.item>
                         <flux:menu.separator />
                         <form method="POST" action="{{ route('logout') }}" class="w-full">
                             @csrf

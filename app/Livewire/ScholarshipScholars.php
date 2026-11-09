@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
+use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\User;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
@@ -19,6 +20,7 @@ class ScholarshipScholars extends Component
 {
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
+    use RevealsGeneratedPassword;
     use WithPagination;
 
     public string $search = '';
@@ -97,8 +99,8 @@ class ScholarshipScholars extends Component
         abort_unless($actor instanceof User, 403);
         $temporaryPassword = $passwordResetService->reset($scholar, $actor);
 
-        session()->flash('generated_password', $temporaryPassword);
         $this->cancelResetScholarPassword();
+        $this->revealGeneratedPassword($temporaryPassword);
     }
 
     public function saveScholar(): void

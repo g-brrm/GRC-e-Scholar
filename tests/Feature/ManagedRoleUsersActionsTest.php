@@ -109,8 +109,13 @@ test('managed user dropdown can reset a student password with the generated temp
         ->call('confirmResetUserPassword', $student->id)
         ->assertSet('showResetUserPasswordModal', true)
         ->call('proceedResetUserPassword')
-        ->assertSee('Temporary password')
-        ->assertSet('showResetUserPasswordModal', false);
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC101')
+        ->assertSet('showResetUserPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false)
+        ->assertSet('generatedPassword', '');
 
     expect(Hash::check('old-student-password', $student->fresh()->password))->toBeFalse()
         ->and(Hash::check('delacruzGRC101', $student->fresh()->password))->toBeTrue();

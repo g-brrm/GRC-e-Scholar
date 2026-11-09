@@ -171,12 +171,28 @@ class NavigationService
             return [
                 $group('Scholarship Portal', [
                     $rename($pick('student.attendance'), 'Attendance'),
-                    $rename($pick('profile.qr-code', 'My QR Code'), 'My QR Code'),
+                    [
+                        'label' => 'My QR Code',
+                        'title' => 'My QR Code',
+                        'route' => 'student.qr-code',
+                        'routes' => ['student.qr-code'],
+                        'icon' => 'qr-code',
+                        'can' => 'portal.student.access',
+                        'roles' => ['student'],
+                    ],
                     $rename($pick('student.fellowships'), 'Fellowships'),
                     $rename($pick('student.gratis-hours'), 'Gratis Hours'),
                     $rename($pick('student.caregroup'), 'Caregroup'),
                     $rename($pick('student.devotion-notebook'), 'Devotion'),
                     $rename($pick('student.grade-slip'), 'Grades'),
+                    [
+                        'label' => 'My Vouchers',
+                        'route' => 'student.vouchers',
+                        'routes' => ['student.vouchers'],
+                        'icon' => 'ticket',
+                        'can' => 'portal.student.access',
+                        'roles' => ['student'],
+                    ],
                     [
                         'label' => 'Updating',
                         'title' => 'Updating',
@@ -384,7 +400,7 @@ class NavigationService
         };
 
         $dutySchedules = $pick('duty-schedules');
-        $dutySchedules['can'] = ['renewal.window.manage', 'portal.employee.access'];
+        $dutySchedules['can'] = ['renewal.window.manage', 'portal.employee.access', 'duty.schedules.manage.department'];
         $dutySchedules['roles'] = null;
 
         $studentUpdating = [
@@ -708,6 +724,14 @@ class NavigationService
                         'can' => 'portal.student.access',
                         'roles' => ['student'],
                     ],
+                    [
+                        'label' => 'My Vouchers',
+                        'route' => 'student.vouchers',
+                        'routes' => ['student.vouchers'],
+                        'icon' => 'ticket',
+                        'can' => 'portal.student.access',
+                        'roles' => ['student'],
+                    ],
                 ],
             ],
 
@@ -985,8 +1009,15 @@ class NavigationService
                         'label' => 'Duty Schedules',
                         'route' => 'duty-schedules',
                         'icon' => 'calendar-days',
-                        'can' => 'renewal.window.manage',
-                        'roles' => ['scholarship_head', 'scholarship_assistant'],
+                        'can' => ['renewal.window.manage', 'duty.schedules.manage.department'],
+                        'roles' => null,
+                    ],
+                    [
+                        'label' => 'Student Duty Assignments',
+                        'route' => 'duty-assignments',
+                        'icon' => 'clipboard-document-check',
+                        'can' => ['renewal.window.manage', 'duty.schedules.manage.department'],
+                        'roles' => null,
                     ],
                     // TODO: Attendance Reports — route('attendance.reports') not yet defined
                     // ['label' => 'Attendance Reports', 'route' => 'attendance.reports', 'icon' => 'chart-bar', 'can' => 'attendance.reports.view'],

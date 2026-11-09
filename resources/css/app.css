@@ -1133,9 +1133,22 @@ textarea {
     border-radius: 12px !important;
 }
 
+/* Hide decorative inline icons in modal action buttons, but never the Flux
+ * loading spinner: it is the only visual feedback while a request is in flight.
+ * The spinner rule below wins on specificity, so the base rule can stay broad. */
 .grc-modal-shell button:not([aria-label]):not([aria-haspopup]) svg,
 [data-flux-modal] > dialog.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) svg {
     display: none !important;
+}
+
+.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) [data-flux-loading-indicator] svg,
+[data-flux-modal] > dialog.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) [data-flux-loading-indicator] svg {
+    display: block !important;
+}
+
+/* Keep the indicator above the (faded) label on every button surface. */
+[data-flux-loading-indicator] {
+    display: flex !important;
 }
 
 .grc-modal-shell label:not(:has(.text-rose-500)):has(+ input[required])::after,

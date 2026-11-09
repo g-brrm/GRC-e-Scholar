@@ -14,24 +14,40 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
             <flux:heading>Duty Schedules</flux:heading>
-            <flux:subheading>{{ $isStaff ? 'Assign employees and monitor planned scholar duty across departments.' : 'Create and monitor your assigned scholar duty shifts.' }}</flux:subheading>
+            <flux:subheading>
+                @if ($isStaff)
+                    Assign employees and monitor planned scholar duty across departments.
+                @elseif ($isDepartmentManager)
+                    Assign employees and manage planned scholar duty within your department.
+                @else
+                    Create and monitor your assigned scholar duty shifts.
+                @endif
+            </flux:subheading>
         </div>
         <div class="flex flex-wrap gap-2">
-            @if ($isStaff)
+            @if ($canAssignEmployees)
                 <flux:button type="button" variant="outline" icon="user-plus" wire:click="openAssignmentModal" x-on:click="showAssignmentModal = true">Assign employee</flux:button>
             @endif
             <flux:button type="button" variant="primary" icon="plus" wire:click="openCreateModal" x-on:click="showModal = true">Add duty schedule</flux:button>
         </div>
     </div>
 
+    @if ($isDepartmentManager && $currentDepartmentId === '')
+        <div role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
+            Your account has no department assigned. Ask an administrator to assign one before managing duty schedules.
+        </div>
+    @endif
+
     <flux:separator class="mb-6" />
 
-    @if ($isStaff)
+    @if ($canAssignEmployees)
         <section class="admin-card admin-table-panel">
             <div class="admin-card-head">
                 <div>
                     <flux:heading size="lg">Active department assignments</flux:heading>
-                    <flux:subheading>Assignments control which departments an employee may schedule.</flux:subheading>
+                    <flux:subheading>
+                        {{ $isDepartmentManager ? 'Manage employee assignments for your department.' : 'Assignments control which departments an employee may schedule.' }}
+                    </flux:subheading>
                 </div>
             </div>
             <div class="overflow-x-auto">
@@ -74,7 +90,7 @@
             <flux:table class="min-w-[900px]">
                 <flux:table.columns>
                     <flux:table.column>Student</flux:table.column>
-                    @if ($isStaff)<flux:table.column>Employee</flux:table.column>@endif
+                    @if ($canAssignEmployees)<flux:table.column>Employee</flux:table.column>@endif
                     <flux:table.column>Department</flux:table.column>
                     <flux:table.column>Term</flux:table.column>
                     <flux:table.column>Shift</flux:table.column>
@@ -85,7 +101,7 @@
                     @forelse ($schedules as $schedule)
                         <flux:table.row wire:key="duty-schedule-{{ $schedule->id }}">
                             <flux:table.cell class="font-semibold">{{ $schedule->student?->name }} <span class="text-xs text-zinc-500">{{ $schedule->student?->user_code }}</span></flux:table.cell>
-                            @if ($isStaff)<flux:table.cell>{{ $schedule->employee?->name }}</flux:table.cell>@endif
+                            @if ($canAssignEmployees)<flux:table.cell>{{ $schedule->employee?->name }}</flux:table.cell>@endif
                             <flux:table.cell>{{ $schedule->department?->name ?? '—' }}</flux:table.cell>
                             <flux:table.cell>{{ $schedule->academicTerm?->label ?? '—' }}</flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">{{ $schedule->starts_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') }} – {{ $schedule->ends_at?->setTimezone('Asia/Manila')->format('h:i A') }}</flux:table.cell>
@@ -98,7 +114,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="{{ $isStaff ? 7 : 6 }}" class="py-0">
+                            <flux:table.cell colspan="{{ $canAssignEmployees ? 7 : 6 }}" class="py-0">
                                 <x-attendance-empty-state icon="calendar-days" title="No duty schedules found." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -116,10 +132,13 @@
             <form wire:submit="assignEmployee" class="mt-6 space-y-5">
                 <flux:select wire:model="assignmentEmployeeId" label="Employee" required>
                     <option value="">Select an employee</option>
-                    @foreach ($employees as $employee)
+                    @foreach ($assignableEmployees as $employee)
                         <option value="{{ $employee->id }}">{{ $employee->name }} · {{ $employee->user_code }}</option>
                     @endforeach
                 </flux:select>
+                @if ($assignableEmployees->isEmpty())
+                    <p class="-mt-3 text-sm text-amber-700 dark:text-amber-300">No active employees are available in this department.</p>
+                @endif
                 <flux:select wire:model="assignmentDepartmentId" label="Department" required>
                     <option value="">Select a department</option>
                     @foreach ($departments as $department)
@@ -128,6 +147,8 @@
                 </flux:select>
                 @error('assignmentEmployeeId') <flux:error name="assignmentEmployeeId" /> @enderror
                 @error('assignmentDepartmentId') <flux:error name="assignmentDepartmentId" /> @enderror
+                @error('employee') <flux:error name="employee" /> @enderror
+                @error('department') <flux:error name="department" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeAssignmentModal" x-on:click="showAssignmentModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="assignEmployee">Save assignment</flux:button>
@@ -141,33 +162,47 @@
             <flux:heading size="lg">Create duty schedule</flux:heading>
             <flux:subheading class="mt-1">This planned shift does not credit Gratis hours until the student is actually scanned.</flux:subheading>
             <form wire:submit="save" class="mt-6 space-y-5">
-                @if ($isStaff)
-                    <flux:select wire:model="employeeId" label="Employee" required>
-                        <option value="">Select an employee</option>
-                        @foreach ($employees as $employee)
-                            <option value="{{ $employee->id }}">{{ $employee->name }} · {{ $employee->user_code }}</option>
-                        @endforeach
-                    </flux:select>
-                @endif
-                <flux:select wire:model="studentId" label="Student" required>
-                    <option value="">Select a student</option>
-                    @foreach ($students as $student)
-                        <option value="{{ $student->id }}">{{ $student->name }} · {{ $student->user_code }}</option>
-                    @endforeach
-                </flux:select>
                 <flux:select wire:model="academicTermId" label="Academic term" required>
                     <option value="">Select a term</option>
                     @foreach ($academicTerms as $term)
                         <option value="{{ $term->id }}">{{ $term->label }}</option>
                     @endforeach
                 </flux:select>
+                <flux:select wire:model="studentId" label="Student" required :disabled="$students->isEmpty()">
+                    <option value="">{{ $academicTermId === '' ? 'Select an academic term first' : 'Select an enrolled student' }}</option>
+                    @foreach ($students as $student)
+                        <option value="{{ $student->id }}">{{ $student->name }} · {{ $student->user_code }}</option>
+                    @endforeach
+                </flux:select>
+                @error('studentId') <flux:error name="studentId" /> @enderror
+                @error('student') <flux:error name="student" /> @enderror
+                @error('department') <flux:error name="department" /> @enderror
+                @if ($academicTermId !== '' && $students->isEmpty())
+                    <p class="-mt-3 text-sm text-amber-700 dark:text-amber-300">No active students are enrolled in this term for the available department scope.</p>
+                @endif
+                @if ($canAssignEmployees)
+                    <flux:select wire:model="employeeId" label="Assigned employee" required :disabled="$employees->isEmpty()">
+                        <option value="">{{ $studentId === '' ? 'Select a student first' : 'Select an assigned employee' }}</option>
+                        @foreach ($employees as $employee)
+                            <option value="{{ $employee->id }}">{{ $employee->name }} · {{ $employee->user_code }}</option>
+                        @endforeach
+                    </flux:select>
+                    @if ($studentId !== '' && $employees->isEmpty())
+                        <p class="-mt-3 text-sm text-amber-700 dark:text-amber-300">No active employee is assigned to the student’s department. Assign one before scheduling this shift.</p>
+                    @endif
+                @endif
+                @error('employeeId') <flux:error name="employeeId" /> @enderror
+                @error('employee') <flux:error name="employee" /> @enderror
+                @error('academicTermId') <flux:error name="academicTermId" /> @enderror
+                @error('academic_term_id') <flux:error name="academic_term_id" /> @enderror
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input type="datetime-local" wire:model="startsAt" label="Starts at (Manila)" required />
                     <flux:input type="datetime-local" wire:model="endsAt" label="Ends at (Manila)" required />
                 </div>
+                @error('starts_at') <flux:error name="starts_at" /> @enderror
+                @error('ends_at') <flux:error name="ends_at" /> @enderror
                 <flux:textarea wire:model="notes" label="Notes" rows="3" />
-                @error('employeeId') <flux:error name="employeeId" /> @enderror
-                @error('studentId') <flux:error name="studentId" /> @enderror
+                @error('startsAt') <flux:error name="startsAt" /> @enderror
                 @error('endsAt') <flux:error name="endsAt" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeModal" x-on:click="showModal = false">Cancel</flux:button>

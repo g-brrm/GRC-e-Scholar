@@ -212,6 +212,9 @@
                     <flux:button
                         variant="primary"
                         type="button"
+                        loading
+                        wire:loading.attr="data-flux-loading"
+                        wire:target="approve"
                         x-on:click="if (confirm('Are you sure you want to approve this advance duty request?')) $wire.approve()"
                         class="w-full"
                     >

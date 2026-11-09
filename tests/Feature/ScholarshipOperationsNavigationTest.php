@@ -80,8 +80,8 @@ test('flat role navigation keeps student and scanner surfaces role-specific', fu
         ->all();
 
     expect($studentLabels)
-        ->toContain('My QR Code', 'Updating', 'Renewal')
-        ->not->toContain('Applications', 'Vouchers', 'System Settings');
+        ->toContain('My QR Code', 'Updating', 'Renewal', 'My Vouchers')
+        ->not->toContain('Applications', 'System Settings');
 
     $employee = operationsNavigationUser('employee', 'NAV-EMPLOYEE-001');
     $employeeLabels = collect(app(NavigationService::class)->menuFor($employee))

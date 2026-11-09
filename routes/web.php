@@ -46,12 +46,15 @@ use App\Livewire\StudentAttendance;
 use App\Livewire\StudentCaregroup;
 use App\Livewire\StudentDashboard;
 use App\Livewire\StudentDevotionNotebook;
+use App\Livewire\StudentDutyAssignments;
 use App\Livewire\StudentFellowships;
 use App\Livewire\StudentGradeSlip;
 use App\Livewire\StudentGratisHours;
+use App\Livewire\StudentQrCode;
 use App\Livewire\StudentRenewal;
 use App\Livewire\Students;
 use App\Livewire\StudentUpdating;
+use App\Livewire\StudentVouchers;
 use App\Livewire\SystemSettings;
 use App\Livewire\Teams;
 use App\Livewire\UserAccess;
@@ -142,8 +145,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('attendance-logs');
     Route::group([], function (): void {
         Route::livewire('duty-schedules', DutySchedules::class)
-            ->middleware('permission:renewal.window.manage|portal.employee.access')
+            ->middleware('permission:renewal.window.manage|portal.employee.access|duty.schedules.manage.department')
             ->name('duty-schedules');
+        Route::livewire('duty-assignments', StudentDutyAssignments::class)
+            ->middleware('permission:duty.schedules.manage.department|renewal.window.manage')
+            ->name('duty-assignments');
     });
     Route::get('attendance-logs/print', AttendanceLogPrintController::class)
         ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
@@ -217,6 +223,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('student/dashboard', StudentDashboard::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.dashboard');
+    Route::livewire('student/qr-code', StudentQrCode::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.qr-code');
     Route::livewire('student/attendance', StudentAttendance::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.attendance');
@@ -229,6 +238,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('student/renewal', StudentRenewal::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.renewal');
+    Route::livewire('student/vouchers', StudentVouchers::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.vouchers');
     Route::livewire('student/updating', StudentUpdating::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.updating');

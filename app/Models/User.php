@@ -181,6 +181,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasMany(GratisHour::class);
     }
 
+    public function studentDutyAssignments(): HasMany
+    {
+        return $this->hasMany(StudentDutyAssignment::class, 'student_id');
+    }
+
     public function fellowshipAttendances(): HasMany
     {
         return $this->hasMany(FellowshipAttendance::class);

@@ -11,6 +11,7 @@ use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipScannerAssignment;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -69,8 +70,12 @@ test('technical superadmin can reset a scholar password from student management'
         ->call('confirmResetUserPassword', $scholar->id)
         ->assertSet('showResetUserPasswordModal', true)
         ->call('proceedResetUserPassword')
-        ->assertSee('Temporary password')
-        ->assertSet('showResetUserPasswordModal', false);
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC102')
+        ->assertSet('showResetUserPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false);
 
     expect(Hash::check('old-scholar-password', $scholar->fresh()->password))->toBeFalse()
         ->and(Hash::check('delacruzGRC102', $scholar->fresh()->password))->toBeTrue();
@@ -130,13 +135,20 @@ test('scholarship dashboard shows current term pending work counts', function ()
         'file_path' => 'devotion-notebooks/test.pdf',
         'status' => 'pending',
     ]);
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $termId,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-WORKSPACE-001',
+    ]);
     GratisHour::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $termId,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 4,
         'description' => 'Pending record',
         'verified_at' => null,
-        'duty_type' => 'regular_duty',
+        'duty_type' => 'advance_duty',
     ]);
 
     Livewire::actingAs($head)

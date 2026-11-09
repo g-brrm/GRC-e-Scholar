@@ -7,14 +7,37 @@
     ];
 
     $overviewRows = [
-        ['name' => 'Active Users', 'percent' => $totalUsers > 0 ? (int) round(($activeUsers / $totalUsers) * 100) : 0, 'iconBg' => '#3b82f61a', 'iconColor' => '#60a5fa', 'bar' => '#3b82f6'],
-        ['name' => 'Attendance Logs', 'percent' => $totalUsers > 0 ? min(100, $todayAttendanceLogs * 10) : 0, 'iconBg' => '#10b9811a', 'iconColor' => '#34d399', 'bar' => '#10b981'],
-        ['name' => 'Completed Logs', 'percent' => $totalLogsSeries !== [] && max($totalLogsSeries) > 0 ? (int) round((max($completedLogsSeries) / max($totalLogsSeries)) * 100) : 0, 'iconBg' => '#8b5cf61a', 'iconColor' => '#a78bfa', 'bar' => '#8b5cf6'],
+        [
+            'name' => 'Active Accounts',
+            'detail' => sprintf('%d of %d accounts', $activeUsers, $totalUsers),
+            'percent' => $totalUsers > 0 ? (int) round(($activeUsers / $totalUsers) * 100) : 0,
+            'iconBg' => '#3b82f61a',
+            'iconColor' => '#60a5fa',
+            'bar' => '#3b82f6',
+        ],
+        [
+            'name' => "Today's Log Coverage",
+            'detail' => sprintf('%d entries · %d active accounts in scope', $todayAttendanceLogs, $activeUsers),
+            'percent' => $activeUsers > 0 ? min(100, (int) round(($todayAttendanceLogs / $activeUsers) * 100)) : 0,
+            'iconBg' => '#10b9811a',
+            'iconColor' => '#34d399',
+            'bar' => '#10b981',
+        ],
+        [
+            'name' => '14-Day Log Completion',
+            'detail' => sprintf('%d of %d logs completed', array_sum($completedLogsSeries), array_sum($totalLogsSeries)),
+            'percent' => array_sum($totalLogsSeries) > 0
+                ? (int) round((array_sum($completedLogsSeries) / array_sum($totalLogsSeries)) * 100)
+                : 0,
+            'iconBg' => '#8b5cf61a',
+            'iconColor' => '#a78bfa',
+            'bar' => '#8b5cf6',
+        ],
     ];
 
     $activityValues = array_slice($totalLogsSeries, -7);
     $activityMax = max(1, ...$activityValues);
-    $activityLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $activityLabels = array_slice($trendLabels, -7);
     $activityBars = collect($activityLabels)->values()->map(fn (string $day, int $index): array => [
         'day' => $day,
         'height' => max(8, min(88, (int) round((($activityValues[$index] ?? 0) / $activityMax) * 88))),
@@ -101,6 +124,7 @@
                             <span class="dash-dept-name">{{ $row['name'] }}</span>
                             <span class="dash-dept-pct">{{ $row['percent'] }}%</span>
                         </div>
+                        <p class="admin-user-meta mt-1">{{ $row['detail'] }}</p>
                         <div class="dash-progress-track">
                             <div class="dash-progress-fill" style="width: {{ $row['percent'] }}%; background: {{ $row['bar'] }}"></div>
                         </div>
@@ -130,12 +154,12 @@
         <div class="dash-right">
             <section class="dash-card dash-pad">
                 <div class="dash-card-head dash-card-head-compact">
-                    <h2 class="dash-card-title">Today's Activity</h2>
+                    <h2 class="dash-card-title">Attendance Trend</h2>
                     <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
                 </div>
-                <p class="admin-user-meta" style="margin-top:0.2rem;">Weekly Attendance · {{ $selectedTermLabel }}</p>
+                <p class="admin-user-meta" style="margin-top:0.2rem;">Daily logs · last 7 days · {{ $selectedTermLabel }}</p>
 
-                <div class="dash-chart-wrap" role="img" aria-label="Attendance trend chart">
+                <div class="dash-chart-wrap" role="img" aria-label="Attendance log totals by day for the last seven days">
                     @foreach ($activityBars as $bar)
                         <div wire:key="attendance-bar-{{ $bar['day'] }}" style="display:flex;flex:1;flex-direction:column;align-items:center;">
                             <div class="dash-chart-bar" style="height: {{ $bar['height'] }}px"></div>

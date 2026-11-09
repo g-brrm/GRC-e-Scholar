@@ -140,14 +140,6 @@
 
         <flux:separator class="mb-6" />
 
-        @if (session('generated_password'))
-            <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
-                <strong>Temporary password:</strong>
-                <code class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold dark:bg-emerald-950/60">{{ session('generated_password') }}</code>
-                <span class="ml-1">Share it securely. It will not be shown again.</span>
-            </div>
-        @endif
-
         @error('administrator')
             <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
         @enderror
@@ -441,6 +433,8 @@
                 </div>
             </div>
     </div>
+
+    <x-temp-password-modal :password="$generatedPassword" />
 </div>
 
 

@@ -13,7 +13,13 @@ class UserQrCodeController extends Controller
 {
     public function mine(Request $request): Response
     {
-        return redirect()->route('users.qr.show', $request->user());
+        $user = $request->user();
+
+        if ($user->hasRole('student') && $user->can('portal.student.access')) {
+            return redirect()->route('student.qr-code');
+        }
+
+        return redirect()->route('users.qr.show', $user);
     }
 
     public function show(Request $request, User $user, UserQrCodeService $userQrCodeService): View

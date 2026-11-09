@@ -16,6 +16,7 @@ class GratisHour extends Model
     protected $fillable = [
         'user_id',
         'academic_term_id',
+        'student_duty_assignment_id',
         'hours',
         'description',
         'verified_by',
@@ -39,6 +40,11 @@ class GratisHour extends Model
     public function academicTerm(): BelongsTo
     {
         return $this->belongsTo(AcademicTerm::class);
+    }
+
+    public function studentDutyAssignment(): BelongsTo
+    {
+        return $this->belongsTo(StudentDutyAssignment::class);
     }
 
     public function verifier(): BelongsTo

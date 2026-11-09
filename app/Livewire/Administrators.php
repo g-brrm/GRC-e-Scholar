@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\PrimaryRoleService;
@@ -28,6 +29,7 @@ class Administrators extends Component
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use HandlesFilterDropdowns;
+    use RevealsGeneratedPassword;
     use WithPagination;
 
     private const ADMIN_ROLES = ['superadmin', 'admin', 'department_head'];
@@ -280,10 +282,6 @@ class Administrators extends Component
 
         $user->save();
 
-        if ($generatedPassword) {
-            session()->flash('generated_password', $generatedPassword);
-        }
-
         app(PrimaryRoleService::class)->replace($user, $roleName);
 
         app(SecurityAuditService::class)->record(
@@ -295,6 +293,11 @@ class Administrators extends Component
         );
 
         $this->closeAdminModal();
+
+        if ($generatedPassword !== null) {
+            $this->revealGeneratedPassword($generatedPassword);
+        }
+
         $this->resetPage();
     }
 
@@ -361,9 +364,8 @@ class Administrators extends Component
         abort_unless($actor instanceof User, 403);
         $temporaryPassword = $passwordResetService->reset($administrator, $actor);
 
-        session()->flash('generated_password', $temporaryPassword);
-
         $this->cancelResetAdministratorPassword();
+        $this->revealGeneratedPassword($temporaryPassword);
     }
 
     public function deleteAdministrator(int $userId): void

@@ -23,7 +23,8 @@
             $user = auth()->user();
             $portalNav = app(\App\Services\NavigationService::class)->menuFor($user);
             $profileRoute = route('profile.edit');
-            $qrRoute = route('profile.qr-code');
+            $studentQrModule = $user?->hasRole('student') && $user->can('portal.student.access');
+            $qrRoute = $studentQrModule ? route('student.qr-code') : route('profile.qr-code');
             $roleLabel = $user?->hasRole('student') ? 'Student' : 'Employee';
 
             $todayLoginStatus = null;
@@ -145,8 +146,7 @@
                                     </a>
                                     <a
                                         href="{{ $qrRoute }}"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
+                                        @if (! $studentQrModule) target="_blank" rel="noopener noreferrer" @endif
                                         class="block px-4 py-2.5 text-sm text-cyan-700 hover:bg-cyan-50"
                                     >
                                         My QR Code

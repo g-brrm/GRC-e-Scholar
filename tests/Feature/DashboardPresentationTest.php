@@ -74,7 +74,14 @@ test('student dashboard uses the shared queueing presentation shell', function (
         ->assertSee('data-student-action="renewal"', false)
         ->assertSee('data-student-action="documents"', false)
         ->assertSee('data-student-action="qr"', false)
-        ->assertSee('Planned shifts only; verified Gratis scans determine completed hours.');
+        ->assertSee('Planned shifts only; verified Gratis scans determine completed hours.')
+        ->assertSee('My Duty Assignment')
+        ->assertSee('Gratis Hours Entries')
+        ->assertSee('data-responsive-table="scroll"', false)
+        ->assertSee('data-attendance-snapshot', false)
+        ->assertSee('!px-4 !pt-4', false)
+        ->assertSee('px-4 pb-4 pt-3', false)
+        ->assertSee('My Renewal Voucher');
 });
 
 test('employee dashboard prioritizes department scanning and duty work', function (): void {

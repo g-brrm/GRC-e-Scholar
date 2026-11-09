@@ -479,3 +479,17 @@ Super Admin authority was also applied to the existing duty, attendance scanner,
 - Isolated UAT migrations: all migrations, including the override-decision table and Super Admin permission grant, report `Ran`.
 
 This correction is not a production-readiness claim. Remaining staging gates are live private Google Drive OAuth/ACL and failure recovery, HTTPS physical-phone QR checks, Hostinger PHP 8.4/extensions/queue/cron verification, encrypted MySQL backup/restore, and Scholarship Office policy sign-off. The local CLI remains PHP 8.5.11 without `ext-iconv`, so supported-runtime validation still belongs on PHP 8.4 staging.
+
+## G-28 — Role Workflow Polish
+
+**Status:** Paused by user; resume implementation only when requested.
+
+Audit and polish the role-based workflows in GRC e-Scholar in this order:
+
+1. **Super Admin** — review dashboard, navigation, account and permission management, and administrative actions.
+2. **Students** — review dashboard, My QR Code, attendance, scholarship requirements, submissions, and renewal flows. Keep student-facing identity labels consistent with Student ID.
+3. **Department Head** — review attendance scanning and duty schedule creation, assignment, and department-scoped access.
+
+For each role, inventory the functions it can access, trace the complete user flow, and revise unclear, inconsistent, inaccessible, or misleading states. Preserve existing business rules and enforce authorization and department scope in server-side actions as well as the UI.
+
+**Completion criteria:** each role’s available modules and actions have been audited; agreed flow fixes are implemented; loading, empty, validation, error, and success states are clear; desktop and mobile layouts are reviewed; and affected routes, views, permissions, and frontend assets are verified before the goal is marked complete.

@@ -12,6 +12,7 @@ use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipRuleSet;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use App\Services\StudentComplianceService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -132,12 +133,20 @@ test('updating and renewal use separate requirement checklists', function (): vo
 test('renewal does not treat unverified attendance as complete', function (): void {
     $student = User::factory()->create();
     $termId = AcademicTerm::activeId();
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $termId,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-UNVERIFIED-001',
+    ]);
 
     GratisHour::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $termId,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 60,
         'verified_at' => now(),
+        'duty_type' => 'advance_duty',
     ]);
 
     foreach (range(1, 4) as $index) {

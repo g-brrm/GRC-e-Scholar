@@ -34,6 +34,9 @@
             <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate>
                 {{ __('Settings') }}
             </flux:menu.item>
+            <flux:menu.item as="button" type="button" icon="sun" x-on:click="$store.kioskTheme.toggle()" data-test="admin-theme-toggle">
+                {{ __('Toggle theme') }}
+            </flux:menu.item>
             <form method="POST" action="{{ route('logout') }}" class="w-full">
                 @csrf
                 <flux:menu.item

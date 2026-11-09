@@ -313,7 +313,8 @@
                     </label>
                     @error('sessionId') <p class="text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p> @enderror
                     @error('qrPayload') <p class="text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p> @enderror
-                    <button type="submit" wire:loading.attr="disabled" wire:target="scan" class="inline-flex h-11 w-full items-center justify-center rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200">
+                    <button type="submit" wire:loading.attr="disabled" wire:target="scan" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200">
+                        <span wire:loading wire:target="scan" class="inline-flex"><flux:icon.loading class="size-4 animate-spin" /></span>
                         Record attendance
                     </button>
                 </form>

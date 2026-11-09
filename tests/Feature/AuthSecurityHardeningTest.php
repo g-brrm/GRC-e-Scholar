@@ -175,18 +175,21 @@ test('superadmin can reset an administrator password with a generated temporary 
     ]);
     $administrator->assignRole('admin');
 
-    $component = Livewire::actingAs($superAdmin)
+    Livewire::actingAs($superAdmin)
         ->test(Administrators::class)
         ->assertSee('Reset Password')
         ->assertSee('delacruzGRC100')
         ->call('confirmResetAdministratorPassword', $administrator->id)
         ->assertSet('showResetAdministratorPasswordModal', true)
         ->call('proceedResetAdministratorPassword')
-        ->assertSee('Temporary password');
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC100')
+        ->assertSet('showResetAdministratorPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false);
 
     expect(Hash::check('old-administrator-password', $administrator->fresh()->password))->toBeFalse();
-
-    $component->assertSet('showResetAdministratorPasswordModal', false);
 
     expect(Hash::check('delacruzGRC100', $administrator->fresh()->password))->toBeTrue();
 
@@ -222,8 +225,12 @@ test('superadmin can reset a user password from user access with the generated t
         ->call('confirmResetUserPassword', $user->id)
         ->assertSet('showResetUserPasswordModal', true)
         ->call('proceedResetUserPassword')
-        ->assertSee('Temporary password')
-        ->assertSet('showResetUserPasswordModal', false);
+        ->assertSee('Temporary Password')
+        ->assertSet('showGeneratedPasswordModal', true)
+        ->assertSet('generatedPassword', 'delacruzGRC101')
+        ->assertSet('showResetUserPasswordModal', false)
+        ->call('closeGeneratedPasswordModal')
+        ->assertSet('showGeneratedPasswordModal', false);
 
     expect(Hash::check('old-user-password', $user->fresh()->password))->toBeFalse()
         ->and(Hash::check('delacruzGRC101', $user->fresh()->password))->toBeTrue();

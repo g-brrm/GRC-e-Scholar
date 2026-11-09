@@ -42,6 +42,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'audit.logs.view',
             'attendance.terminal.use',
             'attendance.terminal.assign.department',
+            'duty.schedules.manage.department',
             'portal.student.access',
             'portal.employee.access',
             'users.students.manage',
@@ -199,7 +200,9 @@ class RolesAndPermissionsSeeder extends Seeder
                 'qr.view.self',
                 'qr.view.department',
                 'attendance.logs.view.department',
+                'attendance.terminal.use',
                 'attendance.terminal.assign.department',
+                'duty.schedules.manage.department',
             ],
             'cell_group_leader' => [
                 'profile.manage.self',

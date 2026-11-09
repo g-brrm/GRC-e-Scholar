@@ -27,7 +27,11 @@ export default defineConfig(({ mode }) => {
             tailwindcss(),
         ],
         server: {
-            host: true,
+            // Bind to all interfaces only when a public dev-server host is
+            // configured (tunnel/LAN). Otherwise stay on IPv4 loopback so the
+            // generated public/hot file is http://127.0.0.1:5173 instead of
+            // the unreachable http://[::]:5173.
+            host: devServerHost ? true : '127.0.0.1',
             port: devServerPort,
             strictPort: true,
             cors: true,

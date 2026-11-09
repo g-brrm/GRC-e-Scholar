@@ -16,6 +16,7 @@
                 $application = $applications[$cycle->id] ?? null;
                 $rule = $rules[$cycle->id] ?? null;
                 $isOpen = $cycle->isOpen(now('Asia/Manila'));
+                $isUpcoming = ! $isOpen && $cycle->opens_at?->isFuture();
                 $purposeLabel = str($cycle->purpose)->replace('_', ' ')->title();
             @endphp
 
@@ -30,8 +31,8 @@
                             · Asia/Manila
                         </flux:subheading>
                     </div>
-                    <flux:badge size="sm" :color="$isOpen ? 'green' : 'zinc'">
-                        {{ $isOpen ? 'Open' : 'Closed' }}
+                    <flux:badge size="sm" :color="$isOpen ? 'green' : ($isUpcoming ? 'blue' : 'zinc')">
+                        {{ $isOpen ? 'Open' : ($isUpcoming ? 'Upcoming' : 'Closed') }}
                     </flux:badge>
                 </div>
 
@@ -83,16 +84,30 @@
                             <div class="text-sm text-amber-800 dark:text-amber-200">
                                 Incomplete requirements are allowed to remain pending review; submission is never auto-approved.
                             </div>
-                            <flux:button variant="primary" wire:click="submit({{ $cycle->id }})" wire:loading.attr="disabled" wire:target="submit({{ $cycle->id }})">
-                                Submit application
+                            <flux:button variant="primary" data-updating-apply wire:click="submit({{ $cycle->id }})" wire:loading.attr="disabled" wire:target="submit({{ $cycle->id }})">
+                                Apply Update
+                            </flux:button>
+                        </div>
+                    @elseif ($isUpcoming)
+                        <div class="flex flex-col gap-3 rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div class="text-sm text-blue-700 dark:text-blue-300">
+                                Applications open {{ $cycle->opens_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') }} (Asia/Manila).
+                            </div>
+                            <flux:button variant="primary" data-updating-apply disabled>
+                                Apply Update
                             </flux:button>
                         </div>
                     @else
                         <div class="text-sm text-zinc-500 dark:text-zinc-400">This period is closed.</div>
                     @endif
                 @else
-                    <div class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
-                        The Scholarship Office has not published requirements for this period yet.
+                    <div class="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
+                        <span>The Scholarship Office has not published requirements for this period yet.</span>
+                        @if ($isOpen || $isUpcoming)
+                            <flux:button variant="primary" data-updating-apply disabled>
+                                Apply Update
+                            </flux:button>
+                        @endif
                     </div>
                 @endif
 

@@ -15,10 +15,20 @@ class DutyScheduleService
 {
     public function assignEmployee(User $employee, Department $department, User $actor): DepartmentEmployeeAssignment
     {
-        $this->assertStaffActor($actor);
+        $this->assertDepartmentAssignmentAccess($actor, (int) $department->id);
 
         if (! $employee->hasRole('employee') || ! $employee->isActive()) {
             throw ValidationException::withMessages(['employee' => 'Only active employee accounts can be assigned.']);
+        }
+
+        $isScopedDepartmentManager = ! $actor->isScholarshipOperator()
+            && ! $actor->hasEffectivePermission('departments.manage')
+            && $actor->hasEffectivePermission('duty.schedules.manage.department');
+
+        if ($isScopedDepartmentManager && (int) $employee->department_id !== (int) $department->id) {
+            throw ValidationException::withMessages([
+                'employee' => 'You can only assign employees from your department.',
+            ]);
         }
 
         $assignment = DepartmentEmployeeAssignment::query()->updateOrCreate(
@@ -45,13 +55,13 @@ class DutyScheduleService
 
     public function revokeAssignment(DepartmentEmployeeAssignment $assignment, User $actor): void
     {
-        $this->assertStaffActor($actor);
-
         DB::transaction(function () use ($assignment, $actor): void {
             $locked = DepartmentEmployeeAssignment::query()
                 ->whereKey($assignment->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $this->assertDepartmentAssignmentAccess($actor, (int) $locked->department_id);
 
             if (! $locked->is_active) {
                 return;
@@ -152,7 +162,7 @@ class DutyScheduleService
     public function cancel(EmployeeDutySchedule $schedule, User $actor): void
     {
         if ((int) $schedule->employee_id !== (int) $actor->id) {
-            $this->assertStaffActor($actor);
+            $this->assertDepartmentAssignmentAccess($actor, (int) $schedule->department_id);
         }
 
         if ($schedule->status !== 'scheduled') {
@@ -180,18 +190,27 @@ class DutyScheduleService
 
         $isStaff = $actor->isScholarshipOperator()
             || $actor->hasEffectivePermission('scholarship.scholars.update');
+        $isDepartmentManager = $actor->hasEffectivePermission('duty.schedules.manage.department')
+            && $actor->department_id !== null
+            && (int) $actor->department_id === (int) $student->department_id;
 
-        if (! $isStaff && (int) $actor->id !== (int) $employee->id) {
+        if (! $isStaff && ! $isDepartmentManager && (int) $actor->id !== (int) $employee->id) {
             abort(403);
         }
     }
 
-    private function assertStaffActor(User $actor): void
+    private function assertDepartmentAssignmentAccess(User $actor, int $departmentId): void
     {
-        if (! $actor->isScholarshipOperator()
-            && ! $actor->hasEffectivePermission('departments.manage')) {
-            abort(403);
+        if ($actor->isScholarshipOperator() || $actor->hasEffectivePermission('departments.manage')) {
+            return;
         }
+
+        abort_unless(
+            $actor->hasEffectivePermission('duty.schedules.manage.department')
+            && $actor->department_id !== null
+            && (int) $actor->department_id === $departmentId,
+            403,
+        );
     }
 
     private function hasActiveAssignment(User $employee, int $departmentId, CarbonImmutable $at): bool

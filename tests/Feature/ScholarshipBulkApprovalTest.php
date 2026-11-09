@@ -17,6 +17,7 @@ use App\Models\RenewalWindow;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipVoucher;
+use App\Models\StudentDutyAssignment;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\ScholarshipReviewService;
@@ -97,13 +98,19 @@ function bulkUpdatingApplication(User $student, ScholarshipRuleSet $rules): Upda
 function bulkCompleteEvidence(User $student, User $verifier, ?RenewalRequest $request = null): void
 {
     $term = AcademicTerm::active();
+    $assignment = StudentDutyAssignment::query()->firstOrCreate(
+        ['student_id' => $student->id, 'academic_term_id' => $term->id],
+        ['duty_type' => 'advance_duty', 'paper_reference' => 'ADV-BULK-001'],
+    );
+
     GratisHour::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $assignment->id,
         'hours' => 60,
         'verified_by' => $verifier->id,
         'verified_at' => now(),
-        'duty_type' => 'regular_duty',
+        'duty_type' => $assignment->hourEntryType(),
     ]);
 
     foreach (range(1, 4) as $index) {

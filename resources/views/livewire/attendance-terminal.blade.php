@@ -514,6 +514,14 @@
     $timeOutCount = $currentRows->where('action', 'TIME OUT')->count();
     $currentPage = (int) $recentPaginator->currentPage();
     $lastPage = max((int) $recentPaginator->lastPage(), 1);
+    $terminalActor = auth()->user();
+    $hasGlobalTerminalScope = $terminalActor->hasAnyRole(['superadmin', 'admin'])
+        || $terminalActor->can('attendance.logs.view.all');
+    $isDepartmentScopedRecorder = ! $hasGlobalTerminalScope
+        && ($terminalActor->hasRole('department_head')
+            || $terminalActor->can('attendance.logs.view.department')
+            || $terminalActor->can('attendance.terminal.use'));
+    $departmentScopeMissing = $isDepartmentScopedRecorder && $terminalActor->department_id === null;
 @endphp
 
 <div
@@ -540,8 +548,11 @@
 
             <div class="flex items-center gap-2">
                 <span class="grc-tag inline-flex h-[34px] items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
-                    <span class="size-2 rounded-full bg-emerald-500"></span>
-                    Ready
+                    <span
+                        class="size-2 rounded-full"
+                        x-bind:class="scannerLoading ? 'animate-pulse bg-amber-400' : (scannerRunning ? 'animate-pulse bg-emerald-500' : (scannerError ? 'bg-rose-500' : 'bg-zinc-400'))"
+                    ></span>
+                    <span x-text="scannerLoading ? 'Starting scanner' : (scannerRunning ? 'Scanner active' : (scannerError ? 'Manual entry available' : (hasCamera ? 'Scanner paused' : 'Manual entry only'))) "></span>
                 </span>
                 <button
                     type="button"
@@ -577,7 +588,19 @@
                 style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-main);"
             >
                 <h2 class="text-[28px] font-bold leading-tight text-[var(--terminal-text)] md:text-[30px]">Scan Student or Employee ID</h2>
-                <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan or type a user code, then press Enter.</p>
+                <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan the ID QR code or type the ID below, then press Enter.</p>
+
+                @if ($isDepartmentScopedRecorder)
+                    @if ($departmentScopeMissing)
+                        <div role="alert" class="mt-3 rounded-xl border border-rose-300/70 bg-rose-500/10 px-3 py-2 text-sm font-medium text-rose-700 dark:text-rose-300">
+                            Your account has no department assignment. Attendance scans are disabled until an administrator assigns your department.
+                        </div>
+                    @else
+                        <div role="status" class="mt-3 rounded-xl border px-3 py-2 text-sm font-medium" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
+                            Department scope: <strong>{{ $terminalActor->department?->name }}</strong>. Scans from other departments will be blocked.
+                        </div>
+                    @endif
+                @endif
 
                 <div class="mt-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                     <div class="w-full lg:max-w-[320px]">
@@ -587,6 +610,7 @@
                             x-model="selectedCameraId"
                             x-on:change="switchCamera()"
                             x-bind:disabled="scannerLoading || cameras.length === 0"
+                            @disabled($departmentScopeMissing)
                             class="h-[42px] w-full rounded-[10px] border px-3 text-sm font-semibold text-[var(--terminal-text)] focus:border-[var(--terminal-primary)] focus:ring-2 focus:ring-[var(--terminal-primary)]/25 disabled:cursor-not-allowed disabled:opacity-60"
                             style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
                         >
@@ -600,6 +624,7 @@
                         type="button"
                         x-on:click="toggleQrScanner()"
                         x-bind:disabled="scannerLoading || !hasCamera"
+                        @disabled($departmentScopeMissing)
                         class="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 lg:w-auto"
                         style="background-color: var(--terminal-primary);"
                         onmouseover="this.style.backgroundColor='var(--terminal-primary-hover)'"
@@ -657,7 +682,7 @@
                 ></p>
 
                 <div class="mt-5">
-                    <p class="text-sm font-semibold text-[var(--terminal-text)]">Or enter User ID manually</p>
+                    <p class="text-sm font-semibold text-[var(--terminal-text)]">Or enter Student ID or Employee ID manually</p>
                     <form wire:submit.prevent="processEntry" class="mt-2 flex flex-col gap-2 sm:flex-row">
                         <div class="relative flex-1">
                             <span class="pointer-events-none absolute inset-y-0 left-3 inline-flex items-center text-[var(--terminal-muted)]">
@@ -671,18 +696,23 @@
                                 type="text"
                                 wire:model.defer="userCode"
                                 autocomplete="off"
-                                placeholder="Enter your User ID"
+                                placeholder="Enter student or employee ID"
+                                @disabled($departmentScopeMissing)
                                 class="h-11 w-full rounded-[10px] border pl-10 pr-3 text-sm font-medium text-[var(--terminal-text)] placeholder:text-slate-400 focus:border-[var(--terminal-primary)] focus:ring-2 focus:ring-[var(--terminal-primary)]/25"
                                 style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
                             >
                         </div>
                         <button
                             type="submit"
-                            class="inline-flex h-11 w-full min-w-[92px] items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition sm:w-auto"
+                            wire:loading.attr="disabled"
+                            wire:target="processEntry"
+                            @disabled($departmentScopeMissing)
+                            class="inline-flex h-11 w-full min-w-[92px] items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                             style="background-color: var(--terminal-primary);"
                             onmouseover="this.style.backgroundColor='var(--terminal-primary-hover)'"
                             onmouseout="this.style.backgroundColor='var(--terminal-primary)'"
                         >
+                            <span wire:loading wire:target="processEntry" class="inline-flex"><flux:icon.loading class="size-4 animate-spin" /></span>
                             <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                 <path fill-rule="evenodd" d="M9.5 3a6.5 6.5 0 1 0 4.163 11.493l2.922 2.922a.75.75 0 1 0 1.06-1.06l-2.921-2.922A6.5 6.5 0 0 0 9.5 3Zm-5 6.5a5 5 0 1 1 10 0 5 5 0 0 1-10 0Z" clip-rule="evenodd" />
                             </svg>

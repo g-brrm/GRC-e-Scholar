@@ -5,6 +5,7 @@ namespace App\Livewire\UserManagement;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\AcademicTerm;
 use App\Models\Department;
 use App\Models\ImportSession;
@@ -35,6 +36,7 @@ abstract class ManagedRoleUsers extends Component
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use HandlesFilterDropdowns;
+    use RevealsGeneratedPassword;
     use WithFileUploads;
     use WithPagination;
 
@@ -284,9 +286,9 @@ abstract class ManagedRoleUsers extends Component
 
         $user->save();
 
-        if (! $this->isEditing && $password !== null && blank($validated['password'] ?? null)) {
-            session()->flash('generated_password', $password);
-        }
+        $generatedPassword = ! $this->isEditing && $password !== null && blank($validated['password'] ?? null)
+            ? $password
+            : null;
 
         app(PrimaryRoleService::class)->ensureAssigned($user, $this->roleName());
 
@@ -307,6 +309,11 @@ abstract class ManagedRoleUsers extends Component
         );
 
         $this->closeUserModal();
+
+        if ($generatedPassword !== null) {
+            $this->revealGeneratedPassword($generatedPassword);
+        }
+
         $this->resetPage();
     }
 
@@ -388,8 +395,8 @@ abstract class ManagedRoleUsers extends Component
         abort_unless($actor instanceof User, 403);
         $temporaryPassword = $passwordResetService->reset($user, $actor);
 
-        session()->flash('generated_password', $temporaryPassword);
         $this->cancelResetUserPassword();
+        $this->revealGeneratedPassword($temporaryPassword);
     }
 
     public function confirmDeleteUser(int $userId): void

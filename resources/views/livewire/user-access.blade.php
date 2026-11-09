@@ -133,14 +133,6 @@
         <flux:text class="mt-2 max-w-3xl">Update user roles and direct permission grants.</flux:text>
     </div>
 
-    @if (session('generated_password'))
-        <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
-            <strong>Temporary password:</strong>
-            <code class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 font-mono font-bold dark:bg-emerald-950/60">{{ session('generated_password') }}</code>
-            <span class="ml-1">Share it securely. It will not be shown again.</span>
-        </div>
-    @endif
-
     <div class="admin-page">
         <div class="admin-header">
             <div class="flex flex-wrap items-center gap-2 w-full">
@@ -377,6 +369,8 @@
                 </form>
             </div>
     </div>
+
+    <x-temp-password-modal :password="$generatedPassword" />
 </div>
 
 
