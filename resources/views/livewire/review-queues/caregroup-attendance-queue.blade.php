@@ -197,7 +197,7 @@
     </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="caregroup-attendance-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
+    <flux:modal name="caregroup-attendance-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
         @if ($reviewingItem)
             <div class="space-y-5">
                 <div>

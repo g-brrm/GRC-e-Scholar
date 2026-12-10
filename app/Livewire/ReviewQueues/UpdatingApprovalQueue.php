@@ -22,6 +22,13 @@ class UpdatingApprovalQueue extends ReviewQueue
         }
     }
 
+    public function quickApprove(int $id): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->openReview($id);
+        $this->approve();
+    }
+
     public function openPeriodsModal(): void
     {
         abort_unless(auth()->user()?->hasEffectivePermission('renewal.window.manage'), 403);

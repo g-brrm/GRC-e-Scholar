@@ -101,7 +101,7 @@
     </section>
 
     {{-- Review Modal --}}
-    <flux:modal name="advance-duty-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
+    <flux:modal name="advance-duty-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
         @if ($reviewingItem)
             <div class="space-y-5">
                 <div>

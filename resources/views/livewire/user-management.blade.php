@@ -1,27 +1,27 @@
-<div class="flex w-full flex-1 flex-col gap-6">
-    <header>
-        <flux:heading size="xl">User Management</flux:heading>
-        <flux:text class="mt-1 max-w-3xl">Manage administrator and employee accounts, roles, positions, and direct access.</flux:text>
-    </header>
+<div class="admin-page min-w-0">
+    <x-admin-module-header
+        section="System Management"
+        title="User Management"
+        icon="users"
+        description="Manage administrator, employee, pastor, and cell leader accounts, roles, and direct permissions in one table."
+        management-title="Staff & Access Directory"
+        management-description="Create or import accounts, edit roles, and assign direct permissions without student clutter."
+    >
+        <x-slot:actions>
+            <livewire:administrators :embedded="true" :actions-only="true" :key="'user-mgmt-admin-actions'" />
+            <livewire:employees :embedded="true" :actions-only="true" :key="'user-mgmt-employee-actions'" />
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <section class="grid gap-3 sm:grid-cols-3" aria-label="User account summary">
-        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700"><flux:text>Total accounts</flux:text><flux:heading size="lg" class="mt-1">{{ number_format($totalUsers) }}</flux:heading></div>
-        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700"><flux:text>Active accounts</flux:text><flux:heading size="lg" class="mt-1">{{ number_format($activeUsers) }}</flux:heading></div>
-        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700"><flux:text>Inactive accounts</flux:text><flux:heading size="lg" class="mt-1">{{ number_format($inactiveUsers) }}</flux:heading></div>
-    </section>
+    <x-admin-stat-strip
+        label="User account summary"
+        key-prefix="user-mgmt-stat"
+        :stats="[
+            ['label' => 'Total staff & admins', 'value' => $totalUsers, 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+            ['label' => 'Active accounts', 'value' => $activeUsers, 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+            ['label' => 'Inactive accounts', 'value' => $inactiveUsers, 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+        ]"
+    />
 
-    <section aria-labelledby="administrators-section">
-        <h2 id="administrators-section" class="mb-3 text-lg font-semibold">Administrators</h2>
-        @livewire('administrators', ['embedded' => true], key('user-management-administrators'))
-    </section>
-
-    <section aria-labelledby="employees-section">
-        <h2 id="employees-section" class="mb-3 text-lg font-semibold">Employees</h2>
-        @livewire('employees', ['embedded' => true], key('user-management-employees'))
-    </section>
-
-    <section aria-labelledby="user-access-section">
-        <h2 id="user-access-section" class="mb-3 text-lg font-semibold">User Access</h2>
-        @livewire('user-access', ['embedded' => true], key('user-management-access'))
-    </section>
+    @livewire('user-access', ['embedded' => true], key('user-management-access'))
 </div>

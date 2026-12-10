@@ -3,27 +3,14 @@
 @endphp
 
 <div class="admin-page min-w-0" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Attendance Logs</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="clipboard-document-list" class="size-5" />
-            </div>
-            <flux:heading size="xl">Attendance Logs</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Track time in, time out, status, and recorder details across attendance logs.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Attendance Log Records</flux:heading>
-            <flux:subheading>Filter by term, status, department, or date range and export CSV or PDF reports.</flux:subheading>
-        </div>
-        <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
+    <x-admin-module-header
+        title="Attendance Logs"
+        icon="clipboard-document-list"
+        description="Track time in, time out, status, and recorder details across attendance logs."
+        management-title="Attendance Log Records"
+        management-description="Filter by term, status, department, or date range and export CSV or PDF reports."
+    >
+        <x-slot:actions>
             @if ($selectedLogIds !== [])
                 <flux:button
                     type="button"
@@ -41,7 +28,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                     size="sm"
-                    variant="outline"
+                    variant="filled"
                     icon="printer"
                 >
                     Print Selected / PDF
@@ -63,35 +50,24 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 size="sm"
-                variant="outline"
+                variant="filled"
                 icon="printer"
             >
                 Print / PDF
             </flux:button>
-        </div>
-    </div>
+            <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
-
-    <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Attendance logs summary">
-        @foreach ([
+    <x-admin-stat-strip
+        label="Attendance logs summary"
+        key-prefix="log-stat"
+        :stats="[
             ['label' => 'Total logs', 'value' => $logStats['total'], 'icon' => 'clipboard-document-list', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
             ['label' => 'Completed', 'value' => $logStats['completed'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
             ['label' => 'Open (No time out)', 'value' => $logStats['open'], 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-        ] as $stat)
-            <section class="admin-stat" wire:key="log-stat-{{ $loop->index }}">
-                <div class="admin-stat-inline">
-                    <div class="admin-stat-icon {{ $stat['iconClass'] }}">
-                        <flux:icon :name="$stat['icon']" class="size-5" />
-                    </div>
-                    <div>
-                        <div class="admin-stat-value">{{ number_format($stat['value']) }}</div>
-                        <div class="admin-stat-label">{{ $stat['label'] }}</div>
-                    </div>
-                </div>
-            </section>
-        @endforeach
-    </section>
+        ]"
+    />
 
     @if ($notice)
         @php
@@ -99,7 +75,7 @@
                 ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-300'
                 : 'border-sky-300/60 bg-sky-500/10 text-sky-700 dark:border-sky-500/40 dark:text-sky-300';
         @endphp
-        <div class="flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm font-medium {{ $noticeClasses }}">
+        <div class="mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm font-medium {{ $noticeClasses }}">
             <span>{{ $notice }}</span>
             <flux:button type="button" size="xs" variant="ghost" wire:click="dismissNotice">Dismiss</flux:button>
         </div>
@@ -107,7 +83,7 @@
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance log filters">
         <div class="admin-filters-label">Filters</div>
-        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="sr-only" for="logs-search">Search attendance logs by name, ID, or email</label>
             <input
                 id="logs-search"
@@ -118,21 +94,36 @@
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
             @if ($canViewAcademicTermFilter)
-                <x-filter-dropdown model="termScope" :value="$termScope" :options="$termOptions" />
+                <select wire:model.live="termScope" aria-label="Filter by academic term" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    @foreach ($termOptions as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
             @endif
-            <x-filter-dropdown model="statusFilter" :value="$statusFilter" :options="$statusOptions" label="Filter attendance logs by status" />
-            <x-filter-dropdown model="departmentFilter" :value="$departmentFilter" :options="collect(['all' => 'All Departments'])->merge($departmentOptions)->all()" label="Filter attendance logs by department" />
-            <x-filter-dropdown model="typeFilter" :value="$typeFilter" :options="$typeOptions" />
-        </div>
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-                <flux:button type="button" size="xs" variant="outline" wire:click="setDateRange('today')">Today</flux:button>
-                <flux:button type="button" size="xs" variant="outline" wire:click="setDateRange('7days')">7 Days</flux:button>
-                <flux:button type="button" size="xs" variant="outline" wire:click="setDateRange('30days')">30 Days</flux:button>
-                <input type="date" wire:model.live="fromDate" aria-label="Start date" class="h-8 rounded-lg border border-zinc-300 bg-white px-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-                <input type="date" wire:model.live="toDate" aria-label="End date" class="h-8 rounded-lg border border-zinc-300 bg-white px-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-            </div>
-            <flux:button type="button" size="xs" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            <select wire:model.live="statusFilter" aria-label="Filter attendance logs by status" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                @foreach ($statusOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="departmentFilter" aria-label="Filter attendance logs by department" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="all">All Departments</option>
+                @foreach ($departmentOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="typeFilter" aria-label="Filter attendance logs by type" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                @foreach ($typeOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="datePreset" aria-label="Filter by date range preset" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="">All dates</option>
+                <option value="today">Today</option>
+                <option value="7days">Last 7 Days</option>
+                <option value="30days">Last 30 Days</option>
+            </select>
+            <input type="date" wire:model.live="fromDate" aria-label="Start date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+            <input type="date" wire:model.live="toDate" aria-label="End date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
         </div>
     </section>
 

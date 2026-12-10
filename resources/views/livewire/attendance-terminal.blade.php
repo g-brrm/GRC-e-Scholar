@@ -696,6 +696,8 @@
                                 type="text"
                                 wire:model.defer="userCode"
                                 autocomplete="off"
+                                required
+                                maxlength="100"
                                 placeholder="Enter student ID"
                                 @disabled($departmentScopeMissing)
                                 class="h-11 w-full rounded-[10px] border pl-10 pr-3 text-sm font-medium text-[var(--terminal-text)] placeholder:text-slate-400 focus:border-[var(--terminal-primary)] focus:ring-2 focus:ring-[var(--terminal-primary)]/25"

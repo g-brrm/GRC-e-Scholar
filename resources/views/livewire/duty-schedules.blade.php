@@ -7,69 +7,32 @@
     }"
     class="admin-page min-w-0"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Gratis Duty</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="calendar-days" class="size-5" />
-            </div>
-            <flux:heading size="xl">Gratis Duty</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Track scholar duty tracks, planned shifts, advance requests, and verified hours in one unified table.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Duty Management</flux:heading>
-            <flux:subheading>Filter by academic term, approve advance requests inline, or schedule new shifts.</flux:subheading>
-        </div>
-
-        <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
-            <select
-                wire:model.live="filterTermId"
-                aria-label="Filter by academic term"
-                class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-            >
-                <option value="all">All terms</option>
-                @foreach ($academicTerms as $term)
-                    <option value="{{ $term->id }}">{{ $term->label }}{{ $term->is_active ? ' (Active)' : '' }}</option>
-                @endforeach
-            </select>
-
+    <x-admin-module-header
+        title="Gratis Duty"
+        icon="calendar-days"
+        description="Track scholar duty tracks, planned shifts, advance requests, and verified hours in one unified table."
+        management-title="Duty Management"
+        management-description="Filter by academic term or status, schedule shifts, and review advance duty requests."
+    >
+        <x-slot:actions>
             <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="openCreateModal" x-on:click="showModal = true" class="w-full shrink-0 justify-center sm:w-auto">
                 Add shift
             </flux:button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
-
-    <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Gratis duty summary">
-        @foreach ([
+    <x-admin-stat-strip
+        label="Gratis duty summary"
+        key-prefix="duty-stat"
+        :stats="[
             ['label' => 'Total scholars', 'value' => $dutyStats['total'], 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
             ['label' => 'Scheduled shifts', 'value' => $dutyStats['scheduled'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
             ['label' => 'Needs action', 'value' => $dutyStats['needs_action'], 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-        ] as $stat)
-            <section class="admin-stat" wire:key="duty-stat-{{ $loop->index }}">
-                <div class="admin-stat-inline">
-                    <div class="admin-stat-icon {{ $stat['iconClass'] }}">
-                        <flux:icon :name="$stat['icon']" class="size-5" />
-                    </div>
-                    <div>
-                        <div class="admin-stat-value">{{ number_format($stat['value']) }}</div>
-                        <div class="admin-stat-label">{{ $stat['label'] }}</div>
-                    </div>
-                </div>
-            </section>
-        @endforeach
-    </section>
+        ]"
+    />
 
     @if ($isDepartmentManager && $currentDepartmentId === '')
-        <div role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
+        <div role="alert" class="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
             Your account has no department assigned. Ask an administrator to assign one before managing duty schedules.
         </div>
     @endif
@@ -86,6 +49,18 @@
                 aria-label="Search scholars"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 sm:col-span-2"
             >
+            <label class="sr-only" for="gratis-duty-term-filter">Filter by academic term</label>
+            <select
+                id="gratis-duty-term-filter"
+                wire:model.live="filterTermId"
+                aria-label="Filter by academic term"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="all">All terms</option>
+                @foreach ($academicTerms as $term)
+                    <option value="{{ $term->id }}">{{ $term->label }}{{ $term->is_active ? ' (Active)' : '' }}</option>
+                @endforeach
+            </select>
             <label class="sr-only" for="gratis-duty-status-filter">Filter by duty status</label>
             <select
                 id="gratis-duty-status-filter"
@@ -93,7 +68,7 @@
                 aria-label="Filter scholars"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
-                <option value="all">All scholars</option>
+                <option value="all">All statuses</option>
                 <option value="needs_action">Needs Action{{ $needsActionCount > 0 ? " ({$needsActionCount})" : '' }}</option>
                 <option value="scheduled">Scheduled</option>
                 <option value="no_shift">No Shift</option>
@@ -204,54 +179,23 @@
                                 @endif
                             </flux:table.cell>
 
-                            <flux:table.cell x-on:click.stop>
+                            <flux:table.cell>
                                 @if ($firstPendingAdvance)
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <flux:badge class="grc-tag" size="sm" color="amber">
-                                            {{ number_format((float) $pendingAdvance->sum('hours'), 1) }}h pending
-                                        </flux:badge>
-                                        @if ($canReviewAdvanceDuty)
-                                            <flux:button
-                                                type="button"
-                                                size="xs"
-                                                variant="primary"
-                                                wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})"
-                                            >
-                                                Approve
-                                            </flux:button>
-                                            <flux:button
-                                                type="button"
-                                                size="xs"
-                                                variant="ghost"
-                                                wire:click="rejectAdvanceDuty({{ $firstPendingAdvance->id }})"
-                                            >
-                                                Reject
-                                            </flux:button>
-                                        @endif
-                                    </div>
+                                    <flux:badge class="grc-tag" size="sm" color="amber">
+                                        {{ number_format((float) $pendingAdvance->sum('hours'), 1) }}h pending
+                                    </flux:badge>
                                 @else
                                     <span class="text-xs text-zinc-400">—</span>
                                 @endif
                             </flux:table.cell>
 
-                            <flux:table.cell class="whitespace-nowrap" x-on:click.stop>
+                            <flux:table.cell class="whitespace-nowrap">
                                 <div class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
                                     {{ number_format($verifiedHours, 1) }} / {{ $requiredHours }} hrs
                                 </div>
                                 @if ($firstPendingRegular)
-                                    <div class="mt-0.5 flex items-center gap-1.5">
-                                        <span class="text-xs text-amber-600 dark:text-amber-400">
-                                            +{{ number_format((float) $pendingRegular->sum('hours'), 1) }}h unverified
-                                        </span>
-                                        @if ($canVerifyGratisHours)
-                                            <button
-                                                type="button"
-                                                wire:click="verifyGratisHour({{ $firstPendingRegular->id }})"
-                                                class="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-                                            >
-                                                Verify
-                                            </button>
-                                        @endif
+                                    <div class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                                        +{{ number_format((float) $pendingRegular->sum('hours'), 1) }}h unverified
                                     </div>
                                 @endif
                             </flux:table.cell>
@@ -270,6 +214,14 @@
                                         <flux:menu.item wire:click="openCreateShiftForStudent({{ $scholar->id }})" icon="plus">Add shift</flux:menu.item>
                                         @if ($canManageTrack)
                                             <flux:menu.item wire:click="openTrackModal({{ $scholar->id }})" icon="adjustments-horizontal">{{ $assignment ? 'Edit track' : 'Assign track' }}</flux:menu.item>
+                                        @endif
+                                        @if ($firstPendingAdvance && $canReviewAdvanceDuty)
+                                            <flux:menu.separator />
+                                            <flux:menu.item wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})" icon="check-circle">Approve advance duty</flux:menu.item>
+                                            <flux:menu.item wire:click="rejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
+                                        @endif
+                                        @if ($firstPendingRegular && $canVerifyGratisHours)
+                                            <flux:menu.item wire:click="verifyGratisHour({{ $firstPendingRegular->id }})" icon="check">Verify hours</flux:menu.item>
                                         @endif
                                         @if ($primaryShift)
                                             <flux:menu.separator />

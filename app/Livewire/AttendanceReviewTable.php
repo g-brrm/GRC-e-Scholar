@@ -462,6 +462,7 @@ class AttendanceReviewTable extends Component
         $this->resetPage();
     }
 
+    #[On('attendance-review-open-schedule')]
     public function openScheduleForm(?int $scheduleId = null): void
     {
         $this->ensurePermissionAccess(self::SCHEDULE_PERMISSION);
@@ -682,6 +683,7 @@ class AttendanceReviewTable extends Component
 
     // --------------------------------------------------------- sessions
 
+    #[On('attendance-review-open-session')]
     public function openSessionModal(): void
     {
         $this->ensurePermissionAccess(self::SESSION_PERMISSION);
@@ -800,6 +802,7 @@ class AttendanceReviewTable extends Component
 
     // --------------------------------------------------------- scanners
 
+    #[On('attendance-review-open-scanner')]
     public function openAssignScannerModal(): void
     {
         $this->ensurePermissionAccess(self::SCANNER_PERMISSION);

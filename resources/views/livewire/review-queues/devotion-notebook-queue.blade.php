@@ -4,57 +4,32 @@
     }"
     class="admin-page min-w-0"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Devotion</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="book-open" class="size-5" />
-            </div>
-            <flux:heading size="xl">Devotion</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Review and verify monthly devotion notebook submissions for {{ $currentTerm?->label ?? 'the active term' }}.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Devotion Notebook Queue</flux:heading>
-            <flux:subheading>{{ $currentTerm?->label ?? 'No active term' }} · Verify submitted devotion months or manage monthly requirements.</flux:subheading>
-        </div>
+    <x-admin-module-header
+        title="Devotion"
+        icon="book-open"
+        :description="'Review and verify monthly devotion notebook submissions for '.($currentTerm?->label ?? 'the active term').'.'"
+        management-title="Devotion Notebook Queue"
+        :management-description="($currentTerm?->label ?? 'No active term').' · Verify submitted devotion months or manage monthly requirements.'"
+    >
         @can('devotion.notebooks.review')
-            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
+            <x-slot:actions>
                 <flux:button type="button" wire:click="openMonthlyRequirements" size="sm" variant="primary" icon="calendar-days">Monthly Requirements</flux:button>
-            </div>
+            </x-slot:actions>
         @endcan
-    </div>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
-
-    <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Devotion queue summary">
-        @foreach ([
+    <x-admin-stat-strip
+        label="Devotion queue summary"
+        key-prefix="devotion-stat"
+        :stats="[
             ['label' => 'Total in queue', 'value' => $queueStats['total'], 'icon' => 'book-open', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
             ['label' => 'Pending (page)', 'value' => $items->getCollection()->where('status', 'pending')->count(), 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
             ['label' => 'Approved (page)', 'value' => $items->getCollection()->where('status', 'approved')->count(), 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
-        ] as $stat)
-            <section class="admin-stat" wire:key="devotion-stat-{{ $loop->index }}">
-                <div class="admin-stat-inline">
-                    <div class="admin-stat-icon {{ $stat['iconClass'] }}">
-                        <flux:icon :name="$stat['icon']" class="size-5" />
-                    </div>
-                    <div>
-                        <div class="admin-stat-value">{{ number_format($stat['value']) }}</div>
-                        <div class="admin-stat-label">{{ $stat['label'] }}</div>
-                    </div>
-                </div>
-            </section>
-        @endforeach
-    </section>
+        ]"
+    />
 
     @if (auth()->user()?->hasRole('cell_group_leader'))
-        <section data-role-context="cell-leader-devotion" class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center sm:justify-between">
+        <section data-role-context="cell-leader-devotion" class="mt-4 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Cell Leader verification</p>
                 <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Verify applicable devotion months, then return to Caregroup records or open the session scanner.</p>
@@ -78,17 +53,16 @@
                 aria-label="Search devotion applications by scholar name or ID"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
             >
-            <x-filter-dropdown
-                model="statusFilter"
-                :value="$statusFilter"
-                containerClass="review-filter-status"
-                :options="[
-                    'all' => 'All',
-                    'pending' => 'Pending',
-                    'approved' => 'Approved',
-                    'rejected' => 'Rejected',
-                ]"
-            />
+            <select
+                wire:model.live="statusFilter"
+                aria-label="Filter devotion applications by status"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="all">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+            </select>
         </div>
     </section>
 
@@ -125,7 +99,13 @@
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
-                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
+                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
+                                        @if ($item->status === 'pending')
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                        @endif
+                                        @if ($item->file_path)
+                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $item->id])" target="_blank" icon="arrow-down-tray">Download File</flux:menu.item>
+                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
@@ -164,7 +144,7 @@
         @endif
     </flux:modal>
 
-    <flux:modal name="devotion-notebook-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell grc-user-info-modal w-full">
+    <flux:modal name="devotion-notebook-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell grc-user-info-modal w-full">
         @if ($reviewingItem)
             <div class="space-y-6">
                 {{-- Modal Header --}}
@@ -254,6 +234,7 @@
                                             wire:model="rejectionReason"
                                             placeholder="Enter rejection reason..."
                                             rows="2"
+                                            required
                                             maxlength="1000"
                                             class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                         ></textarea>

@@ -135,46 +135,59 @@
     </div>
     @endunless
 
-    <div class="admin-page">
-        <div class="admin-header">
-            <div class="flex flex-wrap items-center gap-2 w-full">
-                <flux:input wire:model.live.debounce.300ms="search" label="Search users by name, code, or email" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
+    <div class="admin-page min-w-0">
+        @unless ($embedded)
+            <div class="admin-header">
+                <div class="flex flex-wrap items-center justify-end gap-2 w-full">
+                    <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                </div>
             </div>
-        </div>
 
-        <flux:separator class="mb-6" />
+            <flux:separator class="mb-6" />
+        @endunless
 
     @error('user')
         <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
     @enderror
 
-        <section class="admin-card admin-card-pad mt-4 border-white/10">
+        <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Access assignment filters">
             <span class="sr-only">Access Assignment Matrix</span>
             <div class="admin-filters-label">Filters</div>
-            <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-                <div class="grid flex-1 gap-3 md:grid-cols-2">
-                    <x-filter-dropdown
-                        model="statusFilter"
-                        :value="$statusFilter"
-                        :options="[
-                            'all' => 'All Status',
-                            'active' => 'Active',
-                            'inactive' => 'Inactive',
-                        ]"
-                    />
-                    <x-filter-dropdown
-                        model="roleFilter"
-                        :value="$roleFilter"
-                        :options="collect(['all' => 'All Roles'])->merge($roleFilterOptions)->all()"
-                    />
-                </div>
-                <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label class="sr-only" for="user-access-search">Search users by name, code, or email</label>
+                <input
+                    id="user-access-search"
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search name, code, or email"
+                    aria-label="Search users by name, code, or email"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
+                >
+                <select
+                    wire:model.live="statusFilter"
+                    aria-label="Filter users by status"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    <option value="all">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <select
+                    wire:model.live="roleFilter"
+                    aria-label="Filter users by role"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    <option value="all">All Roles</option>
+                    @foreach ($roleFilterOptions as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
             </div>
         </section>
 
         <div class="admin-card admin-table-panel mt-4">
-            <div class="overflow-x-auto scrollbar-hide">
-                <flux:table class="min-w-full text-sm">
+            <div class="w-full overflow-x-auto scrollbar-hide">
+                <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
                         <flux:table.column>Name</flux:table.column>
                         <flux:table.column>Employee ID</flux:table.column>
@@ -184,7 +197,7 @@
                         <flux:table.column>Roles</flux:table.column>
                         <flux:table.column>Direct Permissions</flux:table.column>
                         <flux:table.column>Updated</flux:table.column>
-                        <flux:table.column>Actions</flux:table.column>
+                        <flux:table.column class="text-right">Actions</flux:table.column>
                     </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($users as $user)
@@ -194,9 +207,9 @@
                             <flux:table.cell>{{ $user->email ?? '-' }}</flux:table.cell>
                             <flux:table.cell>{{ $user->department?->name ?? '-' }}</flux:table.cell>
                             <flux:table.cell>
-                                <span class="grc-tag grc-status-badge {{ ($user->status ?? 'active') === 'active' ? 'grc-status-active' : 'grc-status-inactive' }}">
+                                <flux:badge class="grc-tag" size="sm" :color="($user->status ?? 'active') === 'active' ? 'emerald' : 'rose'">
                                     {{ ucfirst($user->status ?? 'active') }}
-                                </span>
+                                </flux:badge>
                             </flux:table.cell>
                             <flux:table.cell>
                                 <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $user->roles->pluck('name')->implode(', ') ?: 'No role' }}">
@@ -209,20 +222,37 @@
                             </flux:table.cell>
                             <flux:table.cell>{{ $user->permissions_count }}</flux:table.cell>
                             <flux:table.cell>{{ optional($user->updated_at)->format('M d, Y h:i A') ?? '-' }}</flux:table.cell>
-                            <flux:table.cell data-col="actions">
+                            <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
                                 <flux:dropdown position="bottom">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
+                                        <flux:menu.item
+                                            wire:click="openAccountEditModal({{ $user->id }})"
+                                            icon="user"
+                                        >Edit Account</flux:menu.item>
                                         <flux:menu.item
                                             x-on:click="showAccessModal = true"
                                             wire:click="openEditModal({{ $user->id }})"
                                             icon="pencil-square"
                                         >Edit Access</flux:menu.item>
                                         <flux:menu.item
+                                            :href="route('users.qr.show', $user)"
+                                            target="_blank"
+                                            icon="qr-code"
+                                        >QR Code</flux:menu.item>
+                                        <flux:menu.item
                                             x-on:click="showResetUserPasswordModal = true"
                                             wire:click="confirmResetUserPassword({{ $user->id }})"
                                             icon="key"
                                         >Reset Password</flux:menu.item>
+                                        @if ($user->id !== auth()->id())
+                                            <flux:menu.separator />
+                                            <flux:menu.item
+                                                wire:click="confirmDeleteUser({{ $user->id }})"
+                                                icon="trash"
+                                                variant="danger"
+                                            >Delete</flux:menu.item>
+                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
@@ -367,6 +397,72 @@
                     </div>
                 </form>
             </div>
+    </div>
+
+    <div x-show="$wire.showAccountModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Edit user account">
+        <div class="grc-modal-shell w-full max-w-xl" x-on:click.stop>
+            <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Edit User Account</h3>
+            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Update profile details, department, status, or scholarship position.</p>
+            <form wire:submit="saveAccount" class="mt-4 space-y-4">
+                <div>
+                    <flux:input wire:model="accountName" label="Full name" maxlength="255" required />
+                    <flux:error name="accountName" />
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <flux:input wire:model="accountCode" label="User ID / Code" maxlength="50" required />
+                        <flux:error name="accountCode" />
+                    </div>
+                    <div>
+                        <flux:input type="email" wire:model="accountEmail" label="Email" maxlength="255" />
+                        <flux:error name="accountEmail" />
+                    </div>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <flux:select wire:model="accountDepartmentId" label="Department">
+                            <option value="">No department</option>
+                            @foreach ($departmentOptions as $deptId => $deptName)
+                                <option value="{{ $deptId }}">{{ $deptName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="accountDepartmentId" />
+                    </div>
+                    <div>
+                        <flux:select wire:model="accountStatus" label="Status" required>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </flux:select>
+                        <flux:error name="accountStatus" />
+                    </div>
+                </div>
+                @if ($accountIsAdmin)
+                    <div>
+                        <flux:select wire:model="accountScholarshipPosition" label="Scholarship Position">
+                            <option value="">Not assigned</option>
+                            <option value="scholar_head">Scholar Head</option>
+                            <option value="scholar_assistant">Scholar Assistant</option>
+                        </flux:select>
+                        <flux:error name="accountScholarshipPosition" />
+                    </div>
+                @endif
+                <div class="flex justify-end gap-2 pt-2">
+                    <flux:button type="button" variant="ghost" wire:click="closeAccountModal">Cancel</flux:button>
+                    <flux:button type="submit" variant="primary">Save Account</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div x-show="$wire.showDeleteUserModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Delete user account">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete User Account</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this account? This action cannot be undone.</p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" wire:click="cancelDeleteUser">Cancel</flux:button>
+                <flux:button type="button" variant="danger" wire:click="proceedDeleteUser">Delete</flux:button>
+            </div>
+        </div>
     </div>
 
     <x-temp-password-modal :password="$generatedPassword" />

@@ -61,7 +61,7 @@ x-data="{
                 <flux:button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="filled"
                     icon="arrow-path"
                     wire:click="showLatestImportStatus"
                     class="w-full shrink-0 justify-center sm:w-auto"
@@ -71,13 +71,25 @@ x-data="{
                 <flux:button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="filled"
                     icon="book-open"
                     wire:click="downloadGuide"
                     class="w-full shrink-0 justify-center sm:w-auto"
                 >
                     Download Guide
                 </flux:button>
+                @if (! $actionsOnly)
+                    <flux:button
+                        type="button"
+                        size="sm"
+                        variant="filled"
+                        icon="x-mark"
+                        wire:click="clearFilters"
+                        class="w-full shrink-0 justify-center sm:w-auto"
+                    >
+                        Clear Filters
+                    </flux:button>
+                @endif
             </div>
         </div>
     </div>

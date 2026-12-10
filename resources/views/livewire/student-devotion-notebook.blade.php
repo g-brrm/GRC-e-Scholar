@@ -99,7 +99,7 @@
     </div>
 
     {{-- Section C: Upload Modal --}}
-    <flux:modal name="devotion-upload" :show="$showUploadModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
+    <flux:modal name="devotion-upload" wire:model="showUploadModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
         <form wire:submit="uploadDevotion" class="space-y-6">
             <div>
                 <flux:heading size="lg">

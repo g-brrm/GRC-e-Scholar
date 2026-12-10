@@ -1,43 +1,51 @@
-<section class="admin-card admin-card-pad mt-4 border-white/10">
+<section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="User filters">
     <div class="admin-filters-label">Filters</div>
-    <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-        <div class="grid flex-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <input
-                type="text"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search name, code, email"
-                aria-label="Search users by name, code, or email"
-                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+    <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label class="sr-only" for="managed-users-search">Search users by name, code, or email</label>
+        <input
+            id="managed-users-search"
+            type="search"
+            wire:model.live.debounce.300ms="search"
+            placeholder="Search name, code, or email"
+            aria-label="Search users by name, code, or email"
+            class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        >
+        <select
+            wire:model.live="statusFilter"
+            aria-label="Filter users by status"
+            class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        >
+            <option value="all">All Status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+        </select>
+        <select
+            wire:model.live="departmentFilter"
+            aria-label="Filter users by department"
+            class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        >
+            <option value="all">All Departments</option>
+            @foreach ($departmentOptions as $val => $label)
+                <option value="{{ $val }}">{{ $label }}</option>
+            @endforeach
+        </select>
+        @if ($canViewAcademicTermFilter)
+            <select
+                wire:model.live="termScope"
+                aria-label="Filter users by academic term"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
-            <x-filter-dropdown
-                model="statusFilter"
-                :value="$statusFilter"
-                :options="[
-                    'all' => 'All Status',
-                    'active' => 'Active',
-                    'inactive' => 'Inactive',
-                ]"
-            />
-            <x-filter-dropdown
-                model="departmentFilter"
-                :value="$departmentFilter"
-                :options="collect(['all' => 'All Departments'])->merge($departmentOptions)->all()"
-            />
-            @if ($canViewAcademicTermFilter)
-                <x-filter-dropdown
-                    model="termScope"
-                    :value="$termScope"
-                    :options="$academicTermOptions"
-                />
-            @endif
-        </div>
-        <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                @foreach ($academicTermOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+        @endif
     </div>
 </section>
 
 <div class="admin-card admin-table-panel mt-4">
-    <div class="overflow-x-auto scrollbar-hide">
-        <flux:table class="min-w-full text-sm">
+    <div class="w-full overflow-x-auto scrollbar-hide">
+        <flux:table class="w-full min-w-full text-sm">
             <flux:table.columns>
                 <flux:table.column>
                     <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
@@ -49,7 +57,7 @@
                 <flux:table.column data-col="academic-term-added">Academic Term Added</flux:table.column>
                 <flux:table.column>Academic Term History</flux:table.column>
                 <flux:table.column>Status</flux:table.column>
-                <flux:table.column>Actions</flux:table.column>
+                <flux:table.column class="text-right">Actions</flux:table.column>
             </flux:table.columns>
             <flux:table.rows>
                 @forelse ($records as $record)
@@ -70,11 +78,11 @@
                             {{ $record->academicTerms->sortByDesc('academic_year_start')->map(fn ($term) => $term->label)->join(', ') ?: '-' }}
                         </flux:table.cell>
                         <flux:table.cell>
-                            <span class="grc-tag grc-status-badge {{ $record->status === 'active' ? 'grc-status-active' : 'grc-status-inactive' }}">
+                            <flux:badge class="grc-tag" size="sm" :color="$record->status === 'active' ? 'emerald' : 'rose'">
                                 {{ ucfirst($record->status) }}
-                            </span>
+                            </flux:badge>
                         </flux:table.cell>
-                        <flux:table.cell data-col="actions">
+                        <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
                             <flux:dropdown position="bottom">
                                 <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                 <flux:menu>

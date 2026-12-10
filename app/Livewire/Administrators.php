@@ -34,6 +34,8 @@ class Administrators extends Component
 
     public bool $embedded = false;
 
+    public bool $actionsOnly = false;
+
     private const ADMIN_ROLES = ['superadmin', 'admin', 'department_head'];
 
     public string $search = '';

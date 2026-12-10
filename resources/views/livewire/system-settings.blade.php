@@ -1,25 +1,17 @@
-﻿<div class="admin-page">
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>System Settings</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">Configuration</span>
-    </div>
+﻿<section class="w-full">
+    @include('partials.settings-heading')
 
-    <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">System Settings</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Manage global behavior used by attendance and admin modules.</p>
-        </div>
-        <div class="flex items-center gap-2">
-            @if (auth()->user()?->hasRole('superadmin'))
-                <flux:button type="button" wire:click="openActivityLogs" size="sm" variant="outline" icon="clipboard-document-list">Activity Logs</flux:button>
-            @endif
-            <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="resetToDefaults">Reset Form</flux:button>
-            <flux:button type="button" size="sm" variant="primary" icon="check" wire:click="save">Save Changes</flux:button>
-        </div>
-    </div>
+    <flux:heading class="sr-only">{{ __('System Settings') }}</flux:heading>
+
+    <x-pages::settings.layout :heading="__('System Settings')" :subheading="__('Manage global behavior used by attendance and admin modules.')" :wide="true">
+        <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                @if (auth()->user()?->hasRole('superadmin'))
+                    <flux:button type="button" wire:click="openActivityLogs" size="sm" variant="outline" icon="clipboard-document-list">Activity Logs</flux:button>
+                @endif
+                <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="resetToDefaults">Reset Form</flux:button>
+                <flux:button type="button" size="sm" variant="primary" icon="check" wire:click="save">Save Changes</flux:button>
+            </div>
 
     @if ($notice)
         <div class="flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm
@@ -166,6 +158,8 @@
             </div>
         </div>
     </section>
+        </div>
+    </x-pages::settings.layout>
     <flux:modal :closable="false" wire:model.self="showActivityLogsModal" class="w-[95vw] max-w-7xl">
         @if ($showActivityLogsModal)
             <div class="max-h-[82vh] overflow-y-auto">
@@ -176,5 +170,5 @@
             </div>
         @endif
     </flux:modal>
-</div>
+</section>
 

@@ -213,7 +213,7 @@
     </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="grade-slip-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-4xl">
+    <flux:modal name="grade-slip-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-4xl">
         @if ($reviewingItem)
             @php
                 $filePath = $reviewingItem->file_path;
@@ -374,6 +374,7 @@
                                     wire:model="rejectionReason"
                                     placeholder="Enter the reason for rejection..."
                                     rows="3"
+                                    required
                                     maxlength="1000"
                                     class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                 ></textarea>

@@ -40,6 +40,8 @@ class AttendanceLogs extends Component
 
     public string $toDate = '';
 
+    public string $datePreset = '';
+
     public bool $selectPage = false;
 
     /** @var array<int, int> */
@@ -123,6 +125,7 @@ class AttendanceLogs extends Component
         $this->termScope = 'active';
         $this->fromDate = '';
         $this->toDate = '';
+        $this->datePreset = '';
         $this->notice = null;
         $this->resetPage();
     }
@@ -130,6 +133,17 @@ class AttendanceLogs extends Component
     protected function filterDropdownProperties(): array
     {
         return ['departmentFilter', 'typeFilter', 'statusFilter', 'termScope'];
+    }
+
+    public function updatedDatePreset(string $value): void
+    {
+        if (in_array($value, ['today', '7days', '30days'], true)) {
+            $this->setDateRange($value);
+        } else {
+            $this->fromDate = '';
+            $this->toDate = '';
+            $this->resetPage();
+        }
     }
 
     public function setDateRange(string $range): void

@@ -1,27 +1,11 @@
 <div class="admin-page min-w-0">
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Attendance Terminals</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="qr-code" class="size-5" />
-            </div>
-            <flux:heading size="xl">Attendance Terminals</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Open an existing attendance terminal. Gratis, Fellowship, and Caregroup attendance stay in their separate records.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Terminal Launchers</flux:heading>
-            <flux:subheading>Choose the scanning terminal for Gratis duty or Fellowship &amp; Caregroup sessions.</flux:subheading>
-        </div>
-    </div>
-
-    <flux:separator class="mb-6" />
+    <x-admin-module-header
+        title="Attendance Terminals"
+        icon="qr-code"
+        description="Open an existing attendance terminal. Gratis, Fellowship, and Caregroup attendance stay in their separate records."
+        management-title="Terminal Launchers"
+        management-description="Choose the scanning terminal for Gratis duty or Fellowship & Caregroup sessions."
+    />
 
     <section class="grid w-full grid-cols-1 gap-4 xl:grid-cols-2" aria-label="Attendance terminal choices">
         @canany(['attendance_terminal.manage', 'attendance.terminal.use'])

@@ -75,6 +75,13 @@ class DevotionNotebookQueue extends ReviewQueue
             );
     }
 
+    public function quickApprove(int $id): void
+    {
+        $this->ensurePermissionAccess('devotion.notebooks.review');
+        $this->openReview($id);
+        $this->approve();
+    }
+
     protected function approveUpdateData($item): array
     {
         return [

@@ -41,4 +41,17 @@ Every updated module now follows the same page, table, and modal structure as `r
 
 ---
 
+## 4. Superadmin Polish, Dashboard, Scanners, Settings & Validation (`ui/scholars-aligned-modules`)
+
+- **Shared Components & Filter Standardization:** Added `<x-admin-module-header>` and `<x-admin-stat-strip>`, and moved all action buttons out of `Filters` cards into module headers across `Gratis Duty`, `Fellowship & Caregroup`, `Attendance Logs`, `User Management`, `Roles & Permissions`, and Review Queues.
+- **User Management & Roles/Permissions Consolidation:** Excluded `student` accounts from `UserAccess` (`user-access.blade.php`), added `Edit Account`, `QR Code`, and `Delete` actions, and unified `User Management` and `Roles & Permissions` around the `Scholars` layout.
+- **Superadmin Dashboard (`dashboard.blade.php`):** Balanced `System Overview` + `Quick Actions` alongside a full-height `Attendance Trend` SVG line graph (7-day polyline + area gradient + hover tooltips + `7d Total` / `Peak` badges) to eliminate dead vertical space.
+- **Non-Scrollable Landscape Review Modals:** Converted `Review Updating application` (`updating-approval-queue.blade.php`) and `Review Renewal Request` (`renewal-approval-queue.blade.php`) into wide 3-column non-scrollable modals with `<flux:button>` footer actions and a single `Return to queue` button.
+- **Reactive `<flux:modal>` Fix:** Switched `:show="$showReviewModal"` / `:show="$showUploadModal"` to `wire:model` on `DevotionNotebookQueue`, `AdvanceDutyQueue`, `CaregroupAttendanceQueue`, `FellowshipAttendanceQueue`, `GradeSlipQueue`, and `StudentDevotionNotebook`.
+- **Unified Settings & Redesigned Theme Selector:** Integrated `System Settings` (`system-settings.blade.php`) into the `Settings` layout (`pages/settings/layout.blade.php`) with `:wide="true"`, and replaced the segmented control in `pages/settings/⚡appearance.blade.php` with 3 visual `Light` / `Dark` / `System` preview cards.
+- **Unified Scanner Design:** Restyled `scholarship-attendance-terminal.blade.php` to match the Gratis `attendance-terminal.blade.php` layout (`.attendance-terminal-page` tokens, `.terminal-scanner-guide` brackets, live clock, and inline manual Student ID bar).
+- **Frontend & Backend Validation Alignment:** Added matching HTML5 constraints (`required`, `maxlength`, `min`/`max`) and `<flux:error>` / `@error` feedback on `user-access.blade.php`, `scholarship-periods.blade.php`, `updating-approval-queue.blade.php`, `renewal-approval-queue.blade.php`, `grade-slip-queue.blade.php`, `devotion-notebook-queue.blade.php`, `attendance-terminal.blade.php`, and `scholarship-attendance-terminal.blade.php`.
+
+---
+
 Built by Ian — https://ian-gabriel-tongol-bestplayerones-projects.vercel.app/

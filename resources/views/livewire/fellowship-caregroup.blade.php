@@ -7,34 +7,29 @@
     }"
     class="admin-page min-w-0"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Fellowship &amp; Caregroup</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="heart" class="size-5" />
-            </div>
-            <flux:heading size="xl">Fellowship &amp; Caregroup</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Connect pastors, caregroups, cell leaders, and scholars under each fellowship.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Attendance &amp; Structure</flux:heading>
-            <flux:subheading>Schedules, attendance verification, sessions, and scanners in one table.</flux:subheading>
-        </div>
-
+    <x-admin-module-header
+        title="Fellowship & Caregroup"
+        icon="heart"
+        description="Connect pastors, caregroups, cell leaders, and scholars under each fellowship."
+        management-title="Attendance Records"
+        management-description="Schedules, attendance verification, sessions, and scanners in one table."
+    >
         @if (! $embedded)
-            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto" aria-label="Fellowship and caregroup shortcuts">
+            <x-slot:actions>
+                @if (auth()->user()?->can('fellowship.schedules.manage') || auth()->user()?->can('fellowship.structure.manage'))
+                    <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="$dispatch('attendance-review-open-schedule')">Add Schedule</flux:button>
+                @endif
+                @can('scholarship.attendance.sessions.manage')
+                    <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="$dispatch('attendance-review-open-session')">Add session</flux:button>
+                @endcan
+                @can('scholarship.scanners.manage')
+                    <flux:button type="button" size="sm" variant="filled" icon="plus" wire:click="$dispatch('attendance-review-open-scanner')">Add scanner</flux:button>
+                @endcan
                 @if (auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral'))
                     <flux:button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="filled"
                         icon="check-circle"
                         x-on:click="document.getElementById('attendance-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
                         wire:click="$dispatch('attendance-review-context', { context: 'fellowship' })"
@@ -44,17 +39,15 @@
                     <flux:button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="filled"
                         icon="check-circle"
                         x-on:click="document.getElementById('attendance-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
                         wire:click="$dispatch('attendance-review-context', { context: 'caregroup' })"
                     >Caregroup Attendance</flux:button>
                 @endcan
-            </div>
+            </x-slot:actions>
         @endif
-    </div>
-
-    <flux:separator class="mb-6" />
+    </x-admin-module-header>
 
     <div id="attendance-records" class="scroll-mt-24">
         @if (auth()->user()?->can('fellowship.schedules.manage') || auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral') || auth()->user()?->can('caregroup.attendance.verify') || auth()->user()?->can('scholarship.attendance.sessions.manage') || auth()->user()?->can('scholarship.scanners.manage'))

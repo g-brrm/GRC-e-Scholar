@@ -20,10 +20,13 @@ class UserManagement extends Component
 
     public function render(): View
     {
+        $nonStudentUsers = User::query()
+            ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery->where('name', 'student'));
+
         return view('livewire.user-management', [
-            'totalUsers' => User::query()->count(),
-            'activeUsers' => User::query()->where('status', 'active')->count(),
-            'inactiveUsers' => User::query()->where('status', 'inactive')->count(),
+            'totalUsers' => (clone $nonStudentUsers)->count(),
+            'activeUsers' => (clone $nonStudentUsers)->where('status', 'active')->count(),
+            'inactiveUsers' => (clone $nonStudentUsers)->where('status', 'inactive')->count(),
         ]);
     }
 }

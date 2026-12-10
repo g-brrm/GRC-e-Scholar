@@ -6,7 +6,7 @@
         showResetAdministratorPasswordModal: $wire.entangle('showResetAdministratorPasswordModal'),
         showDeleteSelectedAdministratorsModal: $wire.entangle('showDeleteSelectedAdministratorsModal'),
     }"
-    class="flex w-full flex-1 flex-col gap-4 rounded-xl"
+    class="{{ $actionsOnly ? 'contents [&>ui-modal]:contents' : 'flex w-full flex-1 flex-col gap-4 rounded-xl' }}"
 >
     <style>
         .admin-filters {
@@ -110,24 +110,26 @@
     </div>
     @endunless
 
-    <div class="admin-page">
-        <div class="admin-header">
-            <div class="flex flex-wrap items-center gap-2 w-full">
-                <flux:input wire:model.live.debounce.300ms="search" label="Search administrators by name, email, or ID" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
-
-                @if (! $embedded && auth()->user()?->hasRole('superadmin'))
-                    <flux:button type="button" wire:click="openUserManagementModule('employees')" size="sm" variant="outline" icon="briefcase">Manage Employees</flux:button>
-                    <flux:button type="button" wire:click="openUserManagementModule('user-access')" size="sm" variant="outline" icon="key">Manage User Access</flux:button>
-                @elseif (! $embedded)
-                    <flux:button href="{{ route('employees') }}" wire:navigate size="sm" variant="outline" icon="briefcase">Manage Employees</flux:button>
-                    <flux:button href="{{ route('user-access') }}" wire:navigate size="sm" variant="outline" icon="key">Manage User Access</flux:button>
+    <div class="{{ $actionsOnly ? 'contents' : 'admin-page min-w-0' }}">
+        <div class="{{ $actionsOnly ? 'contents' : 'admin-header' }}">
+            <div class="{{ $actionsOnly ? 'contents' : 'flex flex-wrap items-center justify-end gap-2 w-full' }}">
+                @if (! $actionsOnly && ! $embedded && auth()->user()?->hasRole('superadmin'))
+                    <flux:button type="button" wire:click="openUserManagementModule('employees')" size="sm" variant="filled" icon="briefcase">Manage Employees</flux:button>
+                    <flux:button type="button" wire:click="openUserManagementModule('user-access')" size="sm" variant="filled" icon="key">Manage User Access</flux:button>
+                @elseif (! $actionsOnly && ! $embedded)
+                    <flux:button href="{{ route('employees') }}" wire:navigate size="sm" variant="filled" icon="briefcase">Manage Employees</flux:button>
+                    <flux:button href="{{ route('user-access') }}" wire:navigate size="sm" variant="filled" icon="key">Manage User Access</flux:button>
                 @endif
 
-                @if ($selectedAdministratorIds !== [])
+                @unless ($actionsOnly)
+                    <flux:button type="button" size="sm" variant="filled" icon="x-mark" :loading="false" wire:click="clearFilters">Clear Filters</flux:button>
+                @endunless
+
+                @if (! $actionsOnly && $selectedAdministratorIds !== [])
                     <flux:button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="danger"
                         icon="trash"
                         x-on:click="showDeleteSelectedAdministratorsModal = true"
                         wire:click="confirmDeleteSelectedAdministrators"
@@ -142,45 +144,58 @@
                     icon="plus"
                     x-on:click="showAdminModal = true"
                     wire:click="openCreateModal"
+                    class="w-full shrink-0 justify-center sm:w-auto"
                 >
                     New Administrator
                 </flux:button>
             </div>
         </div>
 
+        @unless ($actionsOnly)
         <flux:separator class="mb-6" />
 
         @error('administrator')
             <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
         @enderror
 
-        <section class="admin-card admin-card-pad mt-4 border-white/10">
+        <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Administrator filters">
             <span class="sr-only">Administrator Accounts</span>
             <div class="admin-filters-label">Filters</div>
-            <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-                <div class="grid flex-1 gap-3 md:grid-cols-2">
-                <x-filter-dropdown
-                    model="statusFilter"
-                    :value="$statusFilter"
-                    :options="[
-                        'all' => 'All Status',
-                        'active' => 'Active',
-                        'inactive' => 'Inactive',
-                    ]"
-                />
-                <x-filter-dropdown
-                    model="roleFilter"
-                    :value="$roleFilter"
-                    :options="collect(['all' => 'All Roles'])->merge(collect($roleOptions)->mapWithKeys(fn ($roleName) => [(string) $roleName => (string) $roleName]))->all()"
-                />
-                </div>
-                <flux:button type="button" size="sm" variant="outline" icon="x-mark" :loading="false" wire:click="clearFilters">Clear Filters</flux:button>
+            <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label class="sr-only" for="admin-search">Search administrators by name, email, or ID</label>
+                <input
+                    id="admin-search"
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search name, code, or email"
+                    aria-label="Search administrators by name, email, or ID"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
+                >
+                <select
+                    wire:model.live="statusFilter"
+                    aria-label="Filter administrators by status"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    <option value="all">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <select
+                    wire:model.live="roleFilter"
+                    aria-label="Filter administrators by role"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    <option value="all">All Roles</option>
+                    @foreach ($roleOptions as $roleName)
+                        <option value="{{ $roleName }}">{{ $roleName }}</option>
+                    @endforeach
+                </select>
             </div>
         </section>
 
         <div class="admin-card admin-table-panel mt-4">
-            <div class="overflow-x-auto scrollbar-hide">
-                <flux:table id="administrators-table" class="min-w-[650px] sm:min-w-0">
+            <div class="w-full overflow-x-auto scrollbar-hide">
+                <flux:table id="administrators-table" class="w-full min-w-full text-sm">
                 <flux:table.columns>
                     <flux:table.column wire:click="sortBy('name')" class="cursor-pointer">
                         <div class="flex items-center gap-2">
@@ -193,7 +208,7 @@
                     <flux:table.column>Role &amp; Scholarship Position</flux:table.column>
                     <flux:table.column>Department</flux:table.column>
                     <flux:table.column wire:click="sortBy('is_active')" class="cursor-pointer">Status</flux:table.column>
-                    <flux:table.column>Actions</flux:table.column>
+                    <flux:table.column class="text-right">Actions</flux:table.column>
                 </flux:table.columns>
 
                 <flux:table.rows>
@@ -244,7 +259,7 @@
                                     {{ $administrator->status === 'active' ? 'Active' : 'Inactive' }}
                                 </flux:badge>
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions" data-column-label="Actions" class="whitespace-nowrap">
+                            <flux:table.cell data-col="actions" data-column-label="Actions" class="whitespace-nowrap text-right">
                                 <flux:dropdown position="bottom">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
@@ -285,6 +300,7 @@
                 class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
             />
         </div>
+        @endunless
     </div>
 
     <div x-show="showAdminModal" x-cloak class="grc-modal-backdrop z-50">

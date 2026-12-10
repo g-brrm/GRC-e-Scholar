@@ -8,6 +8,7 @@ use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\User;
 use App\Services\BulkPermissionService;
+use App\Services\DepartmentDirectory;
 use App\Services\PrimaryRoleService;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
@@ -16,6 +17,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -46,6 +48,28 @@ class UserAccess extends Component
     public bool $showResetUserPasswordModal = false;
 
     public ?int $pendingResetUserPasswordId = null;
+
+    public bool $showAccountModal = false;
+
+    public ?int $accountUserId = null;
+
+    public string $accountName = '';
+
+    public string $accountEmail = '';
+
+    public string $accountCode = '';
+
+    public string $accountDepartmentId = '';
+
+    public string $accountStatus = 'active';
+
+    public string $accountScholarshipPosition = '';
+
+    public bool $accountIsAdmin = false;
+
+    public bool $showDeleteUserModal = false;
+
+    public ?int $pendingDeleteUserId = null;
 
     public ?int $editingUserId = null;
 
@@ -345,6 +369,127 @@ class UserAccess extends Component
         $this->saveAccess();
     }
 
+    #[On('user-management-updated')]
+    public function refreshDirectory(): void
+    {
+        $this->resetPage();
+    }
+
+    public function openAccountEditModal(int $userId): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->with('roles:id,name')
+            ->findOrFail($userId);
+
+        $this->resetValidation();
+        $this->accountUserId = $user->id;
+        $this->accountName = (string) $user->name;
+        $this->accountEmail = (string) ($user->email ?? '');
+        $this->accountCode = (string) ($user->user_code ?? '');
+        $this->accountDepartmentId = $user->department_id !== null ? (string) $user->department_id : '';
+        $this->accountStatus = (string) ($user->status ?? 'active');
+        $this->accountScholarshipPosition = (string) ($user->scholarship_position ?? '');
+        $this->accountIsAdmin = $user->hasRole('admin');
+        $this->showOnlyModal('showAccountModal');
+    }
+
+    public function closeAccountModal(): void
+    {
+        $this->showAccountModal = false;
+        $this->accountUserId = null;
+        $this->resetValidation();
+    }
+
+    public function saveAccount(): void
+    {
+        $this->ensureSuperAdminAccess();
+        abort_unless($this->accountUserId !== null, 404);
+
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->findOrFail($this->accountUserId);
+
+        $validated = $this->validate([
+            'accountName' => ['required', 'string', 'max:255'],
+            'accountEmail' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'accountCode' => ['required', 'string', 'max:50', Rule::unique('users', 'user_code')->ignore($user->id)],
+            'accountDepartmentId' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'accountStatus' => ['required', Rule::in(['active', 'inactive'])],
+            'accountScholarshipPosition' => ['nullable', Rule::in(['', 'scholar_head', 'scholar_assistant'])],
+        ]);
+
+        $user->update([
+            'name' => trim($validated['accountName']),
+            'email' => filled($validated['accountEmail']) ? trim((string) $validated['accountEmail']) : null,
+            'user_code' => trim($validated['accountCode']),
+            'department_id' => filled($validated['accountDepartmentId']) ? (int) $validated['accountDepartmentId'] : null,
+            'status' => $validated['accountStatus'],
+            'scholarship_position' => $user->hasRole('admin') && filled($validated['accountScholarshipPosition'])
+                ? $validated['accountScholarshipPosition']
+                : ($user->hasRole('admin') ? null : $user->scholarship_position),
+        ]);
+
+        app(SecurityAuditService::class)->record(
+            category: 'admin',
+            event: 'user_account_updated',
+            description: "Updated account details for {$user->name}",
+            actor: auth()->user(),
+            subject: $user,
+        );
+
+        $this->closeAccountModal();
+        $this->dispatch('toast', message: 'User account updated.', type: 'success');
+    }
+
+    public function confirmDeleteUser(int $userId): void
+    {
+        $this->ensureSuperAdminAccess();
+        abort_if($userId === auth()->id(), 403, 'You cannot delete your own account.');
+
+        User::query()->visibleTo(auth()->user())->findOrFail($userId);
+        $this->pendingDeleteUserId = $userId;
+        $this->showOnlyModal('showDeleteUserModal');
+    }
+
+    public function cancelDeleteUser(): void
+    {
+        $this->showDeleteUserModal = false;
+        $this->pendingDeleteUserId = null;
+    }
+
+    public function proceedDeleteUser(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        if ($this->pendingDeleteUserId === null) {
+            return;
+        }
+
+        abort_if($this->pendingDeleteUserId === auth()->id(), 403, 'You cannot delete your own account.');
+
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'student'))
+            ->findOrFail($this->pendingDeleteUserId);
+
+        $name = $user->name;
+        $user->delete();
+
+        app(SecurityAuditService::class)->record(
+            category: 'admin',
+            event: 'user_account_deleted',
+            description: "Deleted user account {$name}",
+            actor: auth()->user(),
+        );
+
+        $this->cancelDeleteUser();
+        $this->resetPage();
+        $this->dispatch('toast', message: 'User account deleted.', type: 'success');
+    }
+
     public function render(): View
     {
         $roles = Role::query()
@@ -363,7 +508,8 @@ class UserAccess extends Component
             'permissionOptions' => $permissions->pluck('name', 'id')->toArray(),
             'permissionGroups' => app(PermissionMatrix::class)->groupedPermissions($permissions),
             'rolePermissionMap' => app(PermissionMatrix::class)->rolePermissionMap($roles),
-            'roleFilterOptions' => $roles->pluck('name', 'name')->toArray(),
+            'roleFilterOptions' => $roles->reject(fn ($role): bool => $role->name === 'student')->pluck('name', 'name')->toArray(),
+            'departmentOptions' => app(DepartmentDirectory::class)->options(),
         ]);
     }
 
@@ -371,6 +517,7 @@ class UserAccess extends Component
     {
         return User::query()
             ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'student'))
             ->with(['department:id,name', 'roles:id,name', 'permissions:id,name'])
             ->withCount('permissions')
             ->when(

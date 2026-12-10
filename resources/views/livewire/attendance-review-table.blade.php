@@ -10,103 +10,87 @@
     }"
     class="w-full min-w-0"
 >
-    <section class="mb-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Fellowship and caregroup summary">
-        @php
-            $recordCollection = $records->getCollection();
-            $fellowshipCount = $recordCollection->where('context', 'fellowship')->count();
-            $caregroupCount = $recordCollection->where('context', 'caregroup')->count();
-        @endphp
-        @foreach ([
+    @php
+        $recordCollection = $records->getCollection();
+        $fellowshipCount = $recordCollection->where('context', 'fellowship')->count();
+        $caregroupCount = $recordCollection->where('context', 'caregroup')->count();
+    @endphp
+
+    <x-admin-stat-strip
+        label="Fellowship and caregroup summary"
+        key-prefix="attendance-review-stat"
+        :stats="[
             ['label' => 'Total records', 'value' => $records->total(), 'icon' => 'clipboard-document-list', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
             ['label' => 'Fellowship items (page)', 'value' => $fellowshipCount, 'icon' => 'user-group', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
             ['label' => 'Caregroup items (page)', 'value' => $caregroupCount, 'icon' => 'heart', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-        ] as $stat)
-            <section class="admin-stat" wire:key="attendance-review-stat-{{ $loop->index }}">
-                <div class="admin-stat-inline">
-                    <div class="admin-stat-icon {{ $stat['iconClass'] }}">
-                        <flux:icon :name="$stat['icon']" class="size-5" />
-                    </div>
-                    <div>
-                        <div class="admin-stat-value">{{ number_format($stat['value']) }}</div>
-                        <div class="admin-stat-label">{{ $stat['label'] }}</div>
-                    </div>
-                </div>
-            </section>
-        @endforeach
+        ]"
+    />
+
+    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance records filters">
+        <div class="admin-filters-label">Filters</div>
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <label class="sr-only" for="attendance-review-search">Search attendance records</label>
+            <input
+                id="attendance-review-search"
+                type="search"
+                wire:model.live.debounce.300ms="search"
+                placeholder="Search name, ID, activity"
+                aria-label="Search attendance records"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+            <label class="sr-only" for="attendance-review-context">Filter by context</label>
+            <select
+                id="attendance-review-context"
+                wire:model.live="context"
+                aria-label="Filter by context"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                @if ($canReviewFellowship || $canManageSessions || $canManageSchedules)
+                    <option value="all">All contexts</option>
+                @endif
+                @if ($canManageSchedules)
+                    <option value="schedule">Activities</option>
+                @endif
+                @if ($canReviewFellowship || $canManageSessions)
+                    <option value="fellowship">Fellowship</option>
+                @endif
+                @if ($canReviewCaregroup || $canManageSessions)
+                    <option value="caregroup">Caregroup</option>
+                @endif
+            </select>
+            <label class="sr-only" for="attendance-review-term">Filter records by academic term</label>
+            <select
+                id="attendance-review-term"
+                wire:model.live="academicTermFilter"
+                aria-label="Filter records by academic term"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="">All academic terms</option>
+                @foreach ($academicTerms as $term)
+                    <option value="{{ $term->id }}">{{ $term->label }}</option>
+                @endforeach
+            </select>
+            <input
+                type="date"
+                wire:model.live="dateFrom"
+                aria-label="Filter records from this date"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+            <input
+                type="date"
+                wire:model.live="dateTo"
+                aria-label="Filter records through this date"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+        </div>
+        @error('dateFrom') <flux:error name="dateFrom" class="mt-2" /> @enderror
+        @error('dateTo') <flux:error name="dateTo" class="mt-2" /> @enderror
+        @error('records')
+            <div class="mt-3 rounded-xl border border-rose-400/45 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">{{ $message }}</div>
+        @enderror
     </section>
 
     <div class="admin-card admin-table-panel mt-4 w-full min-w-0">
-    <div class="admin-card-head flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h2 class="admin-card-title">Attendance Records</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                {{ $contextLabel }} in one table.
-            </p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-            @if ($canManageSchedules)
-                <flux:button type="button" size="sm" variant="primary" icon="plus" x-on:click="showScheduleModal = true" wire:click="openScheduleForm">
-                    Add Schedule
-                </flux:button>
-            @endif
-            @if ($canManageSessions)
-                <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="openSessionModal">
-                    Add session
-                </flux:button>
-            @endif
-            @if ($canManageScanners)
-                <flux:button type="button" size="sm" variant="outline" icon="plus" wire:click="openAssignScannerModal">
-                    Add scanner
-                </flux:button>
-            @endif
-        </div>
-    </div>
-
-    <div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
-        @if ($canReviewFellowship || $canManageSessions || $canManageSchedules)
-            <flux:button type="button" size="sm" wire:click="setContext('all')" :variant="$context === 'all' ? 'primary' : 'outline'">All</flux:button>
-        @endif
-        @if ($canManageSchedules)
-            <flux:button type="button" size="sm" wire:click="setContext('schedule')" :variant="$context === 'schedule' ? 'primary' : 'outline'">Activities</flux:button>
-        @endif
-        @if ($canReviewFellowship || $canManageSessions)
-            <flux:button type="button" size="sm" wire:click="setContext('fellowship')" :variant="$context === 'fellowship' ? 'primary' : 'outline'">Fellowship</flux:button>
-        @endif
-        @if ($canReviewCaregroup || $canManageSessions)
-            <flux:button type="button" size="sm" wire:click="setContext('caregroup')" :variant="$context === 'caregroup' ? 'primary' : 'outline'">Caregroup</flux:button>
-        @endif
-
-        <div class="ms-auto w-full min-w-0 sm:w-auto sm:min-w-56 sm:max-w-sm">
-            <flux:input
-                type="search"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search name, ID, activity..."
-                icon="magnifying-glass"
-                size="sm"
-                aria-label="Search attendance records"
-            />
-        </div>
-    </div>
-
-    <div class="grid min-w-0 gap-3 border-b border-zinc-200 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-zinc-800">
-        <flux:select wire:model.live="academicTermFilter" label="Academic term" aria-label="Filter records by academic term" class="min-w-0">
-            <option value="">All academic terms</option>
-            @foreach ($academicTerms as $term)
-                <option value="{{ $term->id }}">{{ $term->label }}</option>
-            @endforeach
-        </flux:select>
-        <flux:input type="date" wire:model.live="dateFrom" label="Start date" aria-label="Filter records from this date" class="min-w-0" />
-        <flux:input type="date" wire:model.live="dateTo" label="End date" aria-label="Filter records through this date" class="min-w-0" />
-        <div class="flex items-end sm:col-span-2 lg:col-span-1">
-            <flux:button type="button" size="sm" variant="ghost" wire:click="clearFilters">Clear filters</flux:button>
-        </div>
-    </div>
-    @error('dateFrom') <flux:error name="dateFrom" class="px-5 pt-3" /> @enderror
-    @error('dateTo') <flux:error name="dateTo" class="px-5 pt-3" /> @enderror
-
-    @error('records')
-        <div class="mx-5 mt-4 rounded-xl border border-rose-400/45 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">{{ $message }}</div>
-    @enderror
 
     <div class="w-full min-w-0 overflow-x-auto scrollbar-hide">
         <flux:table class="w-full min-w-full text-sm">
