@@ -5,7 +5,6 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\ScholarshipAttendanceSession;
 use App\Services\ScholarshipAttendanceService;
-use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -49,7 +48,7 @@ class ScholarshipAttendanceTerminal extends Component
         }
     }
 
-    public function render(): View
+    public function render()
     {
         $this->ensureAnyPermissionAccess(['scholarship.attendance.scan']);
 
@@ -59,6 +58,6 @@ class ScholarshipAttendanceTerminal extends Component
                 ->where('status', 'open')
                 ->orderBy('opens_at')
                 ->get(),
-        ]);
+        ])->layout('layouts.terminal');
     }
 }
