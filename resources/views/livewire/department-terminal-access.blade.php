@@ -101,9 +101,9 @@
                             <flux:table.cell>{{ $record->user_code }}</flux:table.cell>
                             <flux:table.cell>{{ $record->department?->name ?? '-' }}</flux:table.cell>
                             <flux:table.cell>
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $record->roles->pluck('name')->implode(', ') ?: '-' }}">
                                     @forelse ($record->roles as $role)
-                                        <span class="grc-tag grc-role-badge">{{ $role->name }}</span>
+                                        <span class="grc-tag grc-role-badge shrink-0">{{ $role->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">-</span>
                                     @endforelse

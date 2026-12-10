@@ -89,7 +89,7 @@ test('alpine modal visibility is not overridden by the shared backdrop', functio
 
 test('flux form modal uses the same corner radius without a built in close button', function (): void {
     $response = $this->actingAs(createModalPresentationScholarshipHead())
-        ->get(route('admin.renewal-windows'))
+        ->get(route('admin.queues.renewal-approvals', ['panel' => 'periods']))
         ->assertOk();
 
     $xpath = modalPresentationXpath($response);
@@ -108,7 +108,7 @@ test('flux form modal uses the same corner radius without a built in close butto
 
 test('roles permission modal constrains the matrix and keeps its footer visible', function (): void {
     $response = $this->actingAs(createModalPresentationSuperAdmin())
-        ->get(route('roles'))
+        ->get(route('roles-permissions'))
         ->assertOk();
 
     $xpath = modalPresentationXpath($response);
@@ -331,7 +331,7 @@ test('modal forms use the shared shell padding only', function (): void {
 test('opening a server modal closes sibling modal state', function (): void {
     $department = Department::query()->create(['name' => 'Modal Department']);
 
-    $component = Livewire::actingAs(createModalPresentationSuperAdmin())
+    $component = Livewire::actingAs(createModalPresentationScholarshipHead())
         ->test(Departments::class)
         ->set('showDepartmentModal', true)
         ->call('confirmDeleteDepartment', $department->id);

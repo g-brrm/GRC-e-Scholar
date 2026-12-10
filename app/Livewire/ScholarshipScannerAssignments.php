@@ -29,6 +29,9 @@ class ScholarshipScannerAssignments extends Component
         'Housekeeping' => 'Housekeeping',
     ];
 
+    /** Rendered inside the Fellowship & Caregroup module: hide the standalone breadcrumb. */
+    public bool $embedded = false;
+
     public string $search = '';
 
     public int $perPage = 15;
@@ -43,8 +46,9 @@ class ScholarshipScannerAssignments extends Component
 
     public string $pendingRevokeArea = '';
 
-    public function mount(): void
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensurePermissionAccess('scholarship.scanners.manage');
     }
 

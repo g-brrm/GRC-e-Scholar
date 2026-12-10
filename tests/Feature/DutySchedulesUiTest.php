@@ -4,9 +4,10 @@ use App\Livewire\DutySchedules;
 use App\Livewire\StudentDashboard;
 use App\Models\AcademicTerm;
 use App\Models\Department;
-use App\Models\DepartmentEmployeeAssignment;
 use App\Models\EmployeeDutySchedule;
+use App\Models\GratisHour;
 use App\Models\User;
+use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -23,42 +24,31 @@ function dutySchedulesUiUser(string $role, array $attributes = []): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
 
-test('staff can assign an employee and employees can publish schedules visible to the student', function (): void {
-    $head = dutySchedulesUiUser('scholarship_head');
-    $employee = dutySchedulesUiUser('employee');
+test('employees can publish schedules using their User Management department', function (): void {
     $department = Department::query()->create([
         'name' => 'Scholarship Duty',
         'code' => 'SCH-DUTY',
     ]);
+    $employee = dutySchedulesUiUser('employee', ['department_id' => $department->id]);
     $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
     $term = AcademicTerm::active();
     $student->academicTerms()->attach($term->id);
 
-    Livewire::actingAs($head)
-        ->test(DutySchedules::class)
-        ->set('assignmentEmployeeId', (string) $employee->id)
-        ->set('assignmentDepartmentId', (string) $department->id)
-        ->call('assignEmployee')
-        ->assertHasNoErrors();
-
-    expect(DepartmentEmployeeAssignment::query()
-        ->where('user_id', $employee->id)
-        ->where('department_id', $department->id)
-        ->where('is_active', true)
-        ->exists())->toBeTrue();
+    $shiftStart = now()->addDay()->setTime(9, 0);
+    $shiftEnd = $shiftStart->copy()->setTime(12, 0);
 
     Livewire::actingAs($employee)
         ->test(DutySchedules::class)
         ->set('academicTermId', (string) $term->id)
         ->set('studentId', (string) $student->id)
         ->set('employeeId', (string) $employee->id)
-        ->set('startsAt', '2026-11-10T09:00')
-        ->set('endsAt', '2026-11-10T12:00')
+        ->set('startsAt', $shiftStart->format('Y-m-d\TH:i'))
+        ->set('endsAt', $shiftEnd->format('Y-m-d\TH:i'))
         ->set('notes', 'Morning scholarship duty')
         ->call('save')
         ->assertHasNoErrors();
@@ -73,16 +63,183 @@ test('staff can assign an employee and employees can publish schedules visible t
         ->and($schedule->status)->toBe('scheduled');
 });
 
-test('superadmins can manage scholarship duty assignments', function (): void {
+test('superadmins can access the Gratis Duty planning module', function (): void {
     $superAdmin = dutySchedulesUiUser('superadmin');
 
     $this->actingAs($superAdmin)
         ->get(route('duty-schedules'))
-        ->assertOk();
+        ->assertOk()
+        ->assertSee('Gratis Duty');
 
     Livewire::actingAs($superAdmin)
         ->test(DutySchedules::class)
         ->assertStatus(200);
+});
+
+test('advance duty requests render inline inside the unified Gratis Duty table', function (): void {
+    $superAdmin = dutySchedulesUiUser('superadmin');
+    $department = Department::query()->create(['name' => 'Unified Duty', 'code' => 'UNI-DUTY']);
+    $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+
+    $advanceEntry = GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'hours' => 4,
+        'duty_type' => 'advance_duty',
+        'description' => 'Weekend advance shift',
+    ]);
+
+    $menuRoutes = collect(app(NavigationService::class)->menuFor($superAdmin))
+        ->flatMap(fn (array $group): array => $group['items'])
+        ->pluck('route');
+
+    expect($menuRoutes)->toContain('duty-schedules')
+        ->and($menuRoutes)->not->toContain('admin.queues.advance-duty');
+
+    $this->actingAs($superAdmin)
+        ->followingRedirects()
+        ->get(route('admin.queues.advance-duty'))
+        ->assertOk()
+        ->assertSee('Gratis Duty')
+        ->assertSee($student->name);
+
+    Livewire::actingAs($superAdmin)
+        ->test(DutySchedules::class)
+        ->assertStatus(200)
+        ->assertSee($student->name)
+        ->assertSee('4.0h pending')
+        ->assertDontSee('href="#advance-duty-requests"', false)
+        ->call('approveAdvanceDuty', $advanceEntry->id)
+        ->assertHasNoErrors();
+
+    expect($advanceEntry->fresh()->verified_at)->not->toBeNull();
+});
+
+test('duty schedule cancel action renders without a duplicate department assignment panel', function (): void {
+    $head = dutySchedulesUiUser('scholarship_head');
+    $department = Department::query()->create(['name' => 'Menu Duty', 'code' => 'MENU-DUTY']);
+    $employee = dutySchedulesUiUser('employee');
+    $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
+    $term = AcademicTerm::active();
+
+    $schedule = EmployeeDutySchedule::query()->create([
+        'employee_id' => $employee->id,
+        'student_id' => $student->id,
+        'department_id' => $department->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => now()->addDay()->setTime(9, 0),
+        'ends_at' => now()->addDay()->setTime(12, 0),
+        'status' => 'scheduled',
+        'created_by' => $head->id,
+    ]);
+
+    Livewire::actingAs($head)
+        ->test(DutySchedules::class)
+        ->assertSee('Actions')
+        ->assertSee('View')
+        ->assertSee('Edit')
+        ->assertSee('Cancel')
+        ->assertDontSee('Active department assignments')
+        ->assertDontSee('Revoke')
+        ->assertSee('wire:click="openViewModal('.$schedule->id.')"', false)
+        ->assertSee('wire:click="openEditModal('.$schedule->id.')"', false)
+        ->assertSee('wire:click="cancelSchedule('.$schedule->id.')"', false)
+        ->assertSee('data-flux-menu-item', false);
+});
+
+test('cancelled duty shifts can be viewed but cannot be edited or cancelled again', function (): void {
+    $superAdmin = dutySchedulesUiUser('superadmin');
+    $department = Department::query()->create(['name' => 'Cancelled Duty', 'code' => 'CANCEL-DUTY']);
+    $employee = dutySchedulesUiUser('employee', ['department_id' => $department->id]);
+    $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
+    $term = AcademicTerm::active();
+    $schedule = EmployeeDutySchedule::query()->create([
+        'employee_id' => $employee->id,
+        'student_id' => $student->id,
+        'department_id' => $department->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => now()->addDay()->setTime(9, 0),
+        'ends_at' => now()->addDay()->setTime(12, 0),
+        'status' => 'cancelled',
+        'created_by' => $superAdmin->id,
+        'cancelled_by' => $superAdmin->id,
+        'cancelled_at' => now(),
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(DutySchedules::class)
+        ->assertSee('View')
+        ->assertDontSee('Edit')
+        ->assertSee('wire:click="openViewModal('.$schedule->id.')"', false)
+        ->assertDontSee('wire:click="openEditModal('.$schedule->id.')"', false)
+        ->assertDontSee('wire:click="cancelSchedule('.$schedule->id.')"', false);
+});
+
+test('employees can view and cancel their planned shifts but cannot edit them', function (): void {
+    $department = Department::query()->create(['name' => 'Employee Duty', 'code' => 'EMP-DUTY']);
+    $employee = dutySchedulesUiUser('employee', ['department_id' => $department->id]);
+    $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
+    $term = AcademicTerm::active();
+    $schedule = EmployeeDutySchedule::query()->create([
+        'employee_id' => $employee->id,
+        'student_id' => $student->id,
+        'department_id' => $department->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => now()->addDay()->setTime(9, 0),
+        'ends_at' => now()->addDay()->setTime(12, 0),
+        'status' => 'scheduled',
+        'created_by' => $employee->id,
+    ]);
+
+    Livewire::actingAs($employee)
+        ->test(DutySchedules::class)
+        ->assertSee('wire:click="openViewModal('.$schedule->id.')"', false)
+        ->assertDontSee('wire:click="openEditModal('.$schedule->id.')"', false)
+        ->assertSee('wire:click="cancelSchedule('.$schedule->id.')"', false)
+        ->call('openEditModal', $schedule->id)
+        ->assertForbidden();
+});
+
+test('superadmins can view and update a planned duty shift from its row actions', function (): void {
+    $superAdmin = dutySchedulesUiUser('superadmin');
+    $department = Department::query()->create(['name' => 'Editable Duty', 'code' => 'EDIT-DUTY']);
+    $employee = dutySchedulesUiUser('employee', ['department_id' => $department->id]);
+    $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+    $startsAt = now()->addDays(2)->setTime(9, 0)->seconds(0);
+    $schedule = EmployeeDutySchedule::query()->create([
+        'employee_id' => $employee->id,
+        'student_id' => $student->id,
+        'department_id' => $department->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => $startsAt,
+        'ends_at' => $startsAt->copy()->addHours(3),
+        'status' => 'scheduled',
+        'notes' => 'Original shift note',
+        'created_by' => $superAdmin->id,
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(DutySchedules::class)
+        ->call('openViewModal', $schedule->id)
+        ->assertSet('showDetailsModal', true)
+        ->assertSee($student->name)
+        ->assertSee('Original shift note')
+        ->call('closeDetailsModal')
+        ->call('openEditModal', $schedule->id)
+        ->assertSet('showModal', true)
+        ->assertSet('editingScheduleId', $schedule->id)
+        ->assertSet('startsAt', $startsAt->copy()->setTimezone('Asia/Manila')->format('Y-m-d\\TH:i'))
+        ->set('notes', 'Updated shift note')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('editingScheduleId', null);
+
+    expect($schedule->fresh()->notes)->toBe('Updated shift note')
+        ->and($schedule->fresh()->status)->toBe('scheduled');
 });
 
 test('students cannot open the duty scheduling management screen', function (): void {

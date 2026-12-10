@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -24,7 +25,11 @@ class FellowshipCaregroup extends Component
 
     private const STRUCTURE_PERMISSION = 'fellowship.structure.manage';
 
+    public bool $embedded = false;
+
     public ?int $selectedFellowshipId = null;
+
+    public bool $showDetailsPanel = false;
 
     public bool $showPastorModal = false;
 
@@ -39,6 +44,8 @@ class FellowshipCaregroup extends Component
 
     public bool $showPeopleModal = false;
 
+    public string $peopleSearch = '';
+
     /** @var array<int, int|string> */
     public array $selectedLeaderIds = [];
 
@@ -47,45 +54,88 @@ class FellowshipCaregroup extends Component
 
     public function mount(): void
     {
-        $this->ensurePermissionAccess(self::STRUCTURE_PERMISSION);
+        $this->ensureAnyPermissionAccess([
+            self::STRUCTURE_PERMISSION,
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'requirements.verify.group',
+            'requirements.verify.pastoral',
+            'caregroup.attendance.verify',
+            'scholarship.attendance.sessions.manage',
+            'scholarship.scanners.manage',
+        ]);
         $this->selectedFellowshipId = FellowshipSchedule::query()
             ->orderByDesc('scheduled_date')
             ->orderByDesc('id')
             ->value('id');
+
     }
 
     public function render(): View
     {
-        $schedules = FellowshipSchedule::query()
-            ->withCount(['caregroups', 'pastors'])
-            ->orderByDesc('scheduled_date')
-            ->orderByDesc('id')
-            ->get();
-
-        $selectedFellowship = $this->selectedFellowshipId === null
+        $selectedFellowship = ! $this->showDetailsPanel || $this->selectedFellowshipId === null
             ? null
             : FellowshipSchedule::query()
                 ->with([
+                    'academicTerm',
                     'pastors:id,name',
                     'caregroups' => fn ($query) => $query
                         ->with(['leaders:id,name', 'students:id,name'])
                         ->withCount(['leaders', 'students'])
                         ->orderBy('name'),
                 ])
+                ->withCount(['attendances', 'pastors', 'caregroups'])
+                ->withCount(['attendances as attended_count' => fn (Builder $query): Builder => $query->where('attended', true)])
                 ->find($this->selectedFellowshipId);
 
         return view('livewire.fellowship-caregroup', [
-            'schedules' => $schedules,
             'selectedFellowship' => $selectedFellowship,
-            'pastors' => $this->roleUsers('pastor'),
-            'leaders' => $this->roleUsers('cell_group_leader'),
-            'students' => $this->roleUsers('student'),
+            'pastors' => $this->showPastorModal ? $this->roleUsers('pastor') : collect(),
+            'leaders' => $this->peopleSearchMatches()
+                ? $this->roleUsers('cell_group_leader', $this->peopleSearch)
+                : collect(),
+            'students' => $this->peopleSearchMatches()
+                ? $this->roleUsers('student', $this->peopleSearch)
+                : collect(),
         ]);
+    }
+
+    #[On('fellowship-schedule-details-requested')]
+    public function openDetailsPanel(int $scheduleId): void
+    {
+        $this->ensureAnyPermissionAccess([
+            self::STRUCTURE_PERMISSION,
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'requirements.verify.group',
+            'requirements.verify.pastoral',
+            'caregroup.attendance.verify',
+            'scholarship.attendance.sessions.manage',
+            'scholarship.scanners.manage',
+        ]);
+        FellowshipSchedule::query()->findOrFail($scheduleId);
+
+        $this->selectedFellowshipId = $scheduleId;
+        $this->showDetailsPanel = true;
+    }
+
+    public function closeDetailsPanel(): void
+    {
+        $this->showDetailsPanel = false;
     }
 
     public function selectFellowship(int $fellowshipId): void
     {
-        $this->ensurePermissionAccess(self::STRUCTURE_PERMISSION);
+        $this->ensureAnyPermissionAccess([
+            self::STRUCTURE_PERMISSION,
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'requirements.verify.group',
+            'requirements.verify.pastoral',
+            'caregroup.attendance.verify',
+            'scholarship.attendance.sessions.manage',
+            'scholarship.scanners.manage',
+        ]);
         FellowshipSchedule::query()->findOrFail($fellowshipId);
 
         $this->selectedFellowshipId = $fellowshipId;
@@ -199,6 +249,7 @@ class FellowshipCaregroup extends Component
             ->pluck('users.id')
             ->map(static fn (mixed $id): int => (int) $id)
             ->all();
+        $this->peopleSearch = '';
         $this->resetValidation();
         $this->showOnlyModal('showPeopleModal');
     }
@@ -258,6 +309,7 @@ class FellowshipCaregroup extends Component
     {
         $this->showPeopleModal = false;
         $this->editingCaregroupId = null;
+        $this->peopleSearch = '';
         $this->selectedLeaderIds = [];
         $this->selectedStudentIds = [];
         $this->resetValidation();
@@ -290,13 +342,24 @@ class FellowshipCaregroup extends Component
     /**
      * @return Collection<int, User>
      */
-    private function roleUsers(string $role)
+    private function roleUsers(string $role, ?string $search = null): Collection
     {
         return User::query()
             ->visibleTo(auth()->user())
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', $role))
+            ->when(filled($search), fn (Builder $query): Builder => $query->where(function (Builder $match) use ($search): void {
+                $term = '%'.trim((string) $search).'%';
+                $match->where('name', 'like', $term)
+                    ->orWhere('user_code', 'like', $term);
+            }))
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->limit(50)
+            ->get(['id', 'name', 'user_code']);
+    }
+
+    private function peopleSearchMatches(): bool
+    {
+        return $this->showPeopleModal && mb_strlen(trim($this->peopleSearch)) >= 2;
     }
 
     /**

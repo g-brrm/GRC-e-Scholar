@@ -22,7 +22,7 @@ function scholarshipSessionUiUser(string $role): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }

@@ -7,7 +7,7 @@
         @php
             $user = auth()->user();
             $navigation = app(\App\Services\NavigationService::class)->menuFor($user);
-            $isSuperAdmin = $user->hasRole('superadmin');
+            $isSuperAdmin = $user->isSuperAdmin();
             $useRegistrarHeadSpacing = ! $isSuperAdmin;
             $sidebarHeaderClass = $useRegistrarHeadSpacing ? 'pb-0 -mt-[20px]' : 'pb-0';
             $teamSwitcherWrapClass = $useRegistrarHeadSpacing ? 'px-3 -mt-6 mb-0' : 'px-3 -mt-2 mb-0';
@@ -80,7 +80,7 @@
                         </flux:sidebar.item>
 
                         @foreach ($navigation as $group)
-                            @continue($group['heading'] === 'Overview')
+                            @continue(in_array($group['heading'], ['Overview', 'Platform'], true))
                             <div class="{{ $groupHeadingClass }}">
                                 <div class="text-xs font-medium leading-none text-zinc-400">{{ __($group['heading']) }}</div>
                             </div>
@@ -190,7 +190,7 @@
                         </flux:sidebar.item>
 
                         @foreach ($navigation as $group)
-                            @continue($group['heading'] === 'Overview')
+                            @continue(in_array($group['heading'], ['Overview', 'Platform'], true))
                             <div class="{{ $groupHeadingClass }}">
                                 <div class="text-xs font-medium leading-none text-zinc-400">{{ __($group['heading']) }}</div>
                             </div>

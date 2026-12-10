@@ -16,7 +16,7 @@ beforeEach(function (): void {
 function devotionUser(string $role, array $attributes = []): User
 {
     $user = User::factory()->create($attributes);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }

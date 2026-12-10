@@ -16,13 +16,19 @@ class ScholarshipVoucherService
         $this->ensureIssuanceAccess($actor);
 
         return DB::transaction(function () use ($request, $actor): ScholarshipVoucher {
-            $lockedRequest = RenewalRequest::query()->whereKey($request->getKey())->lockForUpdate()->first();
+            $lockedRequest = RenewalRequest::query()
+                ->with(['user', 'scholarshipRuleSet', 'renewalWindow'])
+                ->whereKey($request->getKey())
+                ->lockForUpdate()
+                ->first();
 
             if ($lockedRequest === null || $lockedRequest->status !== 'approved') {
                 throw ValidationException::withMessages([
                     'voucher' => 'A voucher can only be issued for an approved Renewal request.',
                 ]);
             }
+
+            app(ScholarshipReviewService::class)->assertRenewalReadyForFinalization($lockedRequest);
 
             $existing = ScholarshipVoucher::query()
                 ->where('renewal_request_id', $lockedRequest->id)
@@ -166,21 +172,15 @@ class ScholarshipVoucherService
 
     private function ensureIssuanceAccess(User $actor): void
     {
-        if ($actor->isScholarshipHead() || $actor->hasRole('superadmin')) {
-            return;
-        }
-
-        abort(403);
+        abort_unless(
+            $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'),
+            403,
+        );
     }
 
     private function ensureRedemptionAccess(User $actor): void
     {
-        if ($actor->isScholarshipOperator()
-            || $actor->hasEffectivePermission('vouchers.manage')) {
-            return;
-        }
-
-        abort(403);
+        $this->ensureIssuanceAccess($actor);
     }
 
     private function isUniqueConstraintViolation(QueryException $exception): bool

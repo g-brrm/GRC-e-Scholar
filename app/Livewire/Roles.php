@@ -19,9 +19,14 @@ use Spatie\Permission\Models\Role;
 #[Title('Roles')]
 class Roles extends Component
 {
+    private const LEGACY_SCHOLARSHIP_ROLE_NAMES = ['scholarship_head', 'scholarship_assistant'];
+
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use WithPagination;
+
+    /** Embedded inside the combined Roles & Permissions module. */
+    public bool $embedded = false;
 
     public string $search = '';
 
@@ -89,6 +94,12 @@ class Roles extends Component
         $this->ensureSuperAdminAccess();
 
         $role = Role::query()->with('permissions:id')->findOrFail($roleId);
+
+        if ($this->isRetiredLegacyRole($role->name)) {
+            throw ValidationException::withMessages([
+                'role' => 'Legacy scholarship roles are retired and cannot be edited.',
+            ]);
+        }
 
         $this->editingRoleId = $role->id;
         $this->isEditing = true;
@@ -164,6 +175,12 @@ class Roles extends Component
             ? Role::query()->findOrFail($this->editingRoleId)
             : new Role;
 
+        if ($this->editingRoleId !== null && $this->isRetiredLegacyRole($role->name)) {
+            throw ValidationException::withMessages([
+                'role' => 'Legacy scholarship roles are retired and cannot be edited.',
+            ]);
+        }
+
         $role->name = $validated['name'];
         $role->guard_name = $validated['guardName'];
         $role->save();
@@ -210,6 +227,12 @@ class Roles extends Component
         if ($role->name === 'superadmin') {
             throw ValidationException::withMessages([
                 'role' => 'Superadmin role cannot be deleted.',
+            ]);
+        }
+
+        if ($this->isRetiredLegacyRole($role->name)) {
+            throw ValidationException::withMessages([
+                'role' => 'Legacy scholarship roles are retained without assignments or permissions.',
             ]);
         }
 
@@ -270,7 +293,7 @@ class Roles extends Component
 
         Role::query()
             ->whereKey($this->selectedRoleIds)
-            ->where('name', '!=', 'superadmin')
+            ->whereNotIn('name', ['superadmin', ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES])
             ->delete();
 
         $this->cancelDeleteSelectedRoles();
@@ -374,5 +397,10 @@ class Roles extends Component
             ->pluck('id')
             ->map(static fn (mixed $permissionId): int => (int) $permissionId)
             ->all();
+    }
+
+    private function isRetiredLegacyRole(string $roleName): bool
+    {
+        return in_array($roleName, self::LEGACY_SCHOLARSHIP_ROLE_NAMES, true);
     }
 }

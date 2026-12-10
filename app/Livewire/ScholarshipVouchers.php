@@ -64,8 +64,16 @@ class ScholarshipVouchers extends Component
     {
         $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
 
+        $baseQuery = $this->filteredQuery();
+        $vouchers = (clone $baseQuery)->paginate($this->perPage);
+
         return view('livewire.scholarship-vouchers', [
-            'vouchers' => $this->filteredQuery()->paginate($this->perPage),
+            'vouchers' => $vouchers,
+            'voucherStats' => [
+                'total' => $vouchers->total(),
+                'issued' => (clone $baseQuery)->where('status', 'issued')->count(),
+                'redeemed' => (clone $baseQuery)->where('status', 'redeemed')->count(),
+            ],
             'termOptions' => $this->termOptions(),
         ]);
     }

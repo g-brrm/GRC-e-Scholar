@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
+use App\Services\DepartmentDirectory;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +18,7 @@ class AttendanceLogPrintController extends Controller
 
         $search = (string) $request->query('search', '');
         $departmentFilter = (string) $request->query('department', 'all');
-        $roleFilter = (string) $request->query('role', 'all');
+        $typeFilter = (string) $request->query('type', 'all');
         $statusFilter = (string) $request->query('status', 'all');
         $termScope = (string) $request->query('term', 'active');
         $fromDate = (string) $request->query('from', '');
@@ -29,7 +30,15 @@ class AttendanceLogPrintController extends Controller
             ->all();
 
         $query = AttendanceLog::query()
-            ->with(['user.department:id,name', 'user.roles:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester', 'recorder:id,name'])
+            ->with([
+                'user:id,name,email,user_code,department_id',
+                'user.department:id,name',
+                'scanner:id,name',
+                'scanner.scholarshipScannerAssignments:id,user_id,area',
+                'recorder:id,name',
+                'recorder.scholarshipScannerAssignments:id,user_id,area',
+                'academicTerm:id,academic_year_start,academic_year_end,semester',
+            ])
             ->when(
                 $search !== '',
                 fn (Builder $builder): Builder => $builder->whereHas('user', function (Builder $userQuery) use ($search): void {
@@ -43,15 +52,12 @@ class AttendanceLogPrintController extends Controller
                 $departmentFilter !== 'all',
                 fn (Builder $builder): Builder => $builder->whereHas(
                     'user',
-                    fn (Builder $userQuery): Builder => $userQuery->where('department_id', (int) $departmentFilter)
+                    fn (Builder $userQuery): Builder => $userQuery->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentFilter))
                 )
             )
             ->when(
-                $roleFilter !== 'all',
-                fn (Builder $builder): Builder => $builder->whereHas(
-                    'user.roles',
-                    fn (Builder $roleQuery): Builder => $roleQuery->where('name', $roleFilter)
-                )
+                $typeFilter !== 'all',
+                fn (Builder $builder): Builder => $builder->forScannerType($typeFilter)
             )
             ->when(
                 $statusFilter !== 'all',
@@ -86,7 +92,7 @@ class AttendanceLogPrintController extends Controller
             'filters' => [
                 'search' => $search,
                 'department' => $departmentFilter,
-                'role' => $roleFilter,
+                'type' => $typeFilter,
                 'status' => $statusFilter,
                 'term' => $termScope,
                 'from' => $fromDate,
@@ -133,7 +139,8 @@ class AttendanceLogPrintController extends Controller
             return;
         }
 
-        $query->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->where('department_id', $user->department_id));
+        $departmentIds = app(DepartmentDirectory::class)->departmentIdsFor((int) $user->department_id);
+        $query->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->whereIn('department_id', $departmentIds));
     }
 
     private function applyAcademicTermScope(Builder $query, string $termScope): void

@@ -36,7 +36,7 @@ function finalizationStaff(): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     return $staff->fresh();
 }
@@ -111,25 +111,20 @@ test('scholar module renders workbook columns and saves the complete student rec
         ->test(ScholarshipScholars::class);
 
     foreach ([
-        'Student ID',
-        'Student Name',
+        'Scholar',
         'Course',
-        'Year Level',
-        'Gender',
-        'Faction',
         'Scholarship',
-        'Type',
-        'Duty Type',
-        'Contact No',
-        'Address',
-        'Email',
-        'Church',
-        'Fellowship',
-        'Caregroup',
-        'Gratis',
+        'Status',
+        'Actions',
     ] as $header) {
         $component->assertSee($header);
     }
+
+    // The trimmed table keeps student ID, course, year level, and scholarship value
+    // inside their parent cells; the remaining fields live in the scholar modal.
+    $component
+        ->assertSee('SCH-001')
+        ->assertSee($student->name);
 
     $component
         ->call('openEditModal', $student->id)
@@ -338,6 +333,8 @@ test('fallback attendance station accepts students only and keeps the general te
         ->call('processEntry')
         ->assertHasNoErrors()
         ->assertSet('lookup.action', 'TIME IN');
+
+    expect(AttendanceLog::query()->where('user_id', $employee->id)->exists())->toBeTrue();
 });
 
 test('attendance station mode cannot be changed by a client update', function (): void {
@@ -371,7 +368,7 @@ test('scholarship operators see only the compact working menu', function (): voi
         ->firstWhere('label', 'Attendance');
 
     expect($labels)
-        ->toContain('Dashboard', 'Student Records', 'Attendance')
+        ->toContain('Dashboard', 'Scholars', 'Attendance')
         ->not->toContain('Scholars', 'Gratis Duty', 'Requirements', 'Applications', 'Vouchers', 'Academic Terms', 'Departments')
         ->and($attendance['route'])->toBe('scholarship.attendance.station')
         ->and($attendance['routes'])->toContain('attendance-terminal');

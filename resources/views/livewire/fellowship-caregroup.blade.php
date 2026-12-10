@@ -3,147 +3,161 @@
         showPastorModal: $wire.entangle('showPastorModal'),
         showCaregroupModal: $wire.entangle('showCaregroupModal'),
         showPeopleModal: $wire.entangle('showPeopleModal'),
+        showDetailsPanel: $wire.entangle('showDetailsPanel'),
     }"
-    class="admin-page"
+    class="admin-page min-w-0"
 >
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Scholarship Operations</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">Fellowship & Caregroup</span>
+    <div>
+        <flux:breadcrumbs>
+            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
+            <flux:breadcrumbs.item>Fellowship &amp; Caregroup</flux:breadcrumbs.item>
+        </flux:breadcrumbs>
+
+        <div class="mt-4 flex items-center gap-3">
+            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
+                <flux:icon name="heart" class="size-5" />
+            </div>
+            <flux:heading size="xl">Fellowship &amp; Caregroup</flux:heading>
+        </div>
+        <flux:text class="mt-2 max-w-3xl">Connect pastors, caregroups, cell leaders, and scholars under each fellowship.</flux:text>
     </div>
 
-    <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="admin-header">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Fellowship & Caregroup</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Connect pastors, caregroups, cell leaders, and scholars under each fellowship.</p>
+            <flux:heading>Attendance &amp; Structure</flux:heading>
+            <flux:subheading>Schedules, attendance verification, sessions, and scanners in one table.</flux:subheading>
         </div>
-        <a href="{{ route('admin.fellowship-schedules') }}" wire:navigate>
-            <flux:button type="button" size="sm" variant="outline" icon="calendar-days">Manage Fellowships</flux:button>
-        </a>
+
+        @if (! $embedded)
+            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto" aria-label="Fellowship and caregroup shortcuts">
+                @if (auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral'))
+                    <flux:button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        icon="check-circle"
+                        x-on:click="document.getElementById('attendance-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                        wire:click="$dispatch('attendance-review-context', { context: 'fellowship' })"
+                    >Fellowship Attendance</flux:button>
+                @endif
+                @can('caregroup.attendance.verify')
+                    <flux:button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        icon="check-circle"
+                        x-on:click="document.getElementById('attendance-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                        wire:click="$dispatch('attendance-review-context', { context: 'caregroup' })"
+                    >Caregroup Attendance</flux:button>
+                @endcan
+            </div>
+        @endif
     </div>
 
-    @if ($schedules->isEmpty())
-        <div class="admin-card mt-4">
-            <x-attendance-empty-state icon="calendar-days" title="Create a fellowship schedule first." />
-        </div>
-    @else
-        <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
-            <section class="admin-card">
-                <div class="flex items-center justify-between gap-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
-                    <div>
-                        <h2 class="font-semibold text-zinc-900 dark:text-zinc-100">Fellowships</h2>
-                        <p class="text-xs text-zinc-500 dark:text-zinc-400">Choose the fellowship to configure.</p>
+    <flux:separator class="mb-6" />
+
+    <div id="attendance-records" class="scroll-mt-24">
+        @if (auth()->user()?->can('fellowship.schedules.manage') || auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral') || auth()->user()?->can('caregroup.attendance.verify') || auth()->user()?->can('scholarship.attendance.sessions.manage') || auth()->user()?->can('scholarship.scanners.manage'))
+            <livewire:attendance-review-table wire:key="inline-attendance-review-table" />
+        @endif
+    </div>
+
+    <div x-show="showDetailsPanel" x-cloak x-on:keydown.escape.window="showDetailsPanel = false" class="fixed inset-0 z-40 flex justify-end bg-black/60" role="dialog" aria-modal="true" aria-label="Fellowship activity details">
+        <button type="button" class="absolute inset-0 cursor-default" aria-label="Close activity details" wire:click="closeDetailsPanel"></button>
+        <aside class="relative flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-zinc-700 bg-zinc-950 text-zinc-100 shadow-2xl" x-on:click.stop>
+            @if ($selectedFellowship)
+                <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-zinc-800 bg-zinc-950/95 px-5 py-5 backdrop-blur sm:px-7">
+                    <div class="min-w-0">
+                        <h2 class="text-xl font-semibold">{{ $selectedFellowship->title }}</h2>
+                        <p class="mt-1 text-sm text-zinc-400">
+                            {{ $selectedFellowship->scheduled_date?->format('M d, Y') ?? 'No date' }}
+                            · {{ $selectedFellowship->start_time?->format('h:i A') ?? '—' }}–{{ $selectedFellowship->end_time?->format('h:i A') ?? '—' }}
+                        </p>
+                        <p class="mt-1 text-sm text-zinc-400">
+                            {{ $selectedFellowship->location ?: 'No location' }}
+                            · {{ $selectedFellowship->academicTerm?->label ?? 'No academic term' }}
+                        </p>
                     </div>
-                    <span class="grc-tag grc-status-badge grc-status-active">{{ $schedules->count() }}</span>
+                    <flux:button type="button" size="sm" variant="outline" wire:click="closeDetailsPanel">Close</flux:button>
                 </div>
 
-                <div class="mt-3 space-y-2">
-                    @foreach ($schedules as $schedule)
-                        <button
-                            type="button"
-                            wire:click="selectFellowship({{ $schedule->id }})"
-                            wire:key="fellowship-option-{{ $schedule->id }}"
-                            class="w-full rounded-xl border p-3 text-left transition {{ $selectedFellowshipId === $schedule->id ? 'border-sky-500 bg-sky-50 dark:border-sky-400 dark:bg-sky-950/40' : 'border-zinc-200 hover:border-sky-300 dark:border-zinc-800 dark:hover:border-sky-700' }}"
-                        >
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $schedule->title }}</span>
-                                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $schedule->scheduled_date?->format('M d') }}</span>
-                            </div>
-                            <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                <span>{{ $schedule->location ?: 'No location' }}</span>
-                                <span>{{ $schedule->pastors_count }} pastors</span>
-                                <span>{{ $schedule->caregroups_count }} caregroups</span>
-                            </div>
-                        </button>
-                    @endforeach
-                </div>
-            </section>
-
-            <section class="space-y-4">
-                @if ($selectedFellowship)
-                    <div class="admin-card">
-                        <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="space-y-7 px-5 py-6 sm:px-7">
+                    <section>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <p class="text-xs font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-400">Selected fellowship</p>
-                                <h2 class="mt-1 text-2xl font-bold text-zinc-900 dark:text-white">{{ $selectedFellowship->title }}</h2>
-                                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                                    {{ $selectedFellowship->scheduled_date?->format('M d, Y') }}
-                                    · {{ $selectedFellowship->location ?: 'No location' }}
-                                </p>
+                                <h3 class="font-semibold">Fellowship leaders</h3>
+                                <p class="mt-1 text-sm text-zinc-400">{{ $selectedFellowship->pastors_count }} assigned pastors</p>
                             </div>
-                            <flux:button type="button" size="sm" variant="outline" icon="user-plus" wire:click="openPastorModal">Assign Pastors</flux:button>
+                            @can('fellowship.structure.manage')
+                                <flux:button type="button" size="sm" variant="outline" wire:click="openPastorModal">Manage leaders</flux:button>
+                            @endcan
                         </div>
-
-                        <div class="mt-4 flex flex-wrap gap-2">
+                        <div class="mt-3 flex flex-wrap gap-2">
                             @forelse ($selectedFellowship->pastors as $pastor)
-                                <span class="grc-tag">{{ $pastor->name }}</span>
+                                <span class="rounded-full border border-zinc-700 px-3 py-1 text-sm">{{ $pastor->name }}</span>
                             @empty
-                                <span class="text-sm text-zinc-500 dark:text-zinc-400">No pastors assigned yet.</span>
+                                <p class="text-sm text-zinc-400">No pastors assigned yet.</p>
                             @endforelse
                         </div>
-                    </div>
+                    </section>
 
-                    <div class="admin-card admin-table-panel">
-                        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                    <section class="border-t border-zinc-800 pt-6">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <h2 class="font-semibold text-zinc-900 dark:text-zinc-100">Caregroups</h2>
-                                <p class="text-xs text-zinc-500 dark:text-zinc-400">After fellowship, scholars are grouped here.</p>
+                                <h3 class="font-semibold">Caregroups <span class="font-normal text-zinc-400">({{ $selectedFellowship->caregroups_count }})</span></h3>
+                                <p class="mt-1 text-sm text-zinc-400">Cell leaders and scholars assigned to this fellowship.</p>
                             </div>
-                            <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="openCreateCaregroup">Add Caregroup</flux:button>
+                            @can('fellowship.structure.manage')
+                                <flux:button type="button" size="sm" variant="primary" wire:click="openCreateCaregroup">Add caregroup</flux:button>
+                            @endcan
                         </div>
 
-                        <div class="overflow-x-auto scrollbar-hide">
-                            <flux:table class="min-w-full text-sm">
-                                <flux:table.columns>
-                                    <flux:table.column>Caregroup</flux:table.column>
-                                    <flux:table.column>Cell Leaders</flux:table.column>
-                                    <flux:table.column>Scholars</flux:table.column>
-                                    <flux:table.column>Actions</flux:table.column>
-                                </flux:table.columns>
-                                <flux:table.rows>
-                                    @forelse ($selectedFellowship->caregroups as $caregroup)
-                                        <flux:table.row wire:key="caregroup-row-{{ $caregroup->id }}">
-                                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $caregroup->name }}</flux:table.cell>
-                                            <flux:table.cell>
-                                                @if ($caregroup->leaders->isNotEmpty())
-                                                    {{ $caregroup->leaders->pluck('name')->join(', ') }}
-                                                @else
-                                                    <span class="text-zinc-400">None assigned</span>
-                                                @endif
-                                            </flux:table.cell>
-                                            <flux:table.cell>
-                                                <span class="grc-tag grc-status-badge {{ $caregroup->students_count > 0 ? 'grc-status-active' : 'grc-status-inactive' }}">
-                                                    {{ $caregroup->students_count }}
-                                                </span>
-                                            </flux:table.cell>
-                                            <flux:table.cell data-col="actions">
+                        @if ($selectedFellowship->caregroups->isEmpty())
+                            <div class="mt-4 rounded-xl border border-dashed border-zinc-700 px-4 py-6 text-center">
+                                <p class="font-medium">No caregroups yet</p>
+                                <p class="mt-1 text-sm text-zinc-400">Add a caregroup to assign its cell leaders and scholars.</p>
+                            </div>
+                        @else
+                            <ul class="mt-3 divide-y divide-zinc-800">
+                                @foreach ($selectedFellowship->caregroups as $caregroup)
+                                    <li wire:key="caregroup-row-{{ $caregroup->id }}" class="flex flex-wrap items-center justify-between gap-3 py-4">
+                                        <div class="min-w-0 flex-1">
+                                            <p class="font-medium">{{ $caregroup->name }}</p>
+                                            <p class="mt-1 text-sm text-zinc-400">
+                                                {{ $caregroup->leaders_count }} cell leaders · {{ $caregroup->students_count }} scholars
+                                            </p>
+                                            @if ($caregroup->leaders->isNotEmpty())
+                                                <p class="mt-1 truncate text-xs text-zinc-500">{{ $caregroup->leaders->pluck('name')->join(', ') }}</p>
+                                            @endif
+                                        </div>
+                                        @can('fellowship.structure.manage')
+                                            <div class="flex items-center gap-2">
+                                                <flux:button type="button" size="xs" variant="outline" wire:click="openPeopleModal({{ $caregroup->id }})">Manage people</flux:button>
                                                 <flux:dropdown position="bottom">
-                                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" aria-label="Caregroup actions" />
                                                     <flux:menu>
-                                                        <flux:menu.item wire:click="openPeopleModal({{ $caregroup->id }})" icon="users">Assign People</flux:menu.item>
-                                                        <flux:menu.item wire:click="openEditCaregroup({{ $caregroup->id }})" icon="pencil-square">Edit Name</flux:menu.item>
+                                                        <flux:menu.item wire:click="openEditCaregroup({{ $caregroup->id }})" icon="pencil-square">Edit name</flux:menu.item>
                                                         <flux:menu.item wire:click="deleteCaregroup({{ $caregroup->id }})" wire:confirm="Delete this caregroup and its assignments?" icon="trash" variant="danger">Delete</flux:menu.item>
                                                     </flux:menu>
                                                 </flux:dropdown>
-                                            </flux:table.cell>
-                                        </flux:table.row>
-                                    @empty
-                                        <flux:table.row>
-                                            <flux:table.cell colspan="4" class="py-0">
-                                                <x-attendance-empty-state icon="heart" title="No caregroups configured for this fellowship." />
-                                            </flux:table.cell>
-                                        </flux:table.row>
-                                    @endforelse
-                                </flux:table.rows>
-                            </flux:table>
-                        </div>
-                    </div>
-                @endif
-            </section>
-        </div>
-    @endif
+                                            </div>
+                                        @endcan
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </section>
+
+                    <section class="border-t border-zinc-800 pt-6">
+                        <h3 class="font-semibold">Attendance</h3>
+                        <p class="mt-1 text-sm text-zinc-400">{{ $selectedFellowship->attended_count }} present out of {{ $selectedFellowship->attendances_count }} recorded.</p>
+                    </section>
+                </div>
+            @else
+                <p class="m-auto px-6 text-center text-sm text-zinc-400">This activity is no longer available.</p>
+            @endif
+        </aside>
+    </div>
 
     <div x-show="showPastorModal" x-cloak class="grc-modal-backdrop z-50">
         <div class="grc-modal-frame mx-auto max-w-lg">
@@ -198,16 +212,21 @@
                     <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Assign Caregroup People</h3>
                 </div>
                 <div class="grid gap-5 px-5 py-4 sm:grid-cols-2 sm:px-6">
+                    <div class="sm:col-span-2">
+                        <label for="caregroupPeopleSearch" class="text-sm font-semibold text-zinc-800 dark:text-zinc-100">Search leaders and scholars</label>
+                        <input id="caregroupPeopleSearch" type="search" wire:model.live.debounce.300ms="peopleSearch" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100" placeholder="Name or account ID">
+                        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Type at least two characters. Search results are limited to 50 accounts per role.</p>
+                    </div>
                     <div>
                         <h4 class="text-sm font-semibold text-zinc-800 dark:text-zinc-100">Cell Leaders</h4>
                         <div class="mt-2 max-h-64 space-y-2 overflow-y-auto">
                             @forelse ($leaders as $leader)
                                 <label wire:key="leader-option-{{ $leader->id }}" class="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
                                     <input type="checkbox" value="{{ $leader->id }}" wire:model="selectedLeaderIds" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500">
-                                    <span class="text-zinc-900 dark:text-zinc-100">{{ $leader->name }}</span>
+                                    <span class="text-zinc-900 dark:text-zinc-100">{{ $leader->name }}<span class="ml-2 text-xs text-zinc-500">{{ $leader->user_code ?: 'No account ID' }}</span></span>
                                 </label>
                             @empty
-                                <p class="text-sm text-zinc-500 dark:text-zinc-400">No cell group leaders found.</p>
+                                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ mb_strlen(trim($peopleSearch)) < 2 ? 'Search to find cell leaders.' : 'No matching cell leaders found.' }}</p>
                             @endforelse
                         </div>
                         @error('selectedLeaderIds') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
@@ -218,10 +237,10 @@
                             @forelse ($students as $student)
                                 <label wire:key="student-option-{{ $student->id }}" class="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
                                     <input type="checkbox" value="{{ $student->id }}" wire:model="selectedStudentIds" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500">
-                                    <span class="text-zinc-900 dark:text-zinc-100">{{ $student->name }}</span>
+                                    <span class="text-zinc-900 dark:text-zinc-100">{{ $student->name }}<span class="ml-2 text-xs text-zinc-500">{{ $student->user_code ?: 'No account ID' }}</span></span>
                                 </label>
                             @empty
-                                <p class="text-sm text-zinc-500 dark:text-zinc-400">No scholar accounts found.</p>
+                                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ mb_strlen(trim($peopleSearch)) < 2 ? 'Search to find scholars.' : 'No matching scholars found.' }}</p>
                             @endforelse
                         </div>
                         @error('selectedStudentIds') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
@@ -234,4 +253,5 @@
             </div>
         </div>
     </div>
+
 </div>

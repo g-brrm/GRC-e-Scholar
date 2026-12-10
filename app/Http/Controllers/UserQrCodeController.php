@@ -15,7 +15,7 @@ class UserQrCodeController extends Controller
     {
         $user = $request->user();
 
-        if ($user->hasRole('student') && $user->can('portal.student.access')) {
+        if ($user->primaryRoleName() === 'student' && $user->hasEffectivePermission('portal.student.access')) {
             return redirect()->route('student.qr-code');
         }
 
@@ -59,12 +59,12 @@ class UserQrCodeController extends Controller
             return;
         }
 
-        if ($authUser->can('qr.view.all') || $authUser->hasAnyRole(['superadmin', 'admin'])) {
+        if ($authUser->hasEffectivePermission('qr.view.all')) {
             return;
         }
 
         if (
-            ($authUser->can('qr.view.department') || $authUser->hasRole('department_head'))
+            ($authUser->hasEffectivePermission('qr.view.department') || $authUser->primaryRoleName() === 'department_head')
             && ((int) $authUser->department_id === (int) $targetUser->department_id)
         ) {
             return;

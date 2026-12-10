@@ -22,8 +22,8 @@ use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\ScholarshipReviewService;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -37,7 +37,7 @@ function bulkApprovalUser(string $role, string $code): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -234,7 +234,7 @@ test('bulk Renewal approval is head-only and still issues one voucher per approv
     bulkCompleteEvidence($student, $head, $request);
 
     expect(fn (): array => app(ScholarshipReviewService::class)->bulkApproveRenewal([$request->id], $assistant))
-        ->toThrow(ValidationException::class);
+        ->toThrow(HttpException::class);
 
     $result = app(ScholarshipReviewService::class)->bulkApproveRenewal([$request->id, $request->id], $head);
 

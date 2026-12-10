@@ -16,7 +16,41 @@ class RenewalApprovalQueue extends ReviewQueue
 {
     public array $studentChecklist = [];
 
-    public string $overrideReason = '';
+    public bool $showSupportingModuleModal = false;
+
+    public string $activeSupportingModule = '';
+
+    public function mount(bool $embedded = false): void
+    {
+        parent::mount($embedded);
+
+        $panel = request()->query('panel');
+        if (in_array($panel, ['periods', 'grade-slips', 'history'], true)) {
+            $this->openSupportingModule($panel);
+        }
+    }
+
+    public function openSupportingModule(string $module): void
+    {
+        abort_unless(in_array($module, ['periods', 'grade-slips', 'history'], true), 404);
+
+        $permissionGroups = [
+            'periods' => ['renewal.window.manage'],
+            'grade-slips' => ['grade.slips.verify'],
+            'history' => ['renewal.requests.review', 'renewal.requests.approve'],
+        ];
+        $user = auth()->user();
+        abort_unless(collect($permissionGroups[$module])->contains(fn (string $permission): bool => $user?->hasEffectivePermission($permission)), 403);
+
+        $this->activeSupportingModule = $module;
+        $this->showSupportingModuleModal = true;
+    }
+
+    public function closeSupportingModule(): void
+    {
+        $this->showSupportingModuleModal = false;
+        $this->activeSupportingModule = '';
+    }
 
     protected function queueTitle(): string
     {
@@ -110,28 +144,8 @@ class RenewalApprovalQueue extends ReviewQueue
         $this->closeReview();
     }
 
-    public function overrideApprove(): void
-    {
-        $this->ensureSuperAdminAccess();
-        $item = $this->reviewingItemForAction();
-        $validated = $this->validate([
-            'overrideReason' => 'required|string|max:2000',
-        ]);
-
-        app(ScholarshipReviewService::class)->approveRenewalWithOverride(
-            $item,
-            auth()->user(),
-            $validated['overrideReason'],
-        );
-
-        $this->overrideReason = '';
-        $this->dispatch('toast', message: 'Renewal approved with a documented Super Admin override and voucher issued.', type: 'warning');
-        $this->closeReview();
-    }
-
     public function closeReview(): void
     {
-        $this->overrideReason = '';
         parent::closeReview();
     }
 

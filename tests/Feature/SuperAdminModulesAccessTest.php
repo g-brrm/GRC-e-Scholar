@@ -1,9 +1,12 @@
 <?php
 
-use App\Livewire\RenewalWindows;
+use App\Livewire\ReviewQueues\RenewalApprovalQueue;
+use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
 use App\Models\User;
+use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -20,79 +23,61 @@ function createModuleAccessUser(string $fullName, string $userCode, string $role
         'user_code' => $userCode,
         'status' => 'active',
         'email_verified_at' => now(),
+        'scholarship_position' => $role === 'admin' ? 'scholar_head' : null,
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user;
 }
 
-test('superadmin can access technical and scholarship administration modules', function () {
+test('superadmin can access the complete supported module set', function () {
     $superAdmin = createModuleAccessUser('Access SuperAdmin', 'ACC-0001', 'superadmin');
 
-    $technicalRoutes = [
-        'system-settings',
-        'academic-year-semester',
-        'departments',
-        'administrators',
-        'user-access',
-        'roles',
-        'permissions',
-        'students',
-        'employees',
-        'cell-group-leaders',
-        'pastors',
-        'department-terminal-access',
-        'attendance-terminal',
-        'attendance-logs',
-    ];
-
-    foreach ($technicalRoutes as $routeName) {
-        $this->actingAs($superAdmin)
-            ->get(route($routeName))
-            ->assertOk();
-    }
-
-    $scholarshipRoutes = [
+    $canonicalRoutes = [
+        'dashboard.admin',
         'scholarship.scholars',
-        'scholarship.scanners',
-        'scholarship.attendance.terminal',
-        'admin.scholarship-attendance-sessions',
+        'teams',
+        'departments',
         'duty-schedules',
-        'admin.renewal-windows',
-        'admin.renewal-requests',
-        'scholarship.vouchers',
-        'admin.scholarship-periods',
-        'admin.fellowship-schedules',
-        'admin.gratis-hours',
-        'admin.devotion-notebooks',
-        'admin.grade-slips',
-        'admin.caregroup-attendance',
-        'admin.queues.fellowship-attendance',
-        'admin.queues.caregroup-attendance',
+        'admin.fellowship-caregroup',
+        'attendance-terminals',
+        'attendance-logs',
         'admin.queues.devotion-notebooks',
-        'admin.queues.grade-slips',
-        'admin.queues.advance-duty',
-        'admin.queues.renewal-approvals',
+        'community-service',
         'admin.queues.updating-approvals',
+        'admin.queues.renewal-approvals',
+        'scholarship.vouchers',
+        'academic-year-semester',
+        'user-management',
+        'roles-permissions',
+        'system-settings',
     ];
 
-    foreach ($scholarshipRoutes as $routeName) {
+    foreach ($canonicalRoutes as $routeName) {
         $this->actingAs($superAdmin)
             ->get(route($routeName))
             ->assertOk();
     }
+
+    $this->actingAs($superAdmin)->get(route('dashboard'))->assertRedirect(route('dashboard.admin'));
 });
 
-test('superadmin Livewire actions can open scholarship operations', function (): void {
+test('superadmin may review scholarship queues but cannot perform Head-only final actions', function (): void {
     $superAdmin = createModuleAccessUser('Livewire SuperAdmin', 'ACC-0005', 'superadmin');
 
     Livewire::actingAs($superAdmin)
-        ->test(RenewalWindows::class)
+        ->test(RenewalApprovalQueue::class)
+        ->assertStatus(200)
+        ->call('approve')
+        ->assertForbidden();
+
+    Livewire::actingAs($superAdmin)
+        ->test(UpdatingApprovalQueue::class)
         ->assertStatus(200);
 });
 
-test('superadmin effective permissions include scholarship operations without a second role', function (): void {
+test('superadmin role and stale direct grants cannot provide scholarship permissions', function (): void {
     $superAdmin = createModuleAccessUser('Stale Permission SuperAdmin', 'ACC-0006', 'superadmin');
 
     $superAdmin->givePermissionTo([
@@ -101,19 +86,62 @@ test('superadmin effective permissions include scholarship operations without a 
         'scholarship.documents.review',
     ]);
     $superAdmin->refresh();
+    $superAdminRole = Role::query()->where('name', 'superadmin')->firstOrFail();
+    $rolePermissionNames = $superAdminRole->permissions->pluck('name')->all();
 
-    expect($superAdmin->can('renewal.requests.approve'))->toBeTrue()
-        ->and($superAdmin->can('vouchers.manage'))->toBeTrue()
-        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeTrue()
-        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+    expect($superAdmin->can('renewal.requests.approve'))->toBeFalse()
+        ->and($superAdmin->can('vouchers.manage'))->toBeFalse()
+        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeFalse()
+        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeFalse()
         ->and($superAdmin->hasEffectivePermission('scholarship.documents.review'))->toBeTrue()
         ->and($superAdmin->roles)->toHaveCount(1)
         ->and($superAdmin->hasRole('superadmin'))->toBeTrue()
-        ->and($superAdmin->hasRole('admin'))->toBeFalse();
+        ->and($superAdmin->hasRole('admin'))->toBeFalse()
+        ->and($superAdmin->can('system_settings.manage'))->toBeTrue()
+        ->and($superAdmin->can('academic_terms.manage'))->toBeTrue()
+        ->and($superAdmin->can('attendance.logs.view.all'))->toBeTrue();
+
+    expect($rolePermissionNames)->toContain('scholarship.documents.review', 'scholarship.applications.approve')
+        ->not->toContain('renewal.requests.approve', 'vouchers.manage');
 
     $this->actingAs($superAdmin)
         ->get(route('admin.renewal-requests'))
-        ->assertOk();
+        ->assertRedirect('/admin/queues/renewal-approvals?panel=history');
+
+    $labels = collect(app(NavigationService::class)->menuFor($superAdmin))
+        ->flatMap(fn (array $group): array => $group['items'])
+        ->pluck('label');
+
+    expect($labels)->toContain(
+        'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
+        'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
+        'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
+        'Academic Year & Semester', 'User Management', 'Roles & Permissions', 'System Settings',
+    );
+});
+
+test('retired scholarship roles remain visible but cannot receive permissions or assignments', function (): void {
+    $superAdmin = createModuleAccessUser('Retired Role SuperAdmin', 'ACC-0007', 'superadmin');
+    $legacyRole = Role::findOrCreate('scholarship_head', 'web');
+
+    Livewire::actingAs($superAdmin)
+        ->test(\App\Livewire\Roles::class)
+        ->assertSee('scholarship_head')
+        ->assertSee('Retired')
+        ->call('openEditModal', $legacyRole->id)
+        ->assertHasErrors('role');
+
+    expect(fn () => app(\App\Services\BulkPermissionService::class)
+        ->syncRolePermissions($legacyRole->id, []))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+
+    $legacyUser = User::factory()->create(['status' => 'active']);
+    $legacyUser->assignRole($legacyRole);
+    $legacyUser = $legacyUser->fresh();
+
+    expect($legacyUser->primaryRoleName())->toBeNull()
+        ->and($legacyUser->hasRole('scholarship_head'))->toBeFalse()
+        ->and($legacyUser->can('scholarship.applications.review'))->toBeFalse();
 });
 
 test('non superadmin cannot access protected superadmin modules', function () {
@@ -134,6 +162,7 @@ test('non superadmin cannot access protected superadmin modules', function () {
 
     foreach ($adminAccessibleRoutes as $routeName) {
         $this->actingAs($admin)
+            ->followingRedirects()
             ->get(route($routeName))
             ->assertOk();
     }
@@ -158,6 +187,7 @@ test('non superadmin cannot access protected superadmin modules', function () {
 
     foreach ($departmentHeadAccessibleRoutes as $routeName) {
         $this->actingAs($departmentHead)
+            ->followingRedirects()
             ->get(route($routeName))
             ->assertOk();
     }
@@ -165,7 +195,6 @@ test('non superadmin cannot access protected superadmin modules', function () {
     $departmentHeadForbiddenRoutes = [
         'system-settings',
         'academic-year-semester',
-        'departments',
         'administrators',
         'user-access',
         'roles',

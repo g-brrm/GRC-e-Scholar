@@ -31,6 +31,8 @@ class UserAccess extends Component
     use RevealsGeneratedPassword;
     use WithPagination;
 
+    public bool $embedded = false;
+
     public string $search = '';
 
     public int $perPage = 10;
@@ -66,8 +68,9 @@ class UserAccess extends Component
     /** @var array<int, int> */
     public array $inheritedPermissionIds = [];
 
-    public function mount(): void
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensureSuperAdminAccess();
     }
 
@@ -264,8 +267,6 @@ class UserAccess extends Component
             }
         }
 
-        app(PrimaryRoleService::class)->replace($user, $roleNames[0], 'selectedRoles');
-
         // Use batch operations for direct permissions (no N+1)
         $currentDirectPermissionIds = $user->permissions()
             ->pluck('id')
@@ -280,6 +281,15 @@ class UserAccess extends Component
 
         $toAdd = array_diff($targetPermissionIds, $currentDirectPermissionIds);
         $toRemove = array_diff($currentDirectPermissionIds, $targetPermissionIds);
+
+        app(BulkPermissionService::class)->assertUserDirectPermissionAssignmentAllowed(
+            $user,
+            array_values($toAdd),
+            $roleNames[0],
+            $roleNames[0] === 'admin' ? $user->scholarshipPosition() : null,
+        );
+
+        app(PrimaryRoleService::class)->replace($user, $roleNames[0], 'selectedRoles');
 
         $bulkPermissionService = app(BulkPermissionService::class);
         $userId = (int) $user->id;

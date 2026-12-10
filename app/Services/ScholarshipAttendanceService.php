@@ -279,9 +279,6 @@ class ScholarshipAttendanceService
             'cell_group_leader',
             'pastor',
             'employee',
-            'scholarship_head',
-            'scholarship_assistant',
-            'superadmin',
         ])) {
             throw ValidationException::withMessages(['scanner' => 'Only active authorized scanner accounts can scan attendance.']);
         }

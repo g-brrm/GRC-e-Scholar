@@ -8,6 +8,7 @@ use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\ImportTemplateService;
 use App\Services\TeamRosterImportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +21,7 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use PhpOffice\PhpSpreadsheet\Reader\Exception as SpreadsheetReaderException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 #[Title('Teams')]
 class Teams extends Component
@@ -42,6 +44,8 @@ class Teams extends Component
 
     public bool $showTeamImportModal = false;
 
+    public bool $showMembersModal = false;
+
     public bool $isEditing = false;
 
     public ?int $editingTeamId = null;
@@ -53,6 +57,10 @@ class Teams extends Component
     public string $memberId = '';
 
     public string $memberRole = TeamRole::Member->value;
+
+    public string $memberSearch = '';
+
+    public string $memberRoleFilter = 'all';
 
     public mixed $teamImportFile = null;
 
@@ -69,39 +77,62 @@ class Teams extends Component
     public function render(): View
     {
         $selectedTeam = $this->selectedTeam();
+        $memberSearch = trim($this->memberSearch);
         $teamMembersQuery = $selectedTeam?->members()
             ->visibleTo(auth()->user())
-            ->orderBy('name');
-
-        $teamMembers = $teamMembersQuery?->get()
-            ->map(fn (User $member): array => [
-                'id' => $member->id,
-                'name' => $member->name,
-                'email' => $member->email,
-                'role' => $member->pivot->role instanceof TeamRole
-                    ? $member->pivot->role->value
-                    : (string) $member->pivot->role,
-            ])
-            ->all() ?? [];
-
-        $availableMembers = User::query()
-            ->where('status', 'active')
+            ->when($memberSearch !== '', function ($query) use ($memberSearch): void {
+                $search = '%'.$memberSearch.'%';
+                $query->where(function (Builder $memberQuery) use ($search): void {
+                    $memberQuery->where('users.name', 'like', $search)
+                        ->orWhere('users.user_code', 'like', $search)
+                        ->orWhere('users.email', 'like', $search);
+                });
+            })
             ->when(
-                $selectedTeam,
-                fn (Builder $query): Builder => $query->whereDoesntHave(
-                    'teams',
-                    fn (Builder $teamQuery): Builder => $teamQuery->whereKey($selectedTeam->id),
-                ),
+                $this->memberRoleFilter !== 'all',
+                fn ($query) => $query->wherePivot('role', $this->memberRoleFilter),
             )
-            ->visibleTo(auth()->user())
-            ->orderBy('name')
-            ->get(['id', 'name', 'email']);
+            ->orderBy('users.name')
+            ->orderBy('users.id');
+
+        $teamMembers = $teamMembersQuery?->paginate(
+            10,
+            ['users.id', 'users.name', 'users.email', 'users.user_code'],
+            pageName: 'teamMembersPage',
+        );
+
+        $availableMembers = $selectedTeam !== null
+            && $this->memberId === ''
+            && mb_strlen($memberSearch) >= 2
+                ? User::query()
+                    ->where('status', 'active')
+                    ->visibleTo(auth()->user())
+                    ->whereDoesntHave('teams', fn (Builder $teamQuery): Builder => $teamQuery->whereKey($selectedTeam->id))
+                    ->where(function (Builder $query) use ($memberSearch): void {
+                        $search = '%'.$memberSearch.'%';
+                        $query->where('name', 'like', $search)
+                            ->orWhere('user_code', 'like', $search)
+                            ->orWhere('email', 'like', $search);
+                    })
+                    ->orderBy('name')
+                    ->limit(10)
+                    ->get(['id', 'name', 'email', 'user_code'])
+                : collect();
+
+        $selectedMember = $selectedTeam !== null && $this->memberId !== ''
+            ? User::query()
+                ->where('status', 'active')
+                ->visibleTo(auth()->user())
+                ->find((int) $this->memberId)
+            : null;
 
         return view('livewire.teams', [
             'teams' => $this->teamsQuery()->paginate($this->perPage),
             'selectedTeam' => $selectedTeam,
             'teamMembers' => $teamMembers,
             'availableMembers' => $availableMembers,
+            'selectedMember' => $selectedMember,
+            'selectedTeamMemberCount' => $selectedTeam?->members()->visibleTo(auth()->user())->count() ?? 0,
             'memberRoles' => TeamRole::assignable(),
             'teamStats' => [
                 ['label' => 'Total Teams', 'value' => $this->visibleTeamsQuery()->count(), 'icon' => 'user-group', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
@@ -134,6 +165,18 @@ class Teams extends Component
     public function updatedOwnerFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedMemberSearch(): void
+    {
+        $this->memberId = '';
+        $this->resetPage('teamMembersPage');
+        $this->resetValidation('memberId');
+    }
+
+    public function updatedMemberRoleFilter(): void
+    {
+        $this->resetPage('teamMembersPage');
     }
 
     protected function filterDropdownProperties(): array
@@ -173,6 +216,13 @@ class Teams extends Component
         $this->showTeamImportModal = false;
         $this->teamImportFile = null;
         $this->resetValidation();
+    }
+
+    public function downloadTeamImportTemplate(): BinaryFileResponse
+    {
+        $this->ensureAccess();
+
+        return app(ImportTemplateService::class)->downloadExcelTemplate('team-list-template', 'team');
     }
 
     public function processTeamImport(): void
@@ -280,15 +330,45 @@ class Teams extends Component
         $this->selectedTeamId = $teamId;
         $this->memberId = '';
         $this->memberRole = TeamRole::Member->value;
+        $this->memberSearch = '';
+        $this->memberRoleFilter = 'all';
+        $this->showMembersModal = true;
+        $this->resetPage('teamMembersPage');
         $this->resetValidation();
     }
 
     public function closeMembers(): void
     {
         $this->ensureAccess();
+        $this->showMembersModal = false;
         $this->selectedTeamId = null;
         $this->memberId = '';
+        $this->memberRole = TeamRole::Member->value;
+        $this->memberSearch = '';
+        $this->memberRoleFilter = 'all';
         $this->resetValidation();
+    }
+
+    public function selectMember(int $userId): void
+    {
+        $this->ensureAccess();
+        $team = $this->selectedTeamOrFail();
+        $member = User::query()
+            ->where('status', 'active')
+            ->visibleTo(auth()->user())
+            ->findOrFail($userId);
+        $this->ensureVisibleTeamUser($member);
+
+        if ($team->members()->whereKey($member->id)->exists()) {
+            $this->addError('memberId', 'That user is already on this team.');
+
+            return;
+        }
+
+        $this->memberId = (string) $member->id;
+        $this->memberSearch = '';
+        $this->resetPage('teamMembersPage');
+        $this->resetValidation('memberId');
     }
 
     public function addMember(): void
@@ -331,6 +411,8 @@ class Teams extends Component
         }
 
         $this->memberId = '';
+        $this->memberSearch = '';
+        $this->resetPage('teamMembersPage');
         $this->dispatch('toast', message: 'Team member added.', type: 'success');
     }
 
@@ -352,6 +434,7 @@ class Teams extends Component
         }
 
         $membership->update(['role' => $teamRole->value]);
+        $this->resetPage('teamMembersPage');
         $this->dispatch('toast', message: 'Team member role updated.', type: 'success');
     }
 
@@ -370,6 +453,7 @@ class Teams extends Component
             'current_team_id' => null,
         ]);
         $membership->delete();
+        $this->resetPage('teamMembersPage');
         $this->dispatch('toast', message: 'Team member removed.', type: 'success');
     }
 

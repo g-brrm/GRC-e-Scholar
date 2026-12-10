@@ -61,7 +61,8 @@ class GlobalSearch extends Component
             foreach ($this->leafNavigationItems($group['items']) as $item) {
                 $title = (string) __($item['title'] ?? $item['label']);
                 $label = (string) __($item['label']);
-                $searchable = mb_strtolower($label.' '.$title);
+                $searchTerms = implode(' ', $item['search_terms'] ?? []);
+                $searchable = mb_strtolower($label.' '.$title.' '.$searchTerms);
 
                 if (! str_contains($searchable, $query)) {
                     continue;

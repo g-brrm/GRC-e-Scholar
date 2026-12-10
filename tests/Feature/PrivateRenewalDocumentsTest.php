@@ -22,7 +22,7 @@ beforeEach(function (): void {
 function privateDocumentStaff(): User
 {
     $staff = User::factory()->create();
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     return $staff->fresh();
 }
@@ -68,6 +68,30 @@ test('renewal documents are private to the owner and authorized reviewers', func
     $this->actingAs($student)->get($url)->assertOk();
     $this->actingAs($otherStudent)->get($url)->assertForbidden();
     $this->actingAs($staff)->get($url)->assertOk();
+});
+
+test('superadmins can review protected renewal documents without making them public', function (): void {
+    $superAdmin = User::factory()->create();
+    assignTestPrimaryRole($superAdmin, 'superadmin');
+    $superAdmin->givePermissionTo('scholarship.documents.review');
+
+    $student = User::factory()->create();
+    assignTestPrimaryRole($student, 'student');
+    $request = privateDocumentRequest($student);
+    $document = app(ScholarshipApplicationService::class)->attachRenewalDocument(
+        $request,
+        'old_cor',
+        UploadedFile::fake()->create('old-cor.pdf', 100, 'application/pdf'),
+        $student,
+    );
+
+    $this->actingAs($superAdmin)
+        ->get(route('scholarship.documents.file', [
+            'type' => 'renewal-document',
+            'document' => $document->id,
+        ]))
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'no-cache, private');
 });
 
 test('renewal document uploads validate type and replace the same evidence slot', function (): void {

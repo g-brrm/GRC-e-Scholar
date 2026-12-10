@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Department;
+use App\Services\DepartmentDirectory;
 use Illuminate\Database\Seeder;
 
 class DepartmentSeeder extends Seeder
@@ -12,6 +13,7 @@ class DepartmentSeeder extends Seeder
      */
     public function run(): void
     {
+        $directory = app(DepartmentDirectory::class);
         $departments = [
             ['code' => 'CLINIC', 'name' => 'Clinic'],
             ['code' => 'GUIDANCE', 'name' => 'Guidance'],
@@ -25,10 +27,8 @@ class DepartmentSeeder extends Seeder
         ];
 
         foreach ($departments as $departmentData) {
-            $department = Department::query()
-                ->where('code', $departmentData['code'])
-                ->orWhere('name', $departmentData['name'])
-                ->first();
+            $department = Department::query()->where('code', $departmentData['code'])->first()
+                ?? $directory->findByNameOrAlias($departmentData['name']);
 
             if ($department === null) {
                 Department::query()->create([

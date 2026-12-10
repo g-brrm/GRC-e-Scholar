@@ -9,7 +9,9 @@ use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -23,6 +25,12 @@ class FellowshipSchedules extends Component
     use WithPagination;
 
     public bool $showModal = false;
+
+    public bool $embedded = false;
+
+    public bool $showSupportingModuleModal = false;
+
+    public string $activeSupportingModule = '';
 
     public bool $isEditing = false;
 
@@ -44,6 +52,16 @@ class FellowshipSchedules extends Component
 
     public int $perPage = 15;
 
+    public string $search = '';
+
+    public string $academicTermFilter = '';
+
+    public string $dateFrom = '';
+
+    public string $dateTo = '';
+
+    public string $attendanceFilter = 'all';
+
     public bool $showAttendanceModal = false;
 
     public ?int $attendanceScheduleId = null;
@@ -51,23 +69,117 @@ class FellowshipSchedules extends Component
     /** @var array<int, array<string, mixed>> */
     public array $attendanceRecords = [];
 
-    public function mount(): void
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
+
+        if ($embedded) {
+            $this->ensureAnyPermissionAccess($this->modulePermissions());
+
+            return;
+        }
+
         $this->ensurePermissionAccess('fellowship.schedules.manage');
+    }
+
+    public function openSupportingModule(string $module): void
+    {
+        $this->ensureSuperAdminAccess();
+        abort_unless(in_array($module, ['groups', 'fellowship-attendance', 'caregroup-attendance'], true), 404);
+
+        $this->activeSupportingModule = $module;
+        $this->showSupportingModuleModal = true;
+    }
+
+    public function closeSupportingModule(): void
+    {
+        $this->showSupportingModuleModal = false;
+        $this->activeSupportingModule = '';
     }
 
     public function render(): View
     {
+        $query = FellowshipSchedule::query()
+            ->with('academicTerm')
+            ->withCount(['caregroups', 'pastors', 'attendances'])
+            ->withCount(['attendances as attended_count' => function (Builder $query): void {
+                $query->where('attended', true);
+            }])
+            ->when(trim($this->search) !== '', function (Builder $query): void {
+                $search = trim($this->search);
+                $query->where(fn (Builder $match): Builder => $match
+                    ->where('title', 'like', '%'.$search.'%')
+                    ->orWhere('location', 'like', '%'.$search.'%'));
+            })
+            ->when($this->academicTermFilter !== '', function (Builder $query): void {
+                if (is_numeric($this->academicTermFilter)) {
+                    $query->where('academic_term_id', (int) $this->academicTermFilter);
+                }
+            })
+            ->when($this->filterDate($this->dateFrom) !== null, fn (Builder $query): Builder => $query->whereDate('scheduled_date', '>=', $this->filterDate($this->dateFrom)))
+            ->when($this->filterDate($this->dateTo) !== null, fn (Builder $query): Builder => $query->whereDate('scheduled_date', '<=', $this->filterDate($this->dateTo)))
+            ->when($this->attendanceFilter === 'recorded', fn (Builder $query): Builder => $query->whereHas('attendances'))
+            ->when($this->attendanceFilter === 'no-records', fn (Builder $query): Builder => $query->whereDoesntHave('attendances'));
+
         return view('livewire.fellowship-schedules', [
-            'schedules' => FellowshipSchedule::query()
-                ->withCount('attendances')
-                ->withCount(['attendances as attended_count' => function ($query): void {
-                    $query->where('attended', true);
-                }])
+            'schedules' => $query
                 ->orderByDesc('scheduled_date')
                 ->orderBy('start_time')
                 ->paginate($this->perPage),
+            'academicTerms' => AcademicTerm::query()
+                ->orderByDesc('academic_year_start')
+                ->orderByDesc('id')
+                ->get(),
+            'canManageSchedules' => auth()->user()?->can('fellowship.schedules.manage') ?? false,
         ]);
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedAcademicTermFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDateFrom(): void
+    {
+        $this->validateOnly('dateFrom', ['dateFrom' => ['nullable', 'date_format:Y-m-d']]);
+        $this->validateDateRange();
+        $this->resetPage();
+    }
+
+    public function updatedDateTo(): void
+    {
+        $this->validateOnly('dateTo', ['dateTo' => ['nullable', 'date_format:Y-m-d']]);
+        $this->validateDateRange();
+        $this->resetPage();
+    }
+
+    public function updatedAttendanceFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->academicTermFilter = '';
+        $this->dateFrom = '';
+        $this->dateTo = '';
+        $this->attendanceFilter = 'all';
+        $this->resetValidation();
+        $this->resetPage();
+    }
+
+    public function openScheduleDetails(int $scheduleId): void
+    {
+        $this->ensurePageAccess();
+        FellowshipSchedule::query()->findOrFail($scheduleId);
+
+        $this->dispatch('fellowship-schedule-details-requested', scheduleId: $scheduleId);
     }
 
     public function openCreateModal(): void
@@ -287,5 +399,60 @@ class FellowshipSchedules extends Component
         $this->startTime = '';
         $this->endTime = '';
         $this->location = '';
+    }
+
+    /** @return array<int, string> */
+    private function modulePermissions(): array
+    {
+        return [
+            'fellowship.structure.manage',
+            'fellowship.schedules.manage',
+            'fellowship.attendance.manage',
+            'requirements.verify.group',
+            'requirements.verify.pastoral',
+            'caregroup.attendance.verify',
+            'scholarship.attendance.sessions.manage',
+            'scholarship.scanners.manage',
+        ];
+    }
+
+    private function ensurePageAccess(): void
+    {
+        if ($this->embedded) {
+            $this->ensureAnyPermissionAccess($this->modulePermissions());
+
+            return;
+        }
+
+        $this->ensurePermissionAccess('fellowship.schedules.manage');
+    }
+
+    private function filterDate(string $value): ?string
+    {
+        if ($value === '') {
+            return null;
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        if ($date === false
+            || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $date->format('Y-m-d') !== $value) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    private function validateDateRange(): void
+    {
+        $this->resetErrorBag('dateTo');
+        $dateFrom = $this->filterDate($this->dateFrom);
+        $dateTo = $this->filterDate($this->dateTo);
+
+        if ($dateFrom !== null && $dateTo !== null && $dateTo < $dateFrom) {
+            $this->addError('dateTo', 'End date must be the same as or later than the start date.');
+        }
     }
 }

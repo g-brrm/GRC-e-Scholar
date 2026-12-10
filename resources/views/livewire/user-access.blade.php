@@ -118,6 +118,7 @@
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
+    @unless ($embedded)
     <div>
         <flux:breadcrumbs>
             <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
@@ -132,11 +133,12 @@
         </div>
         <flux:text class="mt-2 max-w-3xl">Update user roles and direct permission grants.</flux:text>
     </div>
+    @endunless
 
     <div class="admin-page">
         <div class="admin-header">
             <div class="flex flex-wrap items-center gap-2 w-full">
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
+                <flux:input wire:model.live.debounce.300ms="search" label="Search users by name, code, or email" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
             </div>
         </div>
 
@@ -197,9 +199,9 @@
                                 </span>
                             </flux:table.cell>
                             <flux:table.cell>
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $user->roles->pluck('name')->implode(', ') ?: 'No role' }}">
                                     @forelse ($user->roles as $role)
-                                        <span class="grc-tag grc-role-badge">{{ $role->name }}</span>
+                                        <span class="grc-tag grc-role-badge shrink-0">{{ $role->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">No role</span>
                                     @endforelse
@@ -313,8 +315,8 @@
                                     <p class="text-xs text-zinc-500 dark:text-zinc-400">Locked items come from roles. Direct toggles only affect extra user-specific grants.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <flux:button type="button" size="xs" variant="outline" icon="check" x-on:click="setAllDirectPermissions(true)" wire:click="selectAllDirectPermissions">Select All</flux:button>
-                                    <flux:button type="button" size="xs" variant="outline" icon="x-mark" x-on:click="setAllDirectPermissions(false)" wire:click="clearAllDirectPermissions">Unselect All</flux:button>
+                                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAllDirectPermissions(true)" wire:click="selectAllDirectPermissions">Select All</flux:button>
+                                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAllDirectPermissions(false)" wire:click="clearAllDirectPermissions">Unselect All</flux:button>
                                 </div>
                             </div>
                             <div class="mt-3 space-y-3">
@@ -328,8 +330,8 @@
                                                 </p>
                                             </div>
                                             <div class="flex items-center gap-2">
-                                                <flux:button type="button" size="xs" variant="outline" icon="check" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectDirectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
-                                                <flux:button type="button" size="xs" variant="outline" icon="x-mark" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="clearDirectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectDirectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="clearDirectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
                                             </div>
                                         </div>
                                         <div class="grid gap-2 px-4 py-4 md:grid-cols-2">
@@ -359,10 +361,7 @@
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="attemptCloseAccessModal()">Cancel</flux:button>
                         <flux:button type="submit" variant="primary">
-                            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7l8-4Z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 12 2 2 4-4" />
-                            </svg>
+
                             <span>Save Access</span>
                         </flux:button>
                     </div>

@@ -469,7 +469,6 @@
                             <flux:button
                                 type="button"
                                 variant="ghost"
-                                icon="document-plus"
                                 :loading="false"
                                 x-on:click="showTermModal = true"
                                 wire:click="saveTerm(true)"
@@ -478,16 +477,6 @@
                             </flux:button>
                         @endif
                         <flux:button type="submit" variant="primary">
-                            @if ($isEditing)
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                                </svg>
-                            @else
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                                </svg>
-                            @endif
                             <span>{{ $isEditing ? 'Update' : 'Create' }}</span>
                         </flux:button>
                     </div>

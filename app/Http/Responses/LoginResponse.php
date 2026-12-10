@@ -12,6 +12,7 @@ class LoginResponse implements LoginResponseContract
     {
         /** @var Request $request */
         $user = $request->user();
+        $primaryRole = $user?->primaryRoleName();
 
         // ── Onboarding gate ──
         // If the user still needs to complete onboarding, redirect them to the
@@ -33,30 +34,29 @@ class LoginResponse implements LoginResponseContract
         // That page is behind admin permissions, so a student/employee would
         // immediately hit a 403 Forbidden page instead of landing on their
         // portal dashboard.
-        if ($user?->hasRole('student') && $user->can('portal.student.access')) {
+        if ($primaryRole === 'student' && $user->hasEffectivePermission('portal.student.access')) {
             return redirect()->to(route('student.dashboard', absolute: false));
         }
 
-        if ($user?->hasRole('employee') && $user->can('portal.employee.access')) {
+        if ($primaryRole === 'employee' && $user->hasEffectivePermission('portal.employee.access')) {
             return redirect()->to(route('employee.dashboard', absolute: false));
         }
 
-        if ($user?->isScholarshipOperator() && $user->can('scholarship.dashboard.access')) {
+        if ($primaryRole === 'admin' && $user->hasEffectivePermission('scholarship.dashboard.access')) {
             return redirect()->to(route('scholarship.dashboard', absolute: false));
         }
 
         if (
-            $user?->can('admin.panel.access')
-            || $user?->hasAnyRole(['superadmin', 'admin', 'department_head'])
+            $user?->hasEffectivePermission('admin.panel.access')
         ) {
             return redirect()->intended(route('dashboard.admin', absolute: false));
         }
 
-        if ($user?->hasRole('cell_group_leader') && $user->can('caregroup.attendance.verify')) {
+        if ($primaryRole === 'cell_group_leader' && $user->hasEffectivePermission('caregroup.attendance.verify')) {
             return redirect()->to(route('admin.queues.caregroup-attendance', absolute: false));
         }
 
-        if ($user?->hasRole('pastor') && $user->can('renewal.requests.review')) {
+        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('renewal.requests.review')) {
             return redirect()->to(route('admin.queues.renewal-approvals', absolute: false));
         }
 

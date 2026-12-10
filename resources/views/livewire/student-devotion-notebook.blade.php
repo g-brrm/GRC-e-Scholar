@@ -128,7 +128,7 @@
                         Cancel
                     </flux:button>
                 </flux:modal.close>
-                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" icon="arrow-up-tray">
+                <flux:button variant="primary" type="submit" wire:loading.attr="disabled">
                     Upload
                 </flux:button>
             </div>

@@ -5,14 +5,17 @@ use App\Http\Controllers\Portal\DashboardRedirectController;
 use App\Http\Controllers\ScholarshipDocumentController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
+use App\Livewire\ActivityLogs;
 use App\Livewire\AdminCaregroupAttendance;
 use App\Livewire\AdminDevotionNotebooks;
 use App\Livewire\AdminGradeSlips;
 use App\Livewire\AdminGratisHours;
 use App\Livewire\Administrators;
 use App\Livewire\AttendanceLogs;
+use App\Livewire\AttendanceTerminals;
 use App\Livewire\AttendanceTerminal;
 use App\Livewire\CellGroupLeaders;
+use App\Livewire\CommunityService;
 use App\Livewire\Dashboard;
 use App\Livewire\Departments;
 use App\Livewire\DepartmentTerminalAccess;
@@ -24,7 +27,6 @@ use App\Livewire\FellowshipCaregroup;
 use App\Livewire\FellowshipSchedules;
 use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
-use App\Livewire\Permissions;
 use App\Livewire\RenewalRequests;
 use App\Livewire\RenewalWindows;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
@@ -34,7 +36,7 @@ use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
 use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
-use App\Livewire\Roles;
+use App\Livewire\RolesPermissions;
 use App\Livewire\ScholarshipAttendanceSessions;
 use App\Livewire\ScholarshipAttendanceTerminal;
 use App\Livewire\ScholarshipDashboard;
@@ -58,6 +60,7 @@ use App\Livewire\StudentVouchers;
 use App\Livewire\SystemSettings;
 use App\Livewire\Teams;
 use App\Livewire\UserAccess;
+use App\Livewire\UserManagement;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login')->name('home');
@@ -79,8 +82,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('dashboard', DashboardRedirectController::class)->name('dashboard');
     Route::livewire('admin-dashboard', Dashboard::class)
-        ->middleware('role_or_permission:superadmin|admin|department_head|admin.panel.access')
+        ->middleware('permission:admin.panel.access')
         ->name('dashboard.admin');
+    Route::livewire('admin/activity-logs', ActivityLogs::class)
+        ->middleware('permission:audit.logs.view')
+        ->name('admin.activity-logs');
     Route::group([], function (): void {
         Route::livewire('scholarship-dashboard', ScholarshipDashboard::class)
             ->middleware('permission:scholarship.dashboard.access')
@@ -88,24 +94,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('scholarship/scholars', ScholarshipScholars::class)
             ->middleware('permission:scholarship.scholars.view')
             ->name('scholarship.scholars');
-        Route::livewire('scholarship/scanners', ScholarshipScannerAssignments::class)
+        Route::redirect('scholarship/scanners', '/admin/fellowship-caregroup#attendance-records')
             ->middleware('permission:scholarship.scanners.manage')
             ->name('scholarship.scanners');
         Route::livewire('scholarship/attendance-terminal', ScholarshipAttendanceTerminal::class)
             ->middleware('permission:scholarship.attendance.scan')
             ->name('scholarship.attendance.terminal');
-        Route::livewire('admin/scholarship-attendance-sessions', ScholarshipAttendanceSessions::class)
+        Route::redirect('admin/scholarship-attendance-sessions', '/admin/fellowship-caregroup#attendance-records')
             ->middleware('permission:scholarship.attendance.sessions.manage')
             ->name('admin.scholarship-attendance-sessions');
     });
     Route::livewire('system-settings', SystemSettings::class)
-        ->middleware('role_or_permission:superadmin|system_settings.manage')
+        ->middleware('permission:system_settings.manage')
         ->name('system-settings');
     Route::livewire('academic-year-semester', AcademicYearSemester::class)
-        ->middleware('role_or_permission:superadmin|academic_terms.manage')
+        ->middleware('permission:academic_terms.manage')
         ->name('academic-year-semester');
     Route::livewire('departments', Departments::class)
-        ->middleware('permission:departments.manage')
+        ->middleware('permission:departments.manage|attendance.terminal.assign.department')
         ->name('departments');
     Route::livewire('teams', Teams::class)
         ->middleware('permission:teams.manage')
@@ -116,11 +122,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('user-access', UserAccess::class)
         ->middleware('permission:user_access.manage')
         ->name('user-access');
-    Route::livewire('roles', Roles::class)
-        ->middleware('permission:roles.manage')
+    Route::livewire('roles-permissions', RolesPermissions::class)
+        ->middleware('permission:roles.manage|permissions.manage')
+        ->name('roles-permissions');
+    Route::redirect('roles', '/roles-permissions')
+        ->middleware('permission:roles.manage|permissions.manage')
         ->name('roles');
-    Route::livewire('permissions', Permissions::class)
-        ->middleware('permission:permissions.manage')
+    Route::redirect('permissions', '/roles-permissions')
+        ->middleware('permission:roles.manage|permissions.manage')
         ->name('permissions');
     Route::livewire('students', Students::class)
         ->middleware('permission:users.students.manage')
@@ -134,14 +143,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('pastors', Pastors::class)
         ->middleware('permission:users.pastors.manage')
         ->name('pastors');
-    Route::livewire('department-terminal-access', DepartmentTerminalAccess::class)
+    Route::redirect('department-terminal-access', '/departments')
         ->middleware('permission:attendance.terminal.assign.department')
         ->name('department-terminal-access');
+    Route::livewire('attendance-terminals', AttendanceTerminals::class)
+        ->middleware('permission:attendance_terminal.manage|attendance.terminal.use|scholarship.attendance.scan')
+        ->name('attendance-terminals');
+    Route::livewire('community-service', CommunityService::class)
+        ->middleware('permission:scholarship.scholars.view')
+        ->name('community-service');
+    Route::livewire('user-management', UserManagement::class)
+        ->middleware('permission:users.admins.manage|users.employees.manage|user_access.manage')
+        ->name('user-management');
     Route::livewire('attendance-terminal', AttendanceTerminal::class)
-        ->middleware('role_or_permission:superadmin|admin|attendance_terminal.manage|attendance.terminal.use')
+        ->middleware('permission:attendance_terminal.manage|attendance.terminal.use')
         ->name('attendance-terminal');
     Route::livewire('scholarship/attendance-station', AttendanceTerminal::class)
-        ->middleware('role_or_permission:superadmin|admin|attendance_terminal.manage|attendance.terminal.use')
+        ->middleware('permission:attendance_terminal.manage|attendance.terminal.use')
         ->name('scholarship.attendance.station');
     Route::livewire('attendance-logs', AttendanceLogs::class)
         ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')
@@ -150,7 +168,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('duty-schedules', DutySchedules::class)
             ->middleware('permission:renewal.window.manage|portal.employee.access|duty.schedules.manage.department')
             ->name('duty-schedules');
-        Route::livewire('duty-assignments', StudentDutyAssignments::class)
+        Route::redirect('duty-assignments', '/duty-schedules?panel=duty-assignments')
             ->middleware('permission:duty.schedules.manage.department|renewal.window.manage')
             ->name('duty-assignments');
     });
@@ -160,53 +178,53 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::group([], function (): void {
         // === Renewal Management ===
-        Route::livewire('admin/renewal-windows', RenewalWindows::class)
+        Route::redirect('admin/renewal-windows', '/admin/queues/renewal-approvals?panel=periods')
             ->middleware('permission:renewal.window.view|renewal.window.manage')
             ->name('admin.renewal-windows');
-        Route::livewire('admin/renewal-requests', RenewalRequests::class)
+        Route::redirect('admin/renewal-requests', '/admin/queues/renewal-approvals?panel=history')
             ->middleware('permission:renewal.requests.review|renewal.requests.approve')
             ->name('admin.renewal-requests');
         Route::livewire('scholarship/vouchers', ScholarshipVouchers::class)
             ->middleware('permission:renewal.requests.review|renewal.requests.approve')
             ->name('scholarship.vouchers');
-        Route::livewire('admin/scholarship-periods', ScholarshipPeriods::class)
+        Route::redirect('admin/scholarship-periods', '/admin/queues/updating-approvals?panel=periods')
             ->middleware('permission:renewal.window.manage')
             ->name('admin.scholarship-periods');
 
         // === Scholarship Compliance Admin ===
         Route::livewire('admin/fellowship-caregroup', FellowshipCaregroup::class)
-            ->middleware('permission:fellowship.structure.manage')
+            ->middleware('permission:fellowship.structure.manage|fellowship.schedules.manage|fellowship.attendance.manage|caregroup.attendance.verify|requirements.verify.group|requirements.verify.pastoral|scholarship.attendance.sessions.manage|scholarship.scanners.manage')
             ->name('admin.fellowship-caregroup');
-        Route::livewire('admin/fellowship-schedules', FellowshipSchedules::class)
+        Route::redirect('admin/fellowship-schedules', '/admin/fellowship-caregroup')
             ->middleware('permission:fellowship.schedules.manage')
             ->name('admin.fellowship-schedules');
-        Route::livewire('admin/gratis-hours', AdminGratisHours::class)
+        Route::redirect('admin/gratis-hours', '/duty-schedules?panel=attendance-records')
             ->middleware('permission:gratis.hours.manage|gratis.hours.verify')
             ->name('admin.gratis-hours');
-        Route::livewire('admin/devotion-notebooks', AdminDevotionNotebooks::class)
+        Route::redirect('admin/devotion-notebooks', '/admin/queues/devotion-notebooks')
             ->middleware('permission:devotion.notebooks.review')
             ->name('admin.devotion-notebooks');
-        Route::livewire('admin/grade-slips', AdminGradeSlips::class)
+        Route::redirect('admin/grade-slips', '/admin/queues/renewal-approvals?panel=grade-slips')
             ->middleware('permission:grade.slips.verify')
             ->name('admin.grade-slips');
-        Route::livewire('admin/caregroup-attendance', AdminCaregroupAttendance::class)
+        Route::redirect('admin/caregroup-attendance', '/admin/fellowship-caregroup#attendance-records')
             ->middleware('permission:caregroup.attendance.verify')
             ->name('admin.caregroup-attendance');
 
         // === Review Queues ===
-        Route::livewire('admin/queues/fellowship-attendance', FellowshipAttendanceQueue::class)
+        Route::redirect('admin/queues/fellowship-attendance', '/admin/fellowship-caregroup#attendance-records')
             ->middleware('permission:requirements.verify.group|requirements.verify.pastoral|fellowship.attendance.manage')
             ->name('admin.queues.fellowship-attendance');
-        Route::livewire('admin/queues/caregroup-attendance', CaregroupAttendanceQueue::class)
+        Route::redirect('admin/queues/caregroup-attendance', '/admin/fellowship-caregroup#attendance-records')
             ->middleware('permission:caregroup.attendance.verify')
             ->name('admin.queues.caregroup-attendance');
         Route::livewire('admin/queues/devotion-notebooks', DevotionNotebookQueue::class)
             ->middleware('permission:devotion.notebooks.review')
             ->name('admin.queues.devotion-notebooks');
-        Route::livewire('admin/queues/grade-slips', GradeSlipQueue::class)
+        Route::redirect('admin/queues/grade-slips', '/admin/queues/renewal-approvals?panel=grade-slips')
             ->middleware('permission:grade.slips.verify')
             ->name('admin.queues.grade-slips');
-        Route::livewire('admin/queues/advance-duty', AdvanceDutyQueue::class)
+        Route::redirect('admin/queues/advance-duty', '/duty-schedules#advance-duty-requests')
             ->middleware('permission:duty.advance.approve')
             ->name('admin.queues.advance-duty');
         Route::livewire('admin/queues/renewal-approvals', RenewalApprovalQueue::class)

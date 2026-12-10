@@ -33,7 +33,7 @@ function roleModuleHealthUser(string $role): User
         'onboarding_completed_at' => now(),
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role === 'admin' ? 'scholarship_head' : $role);
 
     return $user->fresh();
 }
@@ -48,6 +48,7 @@ test('admin can render permission-backed scholarship modules', function (): void
         'admin.devotion-notebooks',
     ] as $routeName) {
         $this->actingAs($admin)
+            ->followingRedirects()
             ->get(route($routeName))
             ->assertOk();
     }
@@ -102,6 +103,7 @@ test('review queues render and role dashboards land on an authorized queue', fun
         'admin.queues.renewal-approvals',
     ] as $routeName) {
         $this->actingAs($admin)
+            ->followingRedirects()
             ->get(route($routeName))
             ->assertOk();
     }
@@ -111,6 +113,7 @@ test('review queues render and role dashboards land on an authorized queue', fun
         ->get(route('dashboard'))
         ->assertRedirect(route('admin.queues.caregroup-attendance'));
     $this->actingAs($cellGroupLeader)
+        ->followingRedirects()
         ->get(route('admin.queues.caregroup-attendance'))
         ->assertOk();
 
@@ -169,17 +172,16 @@ test('document review queues load academic term labels from their source columns
     }
 });
 
-test('approve-only renewal reviewers can open the queue but cannot reject', function (): void {
-    $approver = roleModuleHealthUser('employee');
-    $approver->givePermissionTo('renewal.requests.approve');
+test('admin assistants can open renewal review but cannot perform final approval', function (): void {
+    $assistant = roleModuleHealthUser('scholarship_assistant');
 
-    $this->actingAs($approver)
+    $this->actingAs($assistant)
         ->get(route('admin.queues.renewal-approvals'))
         ->assertOk();
 
-    Livewire::actingAs($approver)
-        ->test(RenewalRequests::class)
-        ->call('rejectRequest')
+    Livewire::actingAs($assistant)
+        ->test(RenewalApprovalQueue::class)
+        ->call('approve')
         ->assertForbidden();
 });
 

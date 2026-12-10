@@ -31,8 +31,18 @@ return new class extends Migration
                     ->cascadeOnDelete();
                 $table->timestamps();
 
-                $table->unique(['fellowship_schedule_id', 'pastor_id']);
+                // MySQL caps identifiers at 64 chars; the default name is 66.
+                $table->unique(
+                    ['fellowship_schedule_id', 'pastor_id'],
+                    'fellowship_schedule_pastor_unique'
+                );
             });
+        } else {
+            $this->ensureUniqueIndex(
+                'fellowship_schedule_pastor',
+                ['fellowship_schedule_id', 'pastor_id'],
+                'fellowship_schedule_pastor_unique'
+            );
         }
 
         if (! Schema::hasTable('caregroup_leader')) {
@@ -60,6 +70,26 @@ return new class extends Migration
                 $table->timestamps();
 
                 $table->unique(['caregroup_id', 'student_id']);
+            });
+        }
+    }
+
+    /**
+     * A failed ALTER can leave the table created without its unique key, so a
+     * retried migration has to repair the constraint instead of skipping it.
+     *
+     * @param  array<int, string>  $columns
+     */
+    private function ensureUniqueIndex(string $table, array $columns, string $name): void
+    {
+        $exists = collect(Schema::getIndexes($table))->contains(
+            fn (array $index): bool => ($index['unique'] ?? false) === true
+                && ($index['columns'] ?? []) === $columns
+        );
+
+        if (! $exists) {
+            Schema::table($table, function (Blueprint $blueprint) use ($columns, $name): void {
+                $blueprint->unique($columns, $name);
             });
         }
     }

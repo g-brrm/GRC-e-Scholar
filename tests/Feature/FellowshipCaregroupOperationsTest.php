@@ -4,7 +4,9 @@ use App\Livewire\FellowshipCaregroup;
 use App\Livewire\FellowshipSchedules;
 use App\Models\AcademicTerm;
 use App\Models\Caregroup;
+use App\Models\CaregroupAttendance;
 use App\Models\FellowshipSchedule;
+use App\Models\FellowshipAttendance;
 use App\Models\User;
 use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -24,7 +26,7 @@ function fellowshipCaregroupUser(string $role, string $name): User
         'onboarding_completed_at' => now(),
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role === 'admin' ? 'scholarship_head' : $role);
 
     return $user->fresh();
 }
@@ -53,18 +55,179 @@ function fellowshipScheduleForStructure(): FellowshipSchedule
     ]);
 }
 
-test('admin and superadmin can open the unified structure module', function (): void {
-    foreach (['admin', 'superadmin'] as $index => $role) {
-        $operator = fellowshipCaregroupUser($role, 'Structure Operator '.$index);
+test('scholarship administrators and superadmins can open the unified structure module', function (): void {
+    $head = fellowshipCaregroupUser('scholarship_head', 'Structure Head');
 
-        $this->actingAs($operator)
-            ->get(route('admin.fellowship-caregroup'))
-            ->assertOk()
-            ->assertSee('Fellowship & Caregroup');
-    }
+    $this->actingAs($head)
+        ->get(route('admin.fellowship-caregroup'))
+        ->assertOk()
+        ->assertSee('Fellowship & Caregroup')
+        ->assertSee('wire:click="$dispatch(\'attendance-review-context\', { context: \'fellowship\' })"', false)
+        ->assertSee('wire:click="$dispatch(\'attendance-review-context\', { context: \'caregroup\' })"', false);
+
+    $superAdmin = fellowshipCaregroupUser('superadmin', 'Structure Superadmin');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.fellowship-caregroup'))
+        ->assertOk()
+        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertSee('Attendance Records');
 });
 
-test('scholarship operators keep the compact menu and cannot open structure management', function (): void {
+test('attendance, sessions, and scanner access all sit in one table', function (): void {
+    $superAdmin = fellowshipCaregroupUser('superadmin', 'Single Table Superadmin');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.fellowship-caregroup'))
+        ->assertOk()
+        ->assertSee('id="attendance-records"', false)
+        ->assertDontSee('id="sessions"', false)
+        ->assertDontSee('id="scanners"', false)
+        ->assertSee('Attendance Records')
+        ->assertSee('Add session')
+        ->assertSee('Add scanner')
+        ->assertDontSee('Configured sessions')
+        ->assertDontSee('showAttendanceQueueModal');
+});
+
+test('one attendance table lists fellowship and caregroup records and verifies them in place', function (): void {
+    $superAdmin = fellowshipCaregroupUser('superadmin', 'Attendance Table Superadmin');
+    $student = User::factory()->create([
+        'name' => 'Pending Attendance Student',
+        'user_code' => 'ATT-0001',
+        'email_verified_at' => now(),
+        'onboarding_completed_at' => now(),
+    ]);
+    $schedule = fellowshipScheduleForStructure();
+
+    $fellowshipRecord = FellowshipAttendance::query()->create([
+        'user_id' => $student->id,
+        'fellowship_schedule_id' => $schedule->id,
+        'attended' => true,
+    ]);
+
+    CaregroupAttendance::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $schedule->academic_term_id,
+        'meeting_date' => now()->toDateString(),
+        'attended' => true,
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(\App\Livewire\AttendanceReviewTable::class)
+        ->assertSee('Pending Attendance Student')
+        ->assertSee('Fellowship')
+        ->assertSee('Caregroup')
+        ->call('setContext', 'fellowship')
+        ->assertSee('Pending Attendance Student')
+        ->call('verify', 'fellowship', $fellowshipRecord->id)
+        ->assertSee('Nothing pending in this context.');
+
+    expect($fellowshipRecord->fresh()->verified_at)->not->toBeNull();
+    expect(CaregroupAttendance::query()->whereNull('verified_at')->count())->toBe(1);
+});
+
+test('schedule management is always visible inside the unified fellowship and caregroup module', function (): void {
+    $operator = fellowshipCaregroupUser('admin', 'Inline Schedule Operator');
+
+    $this->actingAs($operator)
+        ->get(route('admin.fellowship-caregroup'))
+        ->assertOk()
+        ->assertDontSee('href="'.route('admin.fellowship-schedules').'"')
+        ->assertSee('Activities')
+        ->assertSee('Add Schedule')
+        ->assertDontSee('Manage Fellowships');
+
+    Livewire::actingAs($operator)
+        ->test(FellowshipCaregroup::class)
+        ->assertSee('Activities')
+        ->assertSee('Add Schedule')
+        ->assertDontSee('Manage Fellowships');
+});
+
+test('the unified module renders one activity list and opens group details in a side panel', function (): void {
+    $superAdmin = fellowshipCaregroupUser('superadmin', 'Activity Admin');
+    $schedule = fellowshipScheduleForStructure();
+    $caregroup = Caregroup::query()->create([
+        'fellowship_schedule_id' => $schedule->id,
+        'name' => 'Caregroup Alpha',
+    ]);
+
+    $page = Livewire::actingAs($superAdmin)->test(FellowshipCaregroup::class);
+
+    expect(substr_count($page->html(), 'Sunday Fellowship'))->toBe(1);
+
+    $page->dispatch('fellowship-schedule-details-requested', scheduleId: $schedule->id)
+        ->assertSet('selectedFellowshipId', $schedule->id)
+        ->assertSet('showDetailsPanel', true)
+        ->assertSee('Caregroup Alpha')
+        ->assertSee('Manage people');
+});
+
+test('caregroup member assignment searches leaders and scholars on demand', function (): void {
+    $superAdmin = fellowshipCaregroupUser('superadmin', 'Assignment Admin');
+    $schedule = fellowshipScheduleForStructure();
+    $caregroup = Caregroup::query()->create([
+        'fellowship_schedule_id' => $schedule->id,
+        'name' => 'Searchable Caregroup',
+    ]);
+    fellowshipCaregroupUser('student', 'Searchable Scholar');
+    fellowshipCaregroupUser('student', 'Unrelated Scholar');
+    fellowshipCaregroupUser('cell_group_leader', 'Searchable Leader');
+
+    Livewire::actingAs($superAdmin)
+        ->test(FellowshipCaregroup::class)
+        ->call('openPeopleModal', $caregroup->id)
+        ->assertSee('Search leaders and scholars')
+        ->assertDontSee('Searchable Scholar')
+        ->set('peopleSearch', 'Searchable')
+        ->assertSee('Searchable Scholar')
+        ->assertSee('Searchable Leader')
+        ->assertDontSee('Unrelated Scholar');
+});
+
+test('activity list filters schedules by title, academic term, dates, and attendance records', function (): void {
+    $superAdmin = fellowshipCaregroupUser('superadmin', 'Activity Filter Admin');
+    $term = AcademicTerm::active();
+    $matchingSchedule = FellowshipSchedule::query()->create([
+        'academic_term_id' => $term->id,
+        'title' => 'Scholarship Fellowship',
+        'scheduled_date' => '2026-12-15',
+        'start_time' => '2026-12-15 09:00:00',
+        'end_time' => '2026-12-15 11:00:00',
+        'location' => 'Main Hall',
+    ]);
+    $otherSchedule = FellowshipSchedule::query()->create([
+        'academic_term_id' => $term->id,
+        'title' => 'Community Gathering',
+        'scheduled_date' => '2026-12-20',
+        'start_time' => '2026-12-20 09:00:00',
+        'end_time' => '2026-12-20 11:00:00',
+        'location' => 'East Hall',
+    ]);
+    $student = fellowshipCaregroupUser('student', 'Attendance Scholar');
+    FellowshipAttendance::query()->create([
+        'user_id' => $student->id,
+        'fellowship_schedule_id' => $matchingSchedule->id,
+        'attended' => true,
+    ]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(FellowshipSchedules::class, ['embedded' => true])
+        ->set('search', 'Scholarship')
+        ->assertSee('Scholarship Fellowship')
+        ->assertDontSee('Community Gathering')
+        ->set('search', '')
+        ->set('dateFrom', '2026-12-16')
+        ->assertDontSee('Scholarship Fellowship')
+        ->assertSee('Community Gathering')
+        ->set('dateFrom', '')
+        ->set('attendanceFilter', 'no-records')
+        ->assertDontSee('Scholarship Fellowship')
+        ->assertSee('Community Gathering');
+});
+
+test('scholarship assistants keep the compact menu and can open their operational structure tools', function (): void {
     $operator = fellowshipCaregroupUser('scholarship_assistant', 'Scholarship Assistant');
 
     $labels = navigationLabelsDeep(collect(app(NavigationService::class)->menuFor($operator))
@@ -76,20 +239,20 @@ test('scholarship operators keep the compact menu and cannot open structure mana
 
     $this->actingAs($operator)
         ->get(route('admin.fellowship-caregroup'))
-        ->assertForbidden();
+        ->assertOk()
+        ->assertSee('Fellowship & Caregroup');
 });
 
-test('management roles expose fellowship and caregroup modules directly', function (): void {
-    foreach (['admin', 'superadmin'] as $role) {
+test('management roles expose one fellowship and caregroup module', function (): void {
+    foreach (['scholarship_head', 'scholarship_assistant'] as $role) {
         $operator = fellowshipCaregroupUser($role, 'Navigation '.$role);
         $labels = navigationLabelsDeep(collect(app(NavigationService::class)->menuFor($operator))
             ->flatMap(fn (array $group): array => $group['items'] ?? [])
             ->all());
 
         expect($labels)
-            ->toContain('Fellowship & Caregroup', 'Fellowship Schedules', 'Caregroup Records')
-            ->not->toContain('Fellowship Management', 'Caregroup Management', 'Pastors', 'Cell Group Leaders');
-        expect($labels)->not->toContain('Structure', 'Fellowship', 'Caregroup');
+            ->not->toContain('Fellowship Schedules', 'Fellowship Verify', 'Caregroup Records', 'Caregroup Verify')
+            ->not->toContain('Fellowship Management', 'Caregroup Management', 'Pastors', 'Cell Group Leaders', 'Structure', 'Fellowship', 'Caregroup');
     }
 });
 
@@ -169,13 +332,10 @@ test('non-superadmins cannot erase hidden protected assignments while saving vis
     $admin = fellowshipCaregroupUser('admin', 'Visible Admin');
     $visiblePastor = fellowshipCaregroupUser('pastor', 'Visible Pastor');
     $hiddenPastor = fellowshipCaregroupUser('superadmin', 'Protected Pastor');
-    $hiddenPastor->assignRole('pastor');
     $visibleLeader = fellowshipCaregroupUser('cell_group_leader', 'Visible Leader');
     $hiddenLeader = fellowshipCaregroupUser('superadmin', 'Protected Leader');
-    $hiddenLeader->assignRole('cell_group_leader');
     $visibleStudent = fellowshipCaregroupUser('student', 'Visible Scholar');
     $hiddenStudent = fellowshipCaregroupUser('superadmin', 'Protected Scholar');
-    $hiddenStudent->assignRole('student');
     $schedule = fellowshipScheduleForStructure();
     $schedule->pastors()->attach($hiddenPastor->id);
     $caregroup = Caregroup::query()->create([

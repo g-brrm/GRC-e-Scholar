@@ -7,9 +7,11 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
+use App\Services\DepartmentDirectory;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -34,6 +36,10 @@ class Departments extends Component
     public int $perPage = 10;
 
     public bool $showDepartmentModal = false;
+
+    public bool $showTerminalAccessModal = false;
+
+    public ?int $terminalAccessDepartmentId = null;
 
     public bool $isEditing = false;
 
@@ -62,9 +68,14 @@ class Departments extends Component
 
     public bool $showDeleteSelectedDepartmentsModal = false;
 
+    public bool $terminalAccessOnly = false;
+
     public function mount(): void
     {
-        $this->ensurePermissionAccess('departments.manage');
+        $this->ensureAnyPermissionAccess(['departments.manage', 'attendance.terminal.assign.department']);
+        $user = auth()->user();
+        $this->terminalAccessOnly = ! $user?->hasEffectivePermission('departments.manage')
+            && $user?->hasEffectivePermission('attendance.terminal.assign.department');
         $this->hasCodeColumn = Schema::hasColumn('departments', 'code');
         $this->hasDescriptionColumn = Schema::hasColumn('departments', 'description');
 
@@ -76,6 +87,28 @@ class Departments extends Component
         } elseif ($openCreateModal) {
             $this->openCreateModal();
         }
+    }
+
+    public function openTerminalAccess(int $departmentId): void
+    {
+        $this->ensurePermissionAccess('attendance.terminal.assign.department');
+        $directory = app(DepartmentDirectory::class);
+        $canonicalId = $directory->canonicalDepartmentIdFor($departmentId);
+        abort_if($canonicalId === null, 404);
+
+        if (! $this->canViewAllDepartments()) {
+            $ownDepartmentIds = $directory->departmentIdsFor((int) (auth()->user()?->department_id ?? 0));
+            abort_unless(in_array($departmentId, $ownDepartmentIds, true), 403);
+        }
+
+        $this->terminalAccessDepartmentId = $canonicalId;
+        $this->showTerminalAccessModal = true;
+    }
+
+    public function closeTerminalAccess(): void
+    {
+        $this->showTerminalAccessModal = false;
+        $this->terminalAccessDepartmentId = null;
     }
 
     public function updatedSearch(): void
@@ -139,7 +172,8 @@ class Departments extends Component
     {
         $this->ensurePermissionAccess('departments.manage');
 
-        $department = Department::query()->findOrFail($departmentId);
+        $canonicalId = app(DepartmentDirectory::class)->canonicalDepartmentIdFor($departmentId) ?? $departmentId;
+        $department = Department::query()->findOrFail($canonicalId);
 
         $this->editingDepartmentId = $department->id;
         $this->isEditing = true;
@@ -161,6 +195,7 @@ class Departments extends Component
     public function saveDepartment(): void
     {
         $this->ensurePermissionAccess('departments.manage');
+        $this->departmentName = DepartmentDirectory::canonicalName(trim($this->departmentName));
         $validated = $this->validate($this->rules(), $this->validationMessages());
 
         $department = $this->editingDepartmentId !== null
@@ -198,6 +233,9 @@ class Departments extends Component
         $this->ensurePermissionAccess('departments.manage');
 
         $departmentId = (int) ($payload['id'] ?? 0);
+        $departmentId = $departmentId > 0
+            ? (app(DepartmentDirectory::class)->canonicalDepartmentIdFor($departmentId) ?? $departmentId)
+            : 0;
 
         $this->editingDepartmentId = $departmentId > 0 ? $departmentId : null;
         $this->isEditing = $this->editingDepartmentId !== null;
@@ -280,13 +318,31 @@ class Departments extends Component
 
     public function render(): View
     {
+        $directory = app(DepartmentDirectory::class);
+        $visibleDepartments = $this->visibleDepartments($directory);
+        $filteredDepartments = $this->departmentsQuery($visibleDepartments);
+        $currentPage = $this->getPage();
+        $departments = new LengthAwarePaginator(
+            $filteredDepartments->forPage($currentPage, $this->perPage)->values(),
+            $filteredDepartments->count(),
+            $this->perPage,
+            $currentPage,
+            ['path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'page'],
+        );
+        $departments->appends(request()->query());
+        $visibleDepartmentIds = $visibleDepartments
+            ->flatMap(fn (Department $department): array => (array) $department->directory_ids)
+            ->unique()
+            ->values()
+            ->all();
+
         return view('livewire.departments', [
-            'departments' => $this->departmentsQuery()->paginate($this->perPage),
+            'departments' => $departments,
             'departmentStats' => [
-                ['label' => 'Total Departments', 'value' => Department::query()->count(), 'icon' => 'building-office-2', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
-                ['label' => 'With Department Head', 'value' => Department::query()->whereNotNull('head_user_id')->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
-                ['label' => 'Without Department Head', 'value' => Department::query()->whereNull('head_user_id')->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-                ['label' => 'Assigned Users', 'value' => User::query()->visibleTo(auth()->user())->whereNotNull('department_id')->count(), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
+                ['label' => 'Total Departments', 'value' => $visibleDepartments->count(), 'icon' => 'building-office-2', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+                ['label' => 'With Department Head', 'value' => $visibleDepartments->filter(fn (Department $department): bool => $department->head !== null)->count(), 'icon' => 'lock-open', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                ['label' => 'Without Department Head', 'value' => $visibleDepartments->filter(fn (Department $department): bool => $department->head === null)->count(), 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                ['label' => 'Assigned Users', 'value' => User::query()->visibleTo(auth()->user())->whereIn('department_id', $visibleDepartmentIds)->count(), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
             ],
             'departmentHeadOptions' => User::query()
                 ->visibleTo(auth()->user())
@@ -299,33 +355,69 @@ class Departments extends Component
         ]);
     }
 
-    private function departmentsQuery(): Builder
+    private function departmentsQuery(?Collection $departments = null): Collection
     {
-        $hasCodeColumn = $this->hasCodeColumn();
+        $departments ??= $this->visibleDepartments(app(DepartmentDirectory::class));
+        $search = mb_strtolower(trim($this->search));
 
-        return Department::query()
-            ->with('head:id,name')
-            ->withCount('users')
-            ->when(
-                $this->search !== '',
-                fn (Builder $query): Builder => $query->where(function (Builder $inner) use ($hasCodeColumn): void {
-                    $inner
-                        ->where('name', 'like', '%'.$this->search.'%')
-                        ->orWhereHas('head', fn (Builder $headQuery): Builder => $headQuery->where('name', 'like', '%'.$this->search.'%'));
-                    if ($hasCodeColumn) {
-                        $inner->orWhere('code', 'like', '%'.$this->search.'%');
-                    }
-                })
-            )
-            ->when($this->headFilter === 'assigned', fn (Builder $query): Builder => $query->whereNotNull('head_user_id'))
-            ->when($this->headFilter === 'unassigned', fn (Builder $query): Builder => $query->whereNull('head_user_id'))
-            ->when($this->hasCodeColumn() && $this->codeFilter === 'with-code', fn (Builder $query): Builder => $query->whereNotNull('code')->where('code', '<>', ''))
-            ->when($this->hasCodeColumn() && $this->codeFilter === 'without-code', fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
-                $inner->whereNull('code')->orWhere('code', '');
-            }))
-            ->when($this->userFilter === 'with-users', fn (Builder $query): Builder => $query->has('users'))
-            ->when($this->userFilter === 'without-users', fn (Builder $query): Builder => $query->doesntHave('users'))
-            ->orderBy('name');
+        return $departments
+            ->filter(function (Department $department) use ($search): bool {
+                if ($this->headFilter === 'assigned' && $department->head === null) {
+                    return false;
+                }
+
+                if ($this->headFilter === 'unassigned' && $department->head !== null) {
+                    return false;
+                }
+
+                if ($this->hasCodeColumn() && $this->codeFilter === 'with-code' && blank($department->code)) {
+                    return false;
+                }
+
+                if ($this->hasCodeColumn() && $this->codeFilter === 'without-code' && filled($department->code)) {
+                    return false;
+                }
+
+                if ($this->userFilter === 'with-users' && (int) $department->users_count === 0) {
+                    return false;
+                }
+
+                if ($this->userFilter === 'without-users' && (int) $department->users_count > 0) {
+                    return false;
+                }
+
+                if ($search === '') {
+                    return true;
+                }
+
+                return collect((array) $department->directory_names)
+                    ->push((string) $department->directory_label, (string) $department->code, (string) $department->head?->name)
+                    ->contains(fn (string $value): bool => str_contains(mb_strtolower($value), $search));
+            })
+            ->values();
+    }
+
+    private function visibleDepartments(DepartmentDirectory $directory): Collection
+    {
+        $departments = $directory->departments();
+
+        if ($this->terminalAccessOnly) {
+            $departmentIds = $directory->departmentIdsFor((int) (auth()->user()?->department_id ?? 0));
+
+            return $departments
+                ->filter(fn (Department $department): bool => count(array_intersect((array) $department->directory_ids, $departmentIds)) > 0)
+                ->values();
+        }
+
+        return $departments;
+    }
+
+    private function canViewAllDepartments(): bool
+    {
+        $user = auth()->user();
+
+        return $user?->hasAnyRole(['superadmin', 'admin'])
+            || $user?->hasEffectivePermission('attendance.logs.view.all');
     }
 
     /**
@@ -376,8 +468,7 @@ class Departments extends Component
     private function currentDepartmentIds(): array
     {
         return $this->departmentsQuery()
-            ->simplePaginate($this->perPage)
-            ->getCollection()
+            ->forPage($this->getPage(), $this->perPage)
             ->pluck('id')
             ->map(static fn (mixed $value): int => (int) $value)
             ->all();

@@ -26,7 +26,7 @@ beforeEach(function (): void {
 function beadleRetirementUser(string $role): User
 {
     $user = User::factory()->create();
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }

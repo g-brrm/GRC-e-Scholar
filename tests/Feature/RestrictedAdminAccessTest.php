@@ -22,9 +22,10 @@ function restrictedAdminAccessUser(): User
         'name' => 'Sean Lian M Maristela',
         'user_code' => 'GRC-ADM-SEAN-0001',
         'status' => 'active',
+        'scholarship_position' => 'scholar_head',
     ]);
 
-    $admin->assignRole('admin');
+    assignTestPrimaryRole($admin, 'scholarship_head');
 
     return $admin->fresh();
 }
@@ -35,16 +36,12 @@ test('the admin menu exposes operational modules without technical settings', fu
     $menu = collect(app(NavigationService::class)->menuFor($admin));
 
     expect($menu->pluck('heading')->all())
-        ->toContain(
-            'Overview',
-            'Scholar Management',
-            'Department & Duty Management',
-            'Attendance Management',
-            'Scholarship Requirements',
-            'Updating',
-            'Renewal',
-            'Configuration',
-        );
+        ->toContain('Overview', 'Scholarship Operations');
+
+    expect($menu->flatMap(fn (array $group): array => $group['items'])
+        ->pluck('label')->all())
+        ->toContain('Scholars', 'Attendance')
+        ->not->toContain('System Settings', 'User Access', 'Roles', 'Permissions');
 
     $this->actingAs($admin)
         ->get(route('teams'))

@@ -23,7 +23,7 @@ beforeEach(function (): void {
 function sessionAttendanceUser(string $role, array $attributes = []): User
 {
     $user = User::factory()->create($attributes);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }

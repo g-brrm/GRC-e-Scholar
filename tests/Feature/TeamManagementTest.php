@@ -4,6 +4,7 @@ use App\Enums\TeamRole;
 use App\Livewire\Teams;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\ImportTemplateService;
 use Database\Seeders\DefaultSuperAdminSeeder;
 use Database\Seeders\InitializeSuperAdminTeamSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -149,6 +150,85 @@ test('team owner can add and remove a member', function (): void {
         ->and($member->fresh()->current_team_id)->toBeNull();
 });
 
+test('team member management paginates and filters the selected team roster', function (): void {
+    $owner = User::factory()->create([
+        'name' => 'ZZZ Team Owner',
+        'user_code' => 'TEAM-PAGE-OWNER',
+    ]);
+    $owner->assignRole('admin');
+
+    Livewire::actingAs($owner)
+        ->test(Teams::class)
+        ->set('teamName', 'Large Roster Team')
+        ->call('createTeam');
+
+    $team = Team::query()->where('name', 'Large Roster Team')->firstOrFail();
+
+    foreach (range(1, 12) as $number) {
+        $member = User::factory()->create([
+            'name' => sprintf('Roster Member %02d', $number),
+            'user_code' => sprintf('ROSTER-%02d', $number),
+        ]);
+        $member->assignRole('student');
+        $team->members()->attach($member->id, ['role' => TeamRole::Member->value]);
+    }
+
+    Livewire::actingAs($owner)
+        ->test(Teams::class)
+        ->call('manageMembers', $team->id)
+        ->assertSet('showMembersModal', true)
+        ->assertSee('data-team-members-modal', false)
+        ->assertSee('grc-team-members-modal-frame', false)
+        ->assertSee('grc-team-members-table', false)
+        ->assertSee('Search members or active users')
+        ->assertDontSee('Search active users')
+        ->assertDontSee('Search team members')
+        ->assertSee('Roster Member 01')
+        ->assertDontSee('Roster Member 12')
+        ->set('memberSearch', 'Roster Member 12')
+        ->assertSee('Roster Member 12')
+        ->assertDontSee('Roster Member 01')
+        ->set('memberSearch', '')
+        ->set('memberRoleFilter', TeamRole::Owner->value)
+        ->assertSee('ZZZ Team Owner')
+        ->assertDontSee('Roster Member 01')
+        ->call('closeMembers')
+        ->assertSet('showMembersModal', false);
+});
+
+test('team member picker searches active users before they are added', function (): void {
+    $owner = teamManagementAdminUser('TEAM-PICKER-OWNER');
+    $team = Team::factory()->create(['name' => 'Member Picker Team']);
+    $team->members()->attach($owner->id, ['role' => TeamRole::Owner->value]);
+
+    $student = User::factory()->create([
+        'name' => 'Student Search Match',
+        'user_code' => 'STU-TEAM-SEARCH',
+        'status' => 'active',
+    ]);
+    $student->assignRole('student');
+
+    User::factory()->create([
+        'name' => 'Different Student',
+        'user_code' => 'STU-OTHER',
+        'status' => 'active',
+    ])->assignRole('student');
+
+    Livewire::actingAs($owner)
+        ->test(Teams::class)
+        ->call('manageMembers', $team->id)
+        ->set('memberSearch', 'STU-TEAM-SEARCH')
+        ->assertSee('Student Search Match')
+        ->assertDontSee('Different Student')
+        ->call('selectMember', $student->id)
+        ->assertSet('memberId', (string) $student->id)
+        ->call('addMember')
+        ->assertHasNoErrors();
+
+    expect($team->members()->whereKey($student->id)->exists())->toBeTrue()
+        ->and($student->fresh()->current_team_id)->toBe($team->id);
+});
+
 test('students are automatically assigned their team and cannot switch it themselves', function (): void {
     $student = User::factory()->create([
         'user_code' => 'TEAM-STUDENT',
@@ -179,7 +259,7 @@ test('scholarship staff cannot see or manage superadmins in teams', function ():
         'name' => 'Scholarship Assistant',
         'user_code' => 'SCH-TEAM-STAFF',
     ]);
-    $staff->assignRole('scholarship_assistant');
+    assignTestPrimaryRole($staff, 'scholarship_assistant');
 
     $superAdmin = User::factory()->create([
         'name' => 'System Owner Account',
@@ -241,7 +321,7 @@ test('scholarship staff can import a team roster and connect existing students',
         'name' => 'Bianca Fajardo',
         'user_code' => 'SCH-HEAD',
     ]);
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     $students = collect([
         ['name' => 'Ian Tongol', 'user_code' => 'STU-001'],
@@ -254,9 +334,9 @@ test('scholarship staff can import a team roster and connect existing students',
     });
 
     $file = createTeamRosterSpreadsheetUpload('team-roster.xlsx', [
-        ['team_name', 'student_number', 'student_name'],
-        ['IT Scholars', 'STU-001', 'Ian Tongol'],
-        ['IT Scholars', 'STU-002', 'Maria Santos'],
+        ['Team Name', 'Student Name', 'Student ID'],
+        ['IT Scholars', 'Ian Tongol', 'STU-001'],
+        ['IT Scholars', 'Maria Santos', 'STU-002'],
     ]);
 
     Livewire::actingAs($staff)
@@ -277,12 +357,28 @@ test('scholarship staff can import a team roster and connect existing students',
         ->toBe([$team->id, $team->id]);
 });
 
+test('team import modal offers a downloadable excel template with simple columns', function (): void {
+    $staff = User::factory()->create(['user_code' => 'SCH-TEAM-TEMPLATE']);
+    assignTestPrimaryRole($staff, 'scholarship_head');
+
+    expect(app(ImportTemplateService::class)->templateHeaders('team'))
+        ->toBe(['Team Name', 'Student Name', 'Student ID']);
+
+    Livewire::actingAs($staff)
+        ->test(Teams::class)
+        ->call('openTeamImportModal')
+        ->assertSee('One student per row')
+        ->assertSee('Repeat the team name for each student assigned to that team')
+        ->call('downloadTeamImportTemplate')
+        ->assertFileDownloaded('team-list-template.xlsx');
+});
+
 test('team roster import skips duplicates and reports invalid student rows', function (): void {
     $staff = User::factory()->create([
         'name' => 'Sean Lim',
         'user_code' => 'SCH-ASSISTANT',
     ]);
-    $staff->assignRole('scholarship_assistant');
+    assignTestPrimaryRole($staff, 'scholarship_assistant');
 
     $student = User::factory()->create([
         'name' => 'Ian Tongol',
@@ -328,7 +424,7 @@ test('team roster import skips duplicates and reports invalid student rows', fun
 
 test('team roster import requires a student name column', function (): void {
     $staff = User::factory()->create(['user_code' => 'SCH-IMPORT-HEAD']);
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     $file = createTeamRosterSpreadsheetUpload('team-roster-missing-name.csv', [
         ['team_name', 'student_number'],
@@ -345,7 +441,7 @@ test('team roster import requires a student name column', function (): void {
 
 test('team roster import rejects ambiguous normalized student numbers', function (): void {
     $staff = User::factory()->create(['user_code' => 'SCH-IMPORT-ASSISTANT']);
-    $staff->assignRole('scholarship_assistant');
+    assignTestPrimaryRole($staff, 'scholarship_assistant');
 
     foreach ([
         ['name' => 'Ian Tongol', 'user_code' => 'STU-001'],
@@ -374,7 +470,7 @@ test('team roster import rejects ambiguous normalized student numbers', function
 
 test('team roster import rejects team names without a slugable value', function (): void {
     $staff = User::factory()->create(['user_code' => 'SCH-IMPORT-HEAD-2']);
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     $student = User::factory()->create([
         'name' => 'Ian Tongol',
@@ -401,7 +497,7 @@ test('team roster import rejects team names without a slugable value', function 
 
 test('team roster import rejects duplicate required headers', function (): void {
     $staff = User::factory()->create(['user_code' => 'SCH-IMPORT-HEAD-3']);
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     $file = createTeamRosterSpreadsheetUpload('team-roster-duplicate-header.csv', [
         ['team_name', 'team_name', 'student_number', 'student_name'],

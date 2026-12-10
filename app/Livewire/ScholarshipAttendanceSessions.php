@@ -25,6 +25,9 @@ class ScholarshipAttendanceSessions extends Component
     use ExclusiveModalState;
     use WithPagination;
 
+    /** Rendered inside the Fellowship & Caregroup module: hide the standalone breadcrumb. */
+    public bool $embedded = false;
+
     public bool $showSessionModal = false;
 
     public bool $showScannerModal = false;
@@ -47,8 +50,9 @@ class ScholarshipAttendanceSessions extends Component
 
     public string $scannerId = '';
 
-    public function mount(): void
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensurePermissionAccess('scholarship.attendance.sessions.manage');
         $this->resetSessionForm();
         $this->resetScannerForm();
@@ -204,11 +208,15 @@ class ScholarshipAttendanceSessions extends Component
                 'cell_group_leader',
                 'pastor',
                 'employee',
-                'scholarship_head',
-                'scholarship_assistant',
             ]))
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->filter(fn (User $user): bool => in_array($user->primaryRoleName(), [
+                'cell_group_leader',
+                'pastor',
+                'employee',
+            ], true))
+            ->values();
     }
 
     private function resetSessionForm(): void

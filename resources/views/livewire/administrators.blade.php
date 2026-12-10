@@ -93,6 +93,7 @@
 
     </style>
 
+    @unless ($embedded)
     <div>
         <flux:breadcrumbs>
             <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
@@ -107,11 +108,20 @@
         </div>
         <flux:text class="mt-2 max-w-3xl">Manage admin, superadmin, and department head records.</flux:text>
     </div>
+    @endunless
 
     <div class="admin-page">
         <div class="admin-header">
             <div class="flex flex-wrap items-center gap-2 w-full">
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
+                <flux:input wire:model.live.debounce.300ms="search" label="Search administrators by name, email, or ID" placeholder="Search name, code, email" size="sm" class="w-full sm:w-[150px]" />
+
+                @if (! $embedded && auth()->user()?->hasRole('superadmin'))
+                    <flux:button type="button" wire:click="openUserManagementModule('employees')" size="sm" variant="outline" icon="briefcase">Manage Employees</flux:button>
+                    <flux:button type="button" wire:click="openUserManagementModule('user-access')" size="sm" variant="outline" icon="key">Manage User Access</flux:button>
+                @elseif (! $embedded)
+                    <flux:button href="{{ route('employees') }}" wire:navigate size="sm" variant="outline" icon="briefcase">Manage Employees</flux:button>
+                    <flux:button href="{{ route('user-access') }}" wire:navigate size="sm" variant="outline" icon="key">Manage User Access</flux:button>
+                @endif
 
                 @if ($selectedAdministratorIds !== [])
                     <flux:button
@@ -180,7 +190,8 @@
                     </flux:table.column>
                     <flux:table.column wire:click="sortBy('email')" class="cursor-pointer">Email</flux:table.column>
                     <flux:table.column>Employee ID</flux:table.column>
-                    <flux:table.column>Role</flux:table.column>
+                    <flux:table.column>Role &amp; Scholarship Position</flux:table.column>
+                    <flux:table.column>Department</flux:table.column>
                     <flux:table.column wire:click="sortBy('is_active')" class="cursor-pointer">Status</flux:table.column>
                     <flux:table.column>Actions</flux:table.column>
                 </flux:table.columns>
@@ -199,7 +210,7 @@
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="email" data-column-label="Email" class="min-w-0 overflow-hidden">
-                                <span class="admin-user-meta block truncate">{{ $administrator->email ?? '—' }}</span>
+                                <span class="admin-user-meta block truncate">{{ $administrator->email ?: 'No email on file' }}</span>
                             </flux:table.cell>
                             <flux:table.cell data-col="employee_id" data-column-label="Employee ID" class="min-w-0 overflow-hidden">
                                 <span class="admin-user-meta block truncate">{{ $administrator->user_code ?: '—' }}</span>
@@ -215,10 +226,18 @@
                                             'department_head' => 'amber',
                                             default => 'gray',
                                         }"
-                                    >{{ $administratorRole->name }}</flux:badge>
+                                    >{{ str($administratorRole->name)->headline() }}</flux:badge>
+                                    @if ($administratorRole->name === 'admin' && $administrator->scholarshipPosition())
+                                        <span class="admin-user-meta ms-1">{{ $administrator->scholarshipPosition() === 'scholar_head' ? 'Head' : 'Assistant' }}</span>
+                                    @elseif ($administratorRole->name === 'admin')
+                                        <span class="admin-user-meta ms-1">Position not assigned</span>
+                                    @endif
                                 @else
                                     <span class="admin-user-meta">No Role</span>
                                 @endif
+                            </flux:table.cell>
+                            <flux:table.cell data-col="department" data-column-label="Department" class="min-w-0 overflow-hidden">
+                                <span class="admin-user-meta block truncate">{{ $administrator->department?->name ?? 'No department assigned' }}</span>
                             </flux:table.cell>
                             <flux:table.cell data-col="status" data-column-label="Status" class="whitespace-nowrap">
                                 <flux:badge class="grc-tag" size="sm" :color="$administrator->status === 'active' ? 'green' : 'red'">
@@ -351,11 +370,11 @@
                         <div x-show="String(selectedRole) === '{{ $adminRoleId }}'" x-cloak>
                             <label for="administrator-scholarship-position" class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Scholarship position <span class="text-xs font-normal text-zinc-500">(Admin only)</span></label>
                             <select id="administrator-scholarship-position" wire:model.defer="scholarshipPosition" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-                                <option value="">No specific position</option>
+                                <option value="">Select Admin position</option>
                                 <option value="scholar_head">Scholarship Head</option>
                                 <option value="assistant">Scholarship Assistant</option>
                             </select>
-                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Only Admin accounts use this designation. It controls final Renewal approval.</p>
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Choose Head or Assistant. Head may finalize Renewals and issue vouchers.</p>
                             @error('scholarshipPosition') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -377,16 +396,6 @@
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="showAdminModal = false" wire:click="closeAdminModal">Cancel</flux:button>
                         <flux:button type="submit" variant="primary">
-                            @if ($isEditing)
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                                </svg>
-                            @else
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                                </svg>
-                            @endif
                             <span>{{ $isEditing ? 'Update Administrator' : 'Create Administrator' }}</span>
                         </flux:button>
                     </div>
@@ -435,6 +444,21 @@
     </div>
 
     <x-temp-password-modal :password="$generatedPassword" />
+
+    <flux:modal :closable="false" wire:model.self="showUserManagementModal" class="w-[95vw] max-w-7xl">
+        @if ($showUserManagementModal)
+            <div class="max-h-[82vh] overflow-y-auto">
+                <div class="mb-4 flex justify-end">
+                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeUserManagementModule">Close</flux:button>
+                </div>
+                @if ($activeUserManagementModule === 'employees')
+                    <livewire:employees :key="'employees-inline'" />
+                @elseif ($activeUserManagementModule === 'user-access')
+                    <livewire:user-access :key="'user-access-inline'" />
+                @endif
+            </div>
+        @endif
+    </flux:modal>
 </div>
 
 

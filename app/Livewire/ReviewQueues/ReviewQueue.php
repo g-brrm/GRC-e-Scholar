@@ -31,6 +31,9 @@ abstract class ReviewQueue extends Component
 
     use EnsuresSuperAdminAccess, HandlesFilterDropdowns, WithPagination;
 
+    /** Rendered inside a parent module: hide the standalone breadcrumb and title. */
+    public bool $embedded = false;
+
     public string $search = '';
 
     public string $statusFilter = 'all';
@@ -83,9 +86,19 @@ abstract class ReviewQueue extends Component
 
     public string $controlNumber = '';
 
-    public function mount(): void
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensureAnyPermissionAccess($this->accessPermissions());
+
+        $termFilter = request()->query('termFilter');
+
+        if (in_array($termFilter, ['current', 'all', 'none'], true)) {
+            $this->termFilter = $termFilter;
+        } elseif (is_string($termFilter) && ctype_digit($termFilter)
+            && AcademicTerm::query()->whereKey((int) $termFilter)->exists()) {
+            $this->termFilter = $termFilter;
+        }
     }
 
     public function updatedSearch(): void
@@ -485,8 +498,16 @@ abstract class ReviewQueue extends Component
             );
         }
 
+        $readyCount = collect($readinessById)->where('state', 'ready')->count();
+        $attentionCount = collect($readinessById)->where('state', '!=', 'ready')->count();
+
         return view($this->queueView(), [
             'items' => $items,
+            'queueStats' => [
+                'total' => $items->total(),
+                'ready' => $readyCount,
+                'attention' => $attentionCount,
+            ],
             'currentTerm' => AcademicTerm::find($termId),
             'maximumGwa' => app(StudentComplianceService::class)->maximumGwa(),
             'readinessById' => $readinessById,
@@ -673,6 +694,9 @@ abstract class ReviewQueue extends Component
 
     protected function resolveTermId(): ?int
     {
+        if ($this->termFilter === 'none') {
+            return -1;
+        }
         if ($this->termFilter === 'current') {
             return AcademicTerm::activeId();
         }
@@ -716,8 +740,7 @@ abstract class ReviewQueue extends Component
         }
 
         return $this->bulkApprovalType() !== 'renewal'
-            || auth()->user()?->isScholarshipHead() === true
-            || auth()->user()?->hasRole('superadmin') === true;
+            || auth()->user()?->isScholarshipHead() === true;
     }
 
     // ---- Default hooks ----

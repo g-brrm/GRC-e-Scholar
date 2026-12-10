@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -74,5 +75,39 @@ class AttendanceLog extends Model
     public function academicTerm(): BelongsTo
     {
         return $this->belongsTo(AcademicTerm::class);
+    }
+
+    public function scopeForScannerType(Builder $query, string $area): Builder
+    {
+        return $query->where(function (Builder $query) use ($area): void {
+            $query
+                ->whereHas('scanner.scholarshipScannerAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->where('area', $area))
+                ->orWhere(function (Builder $query) use ($area): void {
+                    $query
+                        ->whereDoesntHave('scanner.scholarshipScannerAssignments')
+                        ->whereHas('recorder.scholarshipScannerAssignments', fn (Builder $assignmentQuery): Builder => $assignmentQuery->where('area', $area));
+                });
+        });
+    }
+
+    public function scannerType(): string
+    {
+        foreach ([$this->scanner, $this->recorder] as $operator) {
+            if ($operator === null) {
+                continue;
+            }
+
+            $areas = $operator->scholarshipScannerAssignments
+                ->pluck('area')
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($areas->isNotEmpty()) {
+                return $areas->implode(', ');
+            }
+        }
+
+        return '-';
     }
 }

@@ -30,7 +30,7 @@ function validationHardeningAdmin(): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $admin->assignRole('admin');
+    assignTestPrimaryRole($admin, 'scholarship_head');
 
     return $admin->fresh();
 }

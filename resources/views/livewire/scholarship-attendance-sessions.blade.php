@@ -5,25 +5,37 @@
     }"
     class="admin-page"
 >
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Scholarship</span>
-        <flux:icon.chevron-right class="size-4" />
-        <span class="text-zinc-900 dark:text-zinc-100">Attendance Sessions</span>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <flux:heading>Attendance Sessions</flux:heading>
-            <flux:subheading>Create scoped Caregroup and Fellowship terminals using the existing student QR identity.</flux:subheading>
+    @unless ($embedded)
+        <div class="flex items-center gap-2 text-sm text-zinc-400">
+            <span>Scholarship</span>
+            <flux:icon.chevron-right class="size-4" />
+            <span class="text-zinc-900 dark:text-zinc-100">Attendance Sessions</span>
         </div>
-        <flux:button type="button" variant="primary" icon="plus" wire:click="openSessionModal" x-on:click="showSessionModal = true">
-            Add session
-        </flux:button>
-    </div>
 
-    <flux:separator class="mb-6" />
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <flux:heading>Attendance Sessions</flux:heading>
+                <flux:subheading>Create scoped Caregroup and Fellowship terminals using the existing student QR identity.</flux:subheading>
+            </div>
+            <flux:button type="button" variant="primary" icon="plus" wire:click="openSessionModal" x-on:click="showSessionModal = true">
+                Add session
+            </flux:button>
+        </div>
 
-    <section class="admin-card admin-table-panel">
+        <flux:separator class="mb-6" />
+    @else
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <flux:heading size="lg">Attendance sessions</flux:heading>
+                <flux:subheading>Only assigned scanners can scan inside an open session. Session scans never write Gratis hours.</flux:subheading>
+            </div>
+            <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="openSessionModal" x-on:click="showSessionModal = true">
+                Add session
+            </flux:button>
+        </div>
+    @endunless
+
+    <section @class(['admin-card admin-table-panel', 'mt-4' => $embedded])>
         <div class="admin-card-head">
             <div>
                 <flux:heading size="lg">Configured sessions</flux:heading>
@@ -54,12 +66,9 @@
                             <flux:table.cell class="whitespace-nowrap">
                                 {{ $session->opens_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') }} – {{ $session->closes_at?->setTimezone('Asia/Manila')->format('h:i A') }}
                             </flux:table.cell>
+                            @php($scannerNames = $session->scanners->map(fn ($scanner) => $scanner->user?->name)->filter()->implode(', '))
                             <flux:table.cell>
-                                @forelse ($session->scanners as $scanner)
-                                    <div class="text-sm">{{ $scanner->user?->name }}</div>
-                                @empty
-                                    <span class="text-zinc-500">None assigned</span>
-                                @endforelse
+                                <span class="block max-w-[18rem] truncate" title="{{ $scannerNames ?: 'None assigned' }}">{{ $scannerNames ?: 'None assigned' }}</span>
                             </flux:table.cell>
                             <flux:table.cell>{{ $session->attendances_count }}</flux:table.cell>
                             <flux:table.cell><flux:badge size="sm" :color="$session->status === 'open' ? 'green' : 'zinc'">{{ str($session->status)->title() }}</flux:badge></flux:table.cell>

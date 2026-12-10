@@ -13,8 +13,8 @@ class NavigationService
      */
     public function menuFor(?User $user): array
     {
-        $menu = $user?->hasRole('superadmin')
-            ? $this->flatManagementMenuItems()
+        $menu = $user?->isSuperAdmin()
+            ? $this->superAdminMenuItems()
             : $this->flatMenuItems($user);
 
         return collect($menu)
@@ -34,7 +34,7 @@ class NavigationService
 
     /**
      * Keep role-specific operators on short, flat task lists. An unpositioned
-     * management admin uses the same direct module list as Super Admin.
+     * admin retains its existing management menu.
      *
      * @return array<int, array{heading: string, items: array<int, array<string, mixed>>}>
      */
@@ -136,7 +136,7 @@ class NavigationService
 
             return [
                 $group('Scholarship Operations', [
-                    $operational($rename($pick('scholarship.scholars'), 'Student Records', ['students'])),
+                    $operational($rename($pick('scholarship.scholars'), 'Scholars', ['students'])),
                     $attendance,
                 ]),
             ];
@@ -237,7 +237,7 @@ class NavigationService
     }
 
     /**
-     * Management admins receive every available module as a direct one-click item.
+     * Keep the unpositioned admin role's current one-click module list.
      *
      * @return array<int, array{heading: string, items: array<int, array<string, mixed>>}>
      */
@@ -258,6 +258,7 @@ class NavigationService
             ->reject(fn (array $group): bool => in_array($group['heading'], ['My Scholarship', 'Employee Work'], true))
             ->map(function (array $group) use ($flatten): array {
                 $group['items'] = collect($flatten($group['items']))
+                    ->reject(fn (array $item): bool => ($item['route'] ?? null) === 'admin.queues.advance-duty')
                     ->map(function (array $item): array {
                         if (($item['route'] ?? null) === 'admin.fellowship-caregroup') {
                             $item['label'] = 'Fellowship & Caregroup';
@@ -273,6 +274,47 @@ class NavigationService
             })
             ->values()
             ->all();
+    }
+
+    /** @return array<int, array{heading: string, items: array<int, array<string, mixed>>}> */
+    private function superAdminMenuItems(): array
+    {
+        $item = static fn (string $label, string $route, string $icon, array|string|null $permissions, array $routes = []): array => [
+            'label' => $label,
+            'title' => $label,
+            'route' => $route,
+            'routes' => array_values(array_unique([$route, ...$routes])),
+            'icon' => $icon,
+            'can' => $permissions,
+            'roles' => null,
+        ];
+        $group = static fn (string $heading, array $items): array => ['heading' => $heading, 'items' => $items];
+
+        return [
+            $group('Overview', [
+                $item('Dashboard', 'dashboard.admin', 'home', 'admin.panel.access', ['dashboard']),
+            ]),
+            $group('Scholarship Operations', [
+                $item('Scholars', 'scholarship.scholars', 'users', 'scholarship.scholars.view', ['students']),
+                $item('Teams', 'teams', 'user-group', 'teams.manage'),
+                $item('Departments', 'departments', 'building-office-2', 'departments.manage', ['department-terminal-access']),
+                $item('Gratis Duty', 'duty-schedules', 'calendar-days', ['renewal.window.manage', 'duty.schedules.manage.department'], ['duty-assignments', 'admin.queues.advance-duty', 'admin.gratis-hours']),
+                $item('Fellowship & Caregroup', 'admin.fellowship-caregroup', 'heart', 'fellowship.structure.manage', ['admin.fellowship-schedules', 'admin.queues.fellowship-attendance', 'admin.caregroup-attendance', 'admin.queues.caregroup-attendance', 'admin.scholarship-attendance-sessions', 'scholarship.scanners']),
+                $item('Attendance Terminals', 'attendance-terminals', 'qr-code', ['attendance_terminal.manage', 'attendance.terminal.use', 'scholarship.attendance.scan'], ['attendance-terminal', 'scholarship.attendance.terminal', 'scholarship.attendance.station']),
+                $item('Attendance Logs', 'attendance-logs', 'clipboard-document-list', ['attendance.logs.view.all', 'attendance.reports.view', 'attendance_logs.manage', 'attendance.logs.view.department']),
+                $item('Devotion', 'admin.queues.devotion-notebooks', 'book-open', 'devotion.notebooks.review', ['admin.devotion-notebooks']),
+                $item('Community Service', 'community-service', 'hand-raised', 'scholarship.scholars.view'),
+                $item('Updating', 'admin.queues.updating-approvals', 'arrow-path', ['scholarship.applications.review', 'scholarship.applications.approve'], ['admin.scholarship-periods']),
+                $item('Renewal', 'admin.queues.renewal-approvals', 'document-check', ['renewal.requests.review', 'renewal.requests.approve'], ['admin.renewal-windows', 'admin.renewal-requests', 'admin.queues.grade-slips', 'admin.grade-slips', 'scholarship.vouchers']),
+                $item('Vouchers', 'scholarship.vouchers', 'ticket', 'renewal.requests.review'),
+            ]),
+            $group('System Management', [
+                $item('Academic Year & Semester', 'academic-year-semester', 'academic-cap', 'academic_terms.manage'),
+                $item('User Management', 'user-management', 'users', ['users.admins.manage', 'users.employees.manage', 'user_access.manage'], ['administrators', 'employees', 'user-access']),
+                $item('Roles & Permissions', 'roles-permissions', 'shield-check', ['roles.manage', 'permissions.manage'], ['roles', 'permissions']),
+                $item('System Settings', 'system-settings', 'cog-6-tooth', 'system_settings.manage'),
+            ]),
+        ];
     }
 
     /**
@@ -348,6 +390,34 @@ class NavigationService
             ];
         };
 
+        $module = static function (
+            array $item,
+            string $label,
+            array $routes,
+            array|string|null $permissions = null,
+        ): array {
+            if ($item === []) {
+                return [];
+            }
+
+            $item['label'] = $label;
+            $item['title'] = $label;
+            $item['routes'] = collect([
+                $item['route'] ?? null,
+                ...($item['routes'] ?? []),
+                ...$routes,
+            ])->filter()->unique()->values()->all();
+            $item['roles'] = null;
+
+            if ($permissions !== null) {
+                $item['can'] = $permissions;
+            }
+
+            unset($item['children']);
+
+            return $item;
+        };
+
         $dutySchedules = $pick('duty-schedules');
         $dutySchedules['can'] = ['renewal.window.manage', 'portal.employee.access', 'duty.schedules.manage.department'];
         $dutySchedules['roles'] = null;
@@ -365,8 +435,100 @@ class NavigationService
         $scholars['title'] = 'Scholars';
 
         $fellowshipStructure = $adminPick('admin.fellowship-caregroup');
-        $fellowshipStructure['label'] = 'Structure';
-        $fellowshipStructure['title'] = 'Fellowship & Caregroup Structure';
+        $fellowshipModule = $module(
+            $fellowshipStructure,
+            'Fellowship & Caregroup',
+            [
+                'admin.fellowship-schedules',
+                'admin.queues.fellowship-attendance',
+                'admin.scholarship-attendance-sessions',
+                'scholarship.scanners',
+                'admin.caregroup-attendance',
+                'admin.queues.caregroup-attendance',
+            ],
+            [
+                'fellowship.structure.manage',
+                'fellowship.schedules.manage',
+                'requirements.verify.group',
+                'requirements.verify.pastoral',
+                'fellowship.attendance.manage',
+                'caregroup.attendance.verify',
+            ],
+        );
+        $attendanceModule = $module(
+            $pick('attendance-logs'),
+            'Attendance',
+            [
+                'admin.gratis-hours',
+                'attendance-terminal',
+                'scholarship.attendance.terminal',
+                'admin.scholarship-attendance-sessions',
+                'scholarship.scanners',
+                'attendance-logs',
+            ],
+            [
+                'gratis.hours.manage',
+                'gratis.hours.verify',
+                'attendance_terminal.manage',
+                'attendance.logs.view.all',
+                'attendance.logs.view.department',
+                'attendance_logs.manage',
+                'scholarship.attendance.sessions.manage',
+                'scholarship.scanners.manage',
+            ],
+        );
+        $devotionModule = $module(
+            $pick('admin.devotion-notebooks'),
+            'Devotion',
+            ['admin.queues.devotion-notebooks'],
+            'devotion.notebooks.review',
+        );
+        $gradeSlipModule = $module(
+            $pick('admin.grade-slips'),
+            'Grade Slips',
+            ['admin.queues.grade-slips'],
+            'grade.slips.verify',
+        );
+        $updatingModule = $module(
+            $adminPick('admin.scholarship-periods'),
+            'Updating',
+            ['admin.queues.updating-approvals'],
+            [
+                'renewal.window.manage',
+                'scholarship.applications.review',
+                'scholarship.applications.approve',
+            ],
+        );
+        $renewalModule = $module(
+            $pick('admin.renewal-requests'),
+            'Renewal',
+            [
+                'admin.renewal-windows',
+                'admin.queues.renewal-approvals',
+                'scholarship.vouchers',
+            ],
+            [
+                'renewal.window.view',
+                'renewal.window.manage',
+                'renewal.requests.review',
+                'renewal.requests.approve',
+                'vouchers.manage',
+            ],
+        );
+
+        $attendanceTerminal = $module(
+            $pick('attendance-terminal'),
+            'Attendance Terminal',
+            ['scholarship.attendance.station'],
+            ['attendance_terminal.manage', 'attendance.terminal.use'],
+        );
+
+        $scholarshipTerminal = $module(
+            $pick('scholarship.attendance.terminal'),
+            'Scholarship Attendance Terminal',
+            [],
+            ['scholarship.attendance.scan'],
+        );
 
         return [
             $group('Overview', [$pick('dashboard')]),
@@ -377,48 +539,20 @@ class NavigationService
                 $pick('departments'),
                 $pick('department-terminal-access'),
                 $dutySchedules,
-                $pick('admin.queues.advance-duty'),
             ]),
-            $group('Attendance Management', [
-                $branch('Fellowship & Caregroup', 'user-group', [
-                    $fellowshipStructure,
-                    $branch('Fellowship', 'calendar', [
-                        $adminPick('admin.fellowship-schedules'),
-                        $pick('admin.queues.fellowship-attendance'),
-                        $adminPick('admin.scholarship-attendance-sessions'),
-                        $adminPick('scholarship.scanners'),
-                    ]),
-                    $branch('Caregroup', 'heart', [
-                        $pick('admin.caregroup-attendance'),
-                        $pick('admin.queues.caregroup-attendance'),
-                    ]),
-                ]),
-                $branch('Gratis & Scanning', 'qr-code', [
-                    $pick('admin.gratis-hours'),
-                    $pick('attendance-terminal'),
-                    $pick('scholarship.attendance.terminal'),
-                    $pick('attendance-logs'),
-                ]),
+            $group('Attendance', [
+                $fellowshipModule,
+                $attendanceTerminal,
+                $scholarshipTerminal,
+                $attendanceModule,
             ]),
-            $group('Scholarship Requirements', [
-                $branch('Devotion Management', 'book-open', [
-                    $pick('admin.devotion-notebooks'),
-                    $pick('admin.queues.devotion-notebooks'),
-                ]),
-                $branch('Grades & Documents', 'document-text', [
-                    $pick('admin.grade-slips'),
-                    $pick('admin.queues.grade-slips'),
-                ]),
+            $group('Requirements', [
+                $devotionModule,
+                $gradeSlipModule,
             ]),
-            $group('Updating', [
-                $adminPick('admin.scholarship-periods'),
-                $pick('admin.queues.updating-approvals'),
-            ]),
-            $group('Renewal', [
-                $pick('admin.renewal-windows'),
-                $pick('admin.renewal-requests'),
-                $pick('admin.queues.renewal-approvals'),
-                $adminPick('scholarship.vouchers'),
+            $group('Scholarship Lifecycle', [
+                $updatingModule,
+                $renewalModule,
             ]),
             $group('Configuration', [
                 $pick('academic-year-semester'),
@@ -429,8 +563,7 @@ class NavigationService
                 $pick('administrators'),
                 $pick('employees'),
                 $pick('user-access'),
-                $pick('roles'),
-                $pick('permissions'),
+                $pick('roles-permissions'),
             ]),
             $group('My Scholarship', [
                 $branch('My Progress', 'chart-bar', [
@@ -746,17 +879,12 @@ class NavigationService
                         'roles' => null,
                     ],
                     [
-                        'label' => 'Roles',
-                        'route' => 'roles',
-                        'icon' => 'user-group',
-                        'can' => 'roles.manage',
-                        'roles' => null,
-                    ],
-                    [
-                        'label' => 'Permissions',
-                        'route' => 'permissions',
-                        'icon' => 'lock-closed',
-                        'can' => 'permissions.manage',
+                        'label' => 'Roles & Permissions',
+                        'title' => 'Roles and Permissions',
+                        'route' => 'roles-permissions',
+                        'routes' => ['roles', 'permissions'],
+                        'icon' => 'shield-check',
+                        'can' => ['roles.manage', 'permissions.manage'],
                         'roles' => null,
                     ],
                 ],
@@ -890,14 +1018,6 @@ class NavigationService
                         'route' => 'admin.queues.grade-slips',
                         'icon' => 'academic-cap',
                         'can' => 'grade.slips.verify',
-                        'roles' => null,
-                    ],
-                    [
-                        'label' => 'Advance Duty Queue',
-                        'title' => 'Advance Duty Approval Queue',
-                        'route' => 'admin.queues.advance-duty',
-                        'icon' => 'arrow-trending-up',
-                        'can' => 'duty.advance.approve',
                         'roles' => null,
                     ],
                     [

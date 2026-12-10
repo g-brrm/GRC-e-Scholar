@@ -124,6 +124,7 @@
                     type="text"
                     wire:model.live.debounce.300ms="search"
                     placeholder="Search student name, code, email"
+                    aria-label="Search grade verification requests by scholar name or ID"
                     class="faq-filter-search h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 md:flex-1 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                 <x-filter-dropdown
@@ -300,18 +301,11 @@
                     {{-- Right: Details & Actions --}}
                     <div class="space-y-4">
                         {{-- Student Info --}}
-                        <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                            <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Student</p>
-                            <p class="mt-1 text-base font-bold text-zinc-900 dark:text-zinc-100">
-                                {{ $reviewingItem->user?->name ?? '—' }}
-                            </p>
-                            <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                                {{ $reviewingItem->user?->user_code ?? '' }}
-                                @if ($reviewingItem->user?->department)
-                                    &middot; {{ $reviewingItem->user->department->name }}
-                                @endif
-                            </p>
-                        </div>
+                        <x-detail-card title="Student" icon="user" accent="sky">
+                            <x-detail-row label="Name" :value="$reviewingItem->user?->name ?? '—'" long />
+                            <x-detail-row label="Student ID" :value="$reviewingItem->user?->user_code ?? '—'" />
+                            <x-detail-row label="Department" :value="$reviewingItem->user?->department?->name ?? '—'" long />
+                        </x-detail-card>
 
                         {{-- GWA Display --}}
                         <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
@@ -335,22 +329,10 @@
                         </div>
 
                         {{-- Term & Submission Date --}}
-                        <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                            <div class="space-y-2">
-                                <div>
-                                    <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Term</p>
-                                    <p class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                                        {{ $reviewingItem->academicTerm?->label ?? '—' }}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Submitted</p>
-                                    <p class="mt-0.5 text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                                        {{ $reviewingItem->submission_date?->format('F d, Y') ?? ($reviewingItem->created_at?->format('F d, Y') ?? '—') }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <x-detail-card title="Submission" icon="document-text" accent="violet">
+                            <x-detail-row label="Term" :value="$reviewingItem->academicTerm?->label ?? '—'" long />
+                            <x-detail-row label="Submitted" :value="$reviewingItem->submission_date?->format('F d, Y') ?? ($reviewingItem->created_at?->format('F d, Y') ?? '—')" />
+                        </x-detail-card>
 
                         {{-- Status Badge --}}
                         <div>
@@ -408,9 +390,7 @@
                                     type="button"
                                     wire:click="approve"
                                 >
-                                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
+
                                     <span>Verify</span>
                                 </flux:button>
 
@@ -420,9 +400,7 @@
                                     type="button"
                                     wire:click="prepareRejection"
                                 >
-                                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
-                                    </svg>
+
                                     <span>Reject</span>
                                 </flux:button>
                             </div>

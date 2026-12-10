@@ -27,7 +27,7 @@ function scholarshipWorkspaceUser(string $role, array $attributes = []): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -56,15 +56,15 @@ test('scholarship staff can browse all scholars through the restricted records m
     }
 });
 
-test('technical superadmin can reset a scholar password from student management', function (): void {
-    $superAdmin = scholarshipWorkspaceUser('superadmin');
+test('scholarship head can reset a scholar password from student management', function (): void {
+    $head = scholarshipWorkspaceUser('scholarship_head');
     $scholar = scholarshipWorkspaceStudent([
         'last_name' => 'Dela Cruz',
         'user_code' => 'GRC-102',
         'password' => 'old-scholar-password',
     ]);
 
-    Livewire::actingAs($superAdmin)
+    Livewire::actingAs($head)
         ->test(Students::class)
         ->assertSee('Reset Password')
         ->call('confirmResetUserPassword', $scholar->id)
@@ -79,6 +79,51 @@ test('technical superadmin can reset a scholar password from student management'
 
     expect(Hash::check('old-scholar-password', $scholar->fresh()->password))->toBeFalse()
         ->and(Hash::check('delacruzGRC102', $scholar->fresh()->password))->toBeTrue();
+});
+
+test('superadmin can access student account management without resetting a password on page load', function (): void {
+    $superAdmin = scholarshipWorkspaceUser('superadmin');
+    $scholar = scholarshipWorkspaceStudent([
+        'last_name' => 'Dela Cruz',
+        'user_code' => 'GRC-103',
+        'password' => 'unchanged-scholar-password',
+    ]);
+
+    $this->actingAs($superAdmin)
+        ->get(route('students'))
+        ->assertOk()
+        ->assertSee('Students');
+
+    Livewire::actingAs($superAdmin)
+        ->test(Students::class)
+        ->call('confirmResetUserPassword', $scholar->id)
+        ->assertSet('showResetUserPasswordModal', true);
+
+    expect(Hash::check('unchanged-scholar-password', $scholar->fresh()->password))->toBeTrue();
+});
+
+test('scholar information modal shows every section at once', function (): void {
+    $head = scholarshipWorkspaceUser('scholarship_head');
+    $scholar = scholarshipWorkspaceStudent(['year_level' => '2nd Year']);
+
+    Livewire::actingAs($head)
+        ->test(ScholarshipScholars::class)
+        ->call('openViewScholarModal', $scholar->id)
+        ->assertSet('showViewScholarModal', true)
+        ->assertSee([
+            'Personal Information',
+            'Academic and Scholarship',
+            'Church and Fellowship',
+            'Gratis records',
+            'Fellowship attendance',
+            'Caregroup attendance',
+            'Devotion notebooks',
+            'Grade slips',
+            'Updating applications',
+            'Renewal and vouchers',
+        ])
+        ->call('closeViewScholarModal')
+        ->assertSet('showViewScholarModal', false);
 });
 
 test('scholarship staff can update scholarship fields without account controls', function (): void {
@@ -171,9 +216,10 @@ test('scholarship dashboard shows current term pending work counts', function ()
         ->assertSee('data-dashboard-shell="scholarship"', false);
 });
 
-test('only the scholarship head can assign and revoke active employee scanners', function (): void {
+test('admin head and assistant can assign and revoke active employee scanners', function (): void {
     $head = scholarshipWorkspaceUser('scholarship_head');
     $assistant = scholarshipWorkspaceUser('scholarship_assistant');
+    $assistantEmployee = scholarshipWorkspaceUser('employee', ['name' => 'Assistant Scanner']);
     $activeEmployee = scholarshipWorkspaceUser('employee', ['name' => 'Active Scanner']);
     $inactiveEmployee = scholarshipWorkspaceUser('employee', [
         'name' => 'Inactive Scanner',
@@ -182,7 +228,28 @@ test('only the scholarship head can assign and revoke active employee scanners',
 
     $this->actingAs($assistant)
         ->get(route('scholarship.scanners'))
-        ->assertForbidden();
+        ->assertRedirect('/admin/fellowship-caregroup#attendance-records');
+
+    Livewire::actingAs($assistant)
+        ->test(ScholarshipScannerAssignments::class)
+        ->set('assignmentArea', 'SA')
+        ->call('assignScanner', $assistantEmployee->id)
+        ->assertHasNoErrors();
+
+    expect(ScholarshipScannerAssignment::query()
+        ->where('user_id', $assistantEmployee->id)
+        ->where('area', 'SA')
+        ->where('assigned_by', $assistant->id)
+        ->exists())->toBeTrue();
+
+    Livewire::actingAs($assistant)
+        ->test(ScholarshipScannerAssignments::class)
+        ->call('revokeScanner', $assistantEmployee->id, 'SA');
+
+    expect(ScholarshipScannerAssignment::query()
+        ->where('user_id', $assistantEmployee->id)
+        ->where('area', 'SA')
+        ->exists())->toBeFalse();
 
     Livewire::actingAs($head)
         ->test(ScholarshipScannerAssignments::class)

@@ -19,6 +19,9 @@ class Permissions extends Component
     use ExclusiveModalState;
     use WithPagination;
 
+    /** Embedded inside the combined Roles & Permissions module. */
+    public bool $embedded = false;
+
     public string $search = '';
 
     public int $perPage = 10;

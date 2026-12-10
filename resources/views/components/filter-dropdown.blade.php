@@ -3,6 +3,7 @@
     'options' => [],
     'value' => null,
     'containerClass' => '',
+    'label' => null,
 ])
 
 @php
@@ -11,11 +12,17 @@
     })->all();
 
     $selectedValue = (string) ($value ?? '');
+    $filterName = preg_replace('/(Filter|Scope)$/', '', (string) $model);
+    $accessibleLabel = $label ?: 'Filter by '.str($filterName)->headline();
+    $selectId = 'filter-'.str($model)->slug();
 @endphp
 
 <div class="w-full {{ $containerClass }}">
+    <label for="{{ $selectId }}" class="sr-only">{{ $accessibleLabel }}</label>
     <select
+        id="{{ $selectId }}"
         class="grc-filter-select"
+        aria-label="{{ $accessibleLabel }}"
         wire:change="setFilter(@js($model), $event.target.value)"
     >
         @foreach ($normalizedOptions as $optionValue => $optionLabel)

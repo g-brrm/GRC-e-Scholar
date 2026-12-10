@@ -13,6 +13,19 @@ class DevotionNotebookQueue extends ReviewQueue
 {
     public array $studentMonths = [];
 
+    public bool $showMonthlyRequirementsModal = false;
+
+    public function openMonthlyRequirements(): void
+    {
+        $this->ensurePermissionAccess('devotion.notebooks.review');
+        $this->showMonthlyRequirementsModal = true;
+    }
+
+    public function closeMonthlyRequirements(): void
+    {
+        $this->showMonthlyRequirementsModal = false;
+    }
+
     protected function queueTitle(): string
     {
         return 'Devotion Notebook Approval Queue';

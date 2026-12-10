@@ -7,11 +7,11 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\AcademicTerm;
-use App\Models\Department;
 use App\Models\ImportSession;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\ChunkedImportService;
+use App\Services\DepartmentDirectory;
 use App\Services\PrimaryRoleService;
 use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -39,6 +40,10 @@ abstract class ManagedRoleUsers extends Component
     use RevealsGeneratedPassword;
     use WithFileUploads;
     use WithPagination;
+
+    public bool $embedded = false;
+
+    public bool $actionsOnly = false;
 
     public string $search = '';
 
@@ -103,9 +108,13 @@ abstract class ManagedRoleUsers extends Component
 
     public bool $showUserModal = false;
 
+    public bool $showViewUserModal = false;
+
     public bool $isEditing = false;
 
     public ?int $editingUserId = null;
+
+    public ?int $viewingUserId = null;
 
     public string $firstName = '';
 
@@ -135,8 +144,10 @@ abstract class ManagedRoleUsers extends Component
 
     abstract protected function requiredPermission(): string;
 
-    public function mount(): void
+    public function mount(bool $embedded = false, bool $actionsOnly = false): void
     {
+        $this->embedded = $embedded;
+        $this->actionsOnly = $actionsOnly;
         $this->ensurePermissionAccess($this->requiredPermission());
         $this->addedAcademicTermId = (string) (AcademicTerm::activeId() ?? '');
 
@@ -205,6 +216,50 @@ abstract class ManagedRoleUsers extends Component
         $this->isEditing = false;
     }
 
+    public function openViewUserModal(int $userId): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        $this->viewingUserId = $this->baseQuery()->findOrFail($userId)->id;
+        $this->showOnlyModal('showViewUserModal');
+    }
+
+    #[On('student-account-action')]
+    public function handleStudentAccountAction(int $userId, string $action): void
+    {
+        abort_unless($this->actionsOnly && $this->roleName() === 'student', 403);
+        $this->ensurePermissionAccess($this->requiredPermission());
+        $this->baseQuery()->findOrFail($userId);
+
+        switch ($action) {
+            case 'view':
+                $this->openViewUserModal($userId);
+
+                return;
+            case 'edit':
+                $this->openEditModal($userId);
+
+                return;
+            case 'reset':
+                $this->confirmResetUserPassword($userId);
+
+                return;
+            case 'delete':
+                $this->confirmDeleteUser($userId);
+
+                return;
+            default:
+                abort(404);
+        }
+    }
+
+    public function closeViewUserModal(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+        $this->showViewUserModal = false;
+        $this->viewingUserId = null;
+    }
+
     public function openEditModal(int $userId): void
     {
         $this->ensurePermissionAccess($this->requiredPermission());
@@ -219,7 +274,10 @@ abstract class ManagedRoleUsers extends Component
         $this->lastName = (string) $user->last_name;
         $this->email = (string) ($user->email ?? '');
         $this->userCode = (string) $user->user_code;
-        $this->departmentId = $user->department_id === null ? '' : (string) $user->department_id;
+        $canonicalDepartmentId = $user->department_id === null
+            ? null
+            : app(DepartmentDirectory::class)->canonicalDepartmentIdFor((int) $user->department_id);
+        $this->departmentId = $canonicalDepartmentId === null ? '' : (string) $canonicalDepartmentId;
 
         // Keep edit modal consistent even when legacy rows only have pivot term history.
         $fallbackTermId = $user->academicTerms
@@ -248,7 +306,9 @@ abstract class ManagedRoleUsers extends Component
             ? User::query()->visibleTo(auth()->user())->findOrFail($this->editingUserId)
             : new User;
 
-        $departmentId = filled($validated['departmentId']) ? (int) $validated['departmentId'] : null;
+        $departmentId = filled($validated['departmentId'])
+            ? app(DepartmentDirectory::class)->canonicalDepartmentIdFor((int) $validated['departmentId'])
+            : null;
         $addedAcademicTermId = filled($validated['addedAcademicTermId']) ? (int) $validated['addedAcademicTermId'] : null;
 
         $user->fill([
@@ -872,13 +932,18 @@ abstract class ManagedRoleUsers extends Component
     public function render(): View
     {
         return view('livewire.user-management.managed-role-users', [
-            'records' => $this->filteredQuery()->paginate($this->perPage),
+            'records' => $this->actionsOnly
+                ? collect()
+                : $this->filteredQuery()->paginate($this->perPage),
             'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
-            'departmentOptions' => Department::query()->orderBy('name')->pluck('name', 'id')->toArray(),
+            'departmentOptions' => app(DepartmentDirectory::class)->options(),
             'academicTermOptions' => $this->academicTermOptions(),
             'moduleTitle' => $this->titleLabel(),
             'roleName' => $this->roleName(),
             'routeName' => $this->routeName(),
+            'viewingUser' => $this->viewingUserId === null
+                ? null
+                : $this->baseQuery()->find($this->viewingUserId),
         ]);
     }
 
@@ -900,7 +965,7 @@ abstract class ManagedRoleUsers extends Component
             )
             ->when(
                 $this->departmentFilter !== 'all',
-                fn (Builder $builder): Builder => $builder->where('department_id', (int) $this->departmentFilter),
+                fn (Builder $builder): Builder => $builder->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $this->departmentFilter)),
             );
 
         return $this->applyAcademicTermScope($query)
