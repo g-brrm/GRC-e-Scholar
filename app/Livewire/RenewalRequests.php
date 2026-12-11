@@ -6,6 +6,7 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
+use App\Services\ScholarshipApplicationReadinessService;
 use App\Services\ScholarshipReviewService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
@@ -45,8 +46,17 @@ class RenewalRequests extends Component
     /** @var array<int, array{key: string, label: string, status: string, isComplete: bool, route: string}> */
     public array $studentComplianceChecklist = [];
 
-    public function mount(): void
+    /** @var array<string, mixed> */
+    public array $reviewReadiness = [];
+
+    /** @var array<int, array{label: string, completed: float|int, required: float|int, unit: string, status: string}> */
+    public array $reviewRequirementDetails = [];
+
+    public bool $embedded = false;
+
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
     }
 
@@ -88,6 +98,8 @@ class RenewalRequests extends Component
                 'academicTerm:id,academic_year_start,academic_year_end,semester',
                 'scholarshipRuleSet',
                 'scholarshipVoucher',
+                'renewalWindow',
+                'renewalDocuments',
             ])
             ->findOrFail($requestId);
 
@@ -98,7 +110,10 @@ class RenewalRequests extends Component
             $request->user,
             $request->academic_term_id,
             $request->scholarshipRuleSet,
+            $request,
         );
+        $this->reviewReadiness = app(ScholarshipApplicationReadinessService::class)->evaluate($request);
+        $this->reviewRequirementDetails = $this->buildRequirementDetails($request);
 
         $this->showReviewModal = true;
     }
@@ -112,6 +127,8 @@ class RenewalRequests extends Component
         $this->controlNumber = '';
         $this->notes = '';
         $this->studentComplianceChecklist = [];
+        $this->reviewReadiness = [];
+        $this->reviewRequirementDetails = [];
     }
 
     public function approveRequest(): void
@@ -148,8 +165,7 @@ class RenewalRequests extends Component
 
     public function canApprove(): bool
     {
-        return (auth()->user()?->isScholarshipHead() === true
-                || auth()->user()?->hasRole('superadmin') === true)
+        return auth()->user()?->isScholarshipHead() === true
             && $this->canAccessPermission('renewal.requests.approve');
     }
 
@@ -214,6 +230,62 @@ class RenewalRequests extends Component
         }
 
         return $request;
+    }
+
+    /** @return array<int, array{label: string, completed: float|int, required: float|int, unit: string, status: string}> */
+    private function buildRequirementDetails(RenewalRequest $request): array
+    {
+        if ($request->user === null || $request->scholarshipRuleSet === null) {
+            return [];
+        }
+
+        $compliance = app(StudentComplianceService::class);
+        $user = $request->user;
+        $termId = (int) $request->academic_term_id;
+        $rules = $request->scholarshipRuleSet;
+        $gratis = $compliance->deriveGratisStatus($user, $termId, $rules);
+        $fellowship = $compliance->deriveFellowshipStatus($user, $termId, $rules);
+        $caregroup = $compliance->deriveCaregroupStatus($user, $termId, $rules);
+
+        $documentCount = static function (RenewalRequest $request, string $type): array {
+            $document = $request->renewalDocuments->firstWhere('type', $type);
+            $verified = $document?->status === 'verified';
+
+            return [
+                $verified ? 1 : 0,
+                1,
+                $document?->status ?? 'missing',
+            ];
+        };
+
+        [$oldCorCount, $oneOldCor, $oldCorStatus] = $documentCount($request, 'old_cor');
+        [$gradeCount, $oneGrade, $gradeStatus] = $documentCount($request, 'gradeslip');
+
+        return [
+            [
+                'label' => 'Gratis hours',
+                'completed' => (float) $compliance->totalGratisHours($user, $termId),
+                'required' => (float) $compliance->requiredGratisHours($rules),
+                'unit' => 'hours',
+                'status' => $gratis['status'],
+            ],
+            [
+                'label' => 'Fellowship attendance',
+                'completed' => $fellowship['attended'],
+                'required' => $compliance->requiredFellowshipCount($rules),
+                'unit' => 'attendances',
+                'status' => $fellowship['status'],
+            ],
+            [
+                'label' => 'Caregroup attendance',
+                'completed' => $caregroup['attended'],
+                'required' => $compliance->requiredCaregroupCount($rules),
+                'unit' => 'attendances',
+                'status' => $caregroup['status'],
+            ],
+            ['label' => 'Old COR', 'completed' => $oldCorCount, 'required' => $oneOldCor, 'unit' => 'verified documents', 'status' => $oldCorStatus],
+            ['label' => 'Gradeslip', 'completed' => $gradeCount, 'required' => $oneGrade, 'unit' => 'verified documents', 'status' => $gradeStatus],
+        ];
     }
 
     /**

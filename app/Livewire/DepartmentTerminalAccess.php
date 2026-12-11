@@ -6,6 +6,7 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
+use App\Services\DepartmentDirectory;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -45,6 +46,17 @@ class DepartmentTerminalAccess extends Component
     public function mount(): void
     {
         $this->ensurePermissionAccess('attendance.terminal.assign.department');
+
+        $departmentId = auth()->user()?->hasRole('superadmin')
+            ? request()->integer('departmentFilter')
+            : 0;
+
+        if ($departmentId > 0) {
+            $canonicalId = app(DepartmentDirectory::class)->canonicalDepartmentIdFor($departmentId);
+            if ($canonicalId !== null) {
+                $this->departmentFilter = (string) $canonicalId;
+            }
+        }
     }
 
     public function updatedSearch(): void
@@ -222,7 +234,7 @@ class DepartmentTerminalAccess extends Component
             )
             ->when(
                 $this->departmentFilter !== 'all',
-                fn (Builder $query): Builder => $query->where('department_id', (int) $this->departmentFilter),
+                fn (Builder $query): Builder => $query->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $this->departmentFilter)),
             )
             ->when(
                 $this->accessFilter === 'granted',
@@ -244,7 +256,7 @@ class DepartmentTerminalAccess extends Component
             return $query->whereRaw('1 = 0');
         }
 
-        return $query->where('department_id', $departmentId);
+        return $query->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentId));
     }
 
     private function resolveAssignableEmployee(int $userId): ?User
@@ -289,7 +301,10 @@ class DepartmentTerminalAccess extends Component
         if (! $this->canViewAllDepartments()) {
             $departmentId = auth()->user()?->department_id;
 
-            if ($departmentId === null || (int) $departmentId !== (int) $record->department_id) {
+            $allowedDepartmentIds = $departmentId === null
+                ? []
+                : app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentId);
+            if ($departmentId === null || ! in_array((int) $record->department_id, $allowedDepartmentIds, true)) {
                 $this->flashNotice('danger', 'You can only manage terminal delegates in your department.');
 
                 return null;
@@ -304,11 +319,10 @@ class DepartmentTerminalAccess extends Component
      */
     private function departmentOptions(): array
     {
+        $directory = app(DepartmentDirectory::class);
+
         if ($this->canViewAllDepartments()) {
-            return Department::query()
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->toArray();
+            return $directory->options();
         }
 
         $departmentId = auth()->user()?->department_id;
@@ -317,10 +331,7 @@ class DepartmentTerminalAccess extends Component
             return [];
         }
 
-        return Department::query()
-            ->whereKey($departmentId)
-            ->pluck('name', 'id')
-            ->toArray();
+        return $directory->optionsForDepartmentId((int) $departmentId);
     }
 
     private function canViewAllDepartments(): bool
@@ -348,7 +359,7 @@ class DepartmentTerminalAccess extends Component
 
         return User::query()
             ->visibleTo(auth()->user())
-            ->where('department_id', $departmentId)
+            ->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor($departmentId))
             ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'employee'))
             ->whereHas('permissions', fn (Builder $permissionQuery): Builder => $permissionQuery->where('name', 'attendance.terminal.use'))
             ->count();
@@ -364,7 +375,7 @@ class DepartmentTerminalAccess extends Component
         }
 
         $currentCount = $this->currentDepartmentDelegateCount($departmentId);
-        $departmentName = Department::query()->whereKey($departmentId)->value('name') ?: 'Department';
+        $departmentName = Department::query()->find($departmentId)?->name ?: 'Department';
 
         return "{$departmentName} Delegates: {$currentCount}/{$limit}";
     }
@@ -386,11 +397,11 @@ class DepartmentTerminalAccess extends Component
         $selectedDepartmentId = (int) (($this->departmentFilter !== 'all' ? $this->departmentFilter : null) ?: 0);
 
         if ($selectedDepartmentId > 0 && $this->canViewAllDepartments()) {
-            return $selectedDepartmentId;
+            return app(DepartmentDirectory::class)->canonicalDepartmentIdFor($selectedDepartmentId);
         }
 
         if ($authUser?->department_id !== null) {
-            return (int) $authUser->department_id;
+            return app(DepartmentDirectory::class)->canonicalDepartmentIdFor((int) $authUser->department_id);
         }
 
         return null;

@@ -17,7 +17,7 @@ test('admin role has operations permissions and cannot manage security matrix mo
         'email_verified_at' => now(),
     ]);
 
-    $admin->assignRole('admin');
+    assignTestPrimaryRole($admin, 'scholarship_head');
     $admin = $admin->fresh();
 
     $expectedPermissions = [

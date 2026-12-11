@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
 use Tests\TestCase;
 
 /*
@@ -47,4 +48,17 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function assignTestPrimaryRole(User $user, string $role): void
+{
+    if ($role === 'scholarship_head') {
+        $user->forceFill(['scholarship_position' => 'scholar_head'])->save();
+        $role = 'admin';
+    } elseif ($role === 'scholarship_assistant') {
+        $user->forceFill(['scholarship_position' => 'assistant'])->save();
+        $role = 'admin';
+    }
+
+    $user->assignRole($role);
 }

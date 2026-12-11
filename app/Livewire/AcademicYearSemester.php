@@ -22,6 +22,8 @@ class AcademicYearSemester extends Component
     use ExclusiveModalState;
     use WithPagination;
 
+    public string $activeTab = 'terms';
+
     public string $search = '';
 
     public int $perPage = 5;
@@ -48,6 +50,13 @@ class AcademicYearSemester extends Component
 
     public ?int $pendingDeleteTermId = null;
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedTermIds = [];
+
+    public bool $showDeleteSelectedTermsModal = false;
+
     /** @var array{active_term: string, attendance_logs: int, completed_logs: int, active_users: int} */
     public array $moduleStats = [
         'active_term' => 'No active term',
@@ -59,12 +68,90 @@ class AcademicYearSemester extends Component
     public function mount(): void
     {
         $this->ensureAcademicTermsAccess();
+        $tab = (string) request()->query('tab', 'terms');
+        if (in_array($tab, ['terms', 'updating-periods', 'renewal-windows'], true)) {
+            $this->activeTab = $tab;
+        }
         $this->resetModalState();
+    }
+
+    public function setActiveTab(string $tab): void
+    {
+        if (in_array($tab, ['terms', 'updating-periods', 'renewal-windows'], true)) {
+            $this->activeTab = $tab;
+        }
     }
 
     public function updatedSearch(): void
     {
+        $this->selectedTermIds = [];
+        $this->selectPage = false;
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        if (! $selected) {
+            $this->selectedTermIds = [];
+
+            return;
+        }
+
+        $this->selectedTermIds = collect($this->termsPaginator()->items())
+            ->reject(static fn (AcademicTerm $term): bool => (bool) $term->is_active)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function confirmDeleteSelectedTerms(): void
+    {
+        $this->ensureAcademicTermsAccess();
+
+        if ($this->selectedTermIds === []) {
+            $this->addError('term', 'Select at least one inactive academic term.');
+
+            return;
+        }
+
+        $this->showOnlyModal('showDeleteSelectedTermsModal');
+    }
+
+    public function cancelDeleteSelectedTerms(): void
+    {
+        $this->showDeleteSelectedTermsModal = false;
+    }
+
+    public function proceedDeleteSelectedTerms(): void
+    {
+        $this->ensureAcademicTermsAccess();
+
+        if (! $this->hasAcademicTermsTable()) {
+            $this->cancelDeleteSelectedTerms();
+
+            return;
+        }
+
+        $ids = collect($this->selectedTermIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $terms = AcademicTerm::query()
+            ->whereIn('id', $ids)
+            ->where('is_active', false)
+            ->get();
+
+        $deleted = 0;
+        DB::transaction(function () use ($terms, &$deleted): void {
+            foreach ($terms as $term) {
+                $term->delete();
+                $deleted++;
+            }
+        });
+
+        $this->cancelDeleteSelectedTerms();
+        $this->selectedTermIds = [];
+        $this->selectPage = false;
+        $this->resetPage();
+        $this->dispatch('toast', message: "{$deleted} academic term(s) deleted.", type: 'success');
     }
 
     public function openCreateModal(): void

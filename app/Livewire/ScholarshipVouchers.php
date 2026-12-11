@@ -6,11 +6,13 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\ScholarshipVoucher;
+use App\Services\ScholarshipVoucherService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Title('Scholarship Vouchers')]
 class ScholarshipVouchers extends Component
@@ -27,6 +29,15 @@ class ScholarshipVouchers extends Component
 
     public int $perPage = 15;
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedVoucherIds = [];
+
+    public bool $showBulkVoidModal = false;
+
+    public string $bulkVoidReason = '';
+
     public function mount(): void
     {
         $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
@@ -34,17 +45,118 @@ class ScholarshipVouchers extends Component
 
     public function updatedSearch(): void
     {
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
         $this->resetPage();
     }
 
     public function updatedStatusFilter(): void
     {
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
         $this->resetPage();
     }
 
     public function updatedTermFilter(): void
     {
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        if (! $selected) {
+            $this->selectedVoucherIds = [];
+
+            return;
+        }
+
+        $this->selectedVoucherIds = $this->filteredQuery()
+            ->paginate($this->perPage)
+            ->getCollection()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function exportSelected(): StreamedResponse
+    {
+        $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
+
+        $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $vouchers = $this->filteredQuery()
+            ->when($ids !== [], fn (Builder $q): Builder => $q->whereIn('id', $ids))
+            ->get();
+
+        return response()->streamDownload(function () use ($vouchers): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Student ID', 'Student Name', 'Term', 'Voucher Code', 'Issued At', 'Status']);
+
+            foreach ($vouchers as $voucher) {
+                fputcsv($stream, [
+                    $voucher->renewalRequest?->user?->user_code ?? '-',
+                    $voucher->renewalRequest?->user?->name ?? '-',
+                    $voucher->renewalRequest?->academicTerm?->label ?? '-',
+                    $voucher->code,
+                    $voucher->issued_at?->format('Y-m-d H:i:s') ?? '-',
+                    $voucher->status,
+                ]);
+            }
+
+            fclose($stream);
+        }, 'vouchers-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function confirmBulkVoid(): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && ($actor->isSuperAdmin() || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve'))), 403);
+
+        if ($this->selectedVoucherIds === []) {
+            $this->addError('bulk', 'Select at least one issued voucher to void.');
+
+            return;
+        }
+
+        $this->bulkVoidReason = '';
+        $this->resetValidation(['bulk', 'bulkVoidReason']);
+        $this->showBulkVoidModal = true;
+    }
+
+    public function cancelBulkVoid(): void
+    {
+        $this->showBulkVoidModal = false;
+        $this->bulkVoidReason = '';
+        $this->resetValidation('bulkVoidReason');
+    }
+
+    public function proceedBulkVoid(ScholarshipVoucherService $voucherService): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && ($actor->isSuperAdmin() || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve'))), 403);
+
+        $validated = $this->validate([
+            'bulkVoidReason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $vouchers = ScholarshipVoucher::query()
+            ->whereIn('id', $ids)
+            ->where('status', 'issued')
+            ->get();
+
+        $voided = 0;
+        foreach ($vouchers as $voucher) {
+            $voucherService->void($voucher, $actor, trim($validated['bulkVoidReason']));
+            $voided++;
+        }
+
+        $this->cancelBulkVoid();
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
+        $this->dispatch('toast', message: "{$voided} issued voucher(s) voided.", type: 'success');
     }
 
     public function clearFilters(): void
@@ -64,8 +176,16 @@ class ScholarshipVouchers extends Component
     {
         $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
 
+        $baseQuery = $this->filteredQuery();
+        $vouchers = (clone $baseQuery)->paginate($this->perPage);
+
         return view('livewire.scholarship-vouchers', [
-            'vouchers' => $this->filteredQuery()->paginate($this->perPage),
+            'vouchers' => $vouchers,
+            'voucherStats' => [
+                'total' => $vouchers->total(),
+                'issued' => (clone $baseQuery)->where('status', 'issued')->count(),
+                'redeemed' => (clone $baseQuery)->where('status', 'redeemed')->count(),
+            ],
             'termOptions' => $this->termOptions(),
         ]);
     }

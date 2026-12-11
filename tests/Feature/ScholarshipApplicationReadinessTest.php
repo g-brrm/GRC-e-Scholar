@@ -253,7 +253,7 @@ test('Updating queue displays readiness labels and filters the pending list', fu
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $assistant->assignRole('scholarship_assistant');
+    assignTestPrimaryRole($assistant, 'scholarship_assistant');
     $student = readinessStudent('READINESS-QUEUE-STUDENT');
     $application = readinessUpdatingApplication(
         $student,

@@ -2,9 +2,7 @@
 
 use App\Livewire\Administrators;
 use App\Livewire\UserAccess;
-use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
-use App\Models\RenewalWindow;
 use App\Models\User;
 use App\Services\BulkPermissionService;
 use App\Services\ScholarshipVoucherService;
@@ -32,7 +30,7 @@ function architectureUser(string $role, ?string $position = null): User
     return $user->fresh();
 }
 
-test('admin position determines scholarship authority while superadmins retain full authority', function (): void {
+test('admin position determines final authority while superadmins retain authorized module access', function (): void {
     $head = architectureUser('admin', 'scholar_head');
     $assistant = architectureUser('admin', 'assistant');
     $plainAdmin = architectureUser('admin');
@@ -43,10 +41,19 @@ test('admin position determines scholarship authority while superadmins retain f
         ->and($head->isScholarshipAssistant())->toBeFalse()
         ->and($assistant->isScholarshipHead())->toBeFalse()
         ->and($assistant->isScholarshipAssistant())->toBeTrue()
-        ->and($plainAdmin->isScholarshipOperator())->toBeTrue()
+        ->and($plainAdmin->isScholarshipOperator())->toBeFalse()
+        ->and($plainAdmin->can('renewal.requests.review'))->toBeFalse()
+        ->and($head->can('renewal.requests.approve'))->toBeTrue()
+        ->and($head->can('vouchers.manage'))->toBeTrue()
+        ->and($assistant->can('renewal.requests.approve'))->toBeFalse()
+        ->and($assistant->can('vouchers.manage'))->toBeFalse()
         ->and($superAdmin->isScholarshipHead())->toBeFalse()
         ->and($superAdmin->isScholarshipOperator())->toBeFalse()
         ->and($superAdmin->hasEffectivePermission('scholarship.dashboard.access'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('scholarship.documents.review'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('scholarship.applications.approve'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeFalse()
+        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeFalse()
         ->and($superAdmin->hasEffectivePermission('system_settings.manage'))->toBeTrue();
 });
 
@@ -132,6 +139,48 @@ test('user access rejects multiple role assignments instead of syncing them', fu
         ->and($student->fresh()->hasRole('student'))->toBeTrue();
 });
 
+test('user access can save account details and record the audit event', function (): void {
+    $superAdmin = architectureUser('superadmin');
+    $student = architectureUser('student');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $student->id)
+        ->set('accountName', 'Updated Student')
+        ->set('accountEmail', 'updated-student@example.test')
+        ->set('accountCode', 'UPDATED-STUDENT-001')
+        ->set('accountStatus', 'active')
+        ->call('saveAccount');
+
+    expect($student->fresh()->name)->toBe('Updated Student');
+
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'admin',
+        'action' => 'user_account_updated',
+        'user_id' => $superAdmin->id,
+        'target_id' => $student->id,
+    ]);
+});
+
+test('user access can delete an account and record the audit event', function (): void {
+    $superAdmin = architectureUser('superadmin');
+    $employee = architectureUser('employee');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('confirmDeleteUser', $employee->id)
+        ->call('proceedDeleteUser');
+
+    expect(User::query()->find($employee->id))->toBeNull();
+
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'admin',
+        'action' => 'user_account_deleted',
+        'user_id' => $superAdmin->id,
+        'target_id' => $employee->id,
+    ]);
+});
+
 test('bulk role assignment rejects multiple or conflicting primary roles', function (): void {
     $student = architectureUser('student');
     $roleIds = Role::query()->whereIn('name', ['student', 'employee'])->pluck('id')->all();
@@ -148,42 +197,44 @@ test('bulk role assignment rejects multiple or conflicting primary roles', funct
         ->and($student->fresh()->hasRole('student'))->toBeTrue();
 });
 
-test('scholar head and superadmin can issue a voucher while assistant cannot', function (): void {
+test('only admin head has voucher issuance permission while assistant and superadmin are blocked', function (): void {
     $head = architectureUser('admin', 'scholar_head');
     $assistant = architectureUser('admin', 'assistant');
     $superAdmin = architectureUser('superadmin');
-    $student = architectureUser('student');
-    $window = RenewalWindow::query()->create([
-        'academic_term_id' => AcademicTerm::activeId(),
-        'opens_at' => now()->subDay(),
-        'closes_at' => now()->addDay(),
-        'is_active' => true,
-    ]);
-    $request = RenewalRequest::query()->create([
-        'user_id' => $student->id,
-        'academic_term_id' => AcademicTerm::activeId(),
-        'renewal_window_id' => $window->id,
-        'status' => 'approved',
-        'submitted_at' => now(),
-        'reviewed_by' => $head->id,
-        'reviewed_at' => now(),
-    ]);
-
-    $voucher = app(ScholarshipVoucherService::class)->issueFor($request, $head);
-
-    expect($voucher->renewal_request_id)->toBe($request->id)
-        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor($request, $assistant))
+    expect($head->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor(new RenewalRequest, $assistant))
         ->toThrow(HttpException::class)
-        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor($request, $superAdmin))
-        ->not->toThrow(HttpException::class);
+        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor(new RenewalRequest, $superAdmin))
+        ->toThrow(HttpException::class);
 });
 
-test('legacy scholarship roles remain readable during migration', function (): void {
+test('legacy scholarship roles cannot grant scholarship authority', function (): void {
+    Role::findOrCreate('scholarship_head', 'web');
+    Role::findOrCreate('scholarship_assistant', 'web');
     $legacyHead = architectureUser('scholarship_head');
     $legacyAssistant = architectureUser('scholarship_assistant');
 
-    expect($legacyHead->isScholarshipHead())->toBeTrue()
+    expect($legacyHead->isScholarshipHead())->toBeFalse()
         ->and($legacyHead->isScholarshipAssistant())->toBeFalse()
         ->and($legacyAssistant->isScholarshipHead())->toBeFalse()
-        ->and($legacyAssistant->isScholarshipAssistant())->toBeTrue();
+        ->and($legacyAssistant->isScholarshipAssistant())->toBeFalse()
+        ->and($legacyHead->isScholarshipOperator())->toBeFalse()
+        ->and($legacyAssistant->isScholarshipOperator())->toBeFalse()
+        ->and($legacyHead->can('scholarship.applications.review'))->toBeFalse()
+        ->and($legacyAssistant->can('renewal.requests.approve'))->toBeFalse();
+});
+
+test('multiple primary role assignments fail closed across role and permission checks', function (): void {
+    $student = architectureUser('student');
+    $student->assignRole('employee');
+    $student = $student->fresh();
+
+    expect($student->hasAmbiguousPrimaryRoles())->toBeTrue()
+        ->and($student->primaryRoleName())->toBeNull()
+        ->and($student->hasRole('student'))->toBeFalse()
+        ->and($student->hasRole('employee'))->toBeFalse()
+        ->and($student->can('portal.student.access'))->toBeFalse()
+        ->and($student->can('portal.employee.access'))->toBeFalse();
+
+    $this->actingAs($student)->get(route('student.dashboard'))->assertForbidden();
 });

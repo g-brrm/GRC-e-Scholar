@@ -4,6 +4,9 @@ namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Enums\ScholarshipApplicationPurpose;
+use App\Models\AcademicTerm;
+use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
 use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
@@ -17,6 +20,8 @@ class SystemSettings extends Component
 {
     use EnsuresSuperAdminAccess;
     use HandlesFilterDropdowns;
+
+    public string $applicationName = '';
 
     public string $displayTimezone = 'Asia/Manila';
 
@@ -38,6 +43,8 @@ class SystemSettings extends Component
 
     public ?string $notice = null;
 
+    public bool $showActivityLogsModal = false;
+
     public string $noticeType = 'success';
 
     public function mount(): void
@@ -46,11 +53,23 @@ class SystemSettings extends Component
         $this->loadSettings();
     }
 
+    public function openActivityLogs(): void
+    {
+        $this->ensureSuperAdminAccess();
+        $this->showActivityLogsModal = true;
+    }
+
+    public function closeActivityLogs(): void
+    {
+        $this->showActivityLogsModal = false;
+    }
+
     public function save(): void
     {
         $this->ensurePermissionAccess('system_settings.manage');
 
         $validated = $this->validate([
+            'applicationName' => ['required', 'string', 'max:120'],
             'displayTimezone' => ['required', 'string', 'timezone'],
             'tablePollingIntervalSeconds' => ['required', 'integer', 'min:5', 'max:300'],
             'departmentTerminalDelegateLimit' => ['required', 'integer', 'min:1', 'max:20'],
@@ -88,6 +107,15 @@ class SystemSettings extends Component
         $this->ruleSetVersion = $ruleSet->version;
 
         SystemSettingsStore::set(
+            'app.name',
+            trim((string) $validated['applicationName']),
+            type: 'string',
+            group: 'system',
+            description: 'Application name shown in page titles and authentication layouts',
+            updatedBy: $updatedBy,
+        );
+
+        SystemSettingsStore::set(
             'app.display_timezone',
             (string) $validated['displayTimezone'],
             type: 'string',
@@ -122,6 +150,7 @@ class SystemSettings extends Component
     {
         $this->ensurePermissionAccess('system_settings.manage');
 
+        $this->applicationName = (string) config('app.name', 'Laravel');
         $this->displayTimezone = (string) config('app.display_timezone', 'Asia/Manila');
         $this->tablePollingIntervalSeconds = max((int) config('app.table_polling_interval_seconds', 10), 5);
         $this->departmentTerminalDelegateLimit = max((int) config('app.department_terminal_delegate_limit', 2), 1);
@@ -149,11 +178,21 @@ class SystemSettings extends Component
     {
         return view('livewire.system-settings', [
             'timezoneOptions' => $this->timezoneOptions(),
+            'updatingPeriodCount' => $this->updatingPeriodCount(),
+            'gratisQrStatus' => \Illuminate\Support\Facades\Route::has('attendance-terminal')
+                ? 'Existing terminal route available'
+                : 'Terminal route unavailable',
+            'googleDriveStatus' => $this->googleDriveStatus(),
         ]);
     }
 
     private function loadSettings(): void
     {
+        $this->applicationName = SystemSettingsStore::string(
+            'app.name',
+            (string) config('app.name', 'Laravel')
+        );
+
         $this->displayTimezone = SystemSettingsStore::string(
             'app.display_timezone',
             (string) config('app.display_timezone', 'Asia/Manila')
@@ -190,5 +229,35 @@ class SystemSettings extends Component
             'Asia/Singapore' => 'Asia/Singapore (SGT)',
             'UTC' => 'UTC',
         ];
+    }
+
+    private function updatingPeriodCount(): ?int
+    {
+        $termId = AcademicTerm::activeId();
+
+        if ($termId === null) {
+            return null;
+        }
+
+        return ScholarshipCycle::query()
+            ->where('academic_term_id', $termId)
+            ->whereIn('purpose', [
+                ScholarshipApplicationPurpose::UpdatingMidterm->value,
+                ScholarshipApplicationPurpose::UpdatingFinals->value,
+            ])
+            ->count();
+    }
+
+    private function googleDriveStatus(): string
+    {
+        $configured = (bool) config('services.google_drive.enabled')
+            && filled(config('services.google_drive.folder_id'))
+            && filled(config('services.google_drive.client_id'))
+            && filled(config('services.google_drive.client_secret'))
+            && filled(config('services.google_drive.refresh_token'));
+
+        return $configured
+            ? 'Private Google Drive storage configured'
+            : 'Private Google Drive storage not configured';
     }
 }

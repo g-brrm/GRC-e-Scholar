@@ -53,7 +53,7 @@ function openUpdatingCycle(User $staff, User $student, string $purpose): Scholar
 
 test('students can view an open Updating period and submit once', function (): void {
     $staff = User::factory()->create();
-    $staff->assignRole('scholarship_assistant');
+    assignTestPrimaryRole($staff, 'scholarship_assistant');
     $student = updatingStudent();
     $cycle = openUpdatingCycle($staff, $student, ScholarshipApplicationPurpose::UpdatingMidterm->value);
 
@@ -81,7 +81,7 @@ test('students can view an open Updating period and submit once', function (): v
 
 test('students see Midterm and Finals apply actions when staff creates the periods', function (): void {
     $staff = User::factory()->create();
-    $staff->assignRole('scholarship_assistant');
+    assignTestPrimaryRole($staff, 'scholarship_assistant');
     $student = updatingStudent();
     $term = AcademicTerm::active();
     $student->academicTerms()->attach($term->id);
@@ -121,7 +121,7 @@ test('students see Midterm and Finals apply actions when staff creates the perio
 
 test('students cannot submit the same Updating period twice', function (): void {
     $staff = User::factory()->create();
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
     $student = updatingStudent();
     $cycle = openUpdatingCycle($staff, $student, ScholarshipApplicationPurpose::UpdatingFinals->value);
 

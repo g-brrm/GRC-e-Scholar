@@ -34,6 +34,9 @@ class ImportTemplateService
      */
     public const EMPLOYEE_OPTIONAL_HEADERS = ['middle_name', 'email', 'department', 'status', 'password'];
 
+    /** @var array<int, string> */
+    public const TEAM_REQUIRED_HEADERS = ['Team Name', 'Student Name', 'Student ID'];
+
     /**
      * @var array<int, string>
      */
@@ -47,6 +50,7 @@ class ImportTemplateService
         return match ($context) {
             'student' => [...self::STUDENT_REQUIRED_HEADERS, ...self::STUDENT_OPTIONAL_HEADERS],
             'employee' => [...self::EMPLOYEE_REQUIRED_HEADERS, ...self::EMPLOYEE_OPTIONAL_HEADERS],
+            'team' => self::TEAM_REQUIRED_HEADERS,
             default => [...self::GENERAL_REQUIRED_HEADERS, ...self::GENERAL_OPTIONAL_HEADERS],
         };
     }
@@ -59,6 +63,7 @@ class ImportTemplateService
         return match ($context) {
             'student' => self::STUDENT_REQUIRED_HEADERS,
             'employee' => self::EMPLOYEE_REQUIRED_HEADERS,
+            'team' => self::TEAM_REQUIRED_HEADERS,
             default => self::GENERAL_REQUIRED_HEADERS,
         };
     }
@@ -83,6 +88,10 @@ class ImportTemplateService
                 ['GRC0726-001', 'Juan', 'Dela Cruz', 'Dela', 'juan.delacruz@school.local', 'IT Department', 'active', ''],
                 ['GRC0726-002', 'Maria', 'Santos', '', 'maria.santos@school.local', 'Registrar', 'inactive', ''],
             ];
+        }
+
+        if ($context === 'team') {
+            return [];
         }
 
         // General format (pastors, cell_group_leader, etc.)

@@ -19,7 +19,7 @@ beforeEach(function (): void {
 function scholarshipWorkflowStaff(): User
 {
     $staff = User::factory()->create();
-    $staff->assignRole('scholarship_head');
+    assignTestPrimaryRole($staff, 'scholarship_head');
 
     return $staff->fresh();
 }

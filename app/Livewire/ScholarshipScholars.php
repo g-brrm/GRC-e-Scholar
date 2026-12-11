@@ -9,17 +9,20 @@ use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\User;
 use App\Services\AttendanceOverrideService;
+use App\Services\DepartmentDirectory;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Title('Scholars')]
 class ScholarshipScholars extends Component
@@ -31,9 +34,24 @@ class ScholarshipScholars extends Component
 
     public string $search = '';
 
+    public string $yearLevelFilter = 'all';
+
+    public string $factionFilter = 'all';
+
+    public string $departmentFilter = 'all';
+
+    public string $statusFilter = 'all';
+
     public int $perPage = 15;
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedScholarIds = [];
+
     public bool $showEditModal = false;
+
+    public bool $showViewScholarModal = false;
 
     public bool $showAttendanceOverrideModal = false;
 
@@ -42,6 +60,8 @@ class ScholarshipScholars extends Component
     public ?int $pendingResetScholarPasswordId = null;
 
     public ?int $editingScholarId = null;
+
+    public ?int $viewingScholarId = null;
 
     public string $studentId = '';
 
@@ -77,8 +97,6 @@ class ScholarshipScholars extends Component
 
     public string $caregroup = '';
 
-    public string $gratis = '';
-
     public string $status = 'active';
 
     public ?int $overrideStudentId = null;
@@ -99,6 +117,154 @@ class ScholarshipScholars extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedYearLevelFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFactionFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDepartmentFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        if (! $selected) {
+            $this->selectedScholarIds = [];
+
+            return;
+        }
+
+        $this->selectedScholarIds = $this->filteredStudentQuery()
+            ->orderBy('name')
+            ->paginate($this->perPage)
+            ->getCollection()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function bulkSetStatus(string $status): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        if (! in_array($status, ['active', 'inactive'], true)) {
+            return;
+        }
+
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+
+        $scholars = $this->studentQuery()->whereIn('id', $ids)->get();
+        if ($scholars->isEmpty()) {
+            $this->addError('bulk', 'No matching scholars found.');
+
+            return;
+        }
+
+        foreach ($scholars as $scholar) {
+            $scholar->update(['status' => $status]);
+            app(SecurityAuditService::class)->record(
+                'scholarship',
+                'scholar_bulk_status_updated',
+                auth()->user(),
+                $scholar,
+                ['status' => $status],
+            );
+        }
+
+        $count = $scholars->count();
+        $this->selectedScholarIds = [];
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
+        $this->dispatch('toast', message: "{$count} scholar(s) marked {$status}.", type: 'success');
+    }
+
+    public function exportSelected(): StreamedResponse
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.view');
+
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $scholars = $this->studentQuery()
+            ->when($ids !== [], fn (Builder $q): Builder => $q->whereIn('id', $ids))
+            ->orderBy('name')
+            ->get([
+                'user_code', 'name', 'email', 'department_id', 'course_program', 'year_level',
+                'faction', 'status', 'scholarship_type', 'scholarship_value', 'duty_type',
+            ])
+            ->load('department:id,name');
+
+        return response()->streamDownload(function () use ($scholars): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Student ID', 'Scholar', 'Email', 'Department', 'Course', 'Year Level', 'Faction', 'Status', 'Scholarship Type', 'Scholarship Value', 'Duty Type']);
+
+            foreach ($scholars as $scholar) {
+                fputcsv($stream, array_map($this->safeCsvCell(...), [
+                    $scholar->user_code,
+                    $scholar->name,
+                    $scholar->email,
+                    $scholar->department?->name,
+                    $scholar->course_program,
+                    $scholar->year_level,
+                    $scholar->faction,
+                    $scholar->status,
+                    $scholar->scholarship_type,
+                    $scholar->scholarship_value,
+                    $scholar->duty_type,
+                ]));
+            }
+
+            fclose($stream);
+        }, 'scholars-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function export(): StreamedResponse
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.view');
+        $scholars = $this->filteredStudentQuery()->orderBy('name')->get([
+            'user_code', 'name', 'email', 'department_id', 'course_program', 'year_level',
+            'faction', 'status', 'scholarship_type', 'scholarship_value', 'duty_type',
+        ])->load('department:id,name');
+
+        return response()->streamDownload(function () use ($scholars): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Student ID', 'Scholar', 'Email', 'Department', 'Course', 'Year Level', 'Faction', 'Status', 'Scholarship Type', 'Scholarship Value', 'Duty Type']);
+
+            foreach ($scholars as $scholar) {
+                fputcsv($stream, array_map($this->safeCsvCell(...), [
+                    $scholar->user_code,
+                    $scholar->name,
+                    $scholar->email,
+                    $scholar->department?->name,
+                    $scholar->course_program,
+                    $scholar->year_level,
+                    $scholar->faction,
+                    $scholar->status,
+                    $scholar->scholarship_type,
+                    $scholar->scholarship_value,
+                    $scholar->duty_type,
+                ]));
+            }
+
+            fclose($stream);
+        }, 'scholars.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function openEditModal(int $scholarId): void
@@ -126,9 +292,22 @@ class ScholarshipScholars extends Component
         $this->church = (string) ($scholar->church ?? '');
         $this->fellowship = (string) ($scholar->fellowship ?? '');
         $this->caregroup = (string) ($scholar->caregroup ?? '');
-        $this->gratis = (string) ($scholar->gratis ?? '');
         $this->status = (string) ($scholar->status ?? 'active');
         $this->showEditModal = true;
+    }
+
+    public function openViewScholarModal(int $scholarId): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.view');
+
+        $this->viewingScholarId = $this->studentQuery()->findOrFail($scholarId)->id;
+        $this->showOnlyModal('showViewScholarModal');
+    }
+
+    public function closeViewScholarModal(): void
+    {
+        $this->showViewScholarModal = false;
+        $this->viewingScholarId = null;
     }
 
     public function closeEditModal(): void
@@ -152,7 +331,6 @@ class ScholarshipScholars extends Component
         $this->church = '';
         $this->fellowship = '';
         $this->caregroup = '';
-        $this->gratis = '';
         $this->status = 'active';
         $this->resetValidation();
     }
@@ -282,6 +460,9 @@ class ScholarshipScholars extends Component
         }
 
         $scholar = $this->studentQuery()->findOrFail($this->editingScholarId);
+        $editDropdownOptions = $this->scholarEditDropdownOptions(
+            app(DepartmentDirectory::class)->departments()
+        );
 
         $validated = $this->validate([
             'studentId' => [
@@ -299,19 +480,18 @@ class ScholarshipScholars extends Component
                 'max:255',
                 Rule::unique('users', 'email')->ignore($this->editingScholarId),
             ],
-            'yearLevel' => ['nullable', 'string', 'max:20'],
-            'courseProgram' => ['nullable', 'string', 'max:100'],
-            'gender' => ['nullable', 'string', 'max:50'],
-            'faction' => ['nullable', 'string', 'max:100'],
-            'scholarshipValue' => ['nullable', 'string', 'max:50'],
-            'scholarshipType' => ['nullable', 'string', 'max:100'],
-            'dutyType' => ['nullable', 'string', 'max:100'],
+            'yearLevel' => ['nullable', 'string', 'max:20', Rule::in(['', ...$editDropdownOptions['yearLevel']])],
+            'courseProgram' => ['nullable', 'string', 'max:100', Rule::in(['', ...$editDropdownOptions['courseProgram']])],
+            'gender' => ['nullable', 'string', 'max:50', Rule::in(['', ...$editDropdownOptions['gender']])],
+            'faction' => ['nullable', 'string', 'max:100', Rule::in(['', ...$editDropdownOptions['faction']])],
+            'scholarshipValue' => ['nullable', 'string', 'max:50', Rule::in(['', ...$editDropdownOptions['scholarshipValue']])],
+            'scholarshipType' => ['nullable', 'string', 'max:100', Rule::in(['', ...$editDropdownOptions['scholarshipType']])],
+            'dutyType' => ['nullable', 'string', 'max:100', Rule::in(['', ...$editDropdownOptions['dutyType']])],
             'contactNo' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:2000'],
-            'church' => ['nullable', 'string', 'max:100'],
+            'church' => ['nullable', 'string', 'max:100', Rule::in(['', ...$editDropdownOptions['church']])],
             'fellowship' => ['nullable', 'string', 'max:100'],
             'caregroup' => ['nullable', 'string', 'max:100'],
-            'gratis' => ['nullable', 'string', 'max:100'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
 
@@ -333,7 +513,6 @@ class ScholarshipScholars extends Component
             'church' => $this->nullableInput($validated['church']),
             'fellowship' => $this->nullableInput($validated['fellowship']),
             'caregroup' => $this->nullableInput($validated['caregroup']),
-            'gratis' => $this->nullableInput($validated['gratis']),
             'status' => $validated['status'],
         ]);
 
@@ -358,7 +537,6 @@ class ScholarshipScholars extends Component
                 'church',
                 'fellowship',
                 'caregroup',
-                'gratis',
                 'status',
             ]),
         );
@@ -370,20 +548,57 @@ class ScholarshipScholars extends Component
     public function render(): View
     {
         $this->ensurePermissionAccess('scholarship.scholars.view');
+        $departmentOptions = app(DepartmentDirectory::class)->departments();
+        $scholarEditOptions = $this->scholarEditDropdownOptions($departmentOptions);
 
         return view('livewire.scholarship-scholars', [
-            'scholars' => $this->studentQuery()
-                ->when($this->search !== '', function (Builder $query): void {
-                    $query->where(function (Builder $searchQuery): void {
-                        $searchQuery
-                            ->where('name', 'like', '%'.$this->search.'%')
-                            ->orWhere('user_code', 'like', '%'.$this->search.'%')
-                            ->orWhere('email', 'like', '%'.$this->search.'%');
-                    });
-                })
-                ->orderBy('name')
-                ->paginate($this->perPage),
+            'scholars' => $this->filteredStudentQuery()->orderBy('name')->paginate($this->perPage),
+            'scholarStats' => [
+                'total' => $this->studentQuery()->count(),
+                'active' => $this->studentQuery()->where('status', 'active')->count(),
+                'inactive' => $this->studentQuery()->where('status', 'inactive')->count(),
+            ],
+            'yearLevelOptions' => collect($scholarEditOptions['yearLevel']),
+            'factionOptions' => collect($scholarEditOptions['faction']),
+            'courseProgramOptions' => $scholarEditOptions['courseProgram'],
+            'genderOptions' => $scholarEditOptions['gender'],
+            'scholarshipValueOptions' => $scholarEditOptions['scholarshipValue'],
+            'scholarshipTypeOptions' => $scholarEditOptions['scholarshipType'],
+            'dutyTypeOptions' => $scholarEditOptions['dutyType'],
+            'churchOptions' => $scholarEditOptions['church'],
+            'departmentOptions' => $departmentOptions,
+            'viewingScholar' => $this->viewingScholarId === null
+                ? null
+                : $this->studentQuery()
+                    ->with([
+                        'addedAcademicTerm:id,academic_year_start,academic_year_end,semester',
+                        'gratisHours' => fn ($query) => $query->with('academicTerm:id,academic_year_start,academic_year_end,semester')->latest('id')->limit(20),
+                        'fellowshipAttendances' => fn ($query) => $query->with('fellowshipSchedule:id,title,scheduled_date')->latest('id')->limit(20),
+                        'caregroupAttendances' => fn ($query) => $query->with('academicTerm:id,academic_year_start,academic_year_end,semester')->latest('id')->limit(20),
+                        'devotionNotebooks' => fn ($query) => $query->with('academicTerm:id,academic_year_start,academic_year_end,semester')->latest('id')->limit(24),
+                        'gradeSlipSubmissions' => fn ($query) => $query->with('academicTerm:id,academic_year_start,academic_year_end,semester')->latest('id')->limit(10),
+                        'updatingApplications' => fn ($query) => $query->with(['academicTerm:id,academic_year_start,academic_year_end,semester', 'scholarshipRuleSet:id,version'])->latest('id')->limit(10),
+                        'renewalRequests' => fn ($query) => $query->with(['academicTerm:id,academic_year_start,academic_year_end,semester', 'scholarshipRuleSet:id,version', 'scholarshipVoucher', 'renewalDocuments'])->latest('id')->limit(10),
+                    ])
+                    ->find($this->viewingScholarId),
         ]);
+    }
+
+    private function filteredStudentQuery(): Builder
+    {
+        return $this->studentQuery()
+            ->when($this->search !== '', function (Builder $query): void {
+                $query->where(function (Builder $searchQuery): void {
+                    $searchQuery
+                        ->where('name', 'like', '%'.$this->search.'%')
+                        ->orWhere('user_code', 'like', '%'.$this->search.'%')
+                        ->orWhere('email', 'like', '%'.$this->search.'%');
+                });
+            })
+            ->when($this->yearLevelFilter !== 'all', fn (Builder $query): Builder => $query->where('year_level', $this->yearLevelFilter))
+            ->when($this->factionFilter !== 'all', fn (Builder $query): Builder => $query->where('faction', $this->factionFilter))
+            ->when($this->departmentFilter !== 'all', fn (Builder $query): Builder => $query->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $this->departmentFilter)))
+            ->when($this->statusFilter !== 'all', fn (Builder $query): Builder => $query->where('status', $this->statusFilter));
     }
 
     private function studentQuery(): Builder
@@ -394,11 +609,58 @@ class ScholarshipScholars extends Component
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'student'));
     }
 
+    /** @return array<string, array<int, string>> */
+    private function scholarEditDropdownOptions(Collection $departments): array
+    {
+        $students = $this->studentQuery()->get([
+            'department_id',
+            'course_program',
+            'year_level',
+            'gender',
+            'faction',
+            'scholarship_value',
+            'scholarship_type',
+            'duty_type',
+            'church',
+        ]);
+        $valuesFor = static fn (string $column): array => $students
+            ->pluck($column)
+            ->filter(fn ($value): bool => filled($value) && trim((string) $value) !== '')
+            ->map(fn ($value): string => (string) $value)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return [
+            'courseProgram' => collect($valuesFor('course_program'))
+                ->merge($departments->pluck('name')->map(fn ($value): string => (string) $value))
+                ->unique()
+                ->sort()
+                ->values()
+                ->all(),
+            'yearLevel' => $valuesFor('year_level'),
+            'gender' => $valuesFor('gender'),
+            'faction' => $valuesFor('faction'),
+            'scholarshipValue' => $valuesFor('scholarship_value'),
+            'scholarshipType' => $valuesFor('scholarship_type'),
+            'dutyType' => $valuesFor('duty_type'),
+            'church' => $valuesFor('church'),
+        ];
+    }
+
     private function nullableInput(?string $value): ?string
     {
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
+    }
+
+    private function safeCsvCell(mixed $value): string
+    {
+        $value = trim((string) ($value ?? ''));
+
+        return preg_match('/^[=+@\-]/', $value) === 1 ? "'".$value : $value;
     }
 
     private function loadAttendanceOverrideForSelectedDate(): void

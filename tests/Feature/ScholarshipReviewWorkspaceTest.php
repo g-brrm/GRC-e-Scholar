@@ -31,7 +31,7 @@ function reviewWorkspaceUser(string $role, string $code): User
         'onboarding_completed_at' => now(),
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -297,7 +297,7 @@ test('renewal review exposes protected document statuses in the shared evidence 
         ->assertSet('reviewEvidence.current_requirements.academic.status', 'pending_verification')
         ->assertSet('reviewEvidence.current_requirements.academic.required', 1)
         ->assertSee('Application summary')
-        ->assertSee('Evidence & documents')
+        ->assertSee('Current evidence')
         ->assertSee('Open protected document')
         ->assertSee('Return to queue');
 });

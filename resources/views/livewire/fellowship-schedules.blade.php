@@ -6,84 +6,112 @@
     }"
     class="admin-page"
 >
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Fellowship Schedules</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">List</span>
-    </div>
-
-    <div class="flex items-center justify-between gap-4">
-        <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Fellowship Schedules</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Manage fellowship schedules and attendance records.</p>
+    @unless ($embedded)
+        <div class="flex items-center gap-2 text-sm text-zinc-400">
+            <span>Fellowship Schedules</span>
+            <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+            </svg>
+            <span class="text-zinc-900 dark:text-zinc-100">List</span>
         </div>
-        <flux:button
-            type="button"
-            size="sm"
-            variant="primary"
-            icon="plus"
-            x-on:click="showModal = true"
-            wire:click="openCreateModal"
-        >
-            Add Schedule
-        </flux:button>
-    </div>
+
+        <div class="flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ auth()->user()?->hasRole('superadmin') ? 'Fellowship & Caregroup' : 'Fellowship Schedules' }}</h1>
+                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Manage fellowship schedules and attendance records.</p>
+            </div>
+        </div>
+    @endunless
 
     <div class="admin-card admin-table-panel mt-4">
+        <div class="space-y-4 border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <flux:heading size="lg">Activities</flux:heading>
+                    <flux:subheading>Fellowship schedules, their caregroups, and attendance in one list.</flux:subheading>
+                </div>
+                @if ($canManageSchedules)
+                    <flux:button type="button" size="sm" variant="primary" icon="plus" x-on:click="showModal = true" wire:click="openCreateModal">Add Schedule</flux:button>
+                @endif
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(13rem,1.5fr)_repeat(4,minmax(9rem,1fr))]">
+                <flux:input type="search" wire:model.live.debounce.300ms="search" label="Search activities" placeholder="Title or location" aria-label="Search activities by title or location" />
+                <flux:select wire:model.live="academicTermFilter" label="Academic term" aria-label="Filter activities by academic term">
+                    <option value="">All academic terms</option>
+                    @foreach ($academicTerms as $term)
+                        <option value="{{ $term->id }}">{{ $term->label }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:input type="date" wire:model.live="dateFrom" label="Start date" aria-label="Filter activities from this date" />
+                <flux:input type="date" wire:model.live="dateTo" label="End date" aria-label="Filter activities through this date" />
+                <flux:select wire:model.live="attendanceFilter" label="Attendance records" aria-label="Filter activities by attendance records">
+                    <option value="all">All activity records</option>
+                    <option value="recorded">Has attendance records</option>
+                    <option value="no-records">No attendance records</option>
+                </flux:select>
+            </div>
+            @error('dateFrom') <flux:error name="dateFrom" /> @enderror
+            @error('dateTo') <flux:error name="dateTo" /> @enderror
+            @if (filled($search) || filled($academicTermFilter) || filled($dateFrom) || filled($dateTo) || $attendanceFilter !== 'all')
+                <div class="flex justify-end">
+                    <flux:button type="button" size="sm" variant="ghost" wire:click="clearFilters">Clear filters</flux:button>
+                </div>
+            @endif
+        </div>
         <div class="overflow-x-auto scrollbar-hide">
-            <flux:table class="min-w-full text-sm">
+            <flux:table class="min-w-[920px] text-sm">
                 <flux:table.columns>
-                        <flux:table.column>Title</flux:table.column>
-                        <flux:table.column>Date</flux:table.column>
-                        <flux:table.column>Time</flux:table.column>
-                        <flux:table.column>Location</flux:table.column>
-                        <flux:table.column>Attendance</flux:table.column>
+                    <flux:table.column>Activity</flux:table.column>
+                    <flux:table.column>Date &amp; time</flux:table.column>
+                    <flux:table.column>Location</flux:table.column>
+                    <flux:table.column>Pastors</flux:table.column>
+                    <flux:table.column>Caregroups</flux:table.column>
+                    <flux:table.column>Present / recorded</flux:table.column>
+                    @if ($canManageSchedules)
                         <flux:table.column>Actions</flux:table.column>
-                    </flux:table.columns>
+                    @endif
+                </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($schedules as $schedule)
                         <flux:table.row wire:key="schedule-row-{{ $schedule->id }}">
-                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $schedule->title }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $schedule->scheduled_date?->format('M d, Y') ?? '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">
-                                {{ $schedule->start_time?->format('h:i A') ?? '-' }} - {{ $schedule->end_time?->format('h:i A') ?? '-' }}
+                            <flux:table.cell>
+                                <button
+                                    type="button"
+                                    wire:click="openScheduleDetails({{ $schedule->id }})"
+                                    class="text-left font-semibold text-zinc-900 hover:text-sky-600 focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:text-zinc-100 dark:hover:text-sky-300"
+                                >{{ $schedule->title }}</button>
+                                <div class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $schedule->academicTerm?->label ?? 'No academic term' }}</div>
                             </flux:table.cell>
-                            <flux:table.cell>{{ $schedule->location }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap">
+                                <div>{{ $schedule->scheduled_date?->format('M d, Y') ?? 'No date' }}</div>
+                                <div class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $schedule->start_time?->format('h:i A') ?? '—' }}–{{ $schedule->end_time?->format('h:i A') ?? '—' }}</div>
+                            </flux:table.cell>
+                            <flux:table.cell>{{ $schedule->location ?: 'No location' }}</flux:table.cell>
+                            <flux:table.cell>{{ $schedule->pastors_count }}</flux:table.cell>
+                            <flux:table.cell>{{ $schedule->caregroups_count }}</flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">
                                 <span class="grc-tag grc-status-badge {{ $schedule->attended_count > 0 ? 'grc-status-active' : 'grc-status-inactive' }}">
                                     {{ $schedule->attended_count }}/{{ $schedule->attendances_count }}
                                 </span>
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions">
-                                <flux:dropdown position="bottom">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item
-                                            x-on:click="showModal = true"
-                                            wire:click="openEditModal({{ $schedule->id }})"
-                                            icon="pencil-square"
-                                        >Edit</flux:menu.item>
-                                        <flux:menu.item
-                                            x-on:click="showDeleteModal = true"
-                                            wire:click="confirmDelete({{ $schedule->id }})"
-                                            icon="trash"
-                                            variant="danger"
-                                        >Delete</flux:menu.item>
-                                        <flux:menu.item
-                                            x-on:click="showAttendanceModal = true"
-                                            wire:click="openAttendanceModal({{ $schedule->id }})"
-                                            icon="check-circle"
-                                        >View Attendance</flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
-                            </flux:table.cell>
+                            @if ($canManageSchedules)
+                                <flux:table.cell data-col="actions">
+                                    <flux:dropdown position="bottom">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item x-on:click="showModal = true" wire:click="openEditModal({{ $schedule->id }})" icon="pencil-square">Edit schedule</flux:menu.item>
+                                            <flux:menu.item x-on:click="showDeleteModal = true" wire:click="confirmDelete({{ $schedule->id }})" icon="trash" variant="danger">Delete schedule</flux:menu.item>
+                                            <flux:menu.item x-on:click="showAttendanceModal = true" wire:click="openAttendanceModal({{ $schedule->id }})" icon="check-circle">View attendance</flux:menu.item>
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                </flux:table.cell>
+                            @endif
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="6" class="py-0">
-                                <x-attendance-empty-state icon="calendar-days" title="No fellowship schedules found." />
+                            <flux:table.cell colspan="{{ $canManageSchedules ? 7 : 6 }}" class="py-0">
+                                <x-attendance-empty-state icon="calendar-days" title="No activities match these filters." />
                             </flux:table.cell>
                         </flux:table.row>
                     @endforelse
@@ -140,15 +168,10 @@
                         <flux:button type="button" variant="ghost" x-on:click="showModal = false" wire:click="closeModal">Cancel</flux:button>
                         <flux:button type="submit" variant="primary">
                             @if ($isEditing)
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                                </svg>
+
                                 <span>Update Schedule</span>
                             @else
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                                </svg>
+
                                 <span>Create Schedule</span>
                             @endif
                         </flux:button>
@@ -186,7 +209,6 @@
                                 <flux:table.column>Student Name</flux:table.column>
                                 <flux:table.column align="center">Attended</flux:table.column>
                                 <flux:table.column>Verified</flux:table.column>
-                                <flux:table.column>Actions</flux:table.column>
                             </flux:table.columns>
                         <flux:table.rows>
                             @forelse ($attendanceRecords as $record)
@@ -214,7 +236,7 @@
                                 </flux:table.row>
                             @empty
                                 <flux:table.row>
-                                    <flux:table.cell colspan="4" class="py-0">
+                                    <flux:table.cell colspan="3" class="py-0">
                                         <x-attendance-empty-state icon="users" title="No students found." />
                                     </flux:table.cell>
                                 </flux:table.row>
@@ -230,4 +252,20 @@
             </div>
         </div>
     </div>
+    <flux:modal :closable="false" wire:model.self="showSupportingModuleModal" class="w-[95vw] max-w-7xl">
+        @if ($showSupportingModuleModal)
+            <div class="max-h-[82vh] overflow-y-auto">
+                <div class="mb-4 flex justify-end">
+                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeSupportingModule">Close</flux:button>
+                </div>
+                @if ($activeSupportingModule === 'groups')
+                    @livewire('fellowship-caregroup', ['embedded' => true], key('fellowship-groups-inline'))
+                @elseif ($activeSupportingModule === 'fellowship-attendance')
+                    <livewire:review-queues.fellowship-attendance-queue :key="'fellowship-attendance-inline'" />
+                @elseif ($activeSupportingModule === 'caregroup-attendance')
+                    <livewire:review-queues.caregroup-attendance-queue :key="'caregroup-attendance-inline'" />
+                @endif
+            </div>
+        @endif
+    </flux:modal>
 </div>

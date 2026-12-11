@@ -388,9 +388,7 @@
                         type="button"
                         wire:click="save"
                     >
-                        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                        </svg>
+
                         <span>{{ $editingEntryId !== null ? 'Update' : 'Save' }}</span>
                     </flux:button>
                 </div>

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -21,8 +22,6 @@ class RolesAndPermissionsSeeder extends Seeder
             'pastor',
             'employee',
             'student',
-            'scholarship_head',
-            'scholarship_assistant',
         ];
 
         foreach ($roles as $roleName) {
@@ -96,6 +95,12 @@ class RolesAndPermissionsSeeder extends Seeder
             Permission::findOrCreate($permissionName, 'web');
         }
 
+        $superAdminPermissions = Permission::query()
+            ->where('guard_name', 'web')
+            ->whereNotIn('name', User::ADMIN_HEAD_ONLY_PERMISSIONS)
+            ->pluck('name')
+            ->all();
+
         $adminOperationsPermissions = [
             'admin.panel.access',
             'profile.manage.self',
@@ -148,48 +153,6 @@ class RolesAndPermissionsSeeder extends Seeder
             'scholarship.documents.review',
         ];
 
-        $scholarshipOperationsPermissions = [
-            'profile.manage.self',
-            'qr.view.self',
-            'qr.view.all',
-            'attendance.logs.view.all',
-            'attendance.reports.view',
-            'attendance.terminal.use',
-            'attendance.terminal.assign.department',
-            'attendance_terminal.manage',
-            'attendance_logs.manage',
-            'academic_terms.manage',
-            'teams.manage',
-            'users.students.manage',
-            'users.cell_group_leaders.manage',
-            'users.pastors.manage',
-            'scholarship.dashboard.access',
-            'scholarship.scholars.view',
-            'scholarship.scholars.update',
-            'scholarship.documents.review',
-            'scholarship.attendance.sessions.manage',
-            'renewal.window.manage',
-            'renewal.window.view',
-            'renewal.requests.review',
-            'renewal.requests.approve',
-            'scholarship.applications.review',
-            'scholarship.applications.approve',
-            'requirements.verify.group',
-            'duty.advance.approve',
-            'fellowship.schedules.manage',
-            'fellowship.attendance.manage',
-            'gratis.hours.manage',
-            'gratis.hours.verify',
-            'grade.slips.verify',
-            'devotion.notebooks.review',
-            'scholarship.attendance.scan',
-            'caregroup.attendance.verify',
-        ];
-
-        $scholarshipHeadPermissions = [...$scholarshipOperationsPermissions, 'scholarship.scanners.manage'];
-
-        $superAdminPermissions = $permissions;
-
         $matrix = [
             'superadmin' => $superAdminPermissions,
             'admin' => $adminOperationsPermissions,
@@ -237,8 +200,6 @@ class RolesAndPermissionsSeeder extends Seeder
                 'qr.view.self',
                 'portal.student.access',
             ],
-            'scholarship_head' => $scholarshipHeadPermissions,
-            'scholarship_assistant' => $scholarshipOperationsPermissions,
         ];
 
         foreach ($matrix as $roleName => $rolePermissions) {
@@ -253,6 +214,12 @@ class RolesAndPermissionsSeeder extends Seeder
 
             $role->syncPermissions($rolePermissions);
         }
+
+        Role::query()
+            ->where('guard_name', 'web')
+            ->whereIn('name', ['scholarship_head', 'scholarship_assistant'])
+            ->get()
+            ->each(fn (Role $role) => $role->syncPermissions([]));
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }

@@ -427,9 +427,7 @@
                                     type="button"
                                     wire:click="verifySubmission"
                                 >
-                                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
+
                                     <span>Verify</span>
                                 </flux:button>
                                 <flux:button
@@ -438,9 +436,7 @@
                                     type="button"
                                     wire:click="rejectSubmission"
                                 >
-                                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
-                                    </svg>
+
                                     <span>Reject</span>
                                 </flux:button>
                             </div>

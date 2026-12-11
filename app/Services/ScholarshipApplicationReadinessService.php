@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\RenewalRequest;
+use App\Models\AcademicTerm;
 use App\Models\ScholarshipRuleSet;
 use App\Models\UpdatingApplication;
 
@@ -27,7 +28,7 @@ class ScholarshipApplicationReadinessService
             'academicTerm',
             'scholarshipRuleSet',
             ...($application instanceof RenewalRequest
-                ? ['renewalDocuments']
+                ? ['renewalDocuments', 'renewalWindow']
                 : ['scholarshipCycle']),
         ]);
 
@@ -73,6 +74,25 @@ class ScholarshipApplicationReadinessService
             $requirements,
             $rules,
         );
+
+        if ($application instanceof RenewalRequest) {
+            $window = $application->renewalWindow;
+            $submittedAt = $application->submitted_at;
+
+            if (AcademicTerm::activeId() !== (int) $application->academic_term_id) {
+                $needsAttention = true;
+                $reasons[] = 'The Renewal request is not attached to the current active academic term.';
+            }
+
+            if ($window === null
+                || (int) $window->academic_term_id !== (int) $application->academic_term_id
+                || $submittedAt === null
+                || $submittedAt->lt($window->opens_at)
+                || $submittedAt->gt($window->closes_at)) {
+                $needsAttention = true;
+                $reasons[] = 'The Renewal submission date is missing or outside its academic term application window.';
+            }
+        }
 
         if (($currentSnapshot['policy_pending'] ?? true) === true) {
             $needsAttention = true;

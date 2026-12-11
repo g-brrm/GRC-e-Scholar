@@ -27,9 +27,10 @@ function createSuperAdmin(): User
         'name' => 'Super Admin',
         'user_code' => 'SAD-0001',
         'status' => 'active',
+        'scholarship_position' => 'scholar_head',
     ]);
 
-    $user->assignRole('superadmin');
+    $user->assignRole('admin');
 
     return $user;
 }
@@ -110,6 +111,8 @@ test('managed user dropdown can reset a student password with the generated temp
         ->assertSet('showResetUserPasswordModal', true)
         ->call('proceedResetUserPassword')
         ->assertSee('Temporary Password')
+        ->assertSee('data-temporary-password="delacruzGRC101"', false)
+        ->assertSee("navigator.clipboard.writeText(\$el.closest('[data-temporary-password]')?.dataset.temporaryPassword ?? '')", false)
         ->assertSet('showGeneratedPasswordModal', true)
         ->assertSet('generatedPassword', 'delacruzGRC101')
         ->assertSet('showResetUserPasswordModal', false)
@@ -167,7 +170,7 @@ test('students status filter limits records by selected status', function () {
         ->assertDontSee('Active Student');
 });
 
-test('superadmin can open and download qr code for managed user', function () {
+test('admin head can open and download qr code for managed user', function () {
     $superAdmin = createSuperAdmin();
 
     $student = User::factory()->create([
@@ -190,6 +193,36 @@ test('superadmin can open and download qr code for managed user', function () {
     $downloadResponse = $this->actingAs($superAdmin)->get(route('users.qr.download', $student));
 
     $downloadResponse
+        ->assertOk()
+        ->assertHeader('content-type', 'image/svg+xml; charset=UTF-8');
+});
+
+test('superadmin can open and download a managed student scholarship qr code', function (): void {
+    $superAdmin = User::factory()->create([
+        'first_name' => 'Technical',
+        'last_name' => 'Admin',
+        'name' => 'Technical Admin',
+        'user_code' => 'TECH-QR-01',
+        'status' => 'active',
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $student = User::factory()->create([
+        'first_name' => 'QR',
+        'last_name' => 'Student',
+        'name' => 'QR Student',
+        'status' => 'active',
+        'user_code' => 'USR-1002',
+    ]);
+    $student->assignRole('student');
+
+    $this->actingAs($superAdmin)
+        ->get(route('users.qr.show', $student))
+        ->assertOk()
+        ->assertSee('USR-1002');
+
+    $this->actingAs($superAdmin)
+        ->get(route('users.qr.download', $student))
         ->assertOk()
         ->assertHeader('content-type', 'image/svg+xml; charset=UTF-8');
 });

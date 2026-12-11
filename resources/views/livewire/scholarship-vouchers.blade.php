@@ -1,48 +1,90 @@
-<div class="admin-page">
-    <div class="admin-header">
-        <div>
-            <flux:heading>Scholarship Vouchers</flux:heading>
-            <flux:subheading>Track issued voucher status without exposing private storage or changing the approval workflow.</flux:subheading>
-        </div>
-        <flux:button :href="route('admin.queues.renewal-approvals')" wire:navigate variant="outline" icon="arrow-left">
-            Renewal Approvals
-        </flux:button>
-    </div>
+<div class="admin-page min-w-0">
+    <x-admin-module-header
+        title="Scholarship Vouchers"
+        icon="ticket"
+        description="Track issued, redeemed, expired, and voided enrollment vouchers by scholar and academic term."
+        management-title="Voucher Registry"
+        management-description="Search by student name or voucher code and filter by status or term."
+    >
+        <x-slot:actions>
+            <flux:button type="button" wire:click="clearFilters" size="sm" variant="filled" icon="x-mark">Clear Filters</flux:button>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-2" />
+    <x-admin-stat-strip
+        label="Voucher summary"
+        key-prefix="voucher-stat"
+        :stats="[
+            ['label' => 'Total vouchers', 'value' => $voucherStats['total'], 'icon' => 'ticket', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+            ['label' => 'Issued', 'value' => $voucherStats['issued'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+            ['label' => 'Redeemed', 'value' => $voucherStats['redeemed'], 'icon' => 'sparkles', 'iconClass' => 'bg-sky-500/15 text-sky-600 dark:text-sky-400'],
+        ]"
+    />
 
-    <section class="admin-card admin-card-pad border-white/10">
+    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Voucher filters">
         <div class="admin-filters-label">Filters</div>
-        <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <div class="grid flex-1 gap-3 md:grid-cols-3">
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Search student name or code..." size="sm" class="w-full" />
-                <x-filter-dropdown
-                    model="statusFilter"
-                    :value="$statusFilter"
-                    :options="[
-                        'all' => 'All Statuses',
-                        'issued' => 'Issued',
-                        'redeemed' => 'Redeemed',
-                        'void' => 'Voided',
-                        'expired' => 'Expired',
-                    ]"
-                />
-                <x-filter-dropdown model="termFilter" :value="$termFilter" :options="$termOptions" />
-            </div>
-            <flux:button type="button" wire:click="clearFilters" size="sm" variant="outline" icon="x-mark">Clear Filters</flux:button>
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label class="sr-only" for="voucher-search">Search student name or voucher code</label>
+            <input
+                id="voucher-search"
+                type="search"
+                wire:model.live.debounce.300ms="search"
+                placeholder="Search student name or code"
+                aria-label="Search student name or voucher code"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
+            >
+            <select
+                wire:model.live="statusFilter"
+                aria-label="Filter vouchers by status"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="all">All Statuses</option>
+                <option value="issued">Issued</option>
+                <option value="redeemed">Redeemed</option>
+                <option value="void">Voided</option>
+                <option value="expired">Expired</option>
+            </select>
+            <select
+                wire:model.live="termFilter"
+                aria-label="Filter vouchers by term"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                @foreach ($termOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
         </div>
     </section>
 
-    <div class="admin-card admin-table-panel">
-        <div class="overflow-x-auto scrollbar-hide">
-            <flux:table id="scholarship-vouchers-table" class="min-w-[760px] sm:min-w-0">
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select vouchers on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedVoucherIds) }} selected</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button type="button" size="xs" variant="filled" icon="arrow-down-tray" wire:click="exportSelected" :disabled="$selectedVoucherIds === []">Export Selected</flux:button>
+                @if (auth()->user()?->isSuperAdmin() || auth()->user()?->isScholarshipHead())
+                    <flux:button type="button" size="xs" variant="danger" icon="no-symbol" wire:click="confirmBulkVoid" :disabled="$selectedVoucherIds === []">Void Selected</flux:button>
+                @endif
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
+        <div class="w-full overflow-x-auto scrollbar-hide">
+            <flux:table id="scholarship-vouchers-table" class="w-full min-w-full text-sm">
                 <flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Student</flux:table.column>
                     <flux:table.column>Term</flux:table.column>
                     <flux:table.column>Voucher</flux:table.column>
                     <flux:table.column>Issued</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
-                    <flux:table.column>Action</flux:table.column>
+                    <flux:table.column class="text-right">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($vouchers as $voucher)
@@ -56,20 +98,37 @@
                         @endphp
                         <flux:table.row wire:key="scholarship-voucher-{{ $voucher->id }}">
                             <flux:table.cell>
+                                <input
+                                    type="checkbox"
+                                    value="{{ $voucher->id }}"
+                                    wire:model.live="selectedVoucherIds"
+                                    aria-label="Select voucher {{ $voucher->code }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </flux:table.cell>
+                            <flux:table.cell>
                                 <span class="block truncate font-medium">{{ $voucher->renewalRequest?->user?->name ?? '-' }}</span>
                                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $voucher->renewalRequest?->user?->user_code ?? '-' }}</span>
                             </flux:table.cell>
                             <flux:table.cell>{{ $voucher->renewalRequest?->academicTerm?->label ?? '-' }}</flux:table.cell>
                             <flux:table.cell><code class="font-mono text-xs font-semibold">{{ $voucher->code }}</code></flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">{{ $voucher->issued_at?->format('M d, Y h:i A') ?? '-' }}</flux:table.cell>
-                            <flux:table.cell><flux:badge size="sm" :color="$statusColor">{{ str($voucher->status)->replace('_', ' ')->title() }}</flux:badge></flux:table.cell>
-                            <flux:table.cell>
-                                <flux:button :href="route('admin.renewal-requests')" wire:navigate size="xs" variant="outline">Open Renewal</flux:button>
+                            <flux:table.cell><flux:badge class="grc-tag" size="sm" :color="$statusColor">{{ str($voucher->status)->replace('_', ' ')->title() }}</flux:badge></flux:table.cell>
+                            <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
+                                <flux:dropdown position="bottom" align="end">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }})" icon="clipboard-document">Copy Code</flux:menu.item>
+                                        @can('renewal.requests.review')
+                                            <flux:menu.item :href="route('admin.queues.renewal-approvals')" wire:navigate icon="document-check">Open Renewal Queue</flux:menu.item>
+                                        @endcan
+                                    </flux:menu>
+                                </flux:dropdown>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="6" class="py-0">
+                            <flux:table.cell colspan="7" class="py-0">
                                 <x-attendance-empty-state icon="ticket" title="No vouchers found for the selected filters." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -79,5 +138,22 @@
         </div>
 
         <x-attendance-pagination :paginator="$vouchers" />
+    </div>
+
+    <div x-show="$wire.showBulkVoidModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Void selected vouchers">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Void Selected Issued Vouchers</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Only vouchers currently in <code class="font-mono">issued</code> status will be voided.</p>
+            <form wire:submit="proceedBulkVoid" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="bulkVoidReason" label="Reason" rows="3" maxlength="255" required />
+                    <flux:error name="bulkVoidReason" />
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="cancelBulkVoid">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger">Void Selected</flux:button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>

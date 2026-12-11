@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exports\ImportTemplateExport;
 use App\Models\AcademicTerm;
-use App\Models\Department;
 use App\Models\User;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Http\UploadedFile;
@@ -239,10 +238,7 @@ class RoleUserImportService
     private function warmCaches(string $roleName): void
     {
         // 1. Pre-fetch department name-to-ID map (case-insensitive, single query)
-        $this->departmentMap = Department::query()
-            ->selectRaw('LOWER(name) as lowered_name, id')
-            ->pluck('id', 'lowered_name')
-            ->all();
+        $this->departmentMap = app(DepartmentDirectory::class)->nameToCanonicalIdMap();
 
         // 2. Pre-fetch ALL existing users: user_code => id, email => id (single query)
         $existingUsers = User::query()->select(['id', 'user_code', 'email'])->get();
@@ -393,9 +389,9 @@ class RoleUserImportService
         // Check department exists (from pre-fetched cache)
         $department = $data['department'] ?? null;
         if ($department !== null && $department !== '') {
-            $loweredDept = Str::lower($department);
+            $loweredDept = DepartmentDirectory::normalizeName($department);
             if (! isset($this->departmentMap[$loweredDept])) {
-                $errors[] = $this->formatError($lineNumber, 'department', 'Department not found. Match the department name exactly.');
+                $errors[] = $this->formatError($lineNumber, 'department', 'Department not found. Use a listed department name.');
             }
         }
 
@@ -411,7 +407,7 @@ class RoleUserImportService
             return null;
         }
 
-        return $this->departmentMap[Str::lower($departmentName)] ?? null;
+        return $this->departmentMap[DepartmentDirectory::normalizeName($departmentName)] ?? null;
     }
 
     /**

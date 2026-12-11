@@ -218,7 +218,11 @@ class TeamRosterImportService
 
         $headers = collect($rawHeaders)
             ->map(fn (mixed $header): string => $this->normalizeHeader((string) $header))
-            ->map(fn (string $header): string => $header === 'name' ? 'student_name' : $header)
+            ->map(fn (string $header): string => match ($header) {
+                'name' => 'student_name',
+                'student_id' => 'student_number',
+                default => $header,
+            })
             ->values()
             ->all();
 

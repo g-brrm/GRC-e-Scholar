@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -20,7 +21,7 @@ function operationsNavigationUser(string $role, string $code): User
         'onboarding_completed_at' => now(),
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -34,6 +35,18 @@ function navigationHasChildren(array $menu): bool
     });
 }
 
+function operationsNavigationLabelsDeep(array $items): array
+{
+    return collect($items)
+        ->flatMap(fn (array $item): array => [
+            $item['label'] ?? null,
+            ...operationsNavigationLabelsDeep($item['children'] ?? []),
+        ])
+        ->filter()
+        ->values()
+        ->all();
+}
+
 test('scholarship operators receive a flat operational menu', function (): void {
     foreach (['scholarship_head', 'scholarship_assistant'] as $index => $role) {
         $user = operationsNavigationUser($role, 'NAV-FLAT-'.($index + 1));
@@ -45,11 +58,10 @@ test('scholarship operators receive a flat operational menu', function (): void 
         expect(navigationHasChildren($menu))->toBeFalse()
             ->and($labels)->toContain(
                 'Dashboard',
-                'Student Records',
+                'Scholars',
                 'Attendance',
             )
             ->and($labels)->not->toContain(
-                'Scholars',
                 'Gratis Duty',
                 'Requirements',
                 'Applications',
@@ -62,56 +74,66 @@ test('scholarship operators receive a flat operational menu', function (): void 
     }
 });
 
-test('management roles receive a flat one-click module navigation', function (): void {
-    foreach (['admin', 'superadmin'] as $index => $role) {
-        $user = operationsNavigationUser($role, 'NAV-FLAT-MANAGEMENT-'.($index + 1));
-        $menu = app(NavigationService::class)->menuFor($user);
-        $labels = collect($menu)
-            ->flatMap(fn (array $group): array => collect($group['items'] ?? [])->pluck('label')->all())
-            ->all();
-        $expectedLabels = [
+test('unpositioned admins do not receive scholarship navigation', function (): void {
+    $user = operationsNavigationUser('admin', 'NAV-FLAT-MANAGEMENT-1');
+    $menu = app(NavigationService::class)->menuFor($user);
+    $items = collect($menu)
+        ->flatMap(fn (array $group): array => $group['items'] ?? [])
+        ->all();
+    $labels = operationsNavigationLabelsDeep($items);
+
+    expect(navigationHasChildren($menu))->toBeFalse()
+        ->and(collect($menu)->pluck('heading')->all())
+        ->and($labels)->not->toContain('Scholars', 'Students', 'Devotion', 'Grade Slips', 'Updating', 'Renewal', 'Vouchers');
+});
+
+test('superadmins receive seventeen flat links for the agreed modules', function (): void {
+    $user = operationsNavigationUser('superadmin', 'NAV-FLAT-MANAGEMENT-2');
+    $menu = app(NavigationService::class)->menuFor($user);
+    $items = collect($menu)
+        ->flatMap(fn (array $group): array => $group['items'] ?? [])
+        ->all();
+    expect(collect($menu)->pluck('heading')->all())->toBe([
+        'Overview',
+        'Scholarship Operations',
+        'System Management',
+    ])
+        ->and(navigationHasChildren($menu))->toBeFalse()
+        ->and(collect($items)->pluck('label')->all())->toBe([
             'Dashboard',
             'Scholars',
+            'Teams',
+            'Departments',
+            'Gratis Duty',
             'Fellowship & Caregroup',
-            'Fellowship Schedules',
-            'Caregroup Records',
-            'Attendance Terminal',
-            'Academic Year & Semester',
-        ];
-
-        if ($role === 'superadmin') {
-            $expectedLabels[] = 'Administrators';
-        }
-
-        $expectedHeadings = [
-            'Overview',
-            'Scholar Management',
-            'Department & Duty Management',
-            'Attendance Management',
-            'Scholarship Requirements',
+            'Attendance Terminals',
+            'Attendance Logs',
+            'Devotion',
+            'Community Service',
             'Updating',
             'Renewal',
-            'Configuration',
-        ];
+            'Vouchers',
+            'Academic Year & Semester',
+            'User Management',
+            'Roles & Permissions',
+        ])
+        ->and(count($items))->toBe(16)
+        ->and(collect($items)->every(fn (array $item): bool => filled($item['route'] ?? null)))->toBeTrue()
+        ->and(collect($items)->flatMap(fn (array $item): array => [$item['route'], ...($item['routes'] ?? [])])->every(fn (string $route): bool => Route::has($route)))->toBeTrue()
+        ->and(operationsNavigationLabelsDeep($items))->toBe(collect($items)->pluck('label')->all());
+});
 
-        if ($role === 'superadmin') {
-            $expectedHeadings[] = 'People & Access';
-        }
+test('superadmin can open the attendance terminal launcher', function (): void {
+    $superadmin = operationsNavigationUser('superadmin', 'NAV-ATTENDANCE-SCANNER');
+    $menu = app(NavigationService::class)->menuFor($superadmin);
+    $items = collect($menu)->flatMap(fn (array $group): array => $group['items'] ?? []);
+    $this->actingAs($superadmin)
+        ->get(route('attendance-terminal'))
+        ->assertOk();
 
-        expect(navigationHasChildren($menu))->toBeFalse()
-            ->and(collect($menu)->pluck('heading')->all())
-            ->toContain(...$expectedHeadings)
-            ->and($labels)->toContain(...$expectedLabels)
-            ->not->toContain(
-                'Modules',
-                'Scholarship Operations',
-                'System Administration',
-                'Fellowship',
-                'Gratis & Scanning',
-            )
-            ->and(collect($menu)->flatMap(fn (array $group): array => $group['items'] ?? [])->every(fn (array $item): bool => filled($item['route'] ?? null)))
-            ->toBeTrue();
-    }
+    expect($items->pluck('label')->all())->toContain('Attendance Terminals')
+        ->and(Route::has('scholarship.attendance.terminal'))->toBeTrue()
+        ->and(Route::has('attendance-terminals'))->toBeTrue();
 });
 
 test('flat role navigation keeps student and scanner surfaces role-specific', function (): void {

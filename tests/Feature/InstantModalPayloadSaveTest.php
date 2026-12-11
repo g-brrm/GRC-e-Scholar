@@ -134,9 +134,11 @@ test('administrator instant modal payload saves changes', function (): void {
             'departmentId' => (string) $department->id,
             'status' => 'active',
             'selectedRoles' => [(string) $adminRole->id],
+            'scholarshipPosition' => 'scholar_head',
             'password' => '',
             'passwordConfirmation' => '',
         ])
+        ->assertHasNoErrors()
         ->assertSet('showAdminModal', false);
 
     $administrator->refresh();
@@ -145,13 +147,14 @@ test('administrator instant modal payload saves changes', function (): void {
     expect($administrator->department_id)->toBe($department->id);
 });
 
-test('student instant modal payload saves changes', function (): void {
+test('admin head student instant modal payload saves changes', function (): void {
     $superAdmin = User::factory()->create([
-        'name' => 'Student Super Admin',
-        'user_code' => 'PAY-SAD-04',
+        'name' => 'Student Admin Head',
+        'user_code' => 'PAY-ADM-04',
         'status' => 'active',
+        'scholarship_position' => 'scholar_head',
     ]);
-    $superAdmin->assignRole('superadmin');
+    $superAdmin->assignRole('admin');
 
     $term = AcademicTerm::query()->firstOrCreate([
         'academic_year_start' => 2032,
@@ -476,11 +479,12 @@ test('user access role changes sync inherited permissions without creating direc
 
 test('department terminal access confirmation payload grants and revokes immediately', function (): void {
     $superAdmin = User::factory()->create([
-        'name' => 'Terminal Super Admin',
-        'user_code' => 'PAY-SAD-06',
+        'name' => 'Terminal Admin Head',
+        'user_code' => 'PAY-ADM-06',
         'status' => 'active',
+        'scholarship_position' => 'scholar_head',
     ]);
-    $superAdmin->assignRole('superadmin');
+    $superAdmin->assignRole('admin');
 
     $department = Department::query()->create([
         'name' => 'Payload Terminal Department',

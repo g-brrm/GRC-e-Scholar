@@ -299,6 +299,13 @@
         <flux:text class="mt-2 max-w-3xl">Manage academic year, semester, schedule, and active-term settings.</flux:text>
     </div>
 
+    <div class="flex flex-wrap items-center gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+        <flux:button type="button" size="sm" :variant="$activeTab === 'terms' ? 'primary' : 'filled'" icon="calendar" wire:click="setActiveTab('terms')">Academic Terms</flux:button>
+        <flux:button type="button" size="sm" :variant="$activeTab === 'updating-periods' ? 'primary' : 'filled'" icon="arrow-path" wire:click="setActiveTab('updating-periods')">Updating Periods &amp; Rules</flux:button>
+        <flux:button type="button" size="sm" :variant="$activeTab === 'renewal-windows' ? 'primary' : 'filled'" icon="document-check" wire:click="setActiveTab('renewal-windows')">Renewal Windows</flux:button>
+    </div>
+
+    @if ($activeTab === 'terms')
     <div class="admin-page">
         <div class="admin-header">
             <div>
@@ -337,9 +344,20 @@
         @enderror
 
         <div class="admin-card admin-table-panel mt-4">
+            <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select inactive terms on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedTermIds) }} selected</span>
+                </div>
+                <flux:button type="button" size="xs" variant="danger" icon="trash" wire:click="confirmDeleteSelectedTerms" :disabled="$selectedTermIds === []">Delete Selected</flux:button>
+            </div>
             <div class="overflow-x-auto scrollbar-hide">
                 <flux:table class="min-w-[650px] sm:min-w-0">
                     <flux:table.columns>
+                        <flux:table.column class="w-10"></flux:table.column>
                         <flux:table.column>Academic Year</flux:table.column>
                         <flux:table.column>Semester</flux:table.column>
                         <flux:table.column>Starts on</flux:table.column>
@@ -351,6 +369,16 @@
                     <flux:table.rows>
                         @forelse ($terms as $term)
                             <flux:table.row wire:key="term-row-{{ $term->id }}">
+                                <flux:table.cell>
+                                    <input
+                                        type="checkbox"
+                                        value="{{ $term->id }}"
+                                        wire:model.live="selectedTermIds"
+                                        @disabled((bool) $term->is_active)
+                                        aria-label="Select {{ $term->label }}"
+                                        class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
+                                    >
+                                </flux:table.cell>
                                 <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $term->academic_year_start }}-{{ $term->academic_year_end }}</flux:table.cell>
                                 <flux:table.cell>
                                     <span class="grc-tag semester-badge inline-flex rounded border px-2 py-1 text-xs font-semibold">{{ $term->semester }}</span>
@@ -390,7 +418,7 @@
                             </flux:table.row>
                         @empty
                             <flux:table.row>
-                                <flux:table.cell colspan="6" class="py-0">
+                                <flux:table.cell colspan="7" class="py-0">
                                     <x-attendance-empty-state icon="calendar-days" title="No academic terms found." />
                                 </flux:table.cell>
                             </flux:table.row>
@@ -469,7 +497,6 @@
                             <flux:button
                                 type="button"
                                 variant="ghost"
-                                icon="document-plus"
                                 :loading="false"
                                 x-on:click="showTermModal = true"
                                 wire:click="saveTerm(true)"
@@ -478,16 +505,6 @@
                             </flux:button>
                         @endif
                         <flux:button type="submit" variant="primary">
-                            @if ($isEditing)
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                                </svg>
-                            @else
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                                </svg>
-                            @endif
                             <span>{{ $isEditing ? 'Update' : 'Create' }}</span>
                         </flux:button>
                     </div>
@@ -495,6 +512,17 @@
             </div>
         </div>
     </div>
+    <div x-show="$wire.showDeleteSelectedTermsModal" x-cloak class="grc-modal-backdrop z-[80]" role="dialog" aria-modal="true" aria-label="Delete selected academic terms">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Academic Terms</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedTermIds) }} selected inactive academic term(s)? Active terms are never deleted.</p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" wire:click="cancelDeleteSelectedTerms">Cancel</flux:button>
+                <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedTerms">Delete Selected</flux:button>
+            </div>
+        </div>
+    </div>
+
     <div x-show="showDeleteTermModal" x-cloak class="grc-modal-backdrop z-[80]">
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
             <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Academic Term</h3>
@@ -507,6 +535,11 @@
             </div>
         </div>
     </div>
+    @elseif ($activeTab === 'updating-periods')
+        <livewire:scholarship-periods :embedded="true" :key="'ay-updating-periods'" />
+    @elseif ($activeTab === 'renewal-windows')
+        <livewire:renewal-windows :embedded="true" :key="'ay-renewal-windows'" />
+    @endif
 </div>
 
 

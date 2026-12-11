@@ -35,7 +35,7 @@ if (env('RUN_SCHOLARSHIP_BENCHMARKS') === '1') {
                 ],
             );
             $head = User::factory()->create(['name' => 'Benchmark Head']);
-            $head->assignRole('scholarship_head');
+            assignTestPrimaryRole($head, 'scholarship_head');
             $students = User::factory()->count($size)->create();
             $studentIds = $students->modelKeys();
             $now = now();
@@ -171,7 +171,7 @@ if (env('RUN_SCHOLARSHIP_BENCHMARKS') === '1') {
                 ],
             );
             $head = User::factory()->create(['name' => 'Bulk Benchmark Head']);
-            $head->assignRole('scholarship_head');
+            assignTestPrimaryRole($head, 'scholarship_head');
             $students = User::factory()->count($size)->create();
             $now = now();
             $schedules = collect(range(1, 4))->map(fn (int $index): FellowshipSchedule => FellowshipSchedule::query()->create([

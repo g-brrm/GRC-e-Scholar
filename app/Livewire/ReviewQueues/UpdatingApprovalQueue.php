@@ -11,6 +11,30 @@ use Livewire\Attributes\Title;
 #[Title('Updating Approval Queue')]
 class UpdatingApprovalQueue extends ReviewQueue
 {
+    public bool $showPeriodsModal = false;
+
+    public function mount(bool $embedded = false): void
+    {
+        parent::mount($embedded);
+
+        if (request()->query('panel') === 'periods') {
+            $this->openPeriodsModal();
+        }
+    }
+
+    public function quickApprove(int $id): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->openReview($id);
+        $this->approve();
+    }
+
+    public function openPeriodsModal(): void
+    {
+        abort_unless(auth()->user()?->hasEffectivePermission('renewal.window.manage'), 403);
+        $this->showPeriodsModal = true;
+    }
+
     protected function queueTitle(): string
     {
         return 'Updating Approval Queue';

@@ -2,8 +2,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="csrf-token" content="{{ csrf_token() }}">
 
+@php
+    $applicationName = \App\Support\SystemSettings::string('app.name', (string) config('app.name', 'Laravel'));
+@endphp
+
 <title>
-    {{ filled($title ?? null) ? $title.' - '.config('app.name', 'Laravel') : config('app.name', 'Laravel') }}
+    {{ filled($title ?? null) ? $title.' - '.$applicationName : $applicationName }}
 </title>
 
 <link rel="icon" href="{{ asset('images/GRC-LOGO-ONLY.ico') }}" sizes="any">

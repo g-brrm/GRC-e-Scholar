@@ -23,7 +23,7 @@
 
     <flux:separator variant="subtle" />
 
-    <section class="admin-card space-y-4">
+    <section class="admin-card admin-card-pad space-y-4">
         <div>
             <flux:heading level="2" size="lg">Regular duty batches</flux:heading>
             <flux:subheading>Set the two date ranges before assigning Regular Duty students.</flux:subheading>
@@ -50,8 +50,8 @@
         </form>
     </section>
 
-    <section class="admin-card admin-table-panel space-y-4">
-        <header class="flex flex-wrap items-end justify-between gap-3">
+    <section class="admin-card admin-table-panel">
+        <header class="admin-card-head flex flex-wrap items-end justify-between gap-3">
             <div>
                 <flux:heading level="2" size="lg">Scholar assignments</flux:heading>
                 <flux:subheading>Advance Duty requires the reference number from the department paper. Assignment changes are locked after a duty record is logged.</flux:subheading>

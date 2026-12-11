@@ -60,6 +60,7 @@
         }
     </style>
 
+    @unless ($embedded)
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Admin</span>
@@ -82,6 +83,9 @@
             </p>
         </div>
     </div>
+    @else
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTerm?->label ?? 'No active term' }}</p>
+    @endunless
 
     @if (auth()->user()?->hasRole('cell_group_leader'))
         <section data-role-workspace="cell-leader" aria-labelledby="cell-leader-workspace-title" class="mt-4 space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -119,6 +123,7 @@
                     type="text"
                     wire:model.live.debounce.300ms="search"
                     placeholder="Search student name, code, email"
+                    aria-label="Search caregroup attendance by scholar name or ID"
                     class="faq-filter-search h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 md:flex-1 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
             </div>
@@ -192,7 +197,7 @@
     </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="caregroup-attendance-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
+    <flux:modal name="caregroup-attendance-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-lg">
         @if ($reviewingItem)
             <div class="space-y-5">
                 <div>
@@ -203,33 +208,23 @@
                 </div>
 
                 {{-- Student Info --}}
-                <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Student</p>
-                    <p class="mt-1 text-base font-bold text-zinc-900 dark:text-zinc-100">
-                        {{ $reviewingItem->user?->name ?? '—' }}
-                    </p>
-                    <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                        {{ $reviewingItem->user?->user_code ?? '' }}
-                        @if ($reviewingItem->user?->department)
-                            &middot; {{ $reviewingItem->user->department->name }}
-                        @endif
-                    </p>
-                </div>
+                <x-detail-card title="Student" icon="user" accent="sky">
+                    <x-detail-row label="Name" :value="$reviewingItem->user?->name ?? '—'" long />
+                    <x-detail-row label="Student ID" :value="$reviewingItem->user?->user_code ?? '—'" />
+                    <x-detail-row label="Department" :value="$reviewingItem->user?->department?->name ?? '—'" long />
+                </x-detail-card>
 
                 {{-- Meeting Details --}}
-                <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Meeting</p>
-                    <p class="mt-1 text-base font-bold text-zinc-900 dark:text-zinc-100">
-                        {{ $reviewingItem->meeting_date?->format('F d, Y') ?? '—' }}
-                    </p>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                <x-detail-card title="Meeting" icon="calendar-days" accent="violet">
+                    <x-detail-row label="Date" :value="$reviewingItem->meeting_date?->format('F d, Y') ?? '—'" />
+                    <x-detail-row label="Attendance">
                         @if ($reviewingItem->attended)
                             <span class="grc-tag grc-status-active">Attended</span>
                         @else
                             <span class="grc-tag grc-status-inactive">Did not attend</span>
                         @endif
-                    </p>
-                </div>
+                    </x-detail-row>
+                </x-detail-card>
 
                 {{-- Already Verified Badge --}}
                 @if ($reviewingItem->verified_at)
@@ -272,9 +267,7 @@
                             type="button"
                             wire:click="approve"
                         >
-                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                            </svg>
+
                             <span>Mark as Verified</span>
                         </flux:button>
 
@@ -285,9 +278,7 @@
                             type="button"
                             wire:click="reject"
                         >
-                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
-                            </svg>
+
                             <span>Skip</span>
                         </flux:button>
                     </div>

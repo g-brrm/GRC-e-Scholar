@@ -36,12 +36,44 @@
     ];
 
     $activityValues = array_slice($totalLogsSeries, -7);
-    $activityMax = max(1, ...$activityValues);
     $activityLabels = array_slice($trendLabels, -7);
-    $activityBars = collect($activityLabels)->values()->map(fn (string $day, int $index): array => [
-        'day' => $day,
-        'height' => max(8, min(88, (int) round((($activityValues[$index] ?? 0) / $activityMax) * 88))),
-    ])->all();
+    $activityMax = max(1, ...$activityValues);
+    $activityTotal = array_sum($activityValues);
+    $activityPeak = count($activityValues) > 0 ? max($activityValues) : 0;
+
+    $chartWidth = 640;
+    $chartHeight = 200;
+    $padLeft = 34;
+    $padRight = 20;
+    $padTop = 22;
+    $padBottom = 30;
+    $plotWidth = $chartWidth - $padLeft - $padRight;
+    $plotHeight = $chartHeight - $padTop - $padBottom;
+    $pointCount = max(1, count($activityLabels));
+
+    $chartPoints = collect($activityLabels)->values()->map(function (string $day, int $index) use ($activityValues, $activityMax, $pointCount, $padLeft, $padTop, $plotWidth, $plotHeight): array {
+        $value = (int) ($activityValues[$index] ?? 0);
+        $x = $pointCount > 1
+            ? $padLeft + ($index * ($plotWidth / ($pointCount - 1)))
+            : $padLeft + ($plotWidth / 2);
+        $y = $padTop + $plotHeight - (($value / $activityMax) * $plotHeight);
+
+        return [
+            'day' => $day,
+            'value' => $value,
+            'x' => round($x, 1),
+            'y' => round($y, 1),
+        ];
+    })->all();
+
+    $polylinePoints = collect($chartPoints)
+        ->map(fn (array $point): string => $point['x'].','.$point['y'])
+        ->implode(' ');
+
+    $baselineY = $padTop + $plotHeight;
+    $areaPath = count($chartPoints) > 0
+        ? 'M '.$chartPoints[0]['x'].','.$baselineY.' L '.collect($chartPoints)->map(fn (array $point): string => $point['x'].','.$point['y'])->implode(' L ').' L '.$chartPoints[count($chartPoints) - 1]['x'].','.$baselineY.' Z'
+        : '';
 @endphp
 
 <div class="dash" data-dashboard-shell="admin" wire:poll.visible.60s="refreshDashboardData">
@@ -190,69 +222,34 @@
         </section>
     @endcanany
 
-    <div class="dash-mid">
-        <section class="dash-card">
-            <div class="dash-card-head">
-                <div>
-                    <h2 class="dash-card-title">System Overview</h2>
-                    <p class="admin-user-meta">Current attendance activity and account readiness</p>
-                </div>
-                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
-            </div>
-
-            @foreach ($overviewRows as $row)
-                <div class="dash-dept">
-                    <div class="dash-dept-icon" style="background: {{ $row['iconBg'] }}; color: {{ $row['iconColor'] }}">
-                        <flux:icon name="chart-bar" class="size-4" />
+    <div class="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-12">
+        <div class="flex flex-col gap-3 xl:col-span-5">
+            <section class="dash-card flex-1">
+                <div class="dash-card-head">
+                    <div>
+                        <h2 class="dash-card-title">System Overview</h2>
+                        <p class="admin-user-meta">Current attendance activity and account readiness</p>
                     </div>
-                    <div class="dash-dept-main">
-                        <div class="dash-dept-row">
-                            <span class="dash-dept-name">{{ $row['name'] }}</span>
-                            <span class="dash-dept-pct">{{ $row['percent'] }}%</span>
-                        </div>
-                        <p class="admin-user-meta mt-1">{{ $row['detail'] }}</p>
-                        <div class="dash-progress-track">
-                            <div class="dash-progress-fill" style="width: {{ $row['percent'] }}%; background: {{ $row['bar'] }}"></div>
-                        </div>
-                    </div>
-                </div>
-            @endforeach
-
-            <div class="dash-queue-wrap">
-                <h3 class="dash-queue-title">Recent Activity</h3>
-                @forelse ($recentActivities as $activity)
-                    <div class="dash-queue-item">
-                        <div class="admin-user-cell">
-                            <span class="size-2 shrink-0 rounded-full" style="background: {{ $activity['status_tone'] === 'success' ? '#10b981' : '#dc2626' }}"></span>
-                            <div>
-                                <div class="admin-user-name" style="font-size:0.72rem;">{{ $activity['user'] }}</div>
-                                <div class="admin-user-meta">{{ $activity['status'] }} · {{ $activity['attendance_date'] }}</div>
-                            </div>
-                        </div>
-                        <span class="dash-badge {{ $activity['status_tone'] === 'success' ? 'dash-badge-green' : 'dash-badge-red' }}">{{ $activity['status_tone'] === 'success' ? 'online' : 'review' }}</span>
-                    </div>
-                @empty
-                    <div class="dash-queue-item"><span class="admin-user-meta">No attendance activity yet.</span></div>
-                @endforelse
-            </div>
-        </section>
-
-        <div class="dash-right">
-            <section class="dash-card dash-pad">
-                <div class="dash-card-head dash-card-head-compact">
-                    <h2 class="dash-card-title">Attendance Trend</h2>
                     <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
                 </div>
-                <p class="admin-user-meta" style="margin-top:0.2rem;">Daily logs · last 7 days · {{ $selectedTermLabel }}</p>
 
-                <div class="dash-chart-wrap" role="img" aria-label="Attendance log totals by day for the last seven days">
-                    @foreach ($activityBars as $bar)
-                        <div wire:key="attendance-bar-{{ $bar['day'] }}" style="display:flex;flex:1;flex-direction:column;align-items:center;">
-                            <div class="dash-chart-bar" style="height: {{ $bar['height'] }}px"></div>
-                            <span class="dash-chart-label">{{ $bar['day'] }}</span>
+                @foreach ($overviewRows as $row)
+                    <div class="dash-dept">
+                        <div class="dash-dept-icon" style="background: {{ $row['iconBg'] }}; color: {{ $row['iconColor'] }}">
+                            <flux:icon name="chart-bar" class="size-4" />
                         </div>
-                    @endforeach
-                </div>
+                        <div class="dash-dept-main">
+                            <div class="dash-dept-row">
+                                <span class="dash-dept-name">{{ $row['name'] }}</span>
+                                <span class="dash-dept-pct">{{ $row['percent'] }}%</span>
+                            </div>
+                            <p class="admin-user-meta mt-1">{{ $row['detail'] }}</p>
+                            <div class="dash-progress-track">
+                                <div class="dash-progress-fill" style="width: {{ $row['percent'] }}%; background: {{ $row['bar'] }}"></div>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
             </section>
 
             <section class="dash-card dash-pad">
@@ -260,13 +257,75 @@
                     <h2 class="dash-card-title">Quick Actions</h2>
                     <span class="dash-freshness"><span class="dash-freshness-dot"></span>Ready</span>
                 </div>
-                <p class="admin-user-meta" style="margin-top:0.2rem;">Frequently used administrator tasks</p>
+                <p class="admin-user-meta mt-1">Frequently used administrator tasks</p>
                 <div class="dash-actions">
                     <a href="{{ route('attendance-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review attendance</span></a>
                     <a href="{{ route('academic-year-semester') }}" class="dash-action-btn" wire:navigate><flux:icon.calendar-days class="size-4" /><span>Manage terms</span></a>
                 </div>
             </section>
         </div>
+
+        <section class="dash-card dash-pad flex flex-col justify-between xl:col-span-7">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <h2 class="dash-card-title">Attendance Trend</h2>
+                        <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+                    </div>
+                    <p class="admin-user-meta mt-1">Daily logs · last 7 days · {{ $selectedTermLabel }}</p>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                    <div class="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] px-3 py-1.5">
+                        <span class="text-[var(--admin-text-subtle)]">7d Total:</span>
+                        <span class="ml-1 font-semibold tabular-nums text-[var(--admin-text)]">{{ number_format($activityTotal) }}</span>
+                    </div>
+                    <div class="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] px-3 py-1.5">
+                        <span class="text-[var(--admin-text-subtle)]">Peak:</span>
+                        <span class="ml-1 font-semibold tabular-nums text-[var(--admin-text)]">{{ number_format($activityPeak) }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-4 flex-1" role="img" aria-label="Attendance log totals line graph for the last seven days">
+                <svg viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}" class="h-full min-h-[210px] w-full overflow-visible">
+                    <defs>
+                        <linearGradient id="attendanceTrendArea" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#dc2626" stop-opacity="0.28" />
+                            <stop offset="100%" stop-color="#dc2626" stop-opacity="0.02" />
+                        </linearGradient>
+                    </defs>
+
+                    @foreach ([0, 0.5, 1] as $tick)
+                        @php
+                            $gridY = round($padTop + $plotHeight - ($tick * $plotHeight), 1);
+                            $tickValue = (int) round($tick * $activityMax);
+                        @endphp
+                        <line x1="{{ $padLeft }}" y1="{{ $gridY }}" x2="{{ $chartWidth - $padRight }}" y2="{{ $gridY }}" stroke="currentColor" class="text-zinc-200 dark:text-zinc-800" stroke-dasharray="3 3" stroke-width="1" />
+                        <text x="{{ $padLeft - 8 }}" y="{{ $gridY + 3.5 }}" text-anchor="end" class="fill-zinc-500 text-[10px] tabular-nums dark:fill-zinc-400">{{ $tickValue }}</text>
+                    @endforeach
+
+                    @if ($areaPath !== '')
+                        <path d="{{ $areaPath }}" fill="url(#attendanceTrendArea)" />
+                    @endif
+
+                    @if ($polylinePoints !== '')
+                        <polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="{{ $polylinePoints }}" />
+                    @endif
+
+                    @foreach ($chartPoints as $point)
+                        <g wire:key="attendance-point-{{ $point['day'] }}">
+                            <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="4.5" fill="#dc2626" stroke="var(--admin-surface)" stroke-width="2">
+                                <title>{{ $point['day'] }}: {{ number_format($point['value']) }} logs</title>
+                            </circle>
+                            @if ($point['value'] > 0)
+                                <text x="{{ $point['x'] }}" y="{{ $point['y'] - 10 }}" text-anchor="middle" class="fill-zinc-700 text-[10px] font-semibold tabular-nums dark:fill-zinc-200">{{ $point['value'] }}</text>
+                            @endif
+                            <text x="{{ $point['x'] }}" y="{{ $chartHeight - 8 }}" text-anchor="middle" class="fill-zinc-500 text-[10.5px] dark:fill-zinc-400">{{ $point['day'] }}</text>
+                        </g>
+                    @endforeach
+                </svg>
+            </div>
+        </section>
     </div>
 
     <flux:card class="dash-card admin-table-panel !p-0">

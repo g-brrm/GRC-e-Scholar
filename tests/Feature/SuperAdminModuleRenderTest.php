@@ -22,7 +22,7 @@ function createPerfTestSuperAdmin(string $userCode): User
     return $superAdmin;
 }
 
-test('superadmin can load optimized modules', function (string $routeName, string $expectedText) {
+test('superadmin can load canonical combined management modules', function (string $routeName, string $expectedText) {
     $superAdmin = createPerfTestSuperAdmin(fake()->unique()->numerify('SAD-####'));
 
     $this->actingAs($superAdmin)
@@ -32,10 +32,23 @@ test('superadmin can load optimized modules', function (string $routeName, strin
 })->with([
     ['administrators', 'Administrator Accounts'],
     ['user-access', 'Access Assignment Matrix'],
-    ['departments', 'Departments'],
-    ['roles', 'Role List'],
-    ['permissions', 'Permission List'],
-    ['department-terminal-access', 'Employee Delegates'],
+    ['teams', 'Teams'],
+    ['academic-year-semester', 'Academic Terms'],
+    ['system-settings', 'System Settings'],
+    ['roles-permissions', 'Roles & Permissions'],
+    ['user-management', 'User Management'],
+    ['attendance-terminals', 'Attendance Terminals'],
     ['attendance-logs', 'Attendance Log Entries'],
-    ['attendance-terminal', 'Scan Student or Employee ID'],
+]);
+
+test('legacy module urls redirect to their canonical management page', function (string $routeName, string $target): void {
+    $superAdmin = createPerfTestSuperAdmin(fake()->unique()->numerify('SAD-####'));
+
+    $this->actingAs($superAdmin)
+        ->get(route($routeName))
+        ->assertRedirect($target);
+})->with([
+    ['roles', '/roles-permissions'],
+    ['permissions', '/roles-permissions'],
+    ['department-terminal-access', '/departments'],
 ]);

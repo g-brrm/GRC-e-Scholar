@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Department;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -227,13 +226,10 @@ class ImportValidationService
     private function cachedDepartmentLookup(string $departmentName): ?int
     {
         if ($this->departmentCache === null) {
-            $this->departmentCache = Department::query()
-                ->selectRaw('LOWER(name) as lowered_name, id')
-                ->pluck('id', 'lowered_name')
-                ->all();
+            $this->departmentCache = app(DepartmentDirectory::class)->nameToCanonicalIdMap();
         }
 
-        return $this->departmentCache[Str::lower($departmentName)] ?? null;
+        return $this->departmentCache[DepartmentDirectory::normalizeName($departmentName)] ?? null;
     }
 
     /**

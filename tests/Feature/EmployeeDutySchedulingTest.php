@@ -16,13 +16,12 @@ beforeEach(function (): void {
 function dutyScheduleUser(string $role, array $attributes = []): User
 {
     $user = User::factory()->create($attributes);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
 
-test('employees can be assigned to a department and schedule work without Gratis credit', function (): void {
-    $head = dutyScheduleUser('scholarship_head');
+test('employees can schedule work using their User Management department without Gratis credit', function (): void {
     $department = Department::query()->create(['name' => 'Duty Department']);
     $employee = dutyScheduleUser('employee', ['department_id' => $department->id]);
     $student = dutyScheduleUser('student', ['department_id' => $department->id]);
@@ -30,7 +29,6 @@ test('employees can be assigned to a department and schedule work without Gratis
     $student->academicTerms()->attach($term->id);
     $service = app(DutyScheduleService::class);
 
-    $assignment = $service->assignEmployee($employee, $department, $head);
     $schedule = $service->create($employee, $student, [
         'academic_term_id' => $term->id,
         'starts_at' => '2026-11-10 09:00:00',
@@ -38,8 +36,7 @@ test('employees can be assigned to a department and schedule work without Gratis
         'notes' => 'Morning duty',
     ], $employee);
 
-    expect($assignment->department_id)->toBe($department->id)
-        ->and($schedule->department_id)->toBe($department->id)
+    expect($schedule->department_id)->toBe($department->id)
         ->and($schedule->status)->toBe('scheduled')
         ->and(GratisHour::query()->count())->toBe(0);
 
@@ -49,7 +46,6 @@ test('employees can be assigned to a department and schedule work without Gratis
 });
 
 test('duty schedules enforce department scope, valid times, and overlap protection', function (): void {
-    $head = dutyScheduleUser('scholarship_head');
     $departmentA = Department::query()->create(['name' => 'A Department']);
     $departmentB = Department::query()->create(['name' => 'B Department']);
     $employee = dutyScheduleUser('employee', ['department_id' => $departmentA->id]);
@@ -59,8 +55,6 @@ test('duty schedules enforce department scope, valid times, and overlap protecti
     $student->academicTerms()->attach($term->id);
     $otherStudent->academicTerms()->attach($term->id);
     $service = app(DutyScheduleService::class);
-    $service->assignEmployee($employee, $departmentA, $head);
-
     $attributes = [
         'academic_term_id' => $term->id,
         'starts_at' => '2026-11-11 09:00:00',
@@ -84,8 +78,7 @@ test('duty schedules enforce department scope, valid times, and overlap protecti
     ], $employee))->toThrow(ValidationException::class);
 });
 
-test('active department assignment authorizes scheduling even when it is not the employee primary department', function (): void {
-    $head = dutyScheduleUser('scholarship_head');
+test('employees cannot schedule outside their User Management department', function (): void {
     $primaryDepartment = Department::query()->create(['name' => 'Primary Department']);
     $assignedDepartment = Department::query()->create(['name' => 'Assigned Department']);
     $employee = dutyScheduleUser('employee', ['department_id' => $primaryDepartment->id]);
@@ -94,12 +87,9 @@ test('active department assignment authorizes scheduling even when it is not the
     $student->academicTerms()->attach($term->id);
     $service = app(DutyScheduleService::class);
 
-    $service->assignEmployee($employee, $assignedDepartment, $head);
-    $schedule = $service->create($employee, $student, [
+    expect(fn (): EmployeeDutySchedule => $service->create($employee, $student, [
         'academic_term_id' => $term->id,
         'starts_at' => '2026-11-13 09:00:00',
         'ends_at' => '2026-11-13 12:00:00',
-    ], $employee);
-
-    expect($schedule->department_id)->toBe($assignedDepartment->id);
+    ], $employee))->toThrow(ValidationException::class);
 });

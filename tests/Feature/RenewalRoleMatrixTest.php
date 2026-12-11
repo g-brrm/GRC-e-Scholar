@@ -7,7 +7,7 @@ beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
 });
 
-function createRenewalMatrixUser(string $fullName, string $userCode, string $role): User
+function createRenewalMatrixUser(string $fullName, string $userCode, string $role, ?string $position = null): User
 {
     [$firstName, $lastName] = array_pad(explode(' ', $fullName, 2), 2, 'User');
 
@@ -18,31 +18,44 @@ function createRenewalMatrixUser(string $fullName, string $userCode, string $rol
         'user_code' => $userCode,
         'status' => 'active',
         'email_verified_at' => now(),
+        'scholarship_position' => $position,
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
 
-test('admin owns renewal and updating authority in option one', function (): void {
-    $admin = createRenewalMatrixUser('Renewal Admin', 'RWM-0001', 'admin');
+test('admin position separates shared operations from final renewal authority', function (): void {
+    $head = createRenewalMatrixUser('Renewal Head', 'RWM-0001', 'admin', 'scholar_head');
+    $assistant = createRenewalMatrixUser('Renewal Assistant', 'RWM-0004', 'admin', 'assistant');
+    $admin = createRenewalMatrixUser('Unpositioned Admin', 'RWM-0005', 'admin');
 
     $expectedPermissions = [
         'renewal.window.manage',
         'renewal.requests.review',
-        'renewal.requests.approve',
         'requirements.update.own',
         'requirements.verify.group',
         'requirements.verify.pastoral',
-        'vouchers.manage',
         'duty.advance.approve',
         'scholar.compliance.view.department',
     ];
 
     foreach ($expectedPermissions as $permission) {
-        expect($admin->can($permission))->toBeTrue();
+        expect($head->can($permission))->toBeTrue()
+            ->and($assistant->can($permission))->toBeTrue()
+            ->and($admin->can($permission))->toBeFalse();
     }
+
+    expect($head->can('renewal.requests.approve'))->toBeTrue()
+        ->and($head->can('vouchers.manage'))->toBeTrue()
+        ->and($assistant->can('renewal.requests.approve'))->toBeFalse()
+        ->and($assistant->can('vouchers.manage'))->toBeFalse()
+        ->and($admin->can('renewal.window.manage'))->toBeFalse()
+        ->and($admin->can('renewal.requests.review'))->toBeFalse()
+        ->and($admin->can('requirements.verify.group'))->toBeFalse()
+        ->and($admin->can('renewal.requests.approve'))->toBeFalse()
+        ->and($admin->can('vouchers.manage'))->toBeFalse();
 });
 
 test('cell group leader and pastor keep scoped renewal responsibilities', function (): void {

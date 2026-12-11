@@ -4,99 +4,196 @@
         showAttendanceOverrideModal: $wire.entangle('showAttendanceOverrideModal'),
         showResetScholarPasswordModal: $wire.entangle('showResetScholarPasswordModal'),
     }"
-    class="admin-page"
+    class="admin-page min-w-0"
 >
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Scholarship Workspace</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 0 1 0 1.06L8.28 15.22 3.03 9.97a.75.75 0 1 1 1.06-1.06L8.81 13.63l4.19-4.19-4.19-4.19a.75.75 0 0 1 1.06-1.06l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L13.75 10 8.5 4.75a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">Student Records</span>
+    <div>
+        <flux:breadcrumbs>
+            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
+            <flux:breadcrumbs.item>Scholars</flux:breadcrumbs.item>
+        </flux:breadcrumbs>
+
+        <div class="mt-4 flex items-center gap-3">
+            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
+                <flux:icon name="users" class="size-5" />
+            </div>
+            <flux:heading size="xl">Scholars</flux:heading>
+        </div>
+        <flux:text class="mt-2 max-w-3xl">Search scholar profiles, inspect compliance history, and manage scholar accounts.</flux:text>
     </div>
 
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div class="admin-header">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Student Records</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Keep the scholar record in one place and correct attendance when needed.</p>
+            <flux:heading>Scholar Management</flux:heading>
+            <flux:subheading>Create or import student accounts, check import status, and export scholar records.</flux:subheading>
         </div>
-        <input
-            type="search"
-            wire:model.live.debounce.300ms="search"
-            placeholder="Search name, student ID, email"
-            aria-label="Search student records"
-            class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 sm:w-80"
-        >
+
+        <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
+            @can('users.students.manage')
+                <livewire:students :embedded="true" :actions-only="true" :key="'scholar-account-actions'" />
+            @endcan
+            <flux:button type="button" size="sm" variant="primary" icon="arrow-down-tray" wire:click="export" class="order-1 w-full shrink-0 justify-center sm:w-auto" style="order: 1">Export Scholars</flux:button>
+        </div>
     </div>
+
+    <flux:separator class="mb-6" />
+
+    <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Scholar account summary">
+        @foreach ([
+            ['label' => 'Total scholars', 'value' => $scholarStats['total'], 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+            ['label' => 'Active scholars', 'value' => $scholarStats['active'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+            ['label' => 'Inactive scholars', 'value' => $scholarStats['inactive'], 'icon' => 'pause-circle', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+        ] as $stat)
+            <section class="admin-stat" wire:key="scholar-stat-{{ $loop->index }}">
+                <div class="admin-stat-inline">
+                    <div class="admin-stat-icon {{ $stat['iconClass'] }}">
+                        <flux:icon :name="$stat['icon']" class="size-5" />
+                    </div>
+                    <div>
+                        <div class="admin-stat-value">{{ number_format($stat['value']) }}</div>
+                        <div class="admin-stat-label">{{ $stat['label'] }}</div>
+                    </div>
+                </div>
+            </section>
+        @endforeach
+    </section>
+
+    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Scholar filters">
+        <div class="admin-filters-label">Filters</div>
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <label class="sr-only" for="scholar-search">Search scholars by name or ID</label>
+            <input id="scholar-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Search name or student ID" aria-label="Search scholars by name or ID" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+            <label class="sr-only" for="scholar-year-filter">Filter by year level</label>
+            <select id="scholar-year-filter" wire:model.live="yearLevelFilter" aria-label="Filter scholars by year level" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="all">All year levels</option>
+                @foreach ($yearLevelOptions as $yearLevelOption)<option value="{{ $yearLevelOption }}">{{ $yearLevelOption }}</option>@endforeach
+            </select>
+            <label class="sr-only" for="scholar-faction-filter">Filter by faction</label>
+            <select id="scholar-faction-filter" wire:model.live="factionFilter" aria-label="Filter scholars by faction" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="all">All factions</option>
+                @foreach ($factionOptions as $factionOption)<option value="{{ $factionOption }}">{{ $factionOption }}</option>@endforeach
+            </select>
+            <label class="sr-only" for="scholar-department-filter">Filter by department</label>
+            <select id="scholar-department-filter" wire:model.live="departmentFilter" aria-label="Filter scholars by department" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="all">All departments</option>
+                @foreach ($departmentOptions as $departmentOption)<option value="{{ $departmentOption->id }}">{{ $departmentOption->name }}</option>@endforeach
+            </select>
+            <label class="sr-only" for="scholar-status-filter">Filter by status</label>
+            <select id="scholar-status-filter" wire:model.live="statusFilter" aria-label="Filter scholars by status" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+            </select>
+        </div>
+    </section>
 
     <div class="admin-card admin-table-panel mt-4">
-        <div class="overflow-x-auto scrollbar-hide">
-            <flux:table class="min-w-[2300px] text-sm">
+        <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select scholars on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedScholarIds) }} selected</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @can('scholarship.scholars.update')
+                    <flux:button type="button" size="xs" variant="filled" icon="check-circle" wire:click="bulkSetStatus('active')" :disabled="$selectedScholarIds === []">Activate</flux:button>
+                    <flux:button type="button" size="xs" variant="filled" icon="pause-circle" wire:click="bulkSetStatus('inactive')" :disabled="$selectedScholarIds === []">Deactivate</flux:button>
+                @endcan
+                <flux:button type="button" size="xs" variant="filled" icon="arrow-down-tray" wire:click="exportSelected" :disabled="$selectedScholarIds === []">Export Selected</flux:button>
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
+        <div class="min-w-0 overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Scholar records table" tabindex="0">
+            <flux:table class="min-w-[860px] text-sm">
                 <flux:table.columns>
-                    <flux:table.column>Student ID</flux:table.column>
-                    <flux:table.column>Student Name</flux:table.column>
+                    <flux:table.column class="w-10"></flux:table.column>
+                    <flux:table.column>Scholar</flux:table.column>
                     <flux:table.column>Course</flux:table.column>
-                    <flux:table.column>Year Level</flux:table.column>
-                    <flux:table.column>Gender</flux:table.column>
-                    <flux:table.column>Faction</flux:table.column>
                     <flux:table.column>Scholarship</flux:table.column>
-                    <flux:table.column>Type</flux:table.column>
-                    <flux:table.column>Duty Type</flux:table.column>
-                    <flux:table.column>Contact No</flux:table.column>
-                    <flux:table.column>Address</flux:table.column>
-                    <flux:table.column>Email</flux:table.column>
-                    <flux:table.column>Church</flux:table.column>
-                    <flux:table.column>Fellowship</flux:table.column>
-                    <flux:table.column>Caregroup</flux:table.column>
-                    <flux:table.column>Gratis</flux:table.column>
-                    <flux:table.column>Actions</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
+                    <flux:table.column class="text-right">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($scholars as $scholar)
-                        <flux:table.row wire:key="scholar-{{ $scholar->id }}">
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->user_code ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap font-semibold text-zinc-900 dark:text-zinc-100">{{ $scholar->name ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->course_program ?: $scholar->department?->name ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->year_level ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->gender ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->faction ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->scholarship_value ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->scholarship_type ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->duty_type ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->contact_no ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="max-w-[220px] truncate" title="{{ $scholar->address }}">{{ $scholar->address ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->email ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->church ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->fellowship ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->caregroup ?: '-' }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $scholar->gratis ?: '-' }}</flux:table.cell>
+                        <flux:table.row
+                            wire:key="scholar-{{ $scholar->id }}"
+                            wire:click="openViewScholarModal({{ $scholar->id }})"
+                            class="cursor-pointer"
+                        >
+                            <flux:table.cell wire:click.stop>
+                                <input
+                                    type="checkbox"
+                                    value="{{ $scholar->id }}"
+                                    wire:model.live="selectedScholarIds"
+                                    aria-label="Select {{ $scholar->name ?: 'scholar' }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </flux:table.cell>
                             <flux:table.cell>
-                                <flux:dropdown position="bottom">
+                                <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $scholar->name ?: 'Unnamed scholar' }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $scholar->user_code ?: 'No student ID' }}</div>
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <div>{{ $scholar->course_program ?: ($scholar->department?->name ?: 'No course on file') }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $scholar->year_level ?: 'Year level not set' }}</div>
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <div>{{ $scholar->scholarship_type ?: '—' }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $scholar->scholarship_value ?: 'No value on file' }}</div>
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <flux:badge class="grc-tag" size="sm" :color="$scholar->status === 'active' ? 'emerald' : 'zinc'">
+                                    {{ filled($scholar->status) ? ucfirst($scholar->status) : 'Unknown' }}
+                                </flux:badge>
+                            </flux:table.cell>
+                            <flux:table.cell class="text-right" x-on:click.stop>
+                                <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
                                         <flux:menu.item
                                             x-on:click="showEditModal = true"
                                             wire:click="openEditModal({{ $scholar->id }})"
                                             icon="pencil-square"
-                                        >Edit Student Record</flux:menu.item>
+                                        >Edit Scholar Record</flux:menu.item>
+                                        <flux:menu.item
+                                            wire:click="openViewScholarModal({{ $scholar->id }})"
+                                            icon="eye"
+                                        >View Scholar Information</flux:menu.item>
+                                        @can('users.students.manage')
+                                            <flux:menu.item
+                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'view' })"
+                                                icon="users"
+                                            >Student Login Account</flux:menu.item>
+                                            <flux:menu.item
+                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'edit' })"
+                                                icon="pencil-square"
+                                            >Edit Login Account</flux:menu.item>
+                                            @if (auth()->user()?->hasEffectivePermission('qr.view.all'))
+                                                <flux:menu.item :href="route('users.qr.show', $scholar)" target="_blank" icon="qr-code">View QR Code</flux:menu.item>
+                                            @endif
+                                            <flux:menu.item
+                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'reset' })"
+                                                icon="key"
+                                            >Reset Password</flux:menu.item>
+                                            <flux:menu.item
+                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'delete' })"
+                                                icon="trash"
+                                                variant="danger"
+                                            >Delete Student Account</flux:menu.item>
+                                        @endcan
                                         <flux:menu.item
                                             x-on:click="showAttendanceOverrideModal = true"
                                             wire:click="openAttendanceOverrideModal({{ $scholar->id }})"
                                             icon="clock"
                                         >Correct Attendance</flux:menu.item>
-                                        @if (auth()->user()?->hasRole('superadmin'))
-                                            <flux:menu.item
-                                                x-on:click="showResetScholarPasswordModal = true"
-                                                wire:click="confirmResetScholarPassword({{ $scholar->id }})"
-                                                icon="key"
-                                            >Reset Password</flux:menu.item>
-                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="17" class="py-0">
+                            <flux:table.cell colspan="6" class="py-0">
                                 <x-attendance-empty-state icon="users" title="No student records found." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -122,6 +219,582 @@
         </div>
     </div>
 
+    <flux:modal
+        name="scholar-information"
+        wire:model="showViewScholarModal"
+        @close="closeViewScholarModal"
+        x-init="$nextTick(() => $el.querySelector('dialog')?.setAttribute('aria-labelledby', 'scholar-info-title'))"
+        :closable="false"
+        style="width: min(74rem, calc(100vw - 2rem)); max-width: min(74rem, calc(100vw - 2rem)); height: min(50rem, calc(100dvh - 2rem));"
+        class="grc-modal-shell grc-scholar-info-modal w-full"
+    >
+        @if ($viewingScholar)
+            @php
+                $addedTerm = $viewingScholar->addedAcademicTerm;
+                $academicTermLabel = $addedTerm
+                    ? 'AY '.$addedTerm->academic_year_start.'–'.$addedTerm->academic_year_end.' · '.$addedTerm->semester
+                    : null;
+                $fullName = trim((string) $viewingScholar->name);
+
+                $gratisTotal = (float) $viewingScholar->gratisHours->sum('hours');
+                $fellowshipTotal = $viewingScholar->fellowshipAttendances->count();
+                $fellowshipAttended = $viewingScholar->fellowshipAttendances->where('attended', true)->count();
+                $caregroupTotal = $viewingScholar->caregroupAttendances->count();
+                $caregroupAttended = $viewingScholar->caregroupAttendances->where('attended', true)->count();
+                $devotionTotal = $viewingScholar->devotionNotebooks->count();
+                $devotionApproved = $viewingScholar->devotionNotebooks->where('status', 'approved')->count();
+                $gradeCount = $viewingScholar->gradeSlipSubmissions->count();
+                $latestGrade = $viewingScholar->gradeSlipSubmissions->sortByDesc('created_at')->first();
+                $latestGradeStatus = $latestGrade ? \Illuminate\Support\Str::headline((string) $latestGrade->status) : null;
+                $latestGradeTone = match (true) {
+                    $latestGrade === null => 'zinc',
+                    in_array($latestGrade->status, ['approved', 'verified', 'accepted'], true) => 'emerald',
+                    in_array($latestGrade->status, ['rejected', 'declined'], true) => 'rose',
+                    default => 'amber',
+                };
+                $rate = fn (int $part, int $whole): ?int => $whole > 0 ? (int) round($part / $whole * 100) : null;
+                $fellowshipRate = $rate($fellowshipAttended, $fellowshipTotal);
+                $caregroupRate = $rate($caregroupAttended, $caregroupTotal);
+                $devotionRate = $rate($devotionApproved, $devotionTotal);
+
+                $summaryStats = [
+                    [
+                        'label' => 'Gratis hours',
+                        'value' => number_format($gratisTotal, 1),
+                        'meta' => $viewingScholar->gratisHours->count().' '.Str::plural('entry', $viewingScholar->gratisHours->count()),
+                        'percent' => null,
+                        'bar' => null,
+                    ],
+                    [
+                        'label' => 'Fellowship',
+                        'value' => $fellowshipRate === null ? '—' : $fellowshipRate.'%',
+                        'meta' => $fellowshipTotal > 0 ? $fellowshipAttended.' of '.$fellowshipTotal.' attended' : 'No sessions yet',
+                        'percent' => $fellowshipRate,
+                        'bar' => $fellowshipRate === null ? null : ($fellowshipRate >= 75 ? 'bg-emerald-500' : ($fellowshipRate >= 50 ? 'bg-amber-500' : 'bg-rose-500')),
+                    ],
+                    [
+                        'label' => 'Caregroup',
+                        'value' => $caregroupRate === null ? '—' : $caregroupRate.'%',
+                        'meta' => $caregroupTotal > 0 ? $caregroupAttended.' of '.$caregroupTotal.' attended' : 'No meetings yet',
+                        'percent' => $caregroupRate,
+                        'bar' => $caregroupRate === null ? null : ($caregroupRate >= 75 ? 'bg-emerald-500' : ($caregroupRate >= 50 ? 'bg-amber-500' : 'bg-rose-500')),
+                    ],
+                    [
+                        'label' => 'Devotion',
+                        'value' => $devotionTotal > 0 ? $devotionApproved.'/'.$devotionTotal : '—',
+                        'meta' => $devotionTotal > 0 ? 'approved notebooks' : 'No notebooks yet',
+                        'percent' => $devotionRate,
+                        'bar' => $devotionRate === null ? null : ($devotionRate >= 75 ? 'bg-emerald-500' : ($devotionRate >= 50 ? 'bg-amber-500' : 'bg-rose-500')),
+                    ],
+                    [
+                        'label' => 'Grade slips',
+                        'value' => (string) $gradeCount,
+                        'meta' => $latestGradeStatus ?? 'None submitted',
+                        'percent' => null,
+                        'bar' => null,
+                        'tone' => $latestGradeTone,
+                    ],
+                ];
+
+                $detailGroups = [
+                    'Personal Information' => [
+                        'icon' => 'user',
+                        'accent' => 'sky',
+                        'fields' => [
+                            'Student ID' => $viewingScholar->user_code,
+                            'Name' => $viewingScholar->name,
+                            'First name' => $viewingScholar->first_name,
+                            'Middle name' => $viewingScholar->middle_name,
+                            'Last name' => $viewingScholar->last_name,
+                            'Email' => $viewingScholar->email,
+                            'Contact no.' => $viewingScholar->contact_no,
+                            'Address' => $viewingScholar->address,
+                            'Gender' => $viewingScholar->gender,
+                            'Status' => filled($viewingScholar->status) ? ucfirst($viewingScholar->status) : null,
+                        ],
+                    ],
+                    'Academic and Scholarship' => [
+                        'icon' => 'academic-cap',
+                        'accent' => 'violet',
+                        'fields' => [
+                            'Department' => $viewingScholar->department?->name,
+                            'Academic term added' => $academicTermLabel,
+                            'Course' => $viewingScholar->course_program ?: $viewingScholar->department?->name,
+                            'Year level' => $viewingScholar->year_level,
+                            'Faction' => $viewingScholar->faction,
+                            'Scholarship value' => $viewingScholar->scholarship_value,
+                            'Scholarship type' => $viewingScholar->scholarship_type,
+                            'Duty type' => $viewingScholar->duty_type,
+                            'Gratis' => $viewingScholar->gratis,
+                        ],
+                    ],
+                    'Church and Fellowship' => [
+                        'icon' => 'heart',
+                        'accent' => 'emerald',
+                        'fields' => [
+                            'Church' => $viewingScholar->church,
+                            'Fellowship' => $viewingScholar->fellowship,
+                            'Caregroup' => $viewingScholar->caregroup,
+                        ],
+                    ],
+                ];
+            @endphp
+
+            <div class="flex h-full min-h-0 flex-col" x-data="{ scrolled: false }">
+                <header
+                    class="shrink-0 border-b border-zinc-200/80 bg-transparent pb-3 transition-shadow dark:border-zinc-700/80"
+                    :class="scrolled ? 'shadow-[0_8px_16px_-12px_rgba(0,0,0,0.35)]' : ''"
+                >
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <h1 id="scholar-info-title" class="truncate text-xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $fullName !== '' ? $fullName : 'Scholar information' }}</h1>
+                            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-zinc-500 dark:text-zinc-400">
+                                <span class="font-mono text-xs font-semibold text-zinc-700 dark:text-zinc-200">{{ $viewingScholar->user_code ?: 'No student ID' }}</span>
+                                <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">/</span>
+                                <span class="truncate">{{ $viewingScholar->course_program ?: ($viewingScholar->department?->name ?: 'No course on file') }}</span>
+                                @if (filled($viewingScholar->status))
+                                    <flux:badge size="sm" :color="$viewingScholar->status === 'active' ? 'emerald' : 'zinc'">{{ ucfirst($viewingScholar->status) }}</flux:badge>
+                                @endif
+                                @if (filled($viewingScholar->scholarship_type))
+                                    <flux:badge size="sm" color="sky">{{ $viewingScholar->scholarship_type }}</flux:badge>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-1">
+                            @if (filled($viewingScholar->user_code))
+                                <flux:button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label="Copy student ID"
+                                    x-on:click="navigator.clipboard?.writeText({{ Js::from($viewingScholar->user_code) }})"
+                                >Copy student ID</flux:button>
+                            @endif
+                            @if (filled($viewingScholar->email))
+                                <flux:button size="sm" variant="ghost" aria-label="Email scholar" href="mailto:{{ $viewingScholar->email }}">Email scholar</flux:button>
+                            @endif
+                        </div>
+                    </div>
+                </header>
+
+                <div class="min-h-0 flex-1 overflow-y-auto pr-1" x-on:scroll="scrolled = $event.target.scrollTop > 4">
+                    <div class="grid grid-cols-2 gap-2 pt-4 sm:grid-cols-3 xl:grid-cols-5">
+                        @foreach ($summaryStats as $stat)
+                            <div class="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
+                                <p class="text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ $stat['label'] }}</p>
+                                <div class="mt-1 flex items-baseline gap-1.5">
+                                    <span class="text-lg font-semibold tabular-nums text-zinc-900 dark:text-white">{{ $stat['value'] }}</span>
+                                    @if (isset($stat['tone']))
+                                        <span @class([
+                                            'rounded-full px-1.5 py-0.5 text-[0.6875rem] font-medium',
+                                            'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' => $stat['tone'] === 'emerald',
+                                            'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' => $stat['tone'] === 'amber',
+                                            'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' => $stat['tone'] === 'rose',
+                                            'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' => $stat['tone'] === 'zinc',
+                                        ])>{{ $stat['meta'] }}</span>
+                                    @endif
+                                </div>
+                                @if ($stat['bar'])
+                                    <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" role="presentation">
+                                        <div class="h-full rounded-full {{ $stat['bar'] }}" style="width: {{ max(0, min(100, (int) $stat['percent'])) }}%"></div>
+                                    </div>
+                                @endif
+                                @unless (isset($stat['tone']))
+                                    <p class="mt-1 truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $stat['meta'] }}</p>
+                                @endunless
+                            </div>
+                        @endforeach
+                    </div>
+
+                    @php
+                        $detailAccents = [
+                            'sky' => [
+                                'bar' => 'bg-gradient-to-r from-sky-500 to-sky-400',
+                                'icon' => 'bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/25',
+                            ],
+                            'violet' => [
+                                'bar' => 'bg-gradient-to-r from-violet-500 to-violet-400',
+                                'icon' => 'bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/25',
+                            ],
+                            'emerald' => [
+                                'bar' => 'bg-gradient-to-r from-emerald-500 to-emerald-400',
+                                'icon' => 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25',
+                            ],
+                        ];
+                    @endphp
+
+                    <div class="mt-4 grid gap-4 lg:grid-cols-3">
+                        @foreach ($detailGroups as $group => $definition)
+                            @php
+                                $anchor = \Illuminate\Support\Str::slug($group);
+                                $accent = $detailAccents[$definition['accent']] ?? $detailAccents['sky'];
+                                $filledFields = array_filter($definition['fields'], fn ($value) => filled($value));
+                                $missingFields = array_keys(array_diff_key($definition['fields'], $filledFields));
+                                $totalFields = count($definition['fields']);
+                            @endphp
+                            <section
+                                aria-labelledby="scholar-info-{{ $anchor }}"
+                                class="relative flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-zinc-700/80 dark:bg-zinc-900"
+                            >
+                                <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 {{ $accent['bar'] }}"></span>
+                                <div class="flex items-center gap-2.5 px-4 pb-3 pt-4">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $accent['icon'] }}">
+                                        <flux:icon :name="$definition['icon']" class="size-4" />
+                                    </span>
+                                    <div class="min-w-0">
+                                        <h3 id="scholar-info-{{ $anchor }}" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $group }}</h3>
+                                        <p class="text-[0.6875rem] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">{{ count($filledFields) }} of {{ $totalFields }} on file</p>
+                                    </div>
+                                </div>
+                                <dl class="border-t border-zinc-200/80 dark:border-zinc-700/70">
+                                    @forelse ($filledFields as $label => $value)
+                                        @php $isLong = mb_strlen((string) $value) > 24; @endphp
+                                        @if ($isLong)
+                                            <div class="border-b border-zinc-100 px-4 py-2 last:border-b-0 dark:border-zinc-700/50">
+                                                <dt class="text-[0.625rem] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">{{ $label }}</dt>
+                                                <dd class="mt-0.5 break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $value }}</dd>
+                                            </div>
+                                        @else
+                                            <div class="flex items-baseline justify-between gap-4 border-b border-zinc-100 px-4 py-2 last:border-b-0 dark:border-zinc-700/50">
+                                                <dt class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ $label }}</dt>
+                                                <dd class="min-w-0 truncate text-right text-sm font-medium text-zinc-900 dark:text-zinc-100" title="{{ $value }}">{{ $value }}</dd>
+                                            </div>
+                                        @endif
+                                    @empty
+                                        <div class="flex flex-col items-center gap-2 px-4 py-7 text-center">
+                                            <span class="grid size-8 place-items-center rounded-full bg-zinc-100 text-zinc-400 dark:bg-zinc-700/50 dark:text-zinc-500">
+                                                <flux:icon name="inbox" class="size-4" />
+                                            </span>
+                                            <p class="text-xs text-zinc-500 dark:text-zinc-400">Walang nakatala pang detalye.</p>
+                                        </div>
+                                    @endforelse
+                                </dl>
+                                @if ($missingFields !== [])
+                                    <div class="mt-auto flex flex-wrap items-center gap-1.5 border-t border-dashed border-zinc-200 px-4 py-2.5 dark:border-zinc-700/70">
+                                        <span class="text-[0.625rem] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Not on file</span>
+                                        @foreach ($missingFields as $missing)
+                                            <span class="rounded bg-zinc-100 px-1.5 py-0.5 text-[0.625rem] text-zinc-500 dark:bg-zinc-700/60 dark:text-zinc-400">{{ $missing }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </section>
+                        @endforeach
+                    </div>
+
+                    @php
+                        $historyTones = [
+                            'gratis' => 'bg-rose-50 text-rose-600 ring-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/25',
+                            'fellowship' => 'bg-sky-50 text-sky-600 ring-sky-200/80 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/25',
+                            'caregroup' => 'bg-emerald-50 text-emerald-600 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25',
+                            'devotion' => 'bg-violet-50 text-violet-600 ring-violet-200/80 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/25',
+                            'grade' => 'bg-amber-50 text-amber-600 ring-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/25',
+                            'updating' => 'bg-blue-50 text-blue-600 ring-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/25',
+                            'renewal' => 'bg-teal-50 text-teal-600 ring-teal-200/80 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-500/25',
+                        ];
+                    @endphp
+
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        @php $tone = $historyTones['gratis']; $icon = 'clock'; @endphp
+                        <section aria-labelledby="scholar-gratis-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-gratis-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis records</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ number_format($gratisTotal, 1) }} hrs</span>
+                            </div>
+                            @if ($viewingScholar->gratisHours->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No Gratis records yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Duty</span>
+                                    <span class="text-right">Hours</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->gratisHours->take(5) as $gratisRecord)
+                                        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <span class="min-w-0">
+                                                <span class="block truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $gratisRecord->dutyTypeLabel() }}</span>
+                                                <span class="block truncate text-xs text-zinc-500">{{ $gratisRecord->academicTerm?->label ?? 'Term unavailable' }}</span>
+                                            </span>
+                                            <span class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">{{ number_format((float) $gratisRecord->hours, 2) }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($viewingScholar->gratisHours->count() > 5)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 5 of {{ $viewingScholar->gratisHours->count() }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+
+                        @php $tone = $historyTones['fellowship']; $icon = 'user-group'; @endphp
+                        <section aria-labelledby="scholar-fellowship-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-fellowship-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship attendance</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $fellowshipAttended }}/{{ $fellowshipTotal }}</span>
+                            </div>
+                            @if ($viewingScholar->fellowshipAttendances->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No Fellowship attendance yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Session</span>
+                                    <span class="text-right">Status</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->fellowshipAttendances->take(5) as $attendance)
+                                        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <span class="min-w-0">
+                                                <span class="block truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $attendance->fellowshipSchedule?->title ?? 'Fellowship activity' }}</span>
+                                                <span class="block text-xs text-zinc-500">{{ $attendance->fellowshipSchedule?->scheduled_date?->format('M d, Y') ?? 'Date unavailable' }}</span>
+                                            </span>
+                                            <flux:badge size="sm" :color="$attendance->attended ? 'emerald' : 'zinc'">{{ $attendance->attended ? 'Attended' : 'Absent' }}</flux:badge>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($viewingScholar->fellowshipAttendances->count() > 5)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 5 of {{ $viewingScholar->fellowshipAttendances->count() }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+
+                        @php $tone = $historyTones['caregroup']; $icon = 'home'; @endphp
+                        <section aria-labelledby="scholar-caregroup-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-caregroup-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Caregroup attendance</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $caregroupAttended }}/{{ $caregroupTotal }}</span>
+                            </div>
+                            @if ($viewingScholar->caregroupAttendances->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No Caregroup attendance yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Meeting</span>
+                                    <span class="text-right">Status</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->caregroupAttendances->take(5) as $attendance)
+                                        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <span class="min-w-0">
+                                                <span class="block font-medium text-zinc-900 dark:text-zinc-100">{{ $attendance->meeting_date?->format('M d, Y') ?? 'Date unavailable' }}</span>
+                                                <span class="block truncate text-xs text-zinc-500">{{ $attendance->academicTerm?->label ?? 'Term unavailable' }}</span>
+                                            </span>
+                                            <flux:badge size="sm" :color="$attendance->attended ? 'emerald' : 'zinc'">{{ $attendance->attended ? 'Attended' : 'Absent' }}</flux:badge>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($viewingScholar->caregroupAttendances->count() > 5)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 5 of {{ $viewingScholar->caregroupAttendances->count() }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+
+                        @php $tone = $historyTones['devotion']; $icon = 'book-open'; @endphp
+                        <section aria-labelledby="scholar-devotion-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-devotion-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Devotion notebooks</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $devotionTotal }}</span>
+                            </div>
+                            @if ($viewingScholar->devotionNotebooks->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No Devotion notebooks yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Month</span>
+                                    <span class="text-right">Document</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->devotionNotebooks->take(5) as $notebook)
+                                        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <span class="min-w-0">
+                                                <span class="block font-medium text-zinc-900 dark:text-zinc-100">Month {{ $notebook->month_number }} · {{ str($notebook->status)->headline() }}</span>
+                                                <span class="block truncate text-xs text-zinc-500">{{ $notebook->academicTerm?->label ?? 'Term unavailable' }}</span>
+                                            </span>
+                                            <a class="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300" href="{{ route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $notebook->id]) }}">Open</a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($devotionTotal > 5)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 5 of {{ $devotionTotal }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+
+                        @php $tone = $historyTones['grade']; $icon = 'academic-cap'; @endphp
+                        <section aria-labelledby="scholar-grade-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-grade-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Grade slips</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $gradeCount }}</span>
+                            </div>
+                            @if ($viewingScholar->gradeSlipSubmissions->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No grade slips yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Term · GWA</span>
+                                    <span class="text-right">Document</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->gradeSlipSubmissions->take(5) as $grade)
+                                        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <span class="min-w-0">
+                                                <span class="block font-medium text-zinc-900 dark:text-zinc-100">GWA {{ $grade->gwa ?? 'Pending' }} · {{ str($grade->status)->headline() }}</span>
+                                                <span class="block truncate text-xs text-zinc-500">{{ $grade->academicTerm?->label ?? 'Term unavailable' }}</span>
+                                            </span>
+                                            <a class="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300" href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $grade->id]) }}">Open</a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($gradeCount > 5)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 5 of {{ $gradeCount }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+
+                        @php $tone = $historyTones['updating']; $icon = 'arrow-path'; @endphp
+                        <section aria-labelledby="scholar-updating-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-updating-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Updating applications</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $viewingScholar->updatingApplications->count() }}</span>
+                            </div>
+                            @if ($viewingScholar->updatingApplications->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No Updating applications yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Application</span>
+                                    <span class="text-right">Status</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->updatingApplications->take(5) as $application)
+                                        <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <span class="min-w-0">
+                                                <span class="block font-medium text-zinc-900 dark:text-zinc-100">Rule v{{ $application->scholarshipRuleSet?->version ?? data_get($application->rule_snapshot, 'version', '—') }}</span>
+                                                <span class="block truncate text-xs text-zinc-500">{{ $application->academicTerm?->label ?? 'Term unavailable' }} · {{ $application->submitted_at?->format('M d, Y') ?? 'date unavailable' }}</span>
+                                            </span>
+                                            <flux:badge size="sm" color="zinc">{{ str($application->status)->headline() }}</flux:badge>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($viewingScholar->updatingApplications->count() > 5)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 5 of {{ $viewingScholar->updatingApplications->count() }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+
+                        @php $tone = $historyTones['renewal']; $icon = 'ticket'; @endphp
+                        <section aria-labelledby="scholar-renewal-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
+                            <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                        <flux:icon :name="$icon" class="size-4" />
+                                    </span>
+                                    <h3 id="scholar-renewal-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Renewal and vouchers</h3>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">{{ $viewingScholar->renewalRequests->count() }}</span>
+                            </div>
+                            @if ($viewingScholar->renewalRequests->isEmpty())
+                                <div class="px-4 pb-4">
+                                    <div class="flex items-center gap-2.5 rounded-xl bg-zinc-100/80 px-3.5 py-3 text-sm text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                                        <flux:icon name="minus-circle" class="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                                        <span>No Renewal requests yet.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-y border-zinc-200/70 bg-zinc-50/80 px-4 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
+                                    <span>Term</span>
+                                    <span class="text-right">Voucher</span>
+                                </div>
+                                <ul class="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                                    @foreach ($viewingScholar->renewalRequests->take(3) as $renewal)
+                                        <li class="px-4 py-2 text-sm transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                                            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                                                <span class="min-w-0">
+                                                    <span class="block font-medium text-zinc-900 dark:text-zinc-100">{{ str($renewal->status)->headline() }}</span>
+                                                    <span class="block truncate text-xs text-zinc-500">{{ $renewal->academicTerm?->label ?? 'Term unavailable' }} · {{ $renewal->submitted_at?->format('M d, Y') ?? 'date unavailable' }}</span>
+                                                </span>
+                                                <flux:badge size="sm" color="zinc">{{ str($renewal->scholarshipVoucher?->status ?? 'not issued')->headline() }}</flux:badge>
+                                            </div>
+                                            @if ($renewal->renewalDocuments->isNotEmpty())
+                                                <div class="mt-1 flex flex-wrap gap-3">
+                                                    @foreach ($renewal->renewalDocuments as $document)
+                                                        <a class="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300" href="{{ route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $document->id]) }}">Open {{ $document->type === 'old_cor' ? 'old COR' : 'gradeslip' }}</a>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if ($viewingScholar->renewalRequests->count() > 3)
+                                    <p class="border-t border-zinc-200/70 px-4 py-2 text-[0.6875rem] text-zinc-500 dark:border-zinc-800">Showing 3 of {{ $viewingScholar->renewalRequests->count() }} loaded records.</p>
+                                @endif
+                            @endif
+                        </section>
+                    </div>
+
+                    <p class="mt-3 pb-1 text-center text-[0.6875rem] text-zinc-400 dark:text-zinc-500">Snapshot as of {{ now()->format('M d, Y g:i A') }}</p>
+                </div>
+
+                <footer class="mt-2 flex shrink-0 items-center justify-end border-t border-zinc-200 pt-3 dark:border-zinc-700">
+                    <flux:modal.close>
+                        <flux:button type="button" variant="filled" wire:click="closeViewScholarModal">Close</flux:button>
+                    </flux:modal.close>
+                </footer>
+            </div>
+        @endif
+    </flux:modal>
+
     <div x-show="showAttendanceOverrideModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="attendance-override-title">
         <div class="grc-modal-shell max-w-xl">
             <div class="flex items-start justify-between gap-4">
@@ -129,11 +802,10 @@
                     <h2 id="attendance-override-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Correct Attendance</h2>
                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Use this when a student missed the department scanner. The correction is recorded with your reason.</p>
                 </div>
-                <flux:button type="button" variant="ghost" icon="x-mark" aria-label="Close" x-on:click="showAttendanceOverrideModal = false" wire:click="closeAttendanceOverrideModal" />
             </div>
 
             <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                <flux:input type="date" wire:model="overrideLogDate" label="Attendance date" required />
+                <flux:input type="date" wire:model="overrideLogDate" label="Date" required />
                 <flux:input type="time" wire:model="overrideTimeIn" label="Time in" required />
                 <flux:input type="time" wire:model="overrideTimeOut" label="Time out" />
                 <div class="sm:col-span-2">
@@ -156,16 +828,15 @@
     </div>
 
     <div x-show="showEditModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="edit-scholar-title">
-        <div class="grc-modal-shell max-h-[90vh] max-w-5xl overflow-y-auto">
+        <div class="grc-modal-shell grc-scholar-edit-modal max-h-[90vh] overflow-y-auto">
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <h2 id="edit-scholar-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Edit Student Record</h2>
                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Student profile fields are editable here. Account roles and passwords stay under Superadmin.</p>
                 </div>
-                <flux:button type="button" variant="ghost" icon="x-mark" aria-label="Close" x-on:click="showEditModal = false" wire:click="closeEditModal" />
             </div>
 
-            <div class="mt-5 grid gap-4 sm:grid-cols-2">
+            <div class="mt-5 grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
                 <flux:input wire:model="studentId" label="Student ID" />
                 <flux:select wire:model="status" label="Status" required>
                     <option value="active">Active</option>
@@ -175,24 +846,63 @@
                 <flux:input wire:model="middleName" label="Middle name" />
                 <flux:input wire:model="lastName" label="Last name" />
                 <flux:input wire:model="email" type="email" label="Email" />
-                <flux:input wire:model="courseProgram" label="Course" />
-                <flux:input wire:model="yearLevel" label="Year level" />
-                <flux:input wire:model="gender" label="Gender" />
-                <flux:input wire:model="faction" label="Faction" />
-                <flux:input wire:model="scholarshipValue" label="Scholarship" />
-                <flux:input wire:model="scholarshipType" label="Type" />
-                <flux:input wire:model="dutyType" label="Duty type" />
+                <flux:select wire:model="courseProgram" label="Course">
+                    <option value="">Select course</option>
+                    @foreach ($courseProgramOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="yearLevel" label="Year level">
+                    <option value="">Select year level</option>
+                    @foreach ($yearLevelOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="gender" label="Gender">
+                    <option value="">Select gender</option>
+                    @foreach ($genderOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="faction" label="Faction">
+                    <option value="">Select faction</option>
+                    @foreach ($factionOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="scholarshipValue" label="Scholarship">
+                    <option value="">Select scholarship</option>
+                    @foreach ($scholarshipValueOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="scholarshipType" label="Type">
+                    <option value="">Select type</option>
+                    @foreach ($scholarshipTypeOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="dutyType" label="Duty type">
+                    <option value="">Select duty type</option>
+                    @foreach ($dutyTypeOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
                 <flux:input wire:model="contactNo" label="Contact no." />
-                <flux:input wire:model="church" label="Church" />
+                <flux:select wire:model="church" label="Church">
+                    <option value="">Select church</option>
+                    @foreach ($churchOptions as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </flux:select>
                 <flux:input wire:model="fellowship" label="Fellowship" />
                 <flux:input wire:model="caregroup" label="Caregroup" />
-                <flux:input wire:model="gratis" label="Gratis" />
-                <div class="sm:col-span-2">
+                <div class="sm:col-span-2 xl:col-span-3">
                     <flux:textarea wire:model="address" label="Address" rows="3" />
                 </div>
             </div>
 
-            <div class="mt-2 grid gap-1 sm:grid-cols-2">
+            <div class="mt-2 grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
                 @foreach ([
                     'studentId',
                     'firstName',
@@ -211,7 +921,6 @@
                     'church',
                     'fellowship',
                     'caregroup',
-                    'gratis',
                     'status',
                 ] as $field)
                     <flux:error name="{{ $field }}" />

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -23,6 +24,23 @@ class BulkPermissionService
     {
         return DB::transaction(function () use ($roleId, $permissionIds): array {
             $permissionIds = array_map('intval', $permissionIds);
+            $roleName = Role::query()->whereKey($roleId)->value('name');
+
+            if (in_array($roleName, ['scholarship_head', 'scholarship_assistant'], true)) {
+                throw ValidationException::withMessages([
+                    'selectedPermissions' => 'Legacy scholarship roles are retired and cannot receive permissions.',
+                ]);
+            }
+
+            $permissionNames = Permission::query()->whereKey($permissionIds)->pluck('name')->all();
+
+            if ($roleName !== 'admin'
+                && array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []) {
+                throw ValidationException::withMessages([
+                    'selectedPermissions' => 'Final Renewal and voucher permissions are reserved for Admin Head.',
+                ]);
+            }
+
             $existingIds = DB::table('role_has_permissions')
                 ->where('role_id', $roleId)
                 ->pluck('permission_id')
@@ -75,6 +93,23 @@ class BulkPermissionService
 
         if ($permissionIds === []) {
             return 0;
+        }
+
+        $roleName = Role::query()->whereKey($roleId)->value('name');
+
+        if (in_array($roleName, ['scholarship_head', 'scholarship_assistant'], true)) {
+            throw ValidationException::withMessages([
+                'permissions' => 'Legacy scholarship roles are retired and cannot receive permissions.',
+            ]);
+        }
+
+        $permissionNames = Permission::query()->whereKey($permissionIds)->pluck('name')->all();
+
+        if ($roleName !== 'admin'
+            && array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []) {
+            throw ValidationException::withMessages([
+                'permissions' => 'Final Renewal and voucher permissions are reserved for Admin Head.',
+            ]);
         }
 
         $rows = collect($permissionIds)
@@ -204,6 +239,14 @@ class BulkPermissionService
             return 0;
         }
 
+        $user = User::query()->findOrFail($userId);
+        $this->assertUserDirectPermissionAssignmentAllowed(
+            $user,
+            $permissionIds,
+            $user->primaryRoleName(),
+            $user->scholarshipPosition(),
+        );
+
         $rows = collect($permissionIds)
             ->map(fn (int $permissionId): array => [
                 'permission_id' => $permissionId,
@@ -216,6 +259,31 @@ class BulkPermissionService
         $this->clearPermissionCache();
 
         return $assigned;
+    }
+
+    /** @param array<int, int> $permissionIds */
+    public function assertUserDirectPermissionAssignmentAllowed(
+        User $user,
+        array $permissionIds,
+        ?string $primaryRole,
+        ?string $scholarshipPosition,
+    ): void {
+        $permissionNames = Permission::query()->whereKey($permissionIds)->pluck('name')->all();
+
+        if (($primaryRole !== 'admin' || $scholarshipPosition !== 'scholar_head')
+            && array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []) {
+            throw ValidationException::withMessages([
+                'selectedPermissions' => 'Final Renewal and voucher permissions are reserved for Admin Head.',
+            ]);
+        }
+
+        if ($primaryRole === 'admin'
+            && $scholarshipPosition === null
+            && collect($permissionNames)->contains(User::requiresAdminPosition(...))) {
+            throw ValidationException::withMessages([
+                'selectedPermissions' => 'Set an Admin Head or Assistant position before granting scholarship permissions.',
+            ]);
+        }
     }
 
     /**

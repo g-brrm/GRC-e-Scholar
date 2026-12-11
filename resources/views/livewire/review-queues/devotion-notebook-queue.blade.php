@@ -2,143 +2,31 @@
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
     }"
-    class="admin-page"
+    class="admin-page min-w-0"
 >
-    <style>
-        .faq-filters {
-            display: flex !important;
-            flex-direction: column !important;
-            gap: 12px !important;
-        }
+    <x-admin-module-header
+        title="Devotion"
+        icon="book-open"
+        :description="'Review and verify monthly devotion notebook submissions for '.($currentTerm?->label ?? 'the active term').'.'"
+        management-title="Devotion Notebook Queue"
+        :management-description="($currentTerm?->label ?? 'No active term').' · Verify submitted devotion months or manage monthly requirements.'"
+    >
+        @can('devotion.notebooks.review')
+            <x-slot:actions>
+                <flux:button type="button" wire:click="openMonthlyRequirements" size="sm" variant="primary" icon="calendar-days">Monthly Requirements</flux:button>
+            </x-slot:actions>
+        @endcan
+    </x-admin-module-header>
 
-        .faq-filter-search {
-            width: 100% !important;
-            height: 40px !important;
-        }
-
-        @media (min-width: 768px) {
-            .faq-filters {
-                flex-direction: row !important;
-                align-items: center !important;
-            }
-
-            .faq-filter-search {
-                flex: 1 1 auto !important;
-                min-width: 280px !important;
-            }
-        }
-
-        .devotion-badge {
-            display: inline-flex !important;
-            align-items: center !important;
-            gap: 4px !important;
-            border-radius: 6px !important;
-            padding: 2px 8px !important;
-            font-size: 11px !important;
-            font-weight: 600 !important;
-            line-height: 1.1 !important;
-            white-space: nowrap !important;
-        }
-
-        .devotion-badge-approved {
-            background: #0f2f25 !important;
-            color: #4ade80 !important;
-        }
-
-        .devotion-badge-pending {
-            background: #3b2f0a !important;
-            color: #facc15 !important;
-        }
-
-        .devotion-badge-rejected {
-            background: #4f1026 !important;
-            color: #fb7185 !important;
-        }
-
-        .devotion-badge-not_started {
-            background: #2a2a2e !important;
-            color: #a1a1aa !important;
-        }
-
-        :root:not(.dark) .devotion-badge-approved {
-            background: #dcfce7 !important;
-            color: #166534 !important;
-        }
-
-        :root:not(.dark) .devotion-badge-pending {
-            background: #fef9c3 !important;
-            color: #854d0e !important;
-        }
-
-        :root:not(.dark) .devotion-badge-rejected {
-            background: #ffe4e6 !important;
-            color: #9f1239 !important;
-        }
-
-        :root:not(.dark) .devotion-badge-not_started {
-            background: #f4f4f5 !important;
-            color: #71717a !important;
-        }
-
-        .devotion-month-card {
-            border-radius: 12px !important;
-            border: 1px solid rgb(228 228 231 / 1) !important;
-            padding: 16px !important;
-        }
-
-        :root.dark .devotion-month-card {
-            border-color: rgb(63 63 70 / 1) !important;
-        }
-
-        .devotion-file-link {
-            display: inline-flex !important;
-            align-items: center !important;
-            gap: 6px !important;
-            font-size: 13px !important;
-            font-weight: 500 !important;
-            color: #0ea5e9 !important;
-            text-decoration: none !important;
-            transition: color 0.15s !important;
-        }
-
-        .devotion-file-link:hover {
-            color: #38bdf8 !important;
-            text-decoration: underline !important;
-        }
-
-        .devotion-rejection-box {
-            margin-top: 8px !important;
-            border-radius: 8px !important;
-            background: rgba(239 68 68 / 0.08) !important;
-            border: 1px solid rgba(239 68 68 / 0.2) !important;
-            padding: 10px 12px !important;
-            font-size: 13px !important;
-            color: #f87171 !important;
-        }
-    </style>
-
-    {{-- Breadcrumb --}}
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Admin</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span>Review Queues</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">Devotion Notebook Approval Queue</span>
-    </div>
-
-    {{-- Page Header --}}
-    <div class="flex items-center justify-between gap-4">
-        <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Devotion Notebook Approval Queue</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                {{ $currentTerm?->label ?? 'No active term' }}
-            </p>
-        </div>
-    </div>
+    <x-admin-stat-strip
+        label="Devotion queue summary"
+        key-prefix="devotion-stat"
+        :stats="[
+            ['label' => 'Total in queue', 'value' => $queueStats['total'], 'icon' => 'book-open', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+            ['label' => 'Pending (page)', 'value' => $items->getCollection()->where('status', 'pending')->count(), 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+            ['label' => 'Approved (page)', 'value' => $items->getCollection()->where('status', 'approved')->count(), 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+        ]"
+    />
 
     @if (auth()->user()?->hasRole('cell_group_leader'))
         <section data-role-context="cell-leader-devotion" class="mt-4 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 sm:flex-row sm:items-center sm:justify-between">
@@ -153,52 +41,71 @@
         </section>
     @endif
 
-    {{-- Main Section --}}
-    <section class="admin-card mt-4">
-        <header class="admin-card-head">
-            <h2 class="admin-card-title">Pending Verifications</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Review and verify student devotion notebook submissions.</p>
-        </header>
-
-        {{-- Filters --}}
-        <div class="border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            <div class="faq-filters">
-                <input
-                    type="text"
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Search student name, code, email"
-                    class="faq-filter-search h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 md:flex-1 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                >
-                <x-filter-dropdown
-                    model="statusFilter"
-                    :value="$statusFilter"
-                    containerClass="review-filter-status"
-                    :options="[
-                        'all' => 'All',
-                        'pending' => 'Pending',
-                        'approved' => 'Approved',
-                        'rejected' => 'Rejected',
-                    ]"
-                />
-            </div>
+    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Devotion filters">
+        <div class="admin-filters-label">Filters</div>
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label class="sr-only" for="devotion-search">Search devotion applications by scholar name or ID</label>
+            <input
+                id="devotion-search"
+                type="search"
+                wire:model.live.debounce.300ms="search"
+                placeholder="Search student name, code, or email"
+                aria-label="Search devotion applications by scholar name or ID"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
+            >
+            <select
+                wire:model.live="statusFilter"
+                aria-label="Filter devotion applications by status"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="all">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+            </select>
         </div>
-
-        {{-- Table --}}
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
-        <div class="overflow-x-auto scrollbar-hide">
-            <flux:table class="min-w-full text-sm">
+        <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select pending devotion submissions on this page">
+                    Select pending on page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button type="button" size="xs" variant="primary" icon="check-circle" wire:click="bulkApproveSelected" :disabled="$selectedItemIds === []">Approve Selected</flux:button>
+                <flux:button type="button" size="xs" variant="danger" icon="x-circle" wire:click="confirmBulkReject" :disabled="$selectedItemIds === []">Reject Selected</flux:button>
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
+        <div class="w-full overflow-x-auto scrollbar-hide">
+            <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
-                        <flux:table.column>Student Name</flux:table.column>
-                        <flux:table.column>Code</flux:table.column>
-                        <flux:table.column>Department</flux:table.column>
-                        <flux:table.column align="center">Month</flux:table.column>
-                        <flux:table.column>Actions</flux:table.column>
-                    </flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
+                    <flux:table.column>Student Name</flux:table.column>
+                    <flux:table.column>Code</flux:table.column>
+                    <flux:table.column>Department</flux:table.column>
+                    <flux:table.column align="center">Month</flux:table.column>
+                    <flux:table.column class="w-28 text-right">Actions</flux:table.column>
+                </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($items as $item)
                         <flux:table.row wire:key="dnq-row-{{ $item->id }}">
+                            <flux:table.cell>
+                                <input
+                                    type="checkbox"
+                                    value="{{ $item->id }}"
+                                    wire:model.live="selectedItemIds"
+                                    @disabled($item->status !== 'pending')
+                                    aria-label="Select {{ $item->user?->name ?? 'devotion submission' }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </flux:table.cell>
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $item->user?->name ?? '—' }}
                             </flux:table.cell>
@@ -210,25 +117,29 @@
                             </flux:table.cell>
                             <flux:table.cell align="center">
                                 @if ($item->status === 'pending')
-                                    <span class="grc-tag devotion-badge devotion-badge-pending">
-                                        Month {{ $item->month_number }}
-                                    </span>
+                                    <flux:badge size="sm" color="amber">Month {{ $item->month_number }}</flux:badge>
                                 @else
                                     <span class="text-xs text-zinc-400 dark:text-zinc-500">—</span>
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions">
-                                <flux:dropdown position="bottom">
+                            <flux:table.cell data-col="actions" class="w-28 whitespace-nowrap text-right">
+                                <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
-                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
+                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
+                                        @if ($item->status === 'pending')
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                        @endif
+                                        @if ($item->file_path)
+                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $item->id])" target="_blank" icon="arrow-down-tray">Download File</flux:menu.item>
+                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="5" class="py-0">
+                            <flux:table.cell colspan="6" class="py-0">
                                 <x-attendance-empty-state
                                     icon="book-open"
                                     title="All devotion notebook submissions are reviewed."
@@ -249,7 +160,18 @@
     </div>
 
     {{-- Review Modal --}}
-    <flux:modal name="devotion-notebook-review" :show="$showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-3xl">
+    <flux:modal :closable="false" wire:model.self="showMonthlyRequirementsModal" class="w-[95vw] max-w-7xl">
+        @if ($showMonthlyRequirementsModal)
+            <div class="max-h-[82vh] overflow-y-auto">
+                <div class="mb-4 flex justify-end">
+                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeMonthlyRequirements">Close</flux:button>
+                </div>
+                <livewire:admin-devotion-notebooks :key="'devotion-monthly-requirements-inline'" />
+            </div>
+        @endif
+    </flux:modal>
+
+    <flux:modal name="devotion-notebook-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell grc-user-info-modal w-full">
         @if ($reviewingItem)
             <div class="space-y-6">
                 {{-- Modal Header --}}
@@ -261,18 +183,11 @@
                 </div>
 
                 {{-- Student Info --}}
-                <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Student</p>
-                    <p class="mt-1 text-base font-bold text-zinc-900 dark:text-zinc-100">
-                        {{ $reviewingItem->user?->name ?? '—' }}
-                    </p>
-                    <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                        {{ $reviewingItem->user?->user_code ?? '' }}
-                        @if ($reviewingItem->user?->department)
-                            &middot; {{ $reviewingItem->user->department->name }}
-                        @endif
-                    </p>
-                </div>
+                <x-detail-card title="Student" icon="user" accent="sky">
+                    <x-detail-row label="Name" :value="$reviewingItem->user?->name ?? '—'" long />
+                    <x-detail-row label="Student ID" :value="$reviewingItem->user?->user_code ?? '—'" />
+                    <x-detail-row label="Department" :value="$reviewingItem->user?->department?->name ?? '—'" long />
+                </x-detail-card>
 
                 {{-- Month Cards --}}
                 @if (empty($studentMonths))
@@ -286,13 +201,18 @@
                             $status = $monthData['status'];
                             $isReviewed = in_array($status, ['approved', 'rejected']);
                         @endphp
-                        <div class="devotion-month-card">
+                        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700/80 dark:bg-zinc-900">
                             <div class="flex items-start justify-between">
                                 <div class="flex items-center gap-2">
                                     <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                                         Month {{ $monthData['month'] }}
                                     </span>
-                                    <span class="grc-tag devotion-badge devotion-badge-{{ $status }}">
+                                    <flux:badge class="grc-tag" size="sm" :color="match($status) {
+                                        'approved' => 'emerald',
+                                        'rejected' => 'rose',
+                                        'pending' => 'amber',
+                                        default => 'zinc',
+                                    }">
                                         {{ match($status) {
                                             'approved' => 'Approved',
                                             'rejected' => 'Rejected',
@@ -300,7 +220,7 @@
                                             'not_started' => 'Not Started',
                                             default => ucfirst($status),
                                         } }}
-                                    </span>
+                                    </flux:badge>
                                 </div>
                             </div>
 
@@ -341,6 +261,7 @@
                                             wire:model="rejectionReason"
                                             placeholder="Enter rejection reason..."
                                             rows="2"
+                                            required
                                             maxlength="1000"
                                             class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                         ></textarea>
@@ -354,7 +275,7 @@
                                                 type="button"
                                                 wire:click="reject"
                                             >
-                                                <flux:icon.x-circle class="size-3.5 shrink-0" />
+
                                                 Confirm
                                             </flux:button>
                                             <flux:button
@@ -375,9 +296,7 @@
                                             type="button"
                                             wire:click="approve"
                                         >
-                                            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.5 12.75 6 6 9-13.5" />
-                                            </svg>
+
                                             <span>Approve</span>
                                         </flux:button>
                                         <flux:button
@@ -386,9 +305,7 @@
                                             type="button"
                                             wire:click="prepareRejection"
                                         >
-                                            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" />
-                                            </svg>
+
                                             <span>Reject</span>
                                         </flux:button>
                                     </div>
@@ -421,4 +338,21 @@
             </div>
         @endif
     </flux:modal>
+
+    <div x-show="$wire.showBulkRejectModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Reject selected devotion submissions">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reject Selected Devotion Submissions</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Provide a rejection reason that will be recorded on all selected pending submissions.</p>
+            <form wire:submit="proceedBulkReject" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="500" required />
+                    <flux:error name="bulkRejectionReason" />
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger">Reject Selected</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>

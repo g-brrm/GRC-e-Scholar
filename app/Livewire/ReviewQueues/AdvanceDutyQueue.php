@@ -10,14 +10,22 @@ use Livewire\Attributes\Title;
 #[Title('Advance Duty Approval Queue')]
 class AdvanceDutyQueue extends ReviewQueue
 {
+    public bool $embedded = false;
+
+    public function mount(bool $embedded = false): void
+    {
+        $this->embedded = $embedded;
+        parent::mount();
+    }
+
     protected function queueTitle(): string
     {
-        return 'Advance Duty Approval Queue';
+        return 'Advance Duty Requests';
     }
 
     protected function queueDescription(): string
     {
-        return 'Approve or reject advance duty requests.';
+        return 'Review advance duty hour requests submitted by scholars.';
     }
 
     protected function accessPermissions(): array

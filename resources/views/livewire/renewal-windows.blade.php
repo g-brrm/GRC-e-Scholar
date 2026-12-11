@@ -3,14 +3,16 @@
         showModal: $wire.entangle('showModal'),
         showDeleteModal: $wire.entangle('showDeleteModal'),
     }"
-    class="admin-page"
+    class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
     data-poll-page="renewal-windows"
 >
-    <div class="admin-header">
+    <div class="{{ $embedded ? 'flex items-center justify-end' : 'admin-header' }}">
+        @unless ($embedded)
         <div>
             <flux:heading>Renewal Windows</flux:heading>
             <flux:subheading>Manage scholarship renewal schedules and availability.</flux:subheading>
         </div>
+        @endunless
 
         @if (auth()->user()?->can('renewal.window.manage'))
             <flux:button
@@ -26,7 +28,9 @@
         @endif
     </div>
 
-    <flux:separator class="mb-6" />
+    @unless ($embedded)
+        <flux:separator class="mb-6" />
+    @endunless
 
     <div class="admin-card admin-table-panel">
         <div class="overflow-x-auto scrollbar-hide">

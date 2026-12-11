@@ -37,7 +37,7 @@
                 aria-label="Search departments"
             />
             <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
-            @if ($selectedDepartmentIds !== [])
+            @if (! $terminalAccessOnly && $selectedDepartmentIds !== [])
                 <flux:button
                     type="button"
                     size="sm"
@@ -49,17 +49,19 @@
                     Delete Selected ({{ count($selectedDepartmentIds) }})
                 </flux:button>
             @endif
-            <flux:button
-                type="button"
-                size="sm"
-                variant="primary"
-                icon="plus"
-                x-on:click="showDepartmentModal = true"
-                wire:click="openCreateModal"
-                class="w-full shrink-0 justify-center sm:w-auto"
-            >
-                Add Department
-            </flux:button>
+            @unless ($terminalAccessOnly)
+                <flux:button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    icon="plus"
+                    x-on:click="showDepartmentModal = true"
+                    wire:click="openCreateModal"
+                    class="w-full shrink-0 justify-center sm:w-auto"
+                >
+                    Add Department
+                </flux:button>
+            @endunless
         </div>
     </div>
 
@@ -124,16 +126,22 @@
         <div class="overflow-x-auto scrollbar-hide">
             <flux:table class="min-w-[600px] sm:min-w-0">
                 <flux:table.columns>
-                    <flux:table.column>
-                        <div class="flex items-center gap-2">
-                            <input type="checkbox" wire:model.live="selectPage" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700">
-                            <span>Code</span>
-                        </div>
-                    </flux:table.column>
+                    @unless ($terminalAccessOnly)
+                        <flux:table.column>
+                            <div class="flex items-center gap-2">
+                                <input type="checkbox" aria-label="Select all departments on this page" wire:model.live="selectPage" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700">
+                                <span>Code</span>
+                            </div>
+                        </flux:table.column>
+                    @endunless
                     <flux:table.column>Department</flux:table.column>
-                    <flux:table.column>Users</flux:table.column>
-                    <flux:table.column>Department Head</flux:table.column>
-                    <flux:table.column>Status</flux:table.column>
+                    @unless ($terminalAccessOnly)
+                        <flux:table.column data-col="department-users">Users</flux:table.column>
+                    @endunless
+                    <flux:table.column data-col="department-head">Department Head</flux:table.column>
+                    @unless ($terminalAccessOnly)
+                        <flux:table.column>Status</flux:table.column>
+                    @endunless
                     <flux:table.column>Actions</flux:table.column>
                 </flux:table.columns>
 
@@ -144,53 +152,69 @@
                             $departmentColor = $departmentColors[$loop->index % count($departmentColors)];
                         @endphp
                         <flux:table.row wire:key="department-row-{{ $department->id }}">
-                            <flux:table.cell>
-                                <div class="flex items-center gap-2">
-                                    <input type="checkbox" value="{{ $department->id }}" wire:model.live="selectedDepartmentIds" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700">
-                                    <div class="flex size-8 items-center justify-center rounded-lg" style="background: {{ $departmentColor }}18; color: {{ $departmentColor }}">
-                                        <flux:icon name="building-office-2" class="size-4" />
+                            @unless ($terminalAccessOnly)
+                                <flux:table.cell>
+                                    <div class="flex items-center gap-2">
+                                        <input type="checkbox" aria-label="Select {{ $department->directory_label }}" value="{{ $department->id }}" wire:model.live="selectedDepartmentIds" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700">
+                                        <div class="flex size-8 items-center justify-center rounded-lg" style="background: {{ $departmentColor }}18; color: {{ $departmentColor }}">
+                                            <flux:icon name="building-office-2" class="size-4" />
+                                        </div>
+                                        <span class="font-mono text-[var(--admin-text)]">{{ $department->code ?: '—' }}</span>
                                     </div>
-                                    <span class="font-mono text-[var(--admin-text)]">{{ $department->code ?: '—' }}</span>
-                                </div>
-                            </flux:table.cell>
+                                </flux:table.cell>
+                            @endunless
                             <flux:table.cell>
-                                <div class="admin-user-name">{{ $department->name }}</div>
+                                <div class="admin-user-name">{{ $department->directory_label }}</div>
                                 <div class="admin-user-meta">{{ $department->description ?: 'Department records and attendance assignments' }}</div>
                             </flux:table.cell>
-                            <flux:table.cell>
-                                <span class="font-semibold text-[var(--admin-text)]">{{ $department->users_count }}</span>
-                                <span class="admin-user-meta"> user{{ $department->users_count === 1 ? '' : 's' }}</span>
-                            </flux:table.cell>
-                            <flux:table.cell>
+                            @unless ($terminalAccessOnly)
+                                <flux:table.cell data-col="department-users">
+                                    <div class="department-users-value flex items-baseline justify-end gap-1">
+                                        <span class="font-semibold text-[var(--admin-text)]">{{ $department->users_count }}</span>
+                                        <span class="admin-user-meta">user{{ $department->users_count === 1 ? '' : 's' }}</span>
+                                    </div>
+                                </flux:table.cell>
+                            @endunless
+                            <flux:table.cell data-col="department-head">
                                 <flux:badge class="grc-tag" size="sm" :color="$department->head ? 'green' : 'zinc'">
                                     {{ $department->head?->name ?: 'Unassigned' }}
                                 </flux:badge>
                             </flux:table.cell>
-                            <flux:table.cell>
-                                <flux:badge class="grc-tag" size="sm" color="green">Configured</flux:badge>
-                            </flux:table.cell>
+                            @unless ($terminalAccessOnly)
+                                <flux:table.cell>
+                                    <flux:badge class="grc-tag" size="sm" color="green">Configured</flux:badge>
+                                </flux:table.cell>
+                            @endunless
                             <flux:table.cell data-col="actions">
                                 <flux:dropdown position="bottom">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
-                                        <flux:menu.item
-                                            x-on:click="showDepartmentModal = true"
-                                            wire:click="openEditModal({{ $department->id }})"
-                                            icon="pencil-square"
-                                        >Edit</flux:menu.item>
-                                        <flux:menu.item
-                                            x-on:click="showDeleteDepartmentModal = true"
-                                            wire:click="confirmDeleteDepartment({{ $department->id }})"
-                                            icon="trash"
-                                            variant="danger"
-                                        >Delete</flux:menu.item>
+                                        @can('attendance.terminal.assign.department')
+                                            <flux:menu.item
+                                                wire:click="openTerminalAccess({{ $department->id }})"
+                                                icon="key"
+                                            >Manage Terminal Access</flux:menu.item>
+                                        @endcan
+                                        @can('departments.manage')
+                                            <flux:menu.item
+                                                x-on:click="showDepartmentModal = true"
+                                                wire:click="openEditModal({{ $department->id }})"
+                                                icon="pencil-square"
+                                            >Edit</flux:menu.item>
+                                            <flux:menu.item
+                                                x-on:click="showDeleteDepartmentModal = true"
+                                                wire:click="confirmDeleteDepartment({{ $department->id }})"
+                                                icon="trash"
+                                                variant="danger"
+                                            >Delete</flux:menu.item>
+                                        @endcan
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="6" class="py-0">
+                            <flux:table.cell :colspan="$terminalAccessOnly ? 3 : 6" class="py-0">
                                 <x-attendance-empty-state icon="building-office-2" title="No departments found." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -246,16 +270,6 @@
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="showDepartmentModal = false" wire:click="closeDepartmentModal">Cancel</flux:button>
                         <flux:button type="submit" variant="primary">
-                            @if ($isEditing)
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                                </svg>
-                            @else
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                                </svg>
-                            @endif
                             <span>{{ $isEditing ? 'Update Department' : 'Create Department' }}</span>
                         </flux:button>
                     </div>
@@ -288,5 +302,16 @@
             </div>
         </div>
     </div>
+
+    <flux:modal :closable="false" wire:model.self="showTerminalAccessModal" class="w-[95vw] max-w-6xl">
+        @if ($showTerminalAccessModal && $terminalAccessDepartmentId !== null)
+            <div class="max-h-[82vh] overflow-y-auto">
+                <div class="mb-4 flex justify-end">
+                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeTerminalAccess">Close</flux:button>
+                </div>
+                @livewire('department-terminal-access', ['departmentFilter' => (string) $terminalAccessDepartmentId], key('department-terminal-access-'.$terminalAccessDepartmentId))
+            </div>
+        @endif
+    </flux:modal>
 </div>
 

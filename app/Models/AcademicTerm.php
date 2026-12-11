@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 class AcademicTerm extends Model
@@ -67,6 +68,8 @@ class AcademicTerm extends Model
 
     public static function active(): ?self
     {
+        static::expirePastTerms();
+
         return static::query()
             ->where('is_active', true)
             ->first();
@@ -74,9 +77,23 @@ class AcademicTerm extends Model
 
     public static function activeId(): ?int
     {
+        return static::active()?->getKey();
+    }
+
+    public static function expirePastTerms(): int
+    {
+        if (! Schema::hasTable('academic_terms') || ! Schema::hasColumn('academic_terms', 'ends_on')) {
+            return 0;
+        }
+
         return static::query()
             ->where('is_active', true)
-            ->value('id');
+            ->whereNotNull('ends_on')
+            ->whereDate('ends_on', '<', today())
+            ->update([
+                'is_active' => false,
+                'updated_at' => now(),
+            ]);
     }
 
     public function attendanceLogs(): HasMany

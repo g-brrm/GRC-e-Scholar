@@ -108,8 +108,7 @@ class DevotionVerificationService
 
     private function assertVerifier(User $student, User $verifier): void
     {
-        $isStaff = $verifier->isScholarshipOperator()
-            || $verifier->hasRole('superadmin');
+        $isStaff = $verifier->isScholarshipOperator();
         $isAssignedLeader = $verifier->hasRole('cell_group_leader')
             && $verifier->managedStudents()->whereKey($student->id)->exists();
 

@@ -17,5 +17,9 @@ class DatabaseSeeder extends Seeder
             RoleAccountsSeeder::class,
             DefaultSuperAdminSeeder::class,
         ]);
+
+        if (app()->environment('local') && filter_var(env('DUMMY_SEED', true), FILTER_VALIDATE_BOOLEAN)) {
+            $this->call(DummyDataSeeder::class);
+        }
     }
 }

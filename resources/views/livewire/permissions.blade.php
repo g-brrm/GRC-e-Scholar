@@ -6,20 +6,22 @@
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Permissions</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+    @unless ($embedded)
+        <div>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>Permissions</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
 
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="key" class="size-5" />
+            <div class="mt-4 flex items-center gap-3">
+                <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
+                    <flux:icon name="key" class="size-5" />
+                </div>
+                <flux:heading size="xl">Permissions</flux:heading>
             </div>
-            <flux:heading size="xl">Permissions</flux:heading>
+            <flux:text class="mt-2 max-w-3xl">Control granular system capabilities.</flux:text>
         </div>
-        <flux:text class="mt-2 max-w-3xl">Control granular system capabilities.</flux:text>
-    </div>
+    @endunless
 
     <div class="admin-page">
         <div class="admin-header">
@@ -93,9 +95,9 @@
                                 <span class="grc-tag grc-guard-badge">{{ $permission->guard_name }}</span>
                             </flux:table.cell>
                             <flux:table.cell data-col="roles" data-column-label="Roles Using This">
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $permission->roles->pluck('name')->implode(', ') ?: 'Not attached' }}">
                                     @forelse ($permission->roles as $role)
-                                        <span class="grc-tag {{ $permissionRoles[$role->id] ?? 'grc-role-scope-badge' }}">{{ $role->name }}</span>
+                                        <span class="grc-tag shrink-0 {{ $permissionRoles[$role->id] ?? 'grc-role-scope-badge' }}">{{ $role->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">Not attached</span>
                                     @endforelse
@@ -158,16 +160,6 @@
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="ghost" x-on:click="showPermissionModal = false" wire:click="closePermissionModal">Cancel</flux:button>
                     <flux:button type="submit" variant="primary">
-                        @if ($isEditing)
-                            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                            </svg>
-                        @else
-                            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                            </svg>
-                        @endif
                         <span>{{ $isEditing ? 'Update Permission' : 'Create Permission' }}</span>
                     </flux:button>
                 </div>

@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
-use App\Models\ScholarshipOverrideDecision;
 use App\Models\ScholarshipRuleSet;
 use App\Models\UpdatingApplication;
 use App\Models\User;
@@ -84,14 +84,7 @@ class ScholarshipReviewService
                 $locked->academic_term_id,
                 ScholarshipApplicationPurpose::Renewal->value,
             );
-            $currentSnapshot = app(StudentComplianceService::class)->evaluationSnapshot(
-                $locked->user,
-                $locked->academic_term_id,
-                ScholarshipApplicationPurpose::Renewal->value,
-                $locked->scholarshipRuleSet,
-                $locked,
-            );
-            $this->ensureSnapshotCanBeApproved($currentSnapshot);
+            $currentSnapshot = $this->assertRenewalReadyForFinalization($locked);
 
             $locked->forceFill([
                 'status' => 'approved',
@@ -148,7 +141,7 @@ class ScholarshipReviewService
     }
 
     /**
-     * Final Renewal approval is available to the Scholarship Head and Super Admin.
+     * Final Renewal approval is available to Admin Head only.
      *
      * @param  array<int, int|string>  $requestIds
      * @return array{requested: int, approved: array<int, array{id: int, student: string}>, skipped: array<int, array{id: int, student: string, reason: string}>}
@@ -212,102 +205,47 @@ class ScholarshipReviewService
         return $rejectedApplication;
     }
 
-    public function approveRenewalWithOverride(
-        RenewalRequest $request,
-        User $actor,
-        string $reason,
-    ): RenewalRequest {
-        abort_unless($actor->hasRole('superadmin'), 403);
+    /** @return array<string, mixed> */
+    public function assertRenewalReadyForFinalization(RenewalRequest $request): array
+    {
+        $request->loadMissing(['user', 'scholarshipRuleSet', 'renewalWindow']);
 
-        $reason = trim($reason);
-
-        if ($reason === '') {
+        if (AcademicTerm::activeId() !== (int) $request->academic_term_id) {
             throw ValidationException::withMessages([
-                'overrideReason' => 'A reason is required for a Super Admin override.',
+                'application' => 'This Renewal request is not attached to the current active academic term.',
             ]);
         }
 
-        if (mb_strlen($reason) > 2000) {
+        $window = $request->renewalWindow;
+        $submittedAt = $request->submitted_at;
+
+        if ($window === null
+            || (int) $window->academic_term_id !== (int) $request->academic_term_id
+            || $submittedAt === null
+            || $submittedAt->lt($window->opens_at)
+            || $submittedAt->gt($window->closes_at)) {
             throw ValidationException::withMessages([
-                'overrideReason' => 'The override reason may not exceed 2000 characters.',
+                'application' => 'This Renewal request has invalid submission dates for its academic term and application window.',
             ]);
         }
 
-        $approvedRequest = DB::transaction(function () use ($request, $actor, $reason): RenewalRequest {
-            $locked = RenewalRequest::query()
-                ->with(['user', 'scholarshipRuleSet'])
-                ->whereKey($request->getKey())
-                ->lockForUpdate()
-                ->first();
-            $this->ensurePending($locked, 'renewal request');
-            $this->ensureSnapshotIntegrity(
-                $locked->compliance_snapshot,
-                $locked->scholarshipRuleSet,
-                $locked->academic_term_id,
-                ScholarshipApplicationPurpose::Renewal->value,
-            );
+        $this->ensureSnapshotIntegrity(
+            $request->compliance_snapshot,
+            $request->scholarshipRuleSet,
+            $request->academic_term_id,
+            ScholarshipApplicationPurpose::Renewal->value,
+        );
 
-            $currentSnapshot = app(StudentComplianceService::class)->evaluationSnapshot(
-                $locked->user,
-                $locked->academic_term_id,
-                ScholarshipApplicationPurpose::Renewal->value,
-                $locked->scholarshipRuleSet,
-                $locked,
-            );
-            $previousState = [
-                'status' => $locked->status,
-                'compliance_snapshot' => $locked->compliance_snapshot,
-                'current_evaluation_snapshot' => $currentSnapshot,
-            ];
+        $currentSnapshot = app(StudentComplianceService::class)->evaluationSnapshot(
+            $request->user,
+            $request->academic_term_id,
+            ScholarshipApplicationPurpose::Renewal->value,
+            $request->scholarshipRuleSet,
+            $request,
+        );
+        $this->ensureSnapshotCanBeApproved($currentSnapshot);
 
-            $locked->forceFill([
-                'status' => 'approved',
-                'reviewed_by' => $actor->id,
-                'reviewed_at' => now(),
-            ])->save();
-
-            $voucher = app(ScholarshipVoucherService::class)->issueFor($locked, $actor);
-            $newState = [
-                'status' => $locked->status,
-                'voucher_id' => $voucher->id,
-                'requirements_complete_at_submission' => (bool) data_get($locked->compliance_snapshot, 'requirements_complete'),
-            ];
-            $requirementKey = collect($currentSnapshot['requirements'] ?? [])
-                ->filter(fn (mixed $requirement): bool => is_array($requirement) && ! ($requirement['is_complete'] ?? false))
-                ->keys()
-                ->implode(',');
-
-            $decision = ScholarshipOverrideDecision::query()->create([
-                'user_id' => $locked->user_id,
-                'academic_term_id' => $locked->academic_term_id,
-                'renewal_request_id' => $locked->id,
-                'decision_type' => 'renewal_eligibility_exception',
-                'requirement_key' => $requirementKey !== '' ? $requirementKey : 'renewal_eligibility',
-                'reason' => $reason,
-                'previous_state' => $previousState,
-                'new_state' => $newState,
-                'approved_by' => $actor->id,
-            ]);
-
-            app(SecurityAuditService::class)->recordRequired(
-                'scholarship',
-                'renewal_approved_override',
-                $actor,
-                $locked,
-                [
-                    'decision_id' => $decision->id,
-                    'reason' => $reason,
-                    'previous_state' => $previousState,
-                    'new_state' => $newState,
-                ],
-            );
-
-            return $locked->fresh(['user']);
-        });
-
-        $this->notifyRenewalDecision($approvedRequest, true);
-
-        return $approvedRequest;
+        return $currentSnapshot;
     }
 
     private function ensureUpdatingApprovalAccess(User $actor): void
@@ -334,13 +272,11 @@ class ScholarshipReviewService
 
     private function ensureRenewalApprovalAccess(User $actor): void
     {
-        if ($actor->isScholarshipHead() || $actor->hasRole('superadmin')) {
-            return;
-        }
-
-        throw ValidationException::withMessages([
-            'application' => 'Only a Scholarship Head or Super Admin can finalize a Renewal request.',
-        ]);
+        abort_unless(
+            $actor->isSuperAdmin()
+            || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve')),
+            403,
+        );
     }
 
     private function ensureReviewAccess(User $actor): void

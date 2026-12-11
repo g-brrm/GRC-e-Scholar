@@ -6,6 +6,7 @@ use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\CaregroupAttendance;
 use App\Models\Department;
+use App\Services\DepartmentDirectory;
 use App\Models\DevotionNotebook;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
@@ -49,10 +50,14 @@ class PresentationDemoSeeder extends Seeder
         $this->assertPrerequisites();
 
         DB::transaction(function () use ($term): void {
-            $department = Department::query()->firstOrCreate(
-                ['name' => 'Scholarship Office'],
-                ['code' => 'SCHOLAR'],
-            );
+            $department = Department::query()->where('code', 'SCHOLAR')->first()
+                ?? app(DepartmentDirectory::class)->findByNameOrAlias('Scholarship Office');
+            if ($department === null) {
+                $department = Department::query()->create([
+                    'name' => 'Scholar',
+                    'code' => 'SCHOLAR',
+                ]);
+            }
 
             $admin = $this->upsertUser([
                 'email' => 'demo.admin@grc-attendance.local',

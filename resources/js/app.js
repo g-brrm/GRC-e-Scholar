@@ -16,6 +16,10 @@ const getTableColumnType = (label) => {
         return null;
     }
 
+    if (/\b(?:student|employee)\s+(?:number|id|code)\b/i.test(label)) {
+        return null;
+    }
+
     if (/\b(amount|count|credits?|duration|gwa|hours?|number|percent(?:age)?|quantity|rank|score|total|users?|year)\b/i.test(label)) {
         return 'numeric';
     }

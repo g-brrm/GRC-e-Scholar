@@ -3,8 +3,9 @@
         showReviewModal: $wire.entangle('showReviewModal'),
         approvalAction: $wire.entangle('approvalAction'),
     }"
-    class="admin-page"
+    class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
+    @unless ($embedded)
     {{-- Page Header --}}
     <div class="admin-header">
         <div>
@@ -14,6 +15,7 @@
     </div>
 
     <flux:separator class="mb-2" />
+    @endunless
 
     <section class="admin-card admin-card-pad border-white/10">
         <div class="admin-filters-label">Filters</div>
@@ -21,6 +23,7 @@
             <div class="grid flex-1 gap-3 md:grid-cols-3">
                 <flux:input
                     wire:model.live.debounce.300ms="search"
+                    label="Search applications by student name or ID"
                     placeholder="Search student name or code..."
                     size="sm"
                     class="w-full"
@@ -133,33 +136,15 @@
                         {{-- Left Column: Student Info + Compliance Checklist --}}
                         <div class="space-y-4">
                             {{-- Student Info --}}
-                            <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-                                <h4 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Student Information</h4>
-                                <dl class="mt-2 space-y-1.5 text-sm">
-                                    <div class="flex justify-between">
-                                        <dt class="text-zinc-500 dark:text-zinc-400">Name</dt>
-                                        <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $reviewRequest->user?->name ?? '-' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between">
-                                        <dt class="text-zinc-500 dark:text-zinc-400">Student Code</dt>
-                                        <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $reviewRequest->user?->user_code ?? '-' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between">
-                                        <dt class="text-zinc-500 dark:text-zinc-400">Term</dt>
-                                        <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $reviewRequest->academicTerm?->label ?? '-' }}</dd>
-                                    </div>
-                                    <div class="flex justify-between">
-                                        <dt class="text-zinc-500 dark:text-zinc-400">Submitted</dt>
-                                        <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $reviewRequest->created_at?->format('M d, Y h:i A') ?? '-' }}</dd>
-                                    </div>
-                                    @if ($reviewRequest->selected_renewal_date)
-                                        <div class="flex justify-between">
-                                            <dt class="text-zinc-500 dark:text-zinc-400">Preferred Renewal Date</dt>
-                                            <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $reviewRequest->selected_renewal_date->format('M d, Y') }}</dd>
-                                        </div>
-                                    @endif
-                                </dl>
-                            </div>
+                            <x-detail-card title="Student Information" icon="user" accent="sky">
+                                <x-detail-row label="Name" :value="$reviewRequest->user?->name ?? '—'" long />
+                                <x-detail-row label="Student Code" :value="$reviewRequest->user?->user_code ?? '—'" />
+                                <x-detail-row label="Term" :value="$reviewRequest->academicTerm?->label ?? '—'" long />
+                                <x-detail-row label="Submitted" :value="$reviewRequest->created_at?->format('M d, Y h:i A') ?? '—'" long />
+                                @if ($reviewRequest->selected_renewal_date)
+                                    <x-detail-row label="Preferred Renewal Date" :value="$reviewRequest->selected_renewal_date->format('M d, Y')" />
+                                @endif
+                            </x-detail-card>
 
                             {{-- Compliance Checklist --}}
                             <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
@@ -184,6 +169,30 @@
                                     @endforelse
                                 </ul>
                             </div>
+
+                            @if ($this->canApprove())
+                                <section class="rounded-xl border {{ ($reviewReadiness['is_ready'] ?? false) ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/60 dark:bg-emerald-950/20' : 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/20' }} p-4" aria-labelledby="renewal-readiness-title">
+                                    <h4 id="renewal-readiness-title" class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ ($reviewReadiness['is_ready'] ?? false) ? 'Approval ready' : 'Approval blocked' }}</h4>
+                                    @unless ($reviewReadiness['is_ready'] ?? false)
+                                        <ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-amber-900 dark:text-amber-200">
+                                            @forelse ($reviewReadiness['blocking_reasons'] ?? [] as $reason)
+                                                <li>{{ $reason }}</li>
+                                            @empty
+                                                <li>Current evidence does not meet every approval requirement.</li>
+                                            @endforelse
+                                        </ul>
+                                    @endunless
+                                    <ul class="mt-3 space-y-2">
+                                        @foreach ($reviewRequirementDetails as $requirement)
+                                            @php($precision = $requirement['unit'] === 'hours' ? 2 : 0)
+                                            <li class="flex flex-wrap justify-between gap-2 text-sm">
+                                                <span class="font-medium text-zinc-800 dark:text-zinc-200">{{ $requirement['label'] }}</span>
+                                                <span class="text-zinc-600 dark:text-zinc-300">{{ number_format((float) $requirement['completed'], $precision) }} / {{ number_format((float) $requirement['required'], $precision) }} {{ $requirement['unit'] }} · {{ str($requirement['status'])->replace('_', ' ')->title() }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </section>
+                            @endif
                         </div>
 
                         {{-- Right Column: Actions --}}
@@ -219,8 +228,8 @@
                                             <flux:button
                                                 type="button"
                                                 variant="primary"
-                                                icon="check-circle"
                                                 class="w-full justify-center"
+                                                :disabled="! ($reviewReadiness['is_ready'] ?? false)"
                                                 x-on:click="approvalAction = (approvalAction === 'approve' ? '' : 'approve')"
                                             >Approve</flux:button>
                                         @endif
@@ -233,7 +242,6 @@
                                             <flux:button
                                                 type="button"
                                                 variant="primary"
-                                                icon="check-circle"
                                                 class="w-full justify-center"
                                                 wire:click="approveRequest"
                                                 wire:loading.attr="disabled"
@@ -244,7 +252,6 @@
                                         <flux:button
                                             type="button"
                                             variant="outline"
-                                            icon="x-circle"
                                             class="w-full justify-center"
                                             x-on:click="approvalAction = (approvalAction === 'reject' ? '' : 'reject')"
                                         >Reject</flux:button>
@@ -261,7 +268,6 @@
                                             <flux:button
                                                 type="button"
                                                 variant="danger"
-                                                icon="x-circle"
                                                 class="w-full justify-center"
                                                 wire:click="rejectRequest"
                                                 wire:loading.attr="disabled"

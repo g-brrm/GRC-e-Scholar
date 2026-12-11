@@ -15,7 +15,6 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
-use RuntimeException;
 
 #[Title('Grade Slip Records')]
 class AdminGradeSlips extends Component
@@ -70,7 +69,11 @@ class AdminGradeSlips extends Component
                 'user.department:id,name',
                 'academicTerm:id,academic_year_start,academic_year_end,semester',
             ])
-            ->forTerm($termId)
+            ->when(
+                $termId !== null,
+                fn (Builder $query): Builder => $query->where('academic_term_id', $termId),
+                fn (Builder $query): Builder => $query->whereKey(0),
+            )
             ->when(
                 $this->search !== '',
                 fn (Builder $query): Builder => $query->whereHas(
@@ -222,13 +225,12 @@ class AdminGradeSlips extends Component
         return $submission->fill($data);
     }
 
-    private function resolveTermId(): int
+    private function resolveTermId(): ?int
     {
         if ($this->termFilter !== 'current') {
             return (int) $this->termFilter;
         }
 
-        return AcademicTerm::activeId()
-            ?? throw new RuntimeException('No active academic term found.');
+        return AcademicTerm::activeId();
     }
 }

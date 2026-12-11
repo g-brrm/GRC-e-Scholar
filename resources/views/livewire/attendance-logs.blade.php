@@ -2,21 +2,15 @@
     $displayTimezone = \App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila');
 @endphp
 
-<div class="admin-page" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Attendance Logs</span>
-        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-        </svg>
-        <span class="text-zinc-900 dark:text-zinc-100">List</span>
-    </div>
-
-    <div class="flex items-center justify-between gap-4">
-        <div>
-            <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Attendance Logs</h1>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Track time in, time out, status, and recorder details.</p>
-        </div>
-        <div class="flex items-center gap-2">
+<div class="admin-page min-w-0" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
+    <x-admin-module-header
+        title="Attendance Logs"
+        icon="clipboard-document-list"
+        description="Track time in, time out, status, and recorder details across attendance logs."
+        management-title="Attendance Log Records"
+        management-description="Filter by term, status, department, or date range and export CSV or PDF reports."
+    >
+        <x-slot:actions>
             @if ($selectedLogIds !== [])
                 <flux:button
                     type="button"
@@ -34,7 +28,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                     size="sm"
-                    variant="outline"
+                    variant="filled"
                     icon="printer"
                 >
                     Print Selected / PDF
@@ -56,100 +50,99 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 size="sm"
-                variant="outline"
+                variant="filled"
                 icon="printer"
             >
                 Print / PDF
             </flux:button>
-        </div>
-    </div>
+            <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <section class="admin-card admin-card-pad mt-4 border-white/10">
-        <span class="sr-only">Attendance Log Entries</span>
+    <x-admin-stat-strip
+        label="Attendance logs summary"
+        key-prefix="log-stat"
+        :stats="[
+            ['label' => 'Total logs', 'value' => $logStats['total'], 'icon' => 'clipboard-document-list', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+            ['label' => 'Completed', 'value' => $logStats['completed'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+            ['label' => 'Open (No time out)', 'value' => $logStats['open'], 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+        ]"
+    />
+
+    @if ($notice)
+        @php
+            $noticeClasses = $noticeType === 'success'
+                ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-300'
+                : 'border-sky-300/60 bg-sky-500/10 text-sky-700 dark:border-sky-500/40 dark:text-sky-300';
+        @endphp
+        <div class="mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm font-medium {{ $noticeClasses }}">
+            <span>{{ $notice }}</span>
+            <flux:button type="button" size="xs" variant="ghost" wire:click="dismissNotice">Dismiss</flux:button>
+        </div>
+    @endif
+
+    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance log filters">
         <div class="admin-filters-label">Filters</div>
-        @if ($notice)
-            @php
-                $noticeClasses = $noticeType === 'success'
-                    ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-300'
-                    : 'border-sky-300/60 bg-sky-500/10 text-sky-700 dark:border-sky-500/40 dark:text-sky-300';
-            @endphp
-            <div class="mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm font-medium {{ $noticeClasses }}">
-                <span>{{ $notice }}</span>
-                <flux:button type="button" size="xs" variant="ghost" wire:click="dismissNotice">Dismiss</flux:button>
-            </div>
-        @endif
-
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-                <flux:button type="button" size="xs" variant="outline" wire:click="setDateRange('today')">Today</flux:button>
-                <flux:button type="button" size="xs" variant="outline" wire:click="setDateRange('7days')">Last 7 Days</flux:button>
-                <flux:button type="button" size="xs" variant="outline" wire:click="setDateRange('30days')">Last 30 Days</flux:button>
-            </div>
-            <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
-        </div>
-
-        <div class="mt-3 grid gap-3 md:grid-cols-3 lg:grid-cols-4">
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label class="sr-only" for="logs-search">Search attendance logs by name, ID, or email</label>
             <input
-                type="text"
+                id="logs-search"
+                type="search"
                 wire:model.live.debounce.300ms="search"
-                placeholder="Search name, code, email"
-                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
+                placeholder="Search name, code, or email"
+                aria-label="Search attendance logs by name, ID, or email"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
             @if ($canViewAcademicTermFilter)
-                <x-filter-dropdown
-                    model="termScope"
-                    :value="$termScope"
-                    :options="$termOptions"
-                />
+                <select wire:model.live="termScope" aria-label="Filter by academic term" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    @foreach ($termOptions as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
             @endif
-            <x-filter-dropdown
-                model="statusFilter"
-                :value="$statusFilter"
-                :options="$statusOptions"
-            />
-            <x-filter-dropdown
-                model="departmentFilter"
-                :value="$departmentFilter"
-                :options="collect(['all' => 'All Departments'])->merge($departmentOptions)->all()"
-            />
-            <x-filter-dropdown
-                model="roleFilter"
-                :value="$roleFilter"
-                :options="$roleOptions"
-            />
-            <input
-                type="date"
-                wire:model.live="fromDate"
-                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-            >
-            <input
-                type="date"
-                wire:model.live="toDate"
-                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-            >
+            <select wire:model.live="statusFilter" aria-label="Filter attendance logs by status" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                @foreach ($statusOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="departmentFilter" aria-label="Filter attendance logs by department" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="all">All Departments</option>
+                @foreach ($departmentOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="typeFilter" aria-label="Filter attendance logs by type" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                @foreach ($typeOptions as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
+            </select>
+            <select wire:model.live="datePreset" aria-label="Filter by date range preset" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <option value="">All dates</option>
+                <option value="today">Today</option>
+                <option value="7days">Last 7 Days</option>
+                <option value="30days">Last 30 Days</option>
+            </select>
+            <input type="date" wire:model.live="fromDate" aria-label="Start date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+            <input type="date" wire:model.live="toDate" aria-label="End date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
         </div>
     </section>
 
     <div class="admin-card admin-table-panel mt-4" data-responsive-table="scroll">
-        <div class="overflow-x-auto scrollbar-hide">
-            <flux:table class="min-w-full text-sm">
+        <span class="sr-only">Attendance Log Entries</span>
+        <div class="w-full overflow-x-auto scrollbar-hide">
+            <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
-                        <flux:table.column>
-                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                        </flux:table.column>
-                        <flux:table.column>Student ID</flux:table.column>
-                        <flux:table.column>Name</flux:table.column>
-                        <flux:table.column>Role</flux:table.column>
-                        <flux:table.column>Department</flux:table.column>
-                        <flux:table.column>Academic Term</flux:table.column>
-                        <flux:table.column>Log Date</flux:table.column>
-                        <flux:table.column>Time In</flux:table.column>
-                        <flux:table.column>Time Out</flux:table.column>
-                        <flux:table.column>Status</flux:table.column>
-                        <flux:table.column>Method</flux:table.column>
-                        <flux:table.column>Recorded By</flux:table.column>
-                        <flux:table.column>Updated</flux:table.column>
-                    </flux:table.columns>
+                    <flux:table.column class="w-10">
+                        <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                    </flux:table.column>
+                    <flux:table.column>Student ID</flux:table.column>
+                    <flux:table.column>Type</flux:table.column>
+                    <flux:table.column>Department</flux:table.column>
+                    <flux:table.column>Date</flux:table.column>
+                    <flux:table.column>Time In / Out</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
+                    <flux:table.column>Recorded</flux:table.column>
+                </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($logs as $log)
                         @php
@@ -163,42 +156,37 @@
                                 || str_contains($normalizedStatus, 'on-time')
                                 || str_contains($normalizedStatus, 'complete')
                                 || str_contains($normalizedStatus, 'present');
-                            $statusClass = $isNegative
-                                ? 'grc-status-inactive'
-                                : ($isPositive ? 'grc-status-active' : 'grc-status-neutral');
-@endphp
+                            $statusColor = $isNegative ? 'rose' : ($isPositive ? 'emerald' : 'zinc');
+                        @endphp
                         <flux:table.row wire:key="attendance-log-row-{{ $log->id }}">
                             <flux:table.cell>
                                 <input type="checkbox" value="{{ $log->id }}" wire:model.live="selectedLogIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
                             </flux:table.cell>
-                            <flux:table.cell>{{ $log->user?->user_code ?? '-' }}</flux:table.cell>
-                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $log->user?->name ?? '-' }}</flux:table.cell>
                             <flux:table.cell>
-                                <div class="flex flex-wrap gap-1">
-                                    @forelse (($log->user?->roles ?? collect()) as $role)
-                                        <span class="grc-tag grc-role-badge">{{ $role->name }}</span>
-                                    @empty
-                                        <span class="text-xs text-zinc-500 dark:text-zinc-400">-</span>
-                                    @endforelse
-                                </div>
+                                <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $log->user?->name ?? '-' }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $log->user?->user_code ?? '-' }}</div>
                             </flux:table.cell>
-                            <flux:table.cell>{{ $log->user?->department?->name ?? '-' }}</flux:table.cell>
-                            <flux:table.cell>{{ $log->academicTerm?->label ?? '-' }}</flux:table.cell>
-                            <flux:table.cell>{{ $log->log_date?->format('Y-m-d') ?? '-' }}</flux:table.cell>
-                            <flux:table.cell>{{ $log->time_in?->setTimezone($displayTimezone)->format('h:i:s A') ?? '-' }}</flux:table.cell>
-                            <flux:table.cell>{{ $log->time_out?->setTimezone($displayTimezone)->format('h:i:s A') ?? '-' }}</flux:table.cell>
+                            <flux:table.cell>{{ $log->scannerType() }}</flux:table.cell>
                             <flux:table.cell>
-                                <span class="grc-tag grc-status-badge {{ $statusClass }}">
-                                    {{ $status }}
-                                </span>
+                                <div>{{ $log->user?->department?->name ?? '-' }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $log->academicTerm?->label ?? '-' }}</div>
                             </flux:table.cell>
-                            <flux:table.cell>{{ \Illuminate\Support\Str::of((string) $log->method)->replace(['_', '-'], ' ')->headline() }}</flux:table.cell>
-                            <flux:table.cell>{{ $log->recorder?->name ?? '-' }}</flux:table.cell>
-                            <flux:table.cell>{{ $log->updated_at?->setTimezone($displayTimezone)->format('Y-m-d h:i:s A') ?? '-' }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap tabular-nums">{{ $log->log_date?->format('M d, Y') ?? '-' }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap tabular-nums">
+                                <div>In: {{ $log->time_in?->setTimezone($displayTimezone)->format('h:i A') ?? '—' }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">Out: {{ $log->time_out?->setTimezone($displayTimezone)->format('h:i A') ?? '—' }}</div>
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <flux:badge size="sm" :color="$statusColor">{{ $status }}</flux:badge>
+                            </flux:table.cell>
+                            <flux:table.cell>
+                                <div>{{ \Illuminate\Support\Str::of((string) $log->method)->replace(['_', '-'], ' ')->headline() }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $log->recorder?->name ?? '-' }}</div>
+                            </flux:table.cell>
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="13" class="py-0">
+                            <flux:table.cell colspan="8" class="py-0">
                                 <x-attendance-empty-state icon="clipboard-document-list" title="No attendance logs found for the selected filters." />
                             </flux:table.cell>
                         </flux:table.row>

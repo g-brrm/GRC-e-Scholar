@@ -9,12 +9,12 @@
         <div class="bg-background flex min-h-svh flex-1 flex-col items-center justify-center gap-4 px-6 py-4 md:px-10 md:py-6">
             <div class="flex w-full max-w-sm flex-col gap-1 sm:gap-2">
                 <a href="{{ route('home') }}" class="flex flex-col items-center gap-1 font-medium" wire:navigate>
-                    <span class="flex size-[118px] items-center justify-center rounded-md sm:size-[132px] md:size-[150px]">
-                        <x-app-logo-icon class="size-[118px] object-contain sm:size-[132px] md:size-[150px]" />
+                    <span class="flex w-full max-w-[312px] items-center justify-center rounded-md sm:max-w-[329px] md:max-w-[346px]">
+                        <x-app-logo-icon class="h-auto w-full object-contain text-black dark:text-white" />
                     </span>
-                    <span class="sr-only">{{ config('app.name', 'Laravel') }}</span>
+                    <span class="sr-only">{{ \App\Support\SystemSettings::string('app.name', (string) config('app.name', 'Laravel')) }}</span>
                 </a>
-                <div class="-mt-6 flex flex-col gap-3 sm:-mt-8">
+                <div class="mt-2 flex flex-col gap-3 sm:mt-3">
                     {{ $slot }}
                 </div>
             </div>

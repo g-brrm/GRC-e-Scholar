@@ -320,6 +320,7 @@ test('the last superadmin role cannot be removed through user management', funct
             'departmentId' => '',
             'status' => 'active',
             'selectedRoles' => [(string) $adminRole->id],
+            'scholarshipPosition' => 'scholar_head',
             'password' => '',
             'passwordConfirmation' => '',
         ])
@@ -387,6 +388,7 @@ test('the last active superadmin cannot be removed when another superadmin is in
             'departmentId' => '',
             'status' => 'active',
             'selectedRoles' => [(string) $adminRole->id],
+            'scholarshipPosition' => 'scholar_head',
             'password' => '',
             'passwordConfirmation' => '',
         ])

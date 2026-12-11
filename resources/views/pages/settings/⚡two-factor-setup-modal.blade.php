@@ -204,7 +204,6 @@ new class extends Component {
                     <div class="flex items-center space-x-3">
                         <flux:button
                             variant="outline"
-                            icon="arrow-left"
                             class="flex-1"
                             wire:click="resetVerification"
                         >
@@ -213,7 +212,6 @@ new class extends Component {
 
                         <flux:button
                             variant="primary"
-                            icon="shield-check"
                             class="flex-1"
                             wire:click="confirmTwoFactor"
                             x-bind:disabled="$wire.code.length < 6"
@@ -250,7 +248,6 @@ new class extends Component {
                     <flux:button
                         :disabled="$errors->has('setupData')"
                         variant="primary"
-                        icon="arrow-right"
                         class="w-full"
                         wire:click="showVerificationIfNecessary"
                     >
@@ -300,12 +297,7 @@ new class extends Component {
                                     aria-label="{{ __('Copy setup key') }}"
                                     class="px-3 transition-colors border-l cursor-pointer border-stone-200 dark:border-stone-600"
                                 >
-                                    <flux:icon.document-duplicate x-show="!copied" variant="outline"></flux:icon>
-                                    <flux:icon.check
-                                        x-show="copied"
-                                        variant="solid"
-                                        class="text-green-500"
-                                    ></flux:icon>
+                                    {{ __('Copy setup key') }}
                                 </button>
                             @endempty
                         </div>

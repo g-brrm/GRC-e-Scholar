@@ -5,29 +5,58 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
-use App\Models\Department;
-use App\Models\DepartmentEmployeeAssignment;
 use App\Models\EmployeeDutySchedule;
+use App\Models\GratisHour;
+use App\Models\ScholarshipRuleSet;
+use App\Models\StudentDutyBatch;
 use App\Models\User;
 use App\Services\DutyScheduleService;
+use App\Services\StudentDutyAssignmentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-#[Title('Duty Schedules')]
+#[Title('Gratis Duty')]
 class DutySchedules extends Component
 {
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use WithPagination;
 
+    public string $search = '';
+
+    public string $statusFilter = 'all';
+
+    public string $filterTermId = '';
+
     public bool $showModal = false;
 
-    public bool $showAssignmentModal = false;
+    public bool $showDetailsModal = false;
+
+    public bool $showScholarDrawer = false;
+
+    public bool $showTrackModal = false;
+
+    public ?int $selectedScholarId = null;
+
+    public ?int $trackStudentId = null;
+
+    public string $trackDutyType = 'regular_duty';
+
+    public string $trackBatchId = '';
+
+    public string $trackPaperReference = '';
+
+    public string $trackStartsOn = '';
+
+    public string $trackEndsOn = '';
+
+    public string $trackNotes = '';
 
     public string $employeeId = '';
 
@@ -41,31 +70,61 @@ class DutySchedules extends Component
 
     public string $notes = '';
 
-    public string $assignmentEmployeeId = '';
+    public ?int $editingScheduleId = null;
 
-    public string $assignmentDepartmentId = '';
+    public ?int $viewingScheduleId = null;
 
     public function mount(): void
     {
         abort_unless($this->canUseDutySchedules(), 403);
+        $this->filterTermId = (string) (AcademicTerm::activeId()
+            ?? AcademicTerm::query()->orderByDesc('academic_year_start')->orderByDesc('id')->value('id')
+            ?? '');
         $this->resetScheduleForm();
-        $this->resetAssignmentForm();
+
+        if (request()->query('panel') === 'advance-duty') {
+            $this->statusFilter = 'needs_action';
+        }
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFilterTermId(): void
+    {
+        $this->resetPage();
+        $this->closeScholarDrawer();
     }
 
     public function updatedAcademicTermId(): void
     {
         $this->studentId = '';
 
-        if ($this->canAssignEmployees()) {
+        if ($this->canSelectEmployee()) {
             $this->employeeId = '';
         }
     }
 
     public function updatedStudentId(): void
     {
-        if ($this->canAssignEmployees()) {
+        if ($this->canSelectEmployee()) {
             $this->employeeId = '';
         }
+    }
+
+    public function updatedTrackDutyType(): void
+    {
+        $this->trackBatchId = '';
+        $this->trackPaperReference = '';
+        $this->trackStartsOn = '';
+        $this->trackEndsOn = '';
     }
 
     public function render(): View
@@ -75,41 +134,63 @@ class DutySchedules extends Component
         $actor = auth()->user();
         $isStaff = $this->canManageAssignments();
         $isDepartmentManager = $this->canManageDepartmentSchedules();
-        $canAssignEmployees = $isStaff || $isDepartmentManager;
+        $canSelectEmployee = $isStaff || $isDepartmentManager;
+        $termId = $this->resolvedFilterTermId();
+        $requiredHours = (int) (ScholarshipRuleSet::current()?->gratis_required_hours ?? 60);
+
+        $scholars = $this->scholarTableQuery($termId)->paginate(15);
+        $needsActionCount = $this->needsActionCount($termId);
+        $scheduledCount = $this->scheduledScholarCount($termId);
 
         return view('livewire.duty-schedules', [
-            'schedules' => $this->scheduleQuery()->paginate(15),
+            'scholars' => $scholars,
+            'dutyStats' => [
+                'total' => $scholars->total(),
+                'scheduled' => $scheduledCount,
+                'needs_action' => $needsActionCount,
+            ],
+            'selectedScholar' => $this->selectedScholarId === null
+                ? null
+                : $this->scholarTableQuery($termId)->whereKey($this->selectedScholarId)->first(),
+            'viewingSchedule' => $this->viewingScheduleId === null
+                ? null
+                : $this->scheduleQuery()->find($this->viewingScheduleId),
             'academicTerms' => AcademicTerm::query()
                 ->orderByDesc('academic_year_start')
                 ->orderByDesc('id')
                 ->get(),
+            'batches' => $termId === null
+                ? collect()
+                : StudentDutyBatch::query()->where('academic_term_id', $termId)->orderBy('batch_number')->get(),
             'students' => $this->studentOptions(),
-            'employees' => $canAssignEmployees ? $this->employeeOptions() : collect(),
-            'assignableEmployees' => $canAssignEmployees ? $this->assignableEmployeeOptions() : collect(),
-            'departments' => $isStaff
-                ? Department::query()->orderBy('name')->get()
-                : ($isDepartmentManager && $actor?->department_id !== null
-                    ? Department::query()->whereKey($actor->department_id)->orderBy('name')->get()
-                    : collect()),
-            'assignments' => $canAssignEmployees
-                ? DepartmentEmployeeAssignment::query()
-                    ->with(['user:id,name,user_code', 'department:id,name'])
-                    ->where('is_active', true)
-                    ->when(
-                        ! $isStaff,
-                        fn (Builder $query): Builder => $actor?->department_id !== null
-                            ? $query->where('department_id', $actor->department_id)
-                            : $query->whereRaw('1 = 0'),
-                    )
-                    ->latest('updated_at')
-                    ->get()
-                : collect(),
+            'employees' => $canSelectEmployee ? $this->employeeOptions() : collect(),
+            'requiredHours' => $requiredHours,
+            'needsActionCount' => $this->needsActionCount($termId),
             'isStaff' => $isStaff,
             'isDepartmentManager' => $isDepartmentManager,
-            'canAssignEmployees' => $canAssignEmployees,
+            'canSelectEmployee' => $canSelectEmployee,
+            'canEditSchedules' => $isStaff || $isDepartmentManager,
+            'canManageTrack' => $isStaff || $isDepartmentManager,
+            'canReviewAdvanceDuty' => $actor?->hasEffectivePermission('duty.advance.approve') ?? false,
+            'canVerifyGratisHours' => ($actor?->hasEffectivePermission('gratis.hours.verify') ?? false)
+                || ($actor?->hasEffectivePermission('gratis.hours.manage') ?? false),
             'currentDepartmentId' => (string) ($actor?->department_id ?? ''),
-            'currentEmployeeId' => (string) ($actor?->id ?? ''),
         ]);
+    }
+
+    public function openScholarDrawer(int $scholarId): void
+    {
+        abort_unless($this->canUseDutySchedules(), 403);
+
+        $this->scholarTableQuery($this->resolvedFilterTermId())->findOrFail($scholarId);
+        $this->selectedScholarId = $scholarId;
+        $this->showScholarDrawer = true;
+    }
+
+    public function closeScholarDrawer(): void
+    {
+        $this->showScholarDrawer = false;
+        $this->selectedScholarId = null;
     }
 
     public function openCreateModal(): void
@@ -117,10 +198,61 @@ class DutySchedules extends Component
         abort_unless($this->canUseDutySchedules(), 403);
         $this->resetScheduleForm();
 
-        if (! $this->canAssignEmployees()) {
+        if (! $this->canSelectEmployee()) {
             $this->employeeId = (string) auth()->id();
         }
 
+        $this->showOnlyModal('showModal');
+    }
+
+    public function openCreateShiftForStudent(int $studentId): void
+    {
+        abort_unless($this->canUseDutySchedules(), 403);
+        $this->resetScheduleForm();
+
+        if ($this->resolvedFilterTermId() !== null) {
+            $this->academicTermId = (string) $this->resolvedFilterTermId();
+        }
+
+        $this->studentId = (string) $studentId;
+
+        if (! $this->canSelectEmployee()) {
+            $this->employeeId = (string) auth()->id();
+        }
+
+        $this->showOnlyModal('showModal');
+    }
+
+    public function openViewModal(int $scheduleId): void
+    {
+        abort_unless($this->canUseDutySchedules(), 403);
+
+        $this->scheduleQuery()->findOrFail($scheduleId);
+        $this->viewingScheduleId = $scheduleId;
+        $this->showOnlyModal('showDetailsModal');
+    }
+
+    public function closeDetailsModal(): void
+    {
+        $this->showDetailsModal = false;
+        $this->viewingScheduleId = null;
+    }
+
+    public function openEditModal(int $scheduleId): void
+    {
+        abort_unless($this->canEditSchedules(), 403);
+
+        $schedule = $this->scheduleQuery()->findOrFail($scheduleId);
+        abort_unless($schedule->status === 'scheduled', 404);
+
+        $this->resetScheduleForm();
+        $this->editingScheduleId = $schedule->id;
+        $this->employeeId = (string) $schedule->employee_id;
+        $this->studentId = (string) $schedule->student_id;
+        $this->academicTermId = (string) $schedule->academic_term_id;
+        $this->startsAt = $schedule->starts_at?->copy()->setTimezone('Asia/Manila')->format('Y-m-d\\TH:i') ?? '';
+        $this->endsAt = $schedule->ends_at?->copy()->setTimezone('Asia/Manila')->format('Y-m-d\\TH:i') ?? '';
+        $this->notes = (string) ($schedule->notes ?? '');
         $this->showOnlyModal('showModal');
     }
 
@@ -144,75 +276,33 @@ class DutySchedules extends Component
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        app(DutyScheduleService::class)->create(
-            User::query()->findOrFail((int) $validated['employeeId']),
-            User::query()->findOrFail((int) $validated['studentId']),
-            [
-                'academic_term_id' => (int) $validated['academicTermId'],
-                'starts_at' => $validated['startsAt'],
-                'ends_at' => $validated['endsAt'],
-                'notes' => filled($validated['notes']) ? trim((string) $validated['notes']) : null,
-            ],
-            auth()->user(),
-        );
+        $employee = User::query()->findOrFail((int) $validated['employeeId']);
+        $student = User::query()->findOrFail((int) $validated['studentId']);
+        $attributes = [
+            'academic_term_id' => (int) $validated['academicTermId'],
+            'starts_at' => $validated['startsAt'],
+            'ends_at' => $validated['endsAt'],
+            'notes' => filled($validated['notes']) ? trim((string) $validated['notes']) : null,
+        ];
 
+        if ($this->editingScheduleId !== null) {
+            abort_unless($this->canEditSchedules(), 403);
+
+            app(DutyScheduleService::class)->update(
+                $this->scheduleQuery()->findOrFail($this->editingScheduleId),
+                $employee,
+                $student,
+                $attributes,
+                auth()->user(),
+            );
+        } else {
+            app(DutyScheduleService::class)->create($employee, $student, $attributes, auth()->user());
+        }
+
+        $wasEditing = $this->editingScheduleId !== null;
         $this->closeModal();
         $this->resetPage();
-        $this->dispatch('toast', message: 'Duty schedule created.', type: 'success');
-    }
-
-    public function openAssignmentModal(): void
-    {
-        abort_unless($this->canAssignEmployees(), 403);
-        $this->resetAssignmentForm();
-
-        if (! $this->canManageAssignments()) {
-            $this->assignmentDepartmentId = (string) (auth()->user()?->department_id ?? '');
-        }
-
-        $this->showOnlyModal('showAssignmentModal');
-    }
-
-    public function closeAssignmentModal(): void
-    {
-        $this->showAssignmentModal = false;
-        $this->resetValidation();
-        $this->resetAssignmentForm();
-    }
-
-    public function assignEmployee(): void
-    {
-        abort_unless($this->canAssignEmployees(), 403);
-
-        $validated = $this->validate([
-            'assignmentEmployeeId' => ['required', Rule::exists('users', 'id')],
-            'assignmentDepartmentId' => ['required', Rule::exists('departments', 'id')],
-        ]);
-
-        app(DutyScheduleService::class)->assignEmployee(
-            User::query()->findOrFail((int) $validated['assignmentEmployeeId']),
-            Department::query()->findOrFail((int) $validated['assignmentDepartmentId']),
-            auth()->user(),
-        );
-
-        $this->closeAssignmentModal();
-        $this->dispatch('toast', message: 'Employee department assignment saved.', type: 'success');
-    }
-
-    public function revokeAssignment(int $assignmentId): void
-    {
-        abort_unless($this->canAssignEmployees(), 403);
-
-        $assignmentQuery = DepartmentEmployeeAssignment::query();
-
-        if (! $this->canManageAssignments()) {
-            $assignmentQuery->where('department_id', auth()->user()?->department_id ?? 0);
-        }
-
-        $assignment = $assignmentQuery->findOrFail($assignmentId);
-        app(DutyScheduleService::class)->revokeAssignment($assignment, auth()->user());
-
-        $this->dispatch('toast', message: 'Employee department assignment revoked.', type: 'success');
+        $this->dispatch('toast', message: $wasEditing ? 'Duty schedule updated.' : 'Duty schedule created.', type: 'success');
     }
 
     public function cancelSchedule(int $scheduleId): void
@@ -223,6 +313,264 @@ class DutySchedules extends Component
         app(DutyScheduleService::class)->cancel($schedule, auth()->user());
 
         $this->dispatch('toast', message: 'Duty schedule cancelled.', type: 'success');
+    }
+
+    public function approveAdvanceDuty(int $gratisHourId): void
+    {
+        abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
+
+        $entry = GratisHour::query()
+            ->where('duty_type', 'advance_duty')
+            ->whereNull('verified_at')
+            ->findOrFail($gratisHourId);
+
+        $entry->update([
+            'verified_by' => auth()->id(),
+            'verified_at' => now(),
+        ]);
+
+        $this->dispatch('toast', message: 'Advance duty approved.', type: 'success');
+    }
+
+    public function rejectAdvanceDuty(int $gratisHourId): void
+    {
+        abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
+
+        $entry = GratisHour::query()
+            ->where('duty_type', 'advance_duty')
+            ->whereNull('verified_at')
+            ->findOrFail($gratisHourId);
+
+        $entry->delete();
+
+        $this->dispatch('toast', message: 'Advance duty request rejected.', type: 'warning');
+    }
+
+    public function verifyGratisHour(int $gratisHourId): void
+    {
+        $actor = auth()->user();
+        abort_unless(
+            ($actor?->hasEffectivePermission('gratis.hours.verify') ?? false)
+            || ($actor?->hasEffectivePermission('gratis.hours.manage') ?? false),
+            403
+        );
+
+        $entry = GratisHour::query()
+            ->whereNull('verified_at')
+            ->findOrFail($gratisHourId);
+
+        $entry->update([
+            'verified_by' => auth()->id(),
+            'verified_at' => now(),
+        ]);
+
+        $this->dispatch('toast', message: 'Gratis hours verified.', type: 'success');
+    }
+
+    public function openTrackModal(int $studentId): void
+    {
+        abort_unless($this->canManageAssignments() || $this->canManageDepartmentSchedules(), 403);
+
+        $termId = $this->resolvedFilterTermId();
+        $student = $this->scholarTableQuery($termId)->findOrFail($studentId);
+        $existing = $student->studentDutyAssignments->first();
+
+        $this->resetValidation();
+        $this->trackStudentId = $student->id;
+        $this->trackDutyType = $existing?->duty_type ?? 'regular_duty';
+        $this->trackBatchId = (string) ($existing?->student_duty_batch_id ?? '');
+        $this->trackPaperReference = (string) ($existing?->paper_reference ?? '');
+        $this->trackStartsOn = $existing?->starts_on?->toDateString() ?? '';
+        $this->trackEndsOn = $existing?->ends_on?->toDateString() ?? '';
+        $this->trackNotes = (string) ($existing?->notes ?? '');
+        $this->showOnlyModal('showTrackModal');
+    }
+
+    public function closeTrackModal(): void
+    {
+        $this->showTrackModal = false;
+        $this->trackStudentId = null;
+        $this->resetValidation();
+    }
+
+    public function saveTrack(): void
+    {
+        abort_unless($this->canManageAssignments() || $this->canManageDepartmentSchedules(), 403);
+
+        $termId = $this->resolvedFilterTermId() ?? AcademicTerm::activeId();
+        abort_unless($termId !== null && $this->trackStudentId !== null, 422);
+
+        $student = User::query()->findOrFail($this->trackStudentId);
+        $term = AcademicTerm::query()->findOrFail($termId);
+        $batch = $this->trackBatchId !== '' ? StudentDutyBatch::query()->find($this->trackBatchId) : null;
+
+        app(StudentDutyAssignmentService::class)->assign(
+            $student,
+            $term,
+            $this->trackDutyType,
+            $batch,
+            $this->trackPaperReference !== '' ? $this->trackPaperReference : null,
+            $this->trackStartsOn !== '' ? $this->trackStartsOn : null,
+            $this->trackEndsOn !== '' ? $this->trackEndsOn : null,
+            $this->trackNotes !== '' ? $this->trackNotes : null,
+            auth()->user(),
+        );
+
+        $this->closeTrackModal();
+        $this->dispatch('toast', message: 'Duty track saved.', type: 'success');
+    }
+
+    private function resolvedFilterTermId(): ?int
+    {
+        if ($this->filterTermId !== '' && $this->filterTermId !== 'all') {
+            return (int) $this->filterTermId;
+        }
+
+        return null;
+    }
+
+    private function scholarTableQuery(?int $termId): Builder
+    {
+        $actor = auth()->user();
+        $isStaff = $this->canManageAssignments();
+        $isDepartmentManager = $this->canManageDepartmentSchedules();
+
+        $query = User::query()
+            ->select(['id', 'name', 'user_code', 'department_id', 'status'])
+            ->whereHas('roles', fn (Builder $roles): Builder => $roles->where('name', 'student'))
+            ->with([
+                'department:id,name',
+                'studentDutyAssignments' => function (HasMany $q) use ($termId): void {
+                    if ($termId !== null) {
+                        $q->where('academic_term_id', $termId);
+                    }
+                    $q->with('batch:id,batch_number,starts_on,ends_on')->latest('id');
+                },
+                'studentDutySchedules' => function (HasMany $q) use ($termId, $isStaff, $isDepartmentManager, $actor): void {
+                    if ($termId !== null) {
+                        $q->where('academic_term_id', $termId);
+                    }
+                    if (! $isStaff && ! $isDepartmentManager) {
+                        $q->where('employee_id', $actor?->id);
+                    }
+                    $q->with([
+                        'employee:id,name,user_code',
+                        'department:id,name',
+                        'academicTerm:id,academic_year_start,academic_year_end,semester',
+                    ])->latest('starts_at');
+                },
+                'gratisHours' => function (HasMany $q) use ($termId): void {
+                    if ($termId !== null) {
+                        $q->where('academic_term_id', $termId);
+                    }
+                    $q->with('verifier:id,name')->latest('created_at');
+                },
+            ])
+            ->orderBy('name');
+
+        if ($isDepartmentManager && ! $isStaff) {
+            $departmentId = $actor?->department_id;
+            if ($departmentId === null) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->where('department_id', $departmentId);
+            }
+        } elseif (! $isStaff) {
+            // Regular employees see students in their department or assigned to their shifts
+            $departmentId = $actor?->department_id;
+            $query->where(function (Builder $q) use ($actor, $departmentId): void {
+                $q->whereHas('studentDutySchedules', fn (Builder $s): Builder => $s->where('employee_id', $actor?->id));
+                if ($departmentId !== null) {
+                    $q->orWhere('department_id', $departmentId);
+                }
+            });
+        }
+
+        if ($termId !== null) {
+            $query->where(function (Builder $q) use ($termId): void {
+                $q->whereHas('academicTerms', fn (Builder $t): Builder => $t->whereKey($termId))
+                    ->orWhereHas('studentDutySchedules', fn (Builder $s): Builder => $s->where('academic_term_id', $termId))
+                    ->orWhereHas('studentDutyAssignments', fn (Builder $a): Builder => $a->where('academic_term_id', $termId))
+                    ->orWhereHas('gratisHours', fn (Builder $g): Builder => $g->where('academic_term_id', $termId));
+            });
+        }
+
+        if (trim($this->search) !== '') {
+            $term = '%'.trim($this->search).'%';
+            $query->where(function (Builder $q) use ($term): void {
+                $q->where('name', 'like', $term)
+                    ->orWhere('user_code', 'like', $term);
+            });
+        }
+
+        if ($this->statusFilter === 'needs_action') {
+            $query->whereHas('gratisHours', function (Builder $g) use ($termId): void {
+                if ($termId !== null) {
+                    $g->where('academic_term_id', $termId);
+                }
+                $g->whereNull('verified_at');
+            });
+        } elseif ($this->statusFilter === 'scheduled') {
+            $query->whereHas('studentDutySchedules', function (Builder $s) use ($termId): void {
+                if ($termId !== null) {
+                    $s->where('academic_term_id', $termId);
+                }
+                $s->where('status', 'scheduled');
+            });
+        } elseif ($this->statusFilter === 'no_shift') {
+            $query->whereDoesntHave('studentDutySchedules', function (Builder $s) use ($termId): void {
+                if ($termId !== null) {
+                    $s->where('academic_term_id', $termId);
+                }
+                $s->where('status', 'scheduled');
+            });
+        }
+
+        return $query;
+    }
+
+    private function needsActionCount(?int $termId): int
+    {
+        $actor = auth()->user();
+        $isStaff = $this->canManageAssignments();
+        $isDepartmentManager = $this->canManageDepartmentSchedules();
+
+        return User::query()
+            ->whereHas('roles', fn (Builder $roles): Builder => $roles->where('name', 'student'))
+            ->when($isDepartmentManager && ! $isStaff, function (Builder $q) use ($actor): void {
+                $actor?->department_id === null
+                    ? $q->whereRaw('1 = 0')
+                    : $q->where('department_id', $actor->department_id);
+            })
+            ->whereHas('gratisHours', function (Builder $g) use ($termId): void {
+                if ($termId !== null) {
+                    $g->where('academic_term_id', $termId);
+                }
+                $g->whereNull('verified_at');
+            })
+            ->count();
+    }
+
+    private function scheduledScholarCount(?int $termId): int
+    {
+        $actor = auth()->user();
+        $isStaff = $this->canManageAssignments();
+        $isDepartmentManager = $this->canManageDepartmentSchedules();
+
+        return User::query()
+            ->whereHas('roles', fn (Builder $roles): Builder => $roles->where('name', 'student'))
+            ->when($isDepartmentManager && ! $isStaff, function (Builder $q) use ($actor): void {
+                $actor?->department_id === null
+                    ? $q->whereRaw('1 = 0')
+                    : $q->where('department_id', $actor->department_id);
+            })
+            ->whereHas('studentDutySchedules', function (Builder $s) use ($termId): void {
+                if ($termId !== null) {
+                    $s->where('academic_term_id', $termId);
+                }
+                $s->where('status', 'scheduled');
+            })
+            ->count();
     }
 
     private function canUseDutySchedules(): bool
@@ -249,7 +597,12 @@ class DutySchedules extends Component
         return auth()->user()?->hasEffectivePermission('duty.schedules.manage.department') ?? false;
     }
 
-    private function canAssignEmployees(): bool
+    private function canEditSchedules(): bool
+    {
+        return $this->canManageAssignments() || $this->canManageDepartmentSchedules();
+    }
+
+    private function canSelectEmployee(): bool
     {
         return $this->canManageAssignments() || $this->canManageDepartmentSchedules();
     }
@@ -299,7 +652,7 @@ class DutySchedules extends Component
             )
             ->orderBy('name');
 
-        if ($this->canManageDepartmentSchedules() && ! $this->canManageAssignments()) {
+        if (! $this->canManageAssignments()) {
             $departmentId = auth()->user()?->department_id;
 
             if ($departmentId === null) {
@@ -307,12 +660,6 @@ class DutySchedules extends Component
             } else {
                 $query->where('department_id', $departmentId);
             }
-        } elseif (! $this->canManageAssignments()) {
-            $departmentIds = DepartmentEmployeeAssignment::query()
-                ->where('user_id', auth()->id())
-                ->where('is_active', true)
-                ->pluck('department_id');
-            $query->whereIn('department_id', $departmentIds);
         }
 
         return $query->get();
@@ -338,48 +685,19 @@ class DutySchedules extends Component
             return collect();
         }
 
-        $query->whereIn('id', DepartmentEmployeeAssignment::query()
-            ->select('user_id')
-            ->where('department_id', $departmentId)
-            ->where('is_active', true));
-
-        return $query->get();
-    }
-
-    private function assignableEmployeeOptions(): Collection
-    {
-        $query = User::query()
-            ->select(['id', 'name', 'user_code', 'department_id'])
-            ->where('status', 'active')
-            ->whereHas('roles', fn (Builder $roles): Builder => $roles->where('name', 'employee'))
-            ->orderBy('name');
-
-        if ($this->canManageDepartmentSchedules() && ! $this->canManageAssignments()) {
-            $departmentId = auth()->user()?->department_id;
-
-            if ($departmentId === null) {
-                return collect();
-            }
-
-            $query->where('department_id', $departmentId);
-        }
+        $query->where('department_id', $departmentId);
 
         return $query->get();
     }
 
     private function resetScheduleForm(): void
     {
+        $this->editingScheduleId = null;
         $this->employeeId = '';
         $this->studentId = '';
         $this->academicTermId = (string) (AcademicTerm::activeId() ?? '');
         $this->startsAt = '';
         $this->endsAt = '';
         $this->notes = '';
-    }
-
-    private function resetAssignmentForm(): void
-    {
-        $this->assignmentEmployeeId = '';
-        $this->assignmentDepartmentId = '';
     }
 }

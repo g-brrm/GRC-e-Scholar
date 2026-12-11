@@ -7,6 +7,7 @@ use App\Models\AttendanceLog;
 use App\Models\Department;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\DepartmentDirectory;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -91,8 +92,9 @@ class LegacyDataImporter
     private function importDepartments(array $records): int
     {
         $count = 0;
+        $directory = app(DepartmentDirectory::class);
 
-        DB::transaction(function () use ($records, &$count): void {
+        DB::transaction(function () use ($records, &$count, $directory): void {
             foreach ($records as $record) {
                 if (! is_array($record)) {
                     continue;
@@ -103,13 +105,23 @@ class LegacyDataImporter
                     continue;
                 }
 
-                Department::query()->updateOrCreate(
-                    ['name' => $name],
-                    [
-                        'code' => $this->nullableString($record['code'] ?? null),
-                        'description' => $this->nullableString($record['description'] ?? null),
-                    ]
-                );
+                $code = $this->nullableString($record['code'] ?? null);
+                $department = $code === null
+                    ? null
+                    : Department::query()->where('code', $code)->first();
+                $department ??= $directory->findByNameOrAlias($name);
+                $department ??= new Department;
+                $department->name = DepartmentDirectory::canonicalName($name);
+
+                if ($code !== null) {
+                    $department->code = $code;
+                }
+
+                if (array_key_exists('description', $record)) {
+                    $department->description = $this->nullableString($record['description']);
+                }
+
+                $department->save();
 
                 $count++;
             }
@@ -407,7 +419,7 @@ class LegacyDataImporter
 
         $departmentName = $this->nullableString($record['department_name'] ?? null);
         if ($departmentName !== null) {
-            return Department::query()->where('name', $departmentName)->value('id');
+            return app(DepartmentDirectory::class)->findByNameOrAlias($departmentName)?->id;
         }
 
         return null;

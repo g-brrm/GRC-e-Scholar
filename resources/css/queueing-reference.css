@@ -11,7 +11,7 @@
 
 }
 @theme  {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --color-zinc-50: #fafafa;
     --color-zinc-100: #f5f5f5;
     --color-zinc-200: #e5e5e5;
@@ -291,7 +291,7 @@ input:focus[data-flux-control],textarea:focus[data-flux-control],select:focus[da
   border-radius: 16px !important;
   padding: 20px !important;
   box-shadow: 8px 8px 16px #c8c8c8, -8px -8px 16px #ffffff !important;
-  border-left: 4px solid #B91C1C !important;
+  border-left: 1px solid rgba(185, 28, 28, 0.35) !important;
 }
 
 .neu-stat-card .stat-value {
@@ -707,6 +707,7 @@ html.light [data-flux-main]  {
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+    min-width: 0;
     font-size: 13px;
     color: var(--admin-text-muted);
 
@@ -1402,6 +1403,11 @@ html.light [data-flux-main]  {
     text-align: right !important;
 
 }
+.admin-table-panel [data-flux-columns] th[data-table-column-type="numeric"] > div,
+[data-responsive-table] thead th[data-table-column-type="numeric"] > div  {
+    justify-content: flex-end;
+
+}
 [data-table-actions]  {
     text-align: left !important;
     white-space: nowrap;
@@ -1950,7 +1956,7 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
 /* Department Card Base */.dept-card  {
     position: relative;
     overflow: hidden;
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),                box-shadow 0.25s ease,                border-color 0.2s ease;
+    transition: transform 0.2s var(--ease-out-expo),                box-shadow 0.25s ease,                border-color 0.2s ease;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 
@@ -1970,11 +1976,11 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 0;
-    height: 0;
+    width: 300px;
+    height: 300px;
     border-radius: 50%;
-    transform: translate(-50%, -50%);
-    transition: width 0.5s ease, height 0.5s ease, opacity 0.3s ease;
+    transform: translate(-50%, -50%) scale(0);
+    transition: transform 0.5s var(--ease-out-expo), opacity 0.3s ease;
     opacity: 0;
     pointer-events: none;
     background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
@@ -1989,10 +1995,9 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
 
 }
 .dept-card:active::after  {
-    width: 300px;
-    height: 300px;
+    transform: translate(-50%, -50%) scale(1);
     opacity: 1;
-    transition: width 0.1s ease, height 0.1s ease, opacity 0.1s ease;
+    transition: transform 0.1s var(--ease-out-expo), opacity 0.1s ease;
 
 }
 @media (hover: hover)  {
@@ -2126,7 +2131,6 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
 
 /* Custom cubic-bezier tokens */:root  {
     --ease-premium: cubic-bezier(0.32, 0.72, 0, 1);
-    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
 }
@@ -2969,7 +2973,7 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
 .kiosk-modal-icon {
     position: relative;
     isolation: isolate;
-    animation: kiosk-modal-icon-in 420ms var(--ease-spring) both;
+    animation: kiosk-modal-icon-in 420ms var(--ease-out-expo) both;
 }
 
 .kiosk-modal-icon::after {

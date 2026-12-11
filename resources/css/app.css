@@ -269,7 +269,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border-radius: 9999px;
+        border-radius: 6px;
         border: 1px solid rgba(148, 163, 184, 0.4);
         background: rgba(241, 245, 249, 0.8);
         color: #334155;
@@ -596,7 +596,7 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
 }
 
 .grc-modal-shell button {
-    border-radius: 0.5rem;
+    border-radius: 6px;
 }
 
 /* Keep legacy Alpine modal actions visually identical to Flux buttons. */
@@ -848,7 +848,7 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
  * existing Flux/Tailwind component styles inherit one coherent visual system. */
 :root,
 .light {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --color-accent: #AB0A0A;
     --color-accent-content: #AB0A0A;
     --color-accent-foreground: #ffffff;
@@ -873,7 +873,6 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
     --admin-btn-text: #18181b;
     --admin-btn-hover-bg: #f4f4f5;
     --ease-premium: cubic-bezier(0.32, 0.72, 0, 1);
-    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1057,7 +1056,7 @@ input,
 select,
 optgroup,
 textarea {
-    font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
 .admin-page .admin-table-panel [data-flux-table] {
@@ -1086,6 +1085,23 @@ textarea {
 
 .admin-table-panel [data-flux-cell] > [data-flux-dropdown] > [data-flux-button] {
     margin: 0 !important;
+}
+
+.admin-table-panel [data-flux-columns] th[data-col='department-users'],
+.admin-table-panel [data-flux-cell][data-col='department-users'] {
+    min-width: 8.75rem;
+    padding-inline-end: 12rem !important;
+}
+
+.admin-table-panel [data-flux-columns] th[data-col='department-users'] > div,
+.admin-table-panel [data-flux-cell][data-col='department-users'] > .department-users-value {
+    transform: translateX(-12rem) !important;
+}
+
+.admin-table-panel [data-flux-columns] th[data-col='department-head'],
+.admin-table-panel [data-flux-cell][data-col='department-head'] {
+    min-width: 13rem;
+    padding-inline-start: 1.5rem !important;
 }
 
 /* Shared modal contract: compact queueing width, focused backdrop, and 12px corners. */
@@ -1122,6 +1138,51 @@ textarea {
     max-width: 36rem !important;
 }
 
+.grc-modal-shell.grc-scholar-edit-modal {
+    width: min(80rem, calc(100vw - 2rem));
+    max-width: min(80rem, calc(100vw - 2rem)) !important;
+}
+
+[data-flux-modal] > dialog.grc-modal-shell.grc-user-info-modal {
+    width: min(56rem, calc(100vw - 2rem));
+    max-width: min(56rem, calc(100vw - 2rem)) !important;
+}
+
+@media (min-width: 64rem) and (min-height: 56.25rem) {
+    [data-flux-modal] > dialog.grc-modal-shell.grc-user-info-modal {
+        overflow-y: hidden;
+    }
+}
+
+/* Scholar information shows every section at once inside one wide frame. The
+ * card grid scrolls, the header and footer stay put. */
+[data-flux-modal] > dialog.grc-modal-shell.grc-scholar-info-modal {
+    display: flex !important;
+    flex-direction: column;
+    width: min(74rem, calc(100vw - 2rem));
+    max-width: min(74rem, calc(100vw - 2rem)) !important;
+    height: min(50rem, calc(100dvh - 2rem));
+    max-height: calc(100dvh - 2rem) !important;
+    overflow: hidden !important;
+    padding: 1.25rem 1.5rem !important;
+}
+
+/* The shell forces display: flex, which otherwise overrides the closed dialog's
+ * UA display: none and leaves a 50rem frame in the page flow. That frame is what
+ * shifts the table when the modal opens, so the closed state gets pinned back. */
+[data-flux-modal] > dialog.grc-modal-shell.grc-scholar-info-modal:not([open]) {
+    display: none !important;
+}
+
+@media (max-width: 40rem) {
+    [data-flux-modal] > dialog.grc-modal-shell.grc-scholar-info-modal {
+        width: calc(100vw - 1rem);
+        max-width: calc(100vw - 1rem) !important;
+        height: min(50rem, calc(100dvh - 1rem));
+        padding: 1rem !important;
+    }
+}
+
 .grc-modal-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
 .grc-modal-shell select,
 .grc-modal-shell textarea,
@@ -1133,18 +1194,6 @@ textarea {
     border-radius: 12px !important;
 }
 
-/* Hide decorative inline icons in modal action buttons, but never the Flux
- * loading spinner: it is the only visual feedback while a request is in flight.
- * The spinner rule below wins on specificity, so the base rule can stay broad. */
-.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) svg,
-[data-flux-modal] > dialog.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) svg {
-    display: none !important;
-}
-
-.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) [data-flux-loading-indicator] svg,
-[data-flux-modal] > dialog.grc-modal-shell button:not([aria-label]):not([aria-haspopup]) [data-flux-loading-indicator] svg {
-    display: block !important;
-}
 
 /* Keep the indicator above the (faded) label on every button surface. */
 [data-flux-loading-indicator] {
@@ -1177,4 +1226,170 @@ textarea {
     [data-flux-modal] > dialog::backdrop {
         backdrop-filter: var(--grc-modal-backdrop-filter, blur(8px)) !important;
     }
+}
+
+/* One corner value for the whole modal set: 12px on the shell, the dialog it
+ * rides in, and the inner cards that live inside the shell. */
+[data-flux-modal] > dialog,
+[data-flux-modal] > dialog.grc-modal-shell,
+.grc-modal-shell,
+.grc-modal-frame,
+.grc-modal-card {
+    border-radius: 12px !important;
+}
+
+/* Inner surfaces step down one notch so nested corners stay concentric
+ * instead of fighting the shell's 12px with a matching 12px. */
+.grc-modal-shell .grc-modal-card {
+    border-radius: 10px !important;
+}
+
+.grc-modal-frame.grc-team-members-modal-frame {
+    width: min(82rem, calc(100vw - 2rem));
+    max-width: min(82rem, calc(100vw - 2rem)) !important;
+    height: min(52rem, calc(100dvh - 2rem));
+    max-height: calc(100dvh - 2rem);
+}
+
+.grc-modal-frame.grc-team-members-modal-frame > .grc-modal-shell.grc-team-members-modal {
+    display: flex !important;
+    width: 100%;
+    height: 100%;
+    max-width: none !important;
+    max-height: none !important;
+    flex-direction: column;
+    overflow: hidden !important;
+    padding: 1.25rem 1.5rem !important;
+}
+
+.grc-team-members-modal-body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.75rem;
+    overflow: hidden;
+}
+
+.grc-team-members-tools {
+    flex: none;
+}
+
+.grc-team-members-roster {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.grc-team-members-table-viewport {
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+}
+
+.grc-team-members-table-viewport > div {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+}
+
+.grc-team-members-table-viewport ui-table-scroll-area {
+    display: block;
+    min-height: 0;
+    flex: 1;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.grc-team-members-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+}
+
+.grc-team-members-table th,
+.grc-team-members-table [data-flux-cell] {
+    padding: 0.55rem 0.7rem !important;
+}
+
+.grc-team-members-table th:nth-child(1) {
+    width: 40%;
+}
+
+.grc-team-members-table th:nth-child(2) {
+    width: 27%;
+}
+
+.grc-team-members-table th:nth-child(3) {
+    width: 15%;
+}
+
+.grc-team-members-table th:nth-child(4) {
+    width: 18%;
+}
+
+.grc-team-members-table .team-members-email-col {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 54rem) {
+    .grc-team-members-table th:nth-child(1) {
+        width: 50%;
+    }
+
+    .grc-team-members-table th:nth-child(2) {
+        width: 0;
+    }
+
+    .grc-team-members-table th:nth-child(3) {
+        width: 22%;
+    }
+
+    .grc-team-members-table th:nth-child(4) {
+        width: 28%;
+    }
+
+    .grc-team-members-table .team-members-email-col {
+        display: none !important;
+    }
+}
+
+@media (max-width: 40rem) {
+    .grc-modal-frame.grc-team-members-modal-frame {
+        width: calc(100vw - 1rem);
+        max-width: calc(100vw - 1rem) !important;
+        height: calc(100dvh - 1rem);
+        max-height: calc(100dvh - 1rem);
+    }
+
+    .grc-modal-frame.grc-team-members-modal-frame > .grc-modal-shell.grc-team-members-modal {
+        padding: 1rem !important;
+    }
+}
+
+.dark [data-flux-button],
+.light [data-flux-button],
+[data-flux-button],
+.dark .passkey-verify [data-flux-button],
+.light .passkey-verify [data-flux-button],
+.neu-btn,
+.neu-btn-secondary,
+.neu-btn-outline,
+.grc-modal-shell button,
+.grc-modal-shell button[class~="bg-sky-500"],
+.grc-modal-shell button[class~="bg-sky-600"],
+.grc-modal-shell button[class~="bg-rose-600"],
+.grc-modal-shell button[class~="bg-red-600"],
+.grc-modal-shell button[class~="border-zinc-300"] {
+    border-radius: 6px !important;
+}
+
+.dark [data-flux-button].h-6,
+.light [data-flux-button].h-6,
+[data-flux-button].h-6 {
+    border-radius: 4px !important;
 }

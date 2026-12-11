@@ -54,20 +54,22 @@
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Roles</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+    @unless ($embedded)
+        <div>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>Roles</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
 
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="user-group" class="size-5" />
+            <div class="mt-4 flex items-center gap-3">
+                <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
+                    <flux:icon name="user-group" class="size-5" />
+                </div>
+                <flux:heading size="xl">Roles</flux:heading>
             </div>
-            <flux:heading size="xl">Roles</flux:heading>
+            <flux:text class="mt-2 max-w-3xl">Manage role definitions and permission bundles.</flux:text>
         </div>
-        <flux:text class="mt-2 max-w-3xl">Manage role definitions and permission bundles.</flux:text>
-    </div>
+    @endunless
 
     <div class="admin-page">
         <div class="admin-header">
@@ -137,48 +139,57 @@
                                 <input type="checkbox" value="{{ $role->id }}" wire:model.live="selectedRoleIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
                             </flux:table.cell>
                             <flux:table.cell>
-                                <span class="grc-tag {{ trim('grc-role-scope-badge '.$roleScopeClass) }}">{{ $role->name }}</span>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="grc-tag {{ trim('grc-role-scope-badge '.$roleScopeClass) }}">{{ $role->name }}</span>
+                                    @if (in_array($role->name, ['scholarship_head', 'scholarship_assistant'], true))
+                                        <span class="grc-tag text-amber-700 dark:text-amber-300">Retired</span>
+                                    @endif
+                                </div>
                             </flux:table.cell>
                             <flux:table.cell>
                                 <span class="grc-tag grc-guard-badge">{{ $role->guard_name }}</span>
                             </flux:table.cell>
                             <flux:table.cell>
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $role->permissions->pluck('name')->implode(', ') ?: 'No direct permission' }}">
                                     @forelse ($role->permissions as $permission)
-                                        <span class="grc-tag grc-permission-badge">{{ $permission->name }}</span>
+                                        <span class="grc-tag grc-permission-badge shrink-0">{{ $permission->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">No direct permission</span>
                                     @endforelse
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell>
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $role->users->pluck('name')->implode(', ') ?: 'No user assigned' }}">
                                     @forelse ($role->users as $user)
-                                        <span class="grc-tag rounded bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{{ $user->name }}</span>
+                                        <span class="grc-tag shrink-0 rounded bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{{ $user->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">No user assigned</span>
                                     @endforelse
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="actions">
-                                <flux:dropdown position="bottom">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item
-                                            x-on:click="showRoleModal = true"
-                                            wire:click="openEditModal({{ $role->id }})"
-                                            icon="pencil-square"
-                                        >Edit</flux:menu.item>
-                                        @if ($role->name !== 'superadmin')
+                                @if (in_array($role->name, ['scholarship_head', 'scholarship_assistant'], true))
+                                    <span class="text-xs text-zinc-500 dark:text-zinc-400">Retired role</span>
+                                @else
+                                    <flux:dropdown position="bottom">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item
+                                                x-on:click="showRoleModal = true"
+                                                wire:click="openEditModal({{ $role->id }})"
+                                                icon="pencil-square"
+                                            >Edit</flux:menu.item>
+                                            @if ($role->name !== 'superadmin')
                                             <flux:menu.item
                                                 x-on:click="showDeleteRoleModal = true"
                                                 wire:click="confirmDeleteRole({{ $role->id }})"
                                                 icon="trash"
                                                 variant="danger"
                                             >Delete</flux:menu.item>
-                                        @endif
-                                    </flux:menu>
-                                </flux:dropdown>
+                                            @endif
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                @endif
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
@@ -235,8 +246,8 @@
                                 <p class="text-xs text-zinc-500 dark:text-zinc-400">Select permission bundles per module or apply everything at once.</p>
                             </div>
                             <div class="flex items-center gap-2">
-                    <flux:button type="button" size="xs" variant="outline" icon="check" x-on:click="setAll(true)" wire:click="selectAllPermissions">Select All</flux:button>
-                    <flux:button type="button" size="xs" variant="outline" icon="x-mark" x-on:click="setAll(false)" wire:click="unselectAllPermissions">Unselect All</flux:button>
+                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAll(true)" wire:click="selectAllPermissions">Select All</flux:button>
+                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAll(false)" wire:click="unselectAllPermissions">Unselect All</flux:button>
                             </div>
                         </div>
 
@@ -251,8 +262,8 @@
                                             </p>
                                         </div>
                                         <div class="flex items-center gap-2">
-                                                <flux:button type="button" size="xs" variant="outline" icon="check" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
-                                                <flux:button type="button" size="xs" variant="outline" icon="x-mark" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="unselectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="unselectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
                                         </div>
                                     </div>
                                     <div class="grid gap-2 px-4 py-4 md:grid-cols-2">
@@ -282,16 +293,6 @@
                     <div data-role-modal-footer="true" class="grc-modal-footer shrink-0">
                         <flux:button type="button" variant="ghost" x-on:click="showRoleModal = false" wire:click="closeRoleModal">Cancel</flux:button>
                         <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveRole">
-                            @if ($isEditing)
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-                                </svg>
-                            @else
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14" />
-                                </svg>
-                            @endif
                             <span>{{ $isEditing ? 'Update Role' : 'Create Role' }}</span>
                         </flux:button>
                     </div>

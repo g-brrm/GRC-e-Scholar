@@ -4,8 +4,9 @@
     }"
     class="admin-page"
 >
+    @unless ($embedded)
     <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Scholarship Workspace</span>
+        <span>Scholarship Operations</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fill-rule="evenodd" d="M7.22 4.22a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 1 1-1.06-1.06L11.94 10 7.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
         </svg>
@@ -36,6 +37,33 @@
             >
         </div>
     </div>
+
+    @else
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <flux:heading size="lg">Scanner access</flux:heading>
+                <flux:subheading>Appoint active employees for SA or Housekeeping scanning.</flux:subheading>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <select
+                    wire:model="assignmentArea"
+                    aria-label="Scanner area"
+                    class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    @foreach ($assignmentAreas as $value => $label)
+                        <option value="{{ $value }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search employees"
+                    aria-label="Search employees"
+                    class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+            </div>
+        </div>
+    @endunless
 
     @error('scanner')
         <div class="mt-4 rounded-xl border border-rose-400/45 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">{{ $message }}</div>
@@ -84,9 +112,9 @@
                                 </span>
                             </flux:table.cell>
                             <flux:table.cell>
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ implode(', ', $assignedAreas) ?: 'Not assigned' }}">
                                     @forelse ($assignedAreas as $area)
-                                        <span class="grc-tag grc-role-badge inline-flex items-center gap-1">
+                                        <span class="grc-tag grc-role-badge inline-flex shrink-0 items-center gap-1">
                                             {{ $area }}
                                         </span>
                                     @empty

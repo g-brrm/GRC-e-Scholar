@@ -6,7 +6,8 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
-use App\Models\Department;
+use App\Models\ScholarshipScannerAssignment;
+use App\Services\DepartmentDirectory;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +30,7 @@ class AttendanceLogs extends Component
 
     public string $departmentFilter = 'all';
 
-    public string $roleFilter = 'all';
+    public string $typeFilter = 'all';
 
     public string $statusFilter = 'all';
 
@@ -38,6 +39,8 @@ class AttendanceLogs extends Component
     public string $fromDate = '';
 
     public string $toDate = '';
+
+    public string $datePreset = '';
 
     public bool $selectPage = false;
 
@@ -70,7 +73,7 @@ class AttendanceLogs extends Component
         $this->resetPage();
     }
 
-    public function updatedRoleFilter(): void
+    public function updatedTypeFilter(): void
     {
         $this->resetPage();
     }
@@ -117,18 +120,30 @@ class AttendanceLogs extends Component
     {
         $this->search = '';
         $this->departmentFilter = 'all';
-        $this->roleFilter = 'all';
+        $this->typeFilter = 'all';
         $this->statusFilter = 'all';
         $this->termScope = 'active';
         $this->fromDate = '';
         $this->toDate = '';
+        $this->datePreset = '';
         $this->notice = null;
         $this->resetPage();
     }
 
     protected function filterDropdownProperties(): array
     {
-        return ['departmentFilter', 'roleFilter', 'statusFilter', 'termScope'];
+        return ['departmentFilter', 'typeFilter', 'statusFilter', 'termScope'];
+    }
+
+    public function updatedDatePreset(string $value): void
+    {
+        if (in_array($value, ['today', '7days', '30days'], true)) {
+            $this->setDateRange($value);
+        } else {
+            $this->fromDate = '';
+            $this->toDate = '';
+            $this->resetPage();
+        }
     }
 
     public function setDateRange(string $range): void
@@ -177,11 +192,19 @@ class AttendanceLogs extends Component
 
     public function render(): View
     {
+        $baseQuery = $this->filteredLogsQuery();
+        $logs = (clone $baseQuery)->paginate($this->perPage);
+
         return view('livewire.attendance-logs', [
-            'logs' => $this->filteredLogsQuery()->paginate($this->perPage),
+            'logs' => $logs,
+            'logStats' => [
+                'total' => $logs->total(),
+                'completed' => (clone $baseQuery)->whereNotNull('time_out')->count(),
+                'open' => (clone $baseQuery)->whereNull('time_out')->count(),
+            ],
             'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
             'departmentOptions' => $this->departmentOptions(),
-            'roleOptions' => $this->roleOptions(),
+            'typeOptions' => $this->typeOptions(),
             'termOptions' => $this->academicTermOptions(),
             'statusOptions' => $this->statusOptions(),
             'printExportUrl' => route('attendance-logs.print', $this->exportFilters()),
@@ -207,7 +230,7 @@ class AttendanceLogs extends Component
             fputcsv($stream, [
                 'Student ID',
                 'Name',
-                'Role',
+                'Type',
                 'Department',
                 'Academic Term',
                 'Log Date',
@@ -223,7 +246,7 @@ class AttendanceLogs extends Component
                 fputcsv($stream, [
                     (string) ($log->user?->user_code ?? '-'),
                     (string) ($log->user?->name ?? '-'),
-                    (string) ($log->user?->roles?->pluck('name')->join(', ') ?: '-'),
+                    $log->scannerType(),
                     (string) ($log->user?->department?->name ?? '-'),
                     (string) ($log->academicTerm?->label ?? '-'),
                     (string) ($log->log_date?->format('Y-m-d') ?? '-'),
@@ -259,7 +282,7 @@ class AttendanceLogs extends Component
             fputcsv($stream, [
                 'Student ID',
                 'Name',
-                'Role',
+                'Type',
                 'Department',
                 'Academic Term',
                 'Log Date',
@@ -275,7 +298,7 @@ class AttendanceLogs extends Component
                 fputcsv($stream, [
                     (string) ($log->user?->user_code ?? '-'),
                     (string) ($log->user?->name ?? '-'),
-                    (string) ($log->user?->roles?->pluck('name')->join(', ') ?: '-'),
+                    $log->scannerType(),
                     (string) ($log->user?->department?->name ?? '-'),
                     (string) ($log->academicTerm?->label ?? '-'),
                     (string) ($log->log_date?->format('Y-m-d') ?? '-'),
@@ -297,7 +320,15 @@ class AttendanceLogs extends Component
     private function filteredLogsQuery(): Builder
     {
         $query = AttendanceLog::query()
-            ->with(['user.department:id,name', 'user.roles:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester', 'recorder:id,name'])
+            ->with([
+                'user:id,name,email,user_code,department_id',
+                'user.department:id,name',
+                'scanner:id,name',
+                'scanner.scholarshipScannerAssignments:id,user_id,area',
+                'recorder:id,name',
+                'recorder.scholarshipScannerAssignments:id,user_id,area',
+                'academicTerm:id,academic_year_start,academic_year_end,semester',
+            ])
             ->when(
                 $this->search !== '',
                 fn (Builder $builder): Builder => $builder->whereHas('user', function (Builder $userQuery): void {
@@ -311,15 +342,12 @@ class AttendanceLogs extends Component
                 $this->departmentFilter !== 'all',
                 fn (Builder $builder): Builder => $builder->whereHas(
                     'user',
-                    fn (Builder $userQuery): Builder => $userQuery->where('department_id', (int) $this->departmentFilter)
+                    fn (Builder $userQuery): Builder => $userQuery->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $this->departmentFilter))
                 )
             )
             ->when(
-                $this->roleFilter !== 'all',
-                fn (Builder $builder): Builder => $builder->whereHas(
-                    'user.roles',
-                    fn (Builder $roleQuery): Builder => $roleQuery->where('name', $this->roleFilter)
-                )
+                $this->typeFilter !== 'all',
+                fn (Builder $builder): Builder => $builder->forScannerType($this->typeFilter)
             )
             ->when(
                 $this->statusFilter !== 'all',
@@ -437,11 +465,10 @@ class AttendanceLogs extends Component
      */
     private function departmentOptions(): array
     {
+        $directory = app(DepartmentDirectory::class);
+
         if ($this->hasGlobalLogsAccess()) {
-            return Department::query()
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->toArray();
+            return $directory->options();
         }
 
         $departmentId = auth()->user()?->department_id;
@@ -450,33 +477,24 @@ class AttendanceLogs extends Component
             return [];
         }
 
-        return Department::query()
-            ->whereKey($departmentId)
-            ->pluck('name', 'id')
-            ->toArray();
+        return $directory->optionsForDepartmentId((int) $departmentId);
     }
 
     /**
      * @return array<string, string>
      */
-    private function roleOptions(): array
+    private function typeOptions(): array
     {
-        if ($this->hasGlobalLogsAccess()) {
-            return [
-                'all' => 'All Roles',
-                'student' => 'student',
-                'employee' => 'employee',
-                'department_head' => 'department_head',
-                'admin' => 'admin',
-                'superadmin' => 'superadmin',
-            ];
-        }
+        $areas = ScholarshipScannerAssignment::query()
+            ->whereNotNull('area')
+            ->where('area', '!=', '')
+            ->select('area')
+            ->distinct()
+            ->orderBy('area')
+            ->pluck('area', 'area')
+            ->all();
 
-        return [
-            'all' => 'All Roles',
-            'student' => 'student',
-            'employee' => 'employee',
-        ];
+        return ['all' => 'All Types', ...$areas];
     }
 
     private function selectedTermId(): ?int
@@ -498,7 +516,7 @@ class AttendanceLogs extends Component
         return [
             'search' => $this->search,
             'department' => $this->departmentFilter,
-            'role' => $this->roleFilter,
+            'type' => $this->typeFilter,
             'status' => $this->statusFilter,
             'term' => $this->termScope,
             'from' => $this->fromDate,
@@ -587,7 +605,8 @@ class AttendanceLogs extends Component
             return;
         }
 
-        $query->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->where('department_id', $departmentId));
+        $departmentIds = app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentId);
+        $query->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->whereIn('department_id', $departmentIds));
     }
 
     /**

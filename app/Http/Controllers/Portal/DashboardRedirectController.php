@@ -11,31 +11,31 @@ class DashboardRedirectController extends Controller
     public function __invoke(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $primaryRole = $user?->primaryRoleName();
 
-        if ($user?->hasRole('student') && $user->can('portal.student.access')) {
+        if ($primaryRole === 'student' && $user->hasEffectivePermission('portal.student.access')) {
             return redirect()->route('student.dashboard');
         }
 
-        if ($user?->hasRole('employee') && $user->can('portal.employee.access')) {
+        if ($primaryRole === 'employee' && $user->hasEffectivePermission('portal.employee.access')) {
             return redirect()->route('employee.dashboard');
         }
 
-        if ($user?->isScholarshipOperator() && $user->can('scholarship.dashboard.access')) {
+        if ($primaryRole === 'admin' && $user->hasEffectivePermission('scholarship.dashboard.access')) {
             return redirect()->route('scholarship.dashboard');
         }
 
         if (
-            $user?->can('admin.panel.access')
-            || $user?->hasAnyRole(['superadmin', 'admin', 'department_head'])
+            $user?->hasEffectivePermission('admin.panel.access')
         ) {
             return redirect()->route('dashboard.admin');
         }
 
-        if ($user?->hasRole('cell_group_leader') && $user->can('caregroup.attendance.verify')) {
+        if ($primaryRole === 'cell_group_leader' && $user->hasEffectivePermission('caregroup.attendance.verify')) {
             return redirect()->route('admin.queues.caregroup-attendance');
         }
 
-        if ($user?->hasRole('pastor') && $user->can('renewal.requests.review')) {
+        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('renewal.requests.review')) {
             return redirect()->route('admin.queues.renewal-approvals');
         }
 

@@ -2,17 +2,14 @@
 
 use App\Enums\ScholarshipApplicationPurpose;
 use App\Models\AcademicTerm;
-use App\Models\AuditLog;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
-use App\Models\ScholarshipOverrideDecision;
 use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipVoucher;
 use App\Models\User;
 use App\Services\ScholarshipReviewService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
@@ -28,7 +25,7 @@ function overrideTestUser(string $role, ?string $position = null): User
         'onboarding_completed_at' => now(),
         'scholarship_position' => $position,
     ]);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -73,58 +70,26 @@ function overrideTestRequest(User $student, User $publisher): RenewalRequest
     ]);
 }
 
-test('superadmin can approve an incomplete renewal only through a documented override', function (): void {
+test('superadmin cannot approve an incomplete renewal or use an override path', function (): void {
     $superAdmin = overrideTestUser('superadmin');
     $student = overrideTestUser('student');
     $request = overrideTestRequest($student, $superAdmin);
     $snapshot = $request->compliance_snapshot;
 
     expect(fn () => app(ScholarshipReviewService::class)->approveRenewal($request, $superAdmin))
-        ->toThrow(ValidationException::class);
-
-    $approved = app(ScholarshipReviewService::class)->approveRenewalWithOverride(
-        $request,
-        $superAdmin,
-        'Scholarship Office approved an exception for a verified administrative discrepancy.',
-    );
-
-    expect($approved->status)->toBe('approved')
-        ->and($approved->compliance_snapshot)->toBe($snapshot)
-        ->and(ScholarshipVoucher::query()->where('renewal_request_id', $request->id)->count())->toBe(1)
-        ->and(ScholarshipOverrideDecision::query()->where('renewal_request_id', $request->id)->first())
-        ->not->toBeNull()
-        ->and(AuditLog::query()->where('action', 'renewal_approved_override')->where('user_id', $superAdmin->id)->exists())
-        ->toBeTrue();
+        ->toThrow(HttpException::class)
+        ->and(method_exists(ScholarshipReviewService::class, 'approveRenewalWithOverride'))->toBeFalse()
+        ->and($request->fresh()->status)->toBe('submitted')
+        ->and($request->fresh()->compliance_snapshot)->toBe($snapshot)
+        ->and(ScholarshipVoucher::query()->where('renewal_request_id', $request->id)->count())->toBe(0);
 });
 
-test('assistant and scholarship head cannot use the superadmin override path', function (): void {
-    $assistant = overrideTestUser('admin', 'assistant');
-    $head = overrideTestUser('admin', 'scholar_head');
+test('assistant and scholarship head retain only their assigned finalization authority', function (): void {
+    $assistant = overrideTestUser('scholarship_assistant');
+    $head = overrideTestUser('scholarship_head');
 
-    foreach ([$assistant, $head] as $index => $actor) {
-        $student = overrideTestUser('student');
-        $request = overrideTestRequest($student, $actor);
-
-        expect(fn () => app(ScholarshipReviewService::class)->approveRenewalWithOverride(
-            $request,
-            $actor,
-            'Attempted override',
-        ))->toThrow(HttpException::class);
-    }
-});
-
-test('override reason is required and renewal approval remains idempotent', function (): void {
-    $superAdmin = overrideTestUser('superadmin');
-    $student = overrideTestUser('student');
-    $request = overrideTestRequest($student, $superAdmin);
-
-    expect(fn () => app(ScholarshipReviewService::class)->approveRenewalWithOverride($request, $superAdmin, ''))
-        ->toThrow(ValidationException::class);
-
-    $approved = app(ScholarshipReviewService::class)->approveRenewalWithOverride($request, $superAdmin, 'Documented exception approval.');
-
-    expect(fn () => app(ScholarshipReviewService::class)->approveRenewalWithOverride($request, $superAdmin, 'Second attempt.'))
-        ->toThrow(ValidationException::class)
-        ->and(ScholarshipVoucher::query()->where('renewal_request_id', $approved->id)->count())->toBe(1)
-        ->and(ScholarshipOverrideDecision::query()->where('renewal_request_id', $approved->id)->count())->toBe(1);
+    expect($assistant->can('renewal.requests.approve'))->toBeFalse()
+        ->and($assistant->can('vouchers.manage'))->toBeFalse()
+        ->and($head->can('renewal.requests.approve'))->toBeTrue()
+        ->and($head->can('vouchers.manage'))->toBeTrue();
 });

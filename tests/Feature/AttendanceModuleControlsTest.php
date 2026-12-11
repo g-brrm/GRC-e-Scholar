@@ -1,11 +1,14 @@
 <?php
 
 use App\Livewire\AttendanceLogs;
+use App\Livewire\AttendanceTerminal;
 use App\Livewire\DepartmentTerminalAccess;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\Department;
+use App\Models\ScholarshipScannerAssignment;
 use App\Models\User;
+use App\Services\AttendanceTerminalService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
 
@@ -36,7 +39,7 @@ test('attendance logs date range shortcuts and clear filters work', function () 
         ->test(AttendanceLogs::class)
         ->set('search', 'sample')
         ->set('departmentFilter', '2')
-        ->set('roleFilter', 'employee')
+        ->set('typeFilter', 'SA')
         ->set('statusFilter', 'present')
         ->set('termScope', 'all')
         ->set('fromDate', '2026-01-01')
@@ -53,11 +56,94 @@ test('attendance logs date range shortcuts and clear filters work', function () 
         ->call('clearFilters')
         ->assertSet('search', '')
         ->assertSet('departmentFilter', 'all')
-        ->assertSet('roleFilter', 'all')
+        ->assertSet('typeFilter', 'all')
         ->assertSet('statusFilter', 'all')
         ->assertSet('termScope', 'active')
         ->assertSet('fromDate', '')
         ->assertSet('toDate', '');
+});
+
+test('attendance logs show scanner type and filter by assigned area', function (): void {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+    $termId = AcademicTerm::activeId();
+
+    $saScanner = User::factory()->create(['name' => 'SA Scanner', 'user_code' => 'SCAN-SA']);
+    $saScanner->assignRole('employee');
+    ScholarshipScannerAssignment::query()->create(['user_id' => $saScanner->id, 'area' => 'SA']);
+
+    $housekeepingScanner = User::factory()->create(['name' => 'Housekeeping Scanner', 'user_code' => 'SCAN-HK']);
+    $housekeepingScanner->assignRole('employee');
+    ScholarshipScannerAssignment::query()->create(['user_id' => $housekeepingScanner->id, 'area' => 'Housekeeping']);
+
+    $saStudent = User::factory()->create(['name' => 'SA Student', 'user_code' => 'STU-SA']);
+    $saStudent->assignRole('student');
+    $housekeepingStudent = User::factory()->create(['name' => 'Housekeeping Student', 'user_code' => 'STU-HK']);
+    $housekeepingStudent->assignRole('student');
+
+    foreach ([
+        [$saStudent, $saScanner, $saScanner->id],
+        [$housekeepingStudent, $housekeepingScanner, null],
+    ] as [$student, $scanner, $scannerUserId]) {
+        AttendanceLog::query()->create([
+            'user_id' => $student->id,
+            'academic_term_id' => $termId,
+            'log_date' => now()->toDateString(),
+            'time_in' => now()->startOfDay()->addHours(8),
+            'recorded_by' => $scanner->id,
+            'scanner_user_id' => $scannerUserId,
+            'method' => 'qr_scan',
+        ]);
+    }
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceLogs::class)
+        ->assertSee('Type')
+        ->assertSee('SA')
+        ->assertSee('Housekeeping')
+        ->assertSee('SA Student')
+        ->assertSee('Housekeeping Student')
+        ->set('typeFilter', 'SA')
+        ->assertSee('SA Student')
+        ->assertDontSee('Housekeeping Student')
+        ->set('typeFilter', 'Housekeeping')
+        ->assertSee('Housekeeping Student')
+        ->assertDontSee('SA Student');
+
+    $this->actingAs($superAdmin)
+        ->get(route('attendance-logs.print', ['type' => 'SA', 'term' => 'active']))
+        ->assertOk()
+        ->assertSee('Type:')
+        ->assertSee('SA Student')
+        ->assertDontSee('Housekeeping Student');
+});
+
+test('gratis terminal recent activity preserves employee subjects while superadmin can open the terminal', function (): void {
+    $superAdmin = createAttendanceModuleSuperAdmin();
+    $student = User::factory()->create(['name' => 'Terminal Student', 'user_code' => 'TERM-STU']);
+    $student->assignRole('student');
+    $employee = User::factory()->create(['name' => 'Terminal Employee Subject', 'user_code' => 'TERM-EMP']);
+    $employee->assignRole('employee');
+
+    foreach ([$student, $employee] as $attendee) {
+        AttendanceLog::query()->create([
+            'user_id' => $attendee->id,
+            'academic_term_id' => AcademicTerm::activeId(),
+            'log_date' => now()->toDateString(),
+            'time_in' => now()->startOfDay()->addHours(8),
+            'recorded_by' => $superAdmin->id,
+            'method' => 'manual_id_entry',
+        ]);
+    }
+
+    $actions = app(AttendanceTerminalService::class)->recentActionsPaginated($superAdmin->id);
+
+    expect($actions->total())->toBe(2)
+        ->and($actions->getCollection()->pluck('name')->all())->toContain('Terminal Student', 'Terminal Employee Subject');
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceTerminal::class)
+        ->assertStatus(200)
+        ->assertSee('Attendance Terminal');
 });
 
 test('attendance logs identify attendance owners as student ids', function (): void {
@@ -93,9 +179,10 @@ test('attendance logs auto-corrects invalid custom date range', function () {
 });
 
 test('department terminal access filters and notice controls work', function () {
-    $superAdmin = createAttendanceModuleSuperAdmin();
+    $admin = User::factory()->create();
+    assignTestPrimaryRole($admin, 'scholarship_head');
 
-    Livewire::actingAs($superAdmin)
+    Livewire::actingAs($admin)
         ->test(DepartmentTerminalAccess::class)
         ->set('search', 'employee')
         ->set('statusFilter', 'inactive')
@@ -112,7 +199,8 @@ test('department terminal access filters and notice controls work', function () 
 });
 
 test('department terminal access refuses inactive employee delegation', function () {
-    $superAdmin = createAttendanceModuleSuperAdmin();
+    $admin = User::factory()->create();
+    assignTestPrimaryRole($admin, 'scholarship_head');
 
     $department = Department::query()->create([
         'name' => 'Phase 5 Department',
@@ -129,7 +217,7 @@ test('department terminal access refuses inactive employee delegation', function
     ]);
     $employee->assignRole('employee');
 
-    Livewire::actingAs($superAdmin)
+    Livewire::actingAs($admin)
         ->test(DepartmentTerminalAccess::class)
         ->call('grantAccess', $employee->id)
         ->assertSet('noticeType', 'danger')

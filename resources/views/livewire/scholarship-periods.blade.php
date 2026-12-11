@@ -3,30 +3,36 @@
         showCycleModal: $wire.entangle('showCycleModal'),
         showRuleModal: $wire.entangle('showRuleModal'),
     }"
-    class="admin-page"
+    class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
+    @unless ($embedded)
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Scholarship</span>
         <flux:icon.chevron-right class="size-4" />
         <span class="text-zinc-900 dark:text-zinc-100">Periods & Rules</span>
     </div>
+    @endunless
 
     <div class="flex flex-wrap items-center justify-between gap-4">
+        @unless ($embedded)
         <div>
             <flux:heading>Scholarship Periods & Rules</flux:heading>
             <flux:subheading>Configure term-scoped requirements and application windows.</flux:subheading>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <flux:button type="button" variant="outline" icon="adjustments-horizontal" wire:click="openRuleModal" x-on:click="showRuleModal = true">
+        @endunless
+        <div class="flex flex-wrap gap-2 {{ $embedded ? 'ml-auto' : '' }}">
+            <flux:button type="button" size="sm" variant="outline" icon="adjustments-horizontal" wire:click="openRuleModal" x-on:click="showRuleModal = true">
                 Publish rules
             </flux:button>
-            <flux:button type="button" variant="primary" icon="plus" wire:click="openCycleModal" x-on:click="showCycleModal = true">
+            <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="openCycleModal" x-on:click="showCycleModal = true">
                 Add application period
             </flux:button>
         </div>
     </div>
 
-    <flux:separator class="mb-6" />
+    @unless ($embedded)
+        <flux:separator class="mb-6" />
+    @endunless
 
     <section class="admin-card admin-table-panel">
         <div class="admin-card-head">
@@ -131,14 +137,33 @@
                     </flux:select>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    <flux:input type="number" min="0" max="1000" wire:model="gratisRequiredHours" label="Gratis hours" required />
-                    <flux:input type="number" min="0" max="100" wire:model="fellowshipRequiredCount" label="Fellowship" required />
-                    <flux:input type="number" min="0" max="100" wire:model="caregroupRequiredCount" label="Caregroup" required />
-                    <flux:input type="number" min="0" max="24" wire:model="devotionRequiredMonths" label="Devotion months" required />
-                    <flux:input type="number" min="1" max="5" step="0.01" wire:model="maximumGwa" label="Maximum GWA" required />
+                    <div>
+                        <flux:input type="number" min="0" max="1000" wire:model="gratisRequiredHours" label="Gratis hours" required />
+                        <flux:error name="gratisRequiredHours" />
+                    </div>
+                    <div>
+                        <flux:input type="number" min="0" max="100" wire:model="fellowshipRequiredCount" label="Fellowship" required />
+                        <flux:error name="fellowshipRequiredCount" />
+                    </div>
+                    <div>
+                        <flux:input type="number" min="0" max="100" wire:model="caregroupRequiredCount" label="Caregroup" required />
+                        <flux:error name="caregroupRequiredCount" />
+                    </div>
+                    <div>
+                        <flux:input type="number" min="0" max="24" wire:model="devotionRequiredMonths" label="Devotion months" required />
+                        <flux:error name="devotionRequiredMonths" />
+                    </div>
+                    <div>
+                        <flux:input type="number" min="1" max="5" step="0.01" wire:model="maximumGwa" label="Maximum GWA" required />
+                        <flux:error name="maximumGwa" />
+                    </div>
                 </div>
-                <flux:input wire:model="approvalPolicyReference" label="Approval policy reference (optional)" placeholder="Leave blank while office policy is pending" />
+                <div>
+                    <flux:input wire:model="approvalPolicyReference" label="Approval policy reference (optional)" maxlength="255" placeholder="Leave blank while office policy is pending" />
+                    <flux:error name="approvalPolicyReference" />
+                </div>
                 @error('ruleAcademicTermId') <flux:error name="ruleAcademicTermId" /> @enderror
+                @error('rulePurpose') <flux:error name="rulePurpose" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeRuleModal" x-on:click="showRuleModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveRule">Publish rules</flux:button>
@@ -166,12 +191,18 @@
                     </flux:select>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <flux:input type="datetime-local" wire:model="cycleOpensAt" label="Opens at (Manila)" required />
-                    <flux:input type="datetime-local" wire:model="cycleClosesAt" label="Closes at (Manila)" required />
+                    <div>
+                        <flux:input type="datetime-local" wire:model="cycleOpensAt" label="Opens at (Manila)" required />
+                        <flux:error name="cycleOpensAt" />
+                    </div>
+                    <div>
+                        <flux:input type="datetime-local" wire:model="cycleClosesAt" label="Closes at (Manila)" required />
+                        <flux:error name="cycleClosesAt" />
+                    </div>
                 </div>
                 <flux:checkbox wire:model="cycleIsActive" label="Open this period for submissions" />
                 @error('cycleAcademicTermId') <flux:error name="cycleAcademicTermId" /> @enderror
-                @error('cycleClosesAt') <flux:error name="cycleClosesAt" /> @enderror
+                @error('cyclePurpose') <flux:error name="cyclePurpose" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeCycleModal" x-on:click="showCycleModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveCycle">Create period</flux:button>

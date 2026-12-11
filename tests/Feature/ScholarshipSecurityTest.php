@@ -10,6 +10,7 @@ use App\Livewire\StudentGradeSlip;
 use App\Models\AcademicTerm;
 use App\Models\AuditLog;
 use App\Models\CaregroupAttendance;
+use App\Models\DevotionVerification;
 use App\Models\DevotionNotebook;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
@@ -37,7 +38,7 @@ function scholarshipSecurityUser(string $role): User
         'email_verified_at' => now(),
         'onboarding_completed_at' => now(),
     ]);
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -45,6 +46,7 @@ function scholarshipSecurityUser(string $role): User
 function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
 {
     $termId = AcademicTerm::activeId();
+    $verifier = scholarshipSecurityUser('scholarship_head');
     $rules = ScholarshipRuleSet::createPublished(
         $termId,
         ScholarshipApplicationPurpose::Renewal->value,
@@ -56,7 +58,7 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
             'maximum_gwa' => 2.50,
             'configuration' => ['approval_policy' => 'confirmed'],
         ],
-        $student->id,
+        $verifier->id,
     );
     $window = RenewalWindow::query()->create([
         'academic_term_id' => $termId,
@@ -76,6 +78,7 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
         'academic_term_id' => $termId,
         'student_duty_assignment_id' => $assignment->id,
         'hours' => 60,
+        'verified_by' => $verifier->id,
         'verified_at' => now(),
         'duty_type' => 'advance_duty',
     ]);
@@ -91,6 +94,7 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
             'user_id' => $student->id,
             'fellowship_schedule_id' => $schedule->id,
             'attended' => true,
+            'verified_by' => $verifier->id,
             'verified_at' => now(),
         ]);
     }
@@ -101,7 +105,20 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
             'academic_term_id' => $termId,
             'meeting_date' => now()->subDays($index + 10)->toDateString(),
             'attended' => true,
+            'verified_by' => $verifier->id,
             'verified_at' => now(),
+        ]);
+    }
+
+    foreach (range(1, 4) as $month) {
+        DevotionVerification::query()->create([
+            'user_id' => $student->id,
+            'academic_term_id' => $termId,
+            'month_number' => $month,
+            'status' => 'verified',
+            'verified_by' => $verifier->id,
+            'verified_at' => now(),
+            'source' => 'cell_leader',
         ]);
     }
 
@@ -111,6 +128,7 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
         'submission_date' => now()->toDateString(),
         'file_path' => 'grade-slips/security-test.pdf',
         'status' => 'verified',
+        'verified_by' => $verifier->id,
         'verified_at' => now(),
         'gwa' => 2.25,
     ]);
@@ -122,6 +140,7 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
         'scholarship_rule_set_id' => $rules->id,
         'status' => 'submitted',
         'rule_snapshot' => $rules->snapshot(),
+        'submitted_at' => now(),
     ]);
 
     RenewalDocument::query()->create([
@@ -135,6 +154,8 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
         'provider_key' => 'renewal-documents/security-test.pdf',
         'status' => 'verified',
         'submitted_by' => $student->id,
+        'reviewed_by' => $verifier->id,
+        'reviewed_at' => now(),
     ]);
 
     RenewalDocument::query()->create([
@@ -148,6 +169,8 @@ function scholarshipSecurityRenewalRequest(User $student): RenewalRequest
         'provider_key' => 'renewal-documents/security-gradeslip.pdf',
         'status' => 'verified',
         'submitted_by' => $student->id,
+        'reviewed_by' => $verifier->id,
+        'reviewed_at' => now(),
     ]);
 
     $request->forceFill([

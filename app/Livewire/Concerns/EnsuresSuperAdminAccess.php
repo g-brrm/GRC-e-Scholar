@@ -24,7 +24,7 @@ trait EnsuresSuperAdminAccess
 
     protected function isSuperAdmin(): bool
     {
-        return auth()->user()?->hasRole('superadmin') ?? false;
+        return auth()->user()?->isSuperAdmin() ?? false;
     }
 
     protected function canAccessPermission(string $permission): bool

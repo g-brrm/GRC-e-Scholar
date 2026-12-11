@@ -6,8 +6,8 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
-use App\Models\Department;
 use App\Models\User;
+use App\Services\DepartmentDirectory;
 use App\Services\PrimaryRoleService;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
@@ -32,6 +32,10 @@ class Administrators extends Component
     use RevealsGeneratedPassword;
     use WithPagination;
 
+    public bool $embedded = false;
+
+    public bool $actionsOnly = false;
+
     private const ADMIN_ROLES = ['superadmin', 'admin', 'department_head'];
 
     public string $search = '';
@@ -48,6 +52,10 @@ class Administrators extends Component
     public array $selectedAdministratorIds = [];
 
     public bool $showAdminModal = false;
+
+    public bool $showUserManagementModal = false;
+
+    public string $activeUserManagementModule = '';
 
     public bool $isEditing = false;
 
@@ -88,9 +96,25 @@ class Administrators extends Component
 
     public bool $showDeleteSelectedAdministratorsModal = false;
 
-    public function mount(): void
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensurePermissionAccess('users.admins.manage');
+    }
+
+    public function openUserManagementModule(string $module): void
+    {
+        $this->ensureSuperAdminAccess();
+        abort_unless(in_array($module, ['employees', 'user-access'], true), 404);
+
+        $this->activeUserManagementModule = $module;
+        $this->showUserManagementModal = true;
+    }
+
+    public function closeUserManagementModule(): void
+    {
+        $this->showUserManagementModal = false;
+        $this->activeUserManagementModule = '';
     }
 
     public function updatedSearch(): void
@@ -147,6 +171,7 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
         $this->resetForm();
+        $this->userCode = User::generateEmployeeCode();
         $this->showOnlyModal('showAdminModal');
         $this->isEditing = false;
     }
@@ -168,7 +193,10 @@ class Administrators extends Component
         $this->lastName = (string) $user->last_name;
         $this->email = (string) ($user->email ?? '');
         $this->userCode = (string) ($user->user_code ?? '');
-        $this->departmentId = $user->department_id === null ? '' : (string) $user->department_id;
+        $canonicalDepartmentId = $user->department_id === null
+            ? null
+            : app(DepartmentDirectory::class)->canonicalDepartmentIdFor((int) $user->department_id);
+        $this->departmentId = $canonicalDepartmentId === null ? '' : (string) $canonicalDepartmentId;
         $this->status = (string) ($user->status ?? 'active');
         $this->selectedRoles = $user->roles
             ->pluck('id')
@@ -191,6 +219,10 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
         $validated = $this->validate($this->rules(), $this->validationMessages());
+
+        if (filled($validated['departmentId'])) {
+            $validated['departmentId'] = (string) (app(DepartmentDirectory::class)->canonicalDepartmentIdFor((int) $validated['departmentId']) ?? '');
+        }
 
         if (count($this->selectedRoles) > 1) {
             throw ValidationException::withMessages([
@@ -229,6 +261,24 @@ class Administrators extends Component
             ->count();
         $currentlySuperAdmin = $this->isEditing && $user->hasRole('superadmin');
         $currentlyActiveSuperAdmin = $currentlySuperAdmin && $user->isActive();
+
+        if ($this->isEditing && $user->isProtectedSuperAdmin() && ! in_array('superadmin', $roleNames, true)) {
+            throw ValidationException::withMessages([
+                'selectedRole' => 'The protected superadmin account cannot be demoted.',
+            ]);
+        }
+
+        if (in_array('superadmin', $roleNames, true) && ! $currentlySuperAdmin && User::superAdminCount() >= User::MAX_SUPERADMINS) {
+            throw ValidationException::withMessages([
+                'selectedRole' => 'Maximum of 3 superadmin accounts allowed (1 protected + 2 promoted).',
+            ]);
+        }
+
+        if ($this->isEditing && $user->isProtectedSuperAdmin() && $validated['status'] === 'inactive') {
+            throw ValidationException::withMessages([
+                'status' => 'The protected superadmin account cannot be deactivated.',
+            ]);
+        }
 
         if ($currentlyActiveSuperAdmin && ! in_array('superadmin', $roleNames, true) && $activeSuperAdminCount <= 1) {
             $message = 'Cannot remove the last superadmin role assignment.';
@@ -478,7 +528,7 @@ class Administrators extends Component
     {
         return view('livewire.administrators', [
             'administrators' => $this->administratorsQuery()->paginate($this->perPage),
-            'departmentOptions' => Department::query()->orderBy('name')->pluck('name', 'id')->toArray(),
+            'departmentOptions' => app(DepartmentDirectory::class)->options(),
             'roleOptions' => Role::query()
                 ->whereIn('name', self::ADMIN_ROLES)
                 ->orderBy('name')
@@ -532,7 +582,10 @@ class Administrators extends Component
             'departmentId' => [Rule::when(filled($this->departmentId), ['integer', Rule::exists('departments', 'id')])],
             'status' => ['required', Rule::in(['active', 'inactive'])],
             'selectedRole' => ['required', 'integer', Rule::exists('roles', 'id')],
-            'scholarshipPosition' => ['nullable', Rule::in(['scholar_head', 'assistant'])],
+            'scholarshipPosition' => [
+                Rule::requiredIf(fn (): bool => Role::query()->whereKey((int) $this->selectedRole)->value('name') === 'admin'),
+                Rule::in(['scholar_head', 'assistant']),
+            ],
             'password' => ['nullable', 'string', Password::default(), 'same:password_confirmation'],
             'password_confirmation' => ['nullable', 'string', 'min:8'],
         ];

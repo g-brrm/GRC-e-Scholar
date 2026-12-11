@@ -43,9 +43,9 @@
         $currentPaths = collect($routeNames)
             ->map(fn (string $routeName): string => (string) parse_url(route($routeName), PHP_URL_PATH))
             ->implode('|');
-        $itemClass = 'neu-sidebar-item '.($depth > 0 ? 'h-9' : 'h-10');
+        $itemClass = 'neu-sidebar-item min-h-10 h-auto !justify-start py-2';
         if (! $mobile) {
-            $itemClass .= ' in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-0';
+            $itemClass .= ' in-data-flux-sidebar-collapsed-desktop:!h-10 in-data-flux-sidebar-collapsed-desktop:!justify-center in-data-flux-sidebar-collapsed-desktop:px-0 in-data-flux-sidebar-collapsed-desktop:py-0';
         }
     @endphp
     <flux:sidebar.item
@@ -60,6 +60,8 @@
         size="sm"
         class="{{ $itemClass }}"
     >
-        {{ __($item['label']) }}
+        <span class="min-w-0 flex-1 whitespace-normal break-words leading-tight{{ $mobile ? '' : ' in-data-flux-sidebar-collapsed-desktop:hidden' }}">
+            {{ __($item['label']) }}
+        </span>
     </flux:sidebar.item>
 @endif

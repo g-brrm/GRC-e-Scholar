@@ -86,7 +86,7 @@
     <div class="filters">
         <div><span>Search:</span> {{ $filters['search'] !== '' ? $filters['search'] : '-' }}</div>
         <div><span>Department:</span> {{ $filters['department'] !== 'all' ? $filters['department'] : 'All' }}</div>
-        <div><span>Role:</span> {{ $filters['role'] !== 'all' ? $filters['role'] : 'All' }}</div>
+        <div><span>Type:</span> {{ $filters['type'] !== 'all' ? $filters['type'] : 'All' }}</div>
         <div><span>Status:</span> {{ $filters['status'] !== 'all' ? $filters['status'] : 'All' }}</div>
         <div><span>Term Scope:</span> {{ $filters['term'] }}</div>
         <div><span>Date Range:</span> {{ ($filters['from'] !== '' || $filters['to'] !== '') ? (($filters['from'] !== '' ? $filters['from'] : '...').' to '.($filters['to'] !== '' ? $filters['to'] : '...')) : 'All Dates' }}</div>
@@ -97,7 +97,7 @@
             <tr>
                 <th>Student ID</th>
                 <th>Name</th>
-                <th>Role</th>
+                <th>Type</th>
                 <th>Department</th>
                 <th>Academic Term</th>
                 <th>Log Date</th>
@@ -114,7 +114,7 @@
                 <tr>
                     <td>{{ $log->user?->user_code ?? '-' }}</td>
                     <td>{{ $log->user?->name ?? '-' }}</td>
-                    <td>{{ $log->user?->roles?->pluck('name')->join(', ') ?: '-' }}</td>
+                    <td>{{ $log->scannerType() }}</td>
                     <td>{{ $log->user?->department?->name ?? '-' }}</td>
                     <td>{{ $log->academicTerm?->label ?? '-' }}</td>
                     <td>{{ $log->log_date?->format('Y-m-d') ?? '-' }}</td>

@@ -10,7 +10,7 @@ beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
 });
 
-function createSuperAdminForDepartments(): User
+function createAdminHeadForDepartments(): User
 {
     $user = User::factory()->create([
         'first_name' => 'Dept',
@@ -18,15 +18,16 @@ function createSuperAdminForDepartments(): User
         'name' => 'Dept SuperAdmin',
         'user_code' => 'DEP-SAD-01',
         'status' => 'active',
+        'scholarship_position' => 'scholar_head',
     ]);
 
-    $user->assignRole('superadmin');
+    $user->assignRole('admin');
 
     return $user;
 }
 
 test('department edit modal loads existing department values', function (): void {
-    $superAdmin = createSuperAdminForDepartments();
+    $adminHead = createAdminHeadForDepartments();
 
     $departmentHead = User::factory()->create([
         'first_name' => 'Head',
@@ -44,7 +45,7 @@ test('department edit modal loads existing department values', function (): void
         'head_user_id' => $departmentHead->id,
     ]);
 
-    Livewire::actingAs($superAdmin)
+    Livewire::actingAs($adminHead)
         ->test(Departments::class)
         ->call('openEditModal', $department->id)
         ->assertSet('showDepartmentModal', true)
@@ -58,7 +59,7 @@ test('department edit modal loads existing department values', function (): void
 });
 
 test('departments page opens edit modal through edit query parameter', function (): void {
-    $superAdmin = createSuperAdminForDepartments();
+    $adminHead = createAdminHeadForDepartments();
 
     $department = Department::query()->create([
         'name' => 'Registrar',
@@ -66,7 +67,7 @@ test('departments page opens edit modal through edit query parameter', function 
         'description' => 'Registrar Office',
     ]);
 
-    $response = $this->actingAs($superAdmin)->get(route('departments', ['edit' => $department->id]));
+    $response = $this->actingAs($adminHead)->get(route('departments', ['edit' => $department->id]));
 
     $response
         ->assertOk()
@@ -76,7 +77,7 @@ test('departments page opens edit modal through edit query parameter', function 
 });
 
 test('department edit saves updated values to database', function (): void {
-    $superAdmin = createSuperAdminForDepartments();
+    $adminHead = createAdminHeadForDepartments();
 
     $department = Department::query()->create([
         'name' => 'Cashier',
@@ -84,7 +85,7 @@ test('department edit saves updated values to database', function (): void {
         'description' => 'Cashier Office',
     ]);
 
-    $component = Livewire::actingAs($superAdmin)
+    $component = Livewire::actingAs($adminHead)
         ->test(Departments::class)
         ->call('openEditModal', $department->id)
         ->set('departmentName', 'Cashier and Treasury');
@@ -102,7 +103,7 @@ test('department edit saves updated values to database', function (): void {
 });
 
 test('department instant modal payload saves updated values', function (): void {
-    $superAdmin = createSuperAdminForDepartments();
+    $adminHead = createAdminHeadForDepartments();
 
     $department = Department::query()->create([
         'name' => 'Clinic',
@@ -110,7 +111,7 @@ test('department instant modal payload saves updated values', function (): void 
         'description' => 'Clinic Office',
     ]);
 
-    Livewire::actingAs($superAdmin)
+    Livewire::actingAs($adminHead)
         ->test(Departments::class)
         ->call('saveDepartmentPayload', [
             'id' => $department->id,

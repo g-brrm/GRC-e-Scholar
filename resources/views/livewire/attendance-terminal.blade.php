@@ -587,7 +587,7 @@
                 class="rounded-[18px] border bg-[var(--terminal-card)] p-4 sm:p-6"
                 style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-main);"
             >
-                <h2 class="text-[28px] font-bold leading-tight text-[var(--terminal-text)] md:text-[30px]">Scan Student or Employee ID</h2>
+                <h2 class="text-[28px] font-bold leading-tight text-[var(--terminal-text)] md:text-[30px]">Scan Student ID</h2>
                 <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan the ID QR code or type the ID below, then press Enter.</p>
 
                 @if ($isDepartmentScopedRecorder)
@@ -682,7 +682,7 @@
                 ></p>
 
                 <div class="mt-5">
-                    <p class="text-sm font-semibold text-[var(--terminal-text)]">Or enter Student ID or Employee ID manually</p>
+                    <p class="text-sm font-semibold text-[var(--terminal-text)]">Or enter Student ID manually</p>
                     <form wire:submit.prevent="processEntry" class="mt-2 flex flex-col gap-2 sm:flex-row">
                         <div class="relative flex-1">
                             <span class="pointer-events-none absolute inset-y-0 left-3 inline-flex items-center text-[var(--terminal-muted)]">
@@ -696,7 +696,9 @@
                                 type="text"
                                 wire:model.defer="userCode"
                                 autocomplete="off"
-                                placeholder="Enter student or employee ID"
+                                required
+                                maxlength="100"
+                                placeholder="Enter student ID"
                                 @disabled($departmentScopeMissing)
                                 class="h-11 w-full rounded-[10px] border pl-10 pr-3 text-sm font-medium text-[var(--terminal-text)] placeholder:text-slate-400 focus:border-[var(--terminal-primary)] focus:ring-2 focus:ring-[var(--terminal-primary)]/25"
                                 style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
@@ -726,7 +728,7 @@
             <aside class="flex flex-col gap-4">
                 <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
                     <div class="flex items-center justify-between gap-2">
-                        <p class="text-[15px] font-bold text-[var(--terminal-text)]">Latest User Scan</p>
+                        <p class="text-[15px] font-bold text-[var(--terminal-text)]">Latest Student Scan</p>
                         <button
                             type="button"
                             wire:click="$refresh"
@@ -777,7 +779,7 @@
                         </div>
                     @else
                         <div class="mt-3 flex h-[92px] items-center justify-center rounded-xl border border-dashed px-4 text-center text-[13px] text-[var(--terminal-muted)]" style="border-color: var(--terminal-border);">
-                            <p>No user scanned yet.<br>Scan or enter an ID to view the latest activity.</p>
+                            <p>No student scanned yet.<br>Scan or enter a student ID to view the latest activity.</p>
                         </div>
                     @endif
                 </article>
@@ -838,13 +840,12 @@
             </div>
 
             <div class="overflow-x-auto rounded-xl border" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
-                <table class="terminal-activity-table min-w-[1120px] w-full border-separate border-spacing-0 text-[13px]">
+                <table class="terminal-activity-table min-w-[1110px] w-full border-separate border-spacing-0 text-[13px]">
                     <thead style="background-color: var(--terminal-table-head);">
                         <tr>
                             <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Student ID</th>
                             <th class="h-11 w-[170px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Name</th>
                             <th class="h-11 w-[110px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Action</th>
-                            <th class="h-11 w-[100px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Role</th>
                             <th class="h-11 w-[160px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Department</th>
                             <th class="h-11 w-[120px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Date</th>
                             <th class="h-11 w-[130px] px-3 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Time In</th>
@@ -876,7 +877,6 @@
                                         {{ $action['action'] }}
                                     </span>
                                 </td>
-                                <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['role'] }}</td>
                                 <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['department'] }}</td>
                                 <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['log_date'] }}</td>
                                 <td class="h-11 whitespace-nowrap border-b px-3 text-sm" style="border-color: var(--terminal-border);">{{ $action['time_in'] }}</td>
@@ -885,10 +885,10 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="p-0">
+                                <td colspan="8" class="p-0">
                                     <x-attendance-empty-state
                                         icon="clipboard-document-list"
-                                        title="No terminal actions yet."
+                                        title="No student attendance scans yet."
                                         description="Scanned attendance activity will appear here."
                                     />
                                 </td>
