@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipRuleSet;
-use App\Models\AcademicTerm;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Notifications\StudentPortalNotification;
@@ -273,7 +273,8 @@ class ScholarshipReviewService
     private function ensureRenewalApprovalAccess(User $actor): void
     {
         abort_unless(
-            $actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve'),
+            $actor->isSuperAdmin()
+            || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve')),
             403,
         );
     }

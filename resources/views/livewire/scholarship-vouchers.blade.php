@@ -57,9 +57,28 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
+        <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select vouchers on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedVoucherIds) }} selected</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button type="button" size="xs" variant="filled" icon="arrow-down-tray" wire:click="exportSelected" :disabled="$selectedVoucherIds === []">Export Selected</flux:button>
+                @if (auth()->user()?->isSuperAdmin() || auth()->user()?->isScholarshipHead())
+                    <flux:button type="button" size="xs" variant="danger" icon="no-symbol" wire:click="confirmBulkVoid" :disabled="$selectedVoucherIds === []">Void Selected</flux:button>
+                @endif
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="w-full overflow-x-auto scrollbar-hide">
             <flux:table id="scholarship-vouchers-table" class="w-full min-w-full text-sm">
                 <flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Student</flux:table.column>
                     <flux:table.column>Term</flux:table.column>
                     <flux:table.column>Voucher</flux:table.column>
@@ -78,6 +97,15 @@
                             };
                         @endphp
                         <flux:table.row wire:key="scholarship-voucher-{{ $voucher->id }}">
+                            <flux:table.cell>
+                                <input
+                                    type="checkbox"
+                                    value="{{ $voucher->id }}"
+                                    wire:model.live="selectedVoucherIds"
+                                    aria-label="Select voucher {{ $voucher->code }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </flux:table.cell>
                             <flux:table.cell>
                                 <span class="block truncate font-medium">{{ $voucher->renewalRequest?->user?->name ?? '-' }}</span>
                                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $voucher->renewalRequest?->user?->user_code ?? '-' }}</span>
@@ -100,7 +128,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="6" class="py-0">
+                            <flux:table.cell colspan="7" class="py-0">
                                 <x-attendance-empty-state icon="ticket" title="No vouchers found for the selected filters." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -110,5 +138,22 @@
         </div>
 
         <x-attendance-pagination :paginator="$vouchers" />
+    </div>
+
+    <div x-show="$wire.showBulkVoidModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Void selected vouchers">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Void Selected Issued Vouchers</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Only vouchers currently in <code class="font-mono">issued</code> status will be voided.</p>
+            <form wire:submit="proceedBulkVoid" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="bulkVoidReason" label="Reason" rows="3" maxlength="255" required />
+                    <flux:error name="bulkVoidReason" />
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="cancelBulkVoid">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger">Void Selected</flux:button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>

@@ -116,9 +116,8 @@ test('superadmins receive seventeen flat links for the agreed modules', function
             'Academic Year & Semester',
             'User Management',
             'Roles & Permissions',
-            'System Settings',
         ])
-        ->and(count($items))->toBe(17)
+        ->and(count($items))->toBe(16)
         ->and(collect($items)->every(fn (array $item): bool => filled($item['route'] ?? null)))->toBeTrue()
         ->and(collect($items)->flatMap(fn (array $item): array => [$item['route'], ...($item['routes'] ?? [])])->every(fn (string $route): bool => Route::has($route)))->toBeTrue()
         ->and(operationsNavigationLabelsDeep($items))->toBe(collect($items)->pluck('label')->all());

@@ -6,8 +6,8 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
-use App\Services\ScholarshipReviewService;
 use App\Services\ScholarshipApplicationReadinessService;
+use App\Services\ScholarshipReviewService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,8 +52,11 @@ class RenewalRequests extends Component
     /** @var array<int, array{label: string, completed: float|int, required: float|int, unit: string, status: string}> */
     public array $reviewRequirementDetails = [];
 
-    public function mount(): void
+    public bool $embedded = false;
+
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensureAnyPermissionAccess(['renewal.requests.review', 'renewal.requests.approve']);
     }
 

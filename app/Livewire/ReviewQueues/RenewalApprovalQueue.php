@@ -20,6 +20,24 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public string $activeSupportingModule = '';
 
+    public string $viewMode = 'pending';
+
+    public function setViewMode(string $mode): void
+    {
+        $this->viewMode = in_array($mode, ['pending', 'history'], true) ? $mode : 'pending';
+        $this->clearBulkSelection();
+        $this->resetPage();
+    }
+
+    public function canBulkApprove(): bool
+    {
+        if ($this->viewMode === 'history') {
+            return false;
+        }
+
+        return parent::canBulkApprove();
+    }
+
     public function mount(bool $embedded = false): void
     {
         parent::mount($embedded);
@@ -94,6 +112,13 @@ class RenewalApprovalQueue extends ReviewQueue
 
     protected function queryPendingItems($termId): Builder
     {
+        if ($this->viewMode === 'history') {
+            return RenewalRequest::query()
+                ->whereIn('status', ['approved', 'rejected'])
+                ->when($termId, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                ->latest('reviewed_at');
+        }
+
         return app(ReviewQueueService::class)->pendingRenewalRequests($termId);
     }
 

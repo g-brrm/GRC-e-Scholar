@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\TeamRole;
+use App\Services\PrimaryRoleService;
+use BackedEnum;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
@@ -16,20 +18,20 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use BackedEnum;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
-use App\Services\PrimaryRoleService;
 
 class User extends Authenticatable implements MustVerifyEmailContract
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, MustVerifyEmail, Notifiable, TwoFactorAuthenticatable, HasRoles {
+    use HasFactory, HasRoles, MustVerifyEmail, Notifiable, TwoFactorAuthenticatable {
         HasRoles::hasRole as private hasRoleViaRoles;
         HasRoles::hasPermissionTo as private hasPermissionToViaRoles;
     }
+
+    public const MAX_SUPERADMINS = 3;
 
     public const ADMIN_HEAD_ONLY_PERMISSIONS = [
         'renewal.requests.approve',
@@ -179,6 +181,36 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function isSuperAdmin(): bool
     {
         return $this->primaryRoleName() === 'superadmin';
+    }
+
+    public function isProtectedSuperAdmin(): bool
+    {
+        if (! $this->hasRole('superadmin')) {
+            return false;
+        }
+
+        if (strtoupper((string) $this->user_code) === 'GRC-SA-0001') {
+            return true;
+        }
+
+        $defaultEmail = strtolower(trim((string) env('SUPER_ADMIN_EMAIL', 'superadmin@grc-attendance.local')));
+        if ($defaultEmail !== '' && strtolower((string) $this->email) === $defaultEmail) {
+            return true;
+        }
+
+        $earliestId = static::query()
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
+            ->orderBy('id')
+            ->value('id');
+
+        return $earliestId !== null && (int) $this->id === (int) $earliestId;
+    }
+
+    public static function superAdminCount(): int
+    {
+        return static::query()
+            ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
+            ->count();
     }
 
     /**
@@ -501,6 +533,28 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public static function normalizeUserCode(?string $userCode): string
     {
         return str_replace([' ', '-'], '', Str::lower(trim((string) $userCode)));
+    }
+
+    /**
+     * Generate the next queueing-system employee ID in GRCMMYY-XXX format.
+     */
+    public static function generateEmployeeCode(): string
+    {
+        $prefix = 'GRC'.now()->format('my').'-';
+
+        $latestSequence = static::query()
+            ->where('user_code', 'like', $prefix.'%')
+            ->pluck('user_code')
+            ->map(static function (?string $code): int {
+                if ($code !== null && preg_match('/^GRC\d{4}-(\d+)$/i', trim($code), $matches) === 1) {
+                    return (int) $matches[1];
+                }
+
+                return 0;
+            })
+            ->max() ?? 0;
+
+        return $prefix.str_pad((string) ($latestSequence + 1), 3, '0', STR_PAD_LEFT);
     }
 
     /**

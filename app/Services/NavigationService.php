@@ -312,7 +312,6 @@ class NavigationService
                 $item('Academic Year & Semester', 'academic-year-semester', 'academic-cap', 'academic_terms.manage'),
                 $item('User Management', 'user-management', 'users', ['users.admins.manage', 'users.employees.manage', 'user_access.manage'], ['administrators', 'employees', 'user-access']),
                 $item('Roles & Permissions', 'roles-permissions', 'shield-check', ['roles.manage', 'permissions.manage'], ['roles', 'permissions']),
-                $item('System Settings', 'system-settings', 'cog-6-tooth', 'system_settings.manage'),
             ]),
         ];
     }
@@ -556,7 +555,6 @@ class NavigationService
             ]),
             $group('Configuration', [
                 $pick('academic-year-semester'),
-                $pick('system-settings'),
                 $pick('teams'),
             ]),
             $group('People & Access', [
@@ -832,13 +830,6 @@ class NavigationService
                         'route' => 'academic-year-semester',
                         'icon' => 'calendar-days',
                         'can' => 'academic_terms.manage',
-                        'roles' => null,
-                    ],
-                    [
-                        'label' => 'System Settings',
-                        'route' => 'system-settings',
-                        'icon' => 'wrench-screwdriver',
-                        'can' => 'system_settings.manage',
                         'roles' => null,
                     ],
                 ],

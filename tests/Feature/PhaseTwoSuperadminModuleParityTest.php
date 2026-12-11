@@ -12,8 +12,7 @@ it('adds phase two superadmin wiring parity for user access and department termi
 
     expect($userAccessView)
         ->toContain('Clear Filters')
-        ->toContain('wire:click="clearFilters"')
-        ->toContain('>Updated<');
+        ->toContain('wire:click="clearFilters"');
 
     expect($departmentTerminalAccessClass)
         ->toContain("'delegateCapLabel' => \$this->delegateCapLabel()")

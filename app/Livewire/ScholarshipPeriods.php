@@ -54,8 +54,11 @@ class ScholarshipPeriods extends Component
 
     public string $approvalPolicyReference = '';
 
-    public function mount(): void
+    public bool $embedded = false;
+
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensurePermissionAccess('renewal.window.manage');
         $this->resetCycleForm();
         $this->resetRuleForm();

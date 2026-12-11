@@ -25,33 +25,13 @@
                 @can('scholarship.scanners.manage')
                     <flux:button type="button" size="sm" variant="filled" icon="plus" wire:click="$dispatch('attendance-review-open-scanner')">Add scanner</flux:button>
                 @endcan
-                @if (auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral'))
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="filled"
-                        icon="check-circle"
-                        x-on:click="document.getElementById('attendance-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
-                        wire:click="$dispatch('attendance-review-context', { context: 'fellowship' })"
-                    >Fellowship Attendance</flux:button>
-                @endif
-                @can('caregroup.attendance.verify')
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="filled"
-                        icon="check-circle"
-                        x-on:click="document.getElementById('attendance-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
-                        wire:click="$dispatch('attendance-review-context', { context: 'caregroup' })"
-                    >Caregroup Attendance</flux:button>
-                @endcan
             </x-slot:actions>
         @endif
     </x-admin-module-header>
 
     <div id="attendance-records" class="scroll-mt-24">
         @if (auth()->user()?->can('fellowship.schedules.manage') || auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral') || auth()->user()?->can('caregroup.attendance.verify') || auth()->user()?->can('scholarship.attendance.sessions.manage') || auth()->user()?->can('scholarship.scanners.manage'))
-            <livewire:attendance-review-table wire:key="inline-attendance-review-table" />
+            <livewire:attendance-review-table :schedules-only="true" wire:key="inline-attendance-review-table" />
         @endif
     </div>
 

@@ -131,8 +131,11 @@ class AttendanceReviewTable extends Component
 
     private const SCHEDULE_PERMISSION = 'fellowship.schedules.manage';
 
-    public function mount(): void
+    public bool $schedulesOnly = false;
+
+    public function mount(bool $schedulesOnly = false): void
     {
+        $this->schedulesOnly = $schedulesOnly;
         $this->ensureAnyPermissionAccess([
             ...self::FELLOWSHIP_PERMISSIONS,
             ...self::CAREGROUP_PERMISSIONS,
@@ -146,6 +149,12 @@ class AttendanceReviewTable extends Component
         $this->resetSessionForm();
         $this->resetScannerForms();
         $this->resetScheduleForm();
+
+        if ($this->schedulesOnly) {
+            $this->context = 'schedule';
+
+            return;
+        }
 
         if (! $this->canReviewFellowship() && ! $this->canManageSessions()) {
             $this->context = 'caregroup';
@@ -256,7 +265,7 @@ class AttendanceReviewTable extends Component
             $queries[] = $schedules;
         }
 
-        if ($this->canReviewFellowship() && $this->context !== 'caregroup' && $this->context !== 'schedule') {
+        if (! $this->schedulesOnly && $this->canReviewFellowship() && $this->context !== 'caregroup' && $this->context !== 'schedule') {
             $fellowship = DB::table('fellowship_attendances as a')
                 ->join('users as u', 'u.id', '=', 'a.user_id')
                 ->leftJoin('fellowship_schedules as s', 's.id', '=', 'a.fellowship_schedule_id')
@@ -282,7 +291,7 @@ class AttendanceReviewTable extends Component
             $queries[] = $fellowship;
         }
 
-        if ($this->canReviewCaregroup() && $this->context !== 'fellowship' && $this->context !== 'schedule') {
+        if (! $this->schedulesOnly && $this->canReviewCaregroup() && $this->context !== 'fellowship' && $this->context !== 'schedule') {
             $caregroup = DB::table('caregroup_attendances as a')
                 ->join('users as u', 'u.id', '=', 'a.user_id')
                 ->whereNull('a.verified_at')
@@ -595,7 +604,7 @@ class AttendanceReviewTable extends Component
             ->visibleTo(auth()->user())
             ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'user_code']);
 
         $this->scheduleAttendanceRecords = $students->map(function (User $student) use ($attendances): array {
             $attendance = $attendances->get($student->id);
@@ -604,6 +613,7 @@ class AttendanceReviewTable extends Component
                 'id' => $attendance?->id,
                 'user_id' => $student->id,
                 'student_name' => $student->name,
+                'student_code' => $student->user_code,
                 'attended' => (bool) ($attendance?->attended ?? false),
                 'verified_by' => $attendance?->verified_by,
             ];
@@ -647,12 +657,20 @@ class AttendanceReviewTable extends Component
         ]);
 
         $attendance->attended = ! $attendance->attended;
+        if ($attendance->attended) {
+            $attendance->verified_by = auth()->id();
+            $attendance->verified_at = now();
+        } else {
+            $attendance->verified_by = null;
+            $attendance->verified_at = null;
+        }
         $attendance->save();
 
         foreach ($this->scheduleAttendanceRecords as $index => $record) {
             if ($record['user_id'] === $userId) {
                 $this->scheduleAttendanceRecords[$index]['id'] = $attendance->id;
                 $this->scheduleAttendanceRecords[$index]['attended'] = (bool) $attendance->attended;
+                $this->scheduleAttendanceRecords[$index]['verified_by'] = $attendance->verified_by;
                 break;
             }
         }

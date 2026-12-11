@@ -269,7 +269,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border-radius: 9999px;
+        border-radius: 6px;
         border: 1px solid rgba(148, 163, 184, 0.4);
         background: rgba(241, 245, 249, 0.8);
         color: #334155;
@@ -596,7 +596,7 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
 }
 
 .grc-modal-shell button {
-    border-radius: 0.5rem;
+    border-radius: 6px;
 }
 
 /* Keep legacy Alpine modal actions visually identical to Flux buttons. */
@@ -1369,4 +1369,27 @@ textarea {
     .grc-modal-frame.grc-team-members-modal-frame > .grc-modal-shell.grc-team-members-modal {
         padding: 1rem !important;
     }
+}
+
+.dark [data-flux-button],
+.light [data-flux-button],
+[data-flux-button],
+.dark .passkey-verify [data-flux-button],
+.light .passkey-verify [data-flux-button],
+.neu-btn,
+.neu-btn-secondary,
+.neu-btn-outline,
+.grc-modal-shell button,
+.grc-modal-shell button[class~="bg-sky-500"],
+.grc-modal-shell button[class~="bg-sky-600"],
+.grc-modal-shell button[class~="bg-rose-600"],
+.grc-modal-shell button[class~="bg-red-600"],
+.grc-modal-shell button[class~="border-zinc-300"] {
+    border-radius: 6px !important;
+}
+
+.dark [data-flux-button].h-6,
+.light [data-flux-button].h-6,
+[data-flux-button].h-6 {
+    border-radius: 4px !important;
 }

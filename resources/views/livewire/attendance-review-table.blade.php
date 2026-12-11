@@ -45,16 +45,16 @@
                 aria-label="Filter by context"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
-                @if ($canReviewFellowship || $canManageSessions || $canManageSchedules)
+                @if (! $schedulesOnly && ($canReviewFellowship || $canManageSessions || $canManageSchedules))
                     <option value="all">All contexts</option>
                 @endif
                 @if ($canManageSchedules)
                     <option value="schedule">Activities</option>
                 @endif
-                @if ($canReviewFellowship || $canManageSessions)
+                @if (! $schedulesOnly && ($canReviewFellowship || $canManageSessions))
                     <option value="fellowship">Fellowship</option>
                 @endif
-                @if ($canReviewCaregroup || $canManageSessions)
+                @if (! $schedulesOnly && ($canReviewCaregroup || $canManageSessions))
                     <option value="caregroup">Caregroup</option>
                 @endif
             </select>
@@ -351,21 +351,40 @@
     </div>
 
     {{-- Activity attendance --}}
-    <div x-show="showScheduleAttendanceModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Activity attendance">
-        <div class="grc-modal-shell w-full max-w-3xl" x-on:click.stop>
-            <flux:heading size="lg">Activity attendance</flux:heading>
-            <flux:subheading class="mt-1">Tick a scholar to record presence, then verify the record.</flux:subheading>
+    <div x-show="showScheduleAttendanceModal" x-cloak x-data="{ attendanceSearch: '' }" class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Activity attendance">
+        <div class="grc-modal-shell w-full max-w-4xl" x-on:click.stop>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <flux:heading size="lg">Activity attendance</flux:heading>
+                    <flux:subheading class="mt-1">Search by scholar name or Student ID. Ticking Attended automatically verifies the record.</flux:subheading>
+                </div>
+                <input
+                    type="search"
+                    x-model="attendanceSearch"
+                    placeholder="Search name or Student ID..."
+                    aria-label="Search scholars in activity attendance"
+                    class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 sm:w-64"
+                >
+            </div>
             @error('scheduleAttendance') <flux:error name="scheduleAttendance" class="mt-3" /> @enderror
-            <div class="mt-5 max-h-[60vh] overflow-y-auto">
+            <div class="mt-4 max-h-[60vh] overflow-y-auto">
                 <flux:table class="min-w-full text-sm">
                     <flux:table.columns>
+                        <flux:table.column>Student ID</flux:table.column>
                         <flux:table.column>Scholar</flux:table.column>
                         <flux:table.column align="center">Attended</flux:table.column>
                         <flux:table.column>Status</flux:table.column>
                     </flux:table.columns>
                     <flux:table.rows>
                         @forelse ($scheduleAttendanceRecords as $record)
-                            <flux:table.row wire:key="schedule-attendance-{{ $record['user_id'] }}">
+                            @php
+                                $searchHaystack = strtolower(($record['student_code'] ?? '').' '.($record['student_name'] ?? ''));
+                            @endphp
+                            <flux:table.row
+                                wire:key="schedule-attendance-{{ $record['user_id'] }}"
+                                x-show="attendanceSearch.trim() === '' || {{ Js::from($searchHaystack) }}.includes(attendanceSearch.trim().toLowerCase())"
+                            >
+                                <flux:table.cell class="font-mono text-xs text-zinc-600 dark:text-zinc-300">{{ $record['student_code'] ?? '—' }}</flux:table.cell>
                                 <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $record['student_name'] }}</flux:table.cell>
                                 <flux:table.cell align="center">
                                     <input
@@ -377,9 +396,7 @@
                                 </flux:table.cell>
                                 <flux:table.cell>
                                     @if ($record['verified_by'])
-                                        <flux:badge size="sm" color="green">Verified</flux:badge>
-                                    @elseif ($record['id'])
-                                        <flux:button type="button" size="xs" variant="ghost" wire:click="verifyScheduleAttendance({{ $record['id'] }})">Verify</flux:button>
+                                        <flux:badge size="sm" color="emerald">Verified</flux:badge>
                                     @else
                                         <flux:badge size="sm" color="zinc">Unverified</flux:badge>
                                     @endif
@@ -387,7 +404,7 @@
                             </flux:table.row>
                         @empty
                             <flux:table.row>
-                                <flux:table.cell colspan="3" class="py-0">
+                                <flux:table.cell colspan="4" class="py-0">
                                     <x-attendance-empty-state icon="users" title="No scholars found." />
                                 </flux:table.cell>
                             </flux:table.row>
@@ -396,7 +413,7 @@
                 </flux:table>
             </div>
             <div class="mt-5 flex justify-end">
-                <flux:button type="button" variant="ghost" x-on:click="showScheduleAttendanceModal = false" wire:click="closeScheduleAttendance">Close</flux:button>
+                <flux:button type="button" variant="ghost" x-on:click="attendanceSearch = ''; showScheduleAttendanceModal = false" wire:click="closeScheduleAttendance">Close</flux:button>
             </div>
         </div>
     </div>

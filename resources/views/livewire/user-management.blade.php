@@ -8,8 +8,17 @@
         management-description="Create or import accounts, edit roles, and assign direct permissions without student clutter."
     >
         <x-slot:actions>
-            <livewire:administrators :embedded="true" :actions-only="true" :key="'user-mgmt-admin-actions'" />
-            <livewire:employees :embedded="true" :actions-only="true" :key="'user-mgmt-employee-actions'" />
+            <flux:button
+                type="button"
+                size="sm"
+                variant="primary"
+                icon="user-plus"
+                x-on:click="Livewire.dispatch('open-create-user-modal')"
+                class="w-full shrink-0 justify-center sm:w-auto"
+            >
+                Add User
+            </flux:button>
+            <livewire:employees :embedded="true" :actions-only="true" :hide-add-button="true" :key="'user-mgmt-employee-actions'" />
         </x-slot:actions>
     </x-admin-module-header>
 

@@ -1,5 +1,5 @@
 <div
-    x-data="{ showReviewModal: $wire.entangle('showReviewModal'), showBulkApprovalModal: $wire.entangle('showBulkApprovalModal') }"
+    x-data="{ showReviewModal: $wire.entangle('showReviewModal'), showBulkApprovalModal: $wire.entangle('showBulkApprovalModal'), showConfirmApproveModal: false }"
     class="admin-page min-w-0"
 >
     <x-admin-module-header
@@ -11,7 +11,7 @@
     >
         @if (auth()->user()?->hasRole('superadmin'))
             <x-slot:actions>
-                <flux:button type="button" wire:click="openPeriodsModal" size="sm" variant="primary" icon="calendar-days">Manage Periods</flux:button>
+                <flux:button href="{{ route('academic-year-semester', ['tab' => 'updating-periods']) }}" wire:navigate size="sm" variant="primary" icon="calendar-days">Manage Periods</flux:button>
             </x-slot:actions>
         @endif
     </x-admin-module-header>
@@ -63,11 +63,11 @@
         @if ($this->canBulkApprove())
             <div class="flex flex-col gap-3 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex flex-wrap items-center gap-2">
-                    <label class="inline-flex min-h-10 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
                         <input type="checkbox" wire:model.live="selectPage" @disabled($bulkApprovalInProgress) class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select ready applications on this page">
                         Select ready on page
                     </label>
-                    <button type="button" wire:click="selectAllFiltered" @disabled($bulkApprovalInProgress) class="min-h-10 rounded-lg border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Select all ready in filters</button>
+                    <flux:button type="button" size="xs" variant="filled" wire:click="selectAllFiltered" :disabled="$bulkApprovalInProgress">Select all ready in filters</flux:button>
                     <span class="text-xs text-zinc-500 dark:text-zinc-400">
                         @if ($bulkApprovalInProgress)
                             {{ $bulkResult['pending'] ?? 0 }} remaining
@@ -78,11 +78,17 @@
                         @endif
                     </span>
                 </div>
-                @if ($bulkApprovalInProgress)
-                    <button type="button" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50"><span wire:loading wire:target="bulkApprove" class="inline-flex"><flux:icon.loading class="size-4 animate-spin" /></span><span wire:loading.remove wire:target="bulkApprove">Continue approval</span><span wire:loading wire:target="bulkApprove">Processing…</span></button>
-                @else
-                    <button type="button" wire:click="prepareBulkApproval" class="min-h-10 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50" @disabled($selectedItemIds === [] && $bulkSelectionMode !== 'filtered')>Approve selected</button>
-                @endif
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($bulkApprovalInProgress)
+                        <flux:button type="button" size="xs" variant="primary" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove">
+                            <span wire:loading.remove wire:target="bulkApprove">Continue approval</span>
+                            <span wire:loading wire:target="bulkApprove">Processing…</span>
+                        </flux:button>
+                    @else
+                        <flux:button type="button" size="xs" variant="primary" icon="check-circle" wire:click="prepareBulkApproval" :disabled="$selectedItemIds === [] && $bulkSelectionMode !== 'filtered'">Approve selected</flux:button>
+                        <flux:button type="button" size="xs" variant="danger" icon="x-circle" wire:click="confirmBulkReject" :disabled="$selectedItemIds === []">Reject selected</flux:button>
+                    @endif
+                </div>
             </div>
         @endif
         @error('bulk')
@@ -136,7 +142,7 @@
                                         type="checkbox"
                                         value="{{ $item->id }}"
                                         wire:model.live="selectedItemIds"
-                                        @disabled(! ($readiness['is_ready'] ?? false) || ! $this->canBulkApprove() || $bulkApprovalInProgress)
+                                        @disabled(! $this->canBulkApprove() || $bulkApprovalInProgress)
                                         aria-label="Select {{ $item->user?->name ?? 'application' }}"
                                         class="mt-1 size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
                                     >
@@ -200,8 +206,25 @@
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Each record will be rechecked against its immutable rule version and current verified evidence. Records that fail will remain pending and be reported individually; filtered selections are processed in batches of 25.</p>
             <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" x-on:click="showBulkApprovalModal = false; $wire.cancelBulkApproval()" class="min-h-10 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Cancel</button>
-                <button type="button" x-on:click="if (window.confirm('Approve the selected Updating applications?')) $wire.bulkApprove()" wire:loading.attr="disabled" wire:target="bulkApprove" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50"><span wire:loading wire:target="bulkApprove" class="inline-flex"></span><span wire:loading.remove wire:target="bulkApprove">Confirm approval</span><span wire:loading wire:target="bulkApprove">Approving…</span></button>
+                <button type="button" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50"><span wire:loading wire:target="bulkApprove" class="inline-flex"></span><span wire:loading.remove wire:target="bulkApprove">Confirm approval</span><span wire:loading wire:target="bulkApprove">Approving…</span></button>
             </div>
+        </div>
+    </div>
+
+    <div x-show="$wire.showBulkRejectModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Reject selected Updating applications">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reject Selected Updating Applications</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Provide a rejection reason that will be recorded on all {{ count($selectedItemIds) }} selected application(s).</p>
+            <form wire:submit="proceedBulkReject" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="1000" required />
+                    <flux:error name="bulkRejectionReason" />
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger">Reject Selected</flux:button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -334,7 +357,7 @@
                                 <flux:button type="button" size="sm" variant="danger" wire:click="prepareRejection" wire:loading.attr="disabled" wire:target="prepareRejection">Reject</flux:button>
                             @endif
                             @if (auth()->user()->can('scholarship.applications.approve'))
-                                <flux:button type="button" size="sm" variant="primary" x-on:click.prevent="if (window.confirm('Approve this Updating application?')) $wire.approve()" wire:loading.attr="disabled" wire:target="approve" :disabled="! ($readiness['is_ready'] ?? false)">
+                                <flux:button type="button" size="sm" variant="primary" x-on:click.prevent="showConfirmApproveModal = true" wire:loading.attr="disabled" wire:target="approve" :disabled="! ($readiness['is_ready'] ?? false)">
                                     <span wire:loading.remove wire:target="approve">Approve</span>
                                     <span wire:loading wire:target="approve">Approving…</span>
                                 </flux:button>
@@ -362,16 +385,14 @@
             @endif
         </div>
     </div>
-    <flux:modal :closable="false" wire:model.self="showPeriodsModal" class="w-[95vw] max-w-7xl">
-        @if ($showPeriodsModal)
-            <div class="max-h-[82vh] overflow-y-auto">
-                <div class="mb-4 flex justify-end">
-                    <flux:modal.close>
-                        <flux:button type="button" size="sm" variant="ghost">Close</flux:button>
-                    </flux:modal.close>
-                </div>
-                <livewire:scholarship-periods :key="'scholarship-periods-inline'" />
+    <div x-show="showConfirmApproveModal" x-cloak class="grc-modal-backdrop z-[80]" role="dialog" aria-modal="true" aria-label="Approve Updating application">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Approve Updating Application</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Approve this Updating application?</p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" x-on:click="showConfirmApproveModal = false">Cancel</flux:button>
+                <flux:button type="button" variant="primary" x-on:click="$wire.approve(); showConfirmApproveModal = false">Confirm Approval</flux:button>
             </div>
-        @endif
-    </flux:modal>
+        </div>
+    </div>
 </div>

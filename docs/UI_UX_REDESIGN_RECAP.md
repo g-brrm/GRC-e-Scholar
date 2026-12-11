@@ -54,4 +54,26 @@ Every updated module now follows the same page, table, and modal structure as `r
 
 ---
 
+## 5. Superadmin Finalization, Bulk Actions & UX Polish (`v0.4.0/superadmin-dashboard`)
+
+- **User Management (`UserAccess`, `UserManagement`, `User`):**
+  - Protected primary superadmin (`isProtectedSuperAdmin()`) from deletion, demotion, deactivation, and email reset.
+  - Added `promoteToSuperAdmin` (capped at `User::MAX_SUPERADMINS = 3`: 1 protected + 2 promoted) and `demoteSuperAdmin`.
+  - Combined `New Administrator` and `Add Employee` into one `Add User` button & modal (`createUser`) with queueing-compatible employee ID auto-generation & validation (`User::generateEmployeeCode()`, format `GRCMMYY-XXX`).
+  - Added `Reset Email` (`proceedResetUserEmail` — clears email, verification, onboarding, OTPs, and DB sessions), removed `QR Code`, `Direct Permissions`, and `Updated` columns, and color-tagged role badges.
+- **Bulk Actions Across Modules:**
+  - Fixed `Renewal` bulk approval for `superadmin` (`ReviewQueue`, `ScholarshipReviewService`, `ScholarshipVoucherService`) and added **Bulk Reject** (`confirmBulkReject` / `proceedBulkReject`) to both `UpdatingApprovalQueue` and `RenewalApprovalQueue`.
+  - Added bulk `Approve Selected` & `Reject Selected` to `DevotionNotebookQueue`.
+  - Added bulk `Activate` / `Deactivate` / `Delete Selected` to `UserAccess`, bulk `Activate` / `Deactivate` / `Export Selected` to `ScholarshipScholars`, bulk `Export Selected` / `Void Selected` to `ScholarshipVouchers`, and bulk `Delete Selected` to `AcademicYearSemester` and `Teams` (fixing `teamsQuery()`).
+- **Information Architecture & Navigation:**
+  - Moved `Updating Periods & Rules` (`ScholarshipPeriods`) and `Renewal Windows` (`RenewalWindows`) into in-page tabs inside `AcademicYearSemester` (`?tab=updating-periods` / `?tab=renewal-windows`) and linked `Manage Periods` directly via `wire:navigate`.
+  - Converted `Renewal History` into an in-page `Pending Queue` / `Renewal History` toggle in `RenewalApprovalQueue`, and removed the redundant `Review Grade Slips` header button.
+  - Made `Fellowship & Caregroup` (`AttendanceReviewTable` with `schedulesOnly: true`) strictly schedule-focused on the main table, and added Student ID, instant search, and auto-verify-on-check inside the `Activity attendance` modal.
+  - Removed `System Settings` from the sidebar (`NavigationService`).
+- **UI Consistency & Modals:**
+  - Standardized button corners (`6px` default, `4px` on `xs` buttons in `resources/css/app.css`) and rebuilt Vite assets (`npm run build`).
+  - Replaced remaining native browser `confirm()` / `window.confirm()` dialogs with styled confirmation modals, and fixed `Verify` / `Verify Document` modal stacking inside `Review Renewal Request`.
+
+---
+
 Built by Ian — https://ian-gabriel-tongol-bestplayerones-projects.vercel.app/

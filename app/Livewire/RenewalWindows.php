@@ -40,8 +40,11 @@ class RenewalWindows extends Component
 
     public int $perPage = 10;
 
-    public function mount(): void
+    public bool $embedded = false;
+
+    public function mount(bool $embedded = false): void
     {
+        $this->embedded = $embedded;
         $this->ensureAnyPermissionAccess(['renewal.window.view', 'renewal.window.manage']);
     }
 

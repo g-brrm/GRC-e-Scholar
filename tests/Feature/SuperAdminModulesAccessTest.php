@@ -116,7 +116,7 @@ test('superadmin role and stale direct grants cannot provide scholarship permiss
         'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
         'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-        'Academic Year & Semester', 'User Management', 'Roles & Permissions', 'System Settings',
+        'Academic Year & Semester', 'User Management', 'Roles & Permissions',
     );
 });
 

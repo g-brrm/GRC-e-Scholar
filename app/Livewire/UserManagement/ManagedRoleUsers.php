@@ -45,6 +45,8 @@ abstract class ManagedRoleUsers extends Component
 
     public bool $actionsOnly = false;
 
+    public bool $hideAddButton = false;
+
     public string $search = '';
 
     public int $perPage = 10;
@@ -212,6 +214,9 @@ abstract class ManagedRoleUsers extends Component
     {
         $this->ensurePermissionAccess($this->requiredPermission());
         $this->resetForm();
+        if ($this->roleName() === 'employee') {
+            $this->userCode = User::generateEmployeeCode();
+        }
         $this->showOnlyModal('showUserModal');
         $this->isEditing = false;
     }

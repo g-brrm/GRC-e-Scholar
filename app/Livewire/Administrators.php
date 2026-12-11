@@ -171,6 +171,7 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
         $this->resetForm();
+        $this->userCode = User::generateEmployeeCode();
         $this->showOnlyModal('showAdminModal');
         $this->isEditing = false;
     }
@@ -260,6 +261,24 @@ class Administrators extends Component
             ->count();
         $currentlySuperAdmin = $this->isEditing && $user->hasRole('superadmin');
         $currentlyActiveSuperAdmin = $currentlySuperAdmin && $user->isActive();
+
+        if ($this->isEditing && $user->isProtectedSuperAdmin() && ! in_array('superadmin', $roleNames, true)) {
+            throw ValidationException::withMessages([
+                'selectedRole' => 'The protected superadmin account cannot be demoted.',
+            ]);
+        }
+
+        if (in_array('superadmin', $roleNames, true) && ! $currentlySuperAdmin && User::superAdminCount() >= User::MAX_SUPERADMINS) {
+            throw ValidationException::withMessages([
+                'selectedRole' => 'Maximum of 3 superadmin accounts allowed (1 protected + 2 promoted).',
+            ]);
+        }
+
+        if ($this->isEditing && $user->isProtectedSuperAdmin() && $validated['status'] === 'inactive') {
+            throw ValidationException::withMessages([
+                'status' => 'The protected superadmin account cannot be deactivated.',
+            ]);
+        }
 
         if ($currentlyActiveSuperAdmin && ! in_array('superadmin', $roleNames, true) && $activeSuperAdminCount <= 1) {
             $message = 'Cannot remove the last superadmin role assignment.';

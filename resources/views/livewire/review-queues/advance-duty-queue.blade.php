@@ -1,6 +1,7 @@
 <div
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
+        showConfirmApproveModal: false,
     }"
     class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
@@ -133,7 +134,7 @@
                         loading
                         wire:loading.attr="data-flux-loading"
                         wire:target="approve"
-                        x-on:click="if (confirm('Are you sure you want to approve this advance duty request?')) $wire.approve()"
+                        x-on:click="showConfirmApproveModal = true"
                         class="w-full"
                     >
 
@@ -150,5 +151,24 @@
                 </flux:modal.close>
             </div>
         @endif
+
+        <div
+            x-show="showConfirmApproveModal"
+            x-cloak
+            x-on:click="showConfirmApproveModal = false"
+            class="fixed inset-0 z-[90] flex items-center justify-center bg-zinc-950/70 p-4 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Approve advance duty request"
+        >
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Approve Advance Duty Request</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to approve this advance duty request?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showConfirmApproveModal = false">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" x-on:click="$wire.approve(); showConfirmApproveModal = false">Confirm Approval</flux:button>
+                </div>
+            </div>
+        </div>
     </flux:modal>
 </div>

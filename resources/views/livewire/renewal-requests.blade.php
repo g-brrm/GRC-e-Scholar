@@ -3,8 +3,9 @@
         showReviewModal: $wire.entangle('showReviewModal'),
         approvalAction: $wire.entangle('approvalAction'),
     }"
-    class="admin-page"
+    class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
+    @unless ($embedded)
     {{-- Page Header --}}
     <div class="admin-header">
         <div>
@@ -14,6 +15,7 @@
     </div>
 
     <flux:separator class="mb-2" />
+    @endunless
 
     <section class="admin-card admin-card-pad border-white/10">
         <div class="admin-filters-label">Filters</div>

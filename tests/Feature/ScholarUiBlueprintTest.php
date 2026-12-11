@@ -38,7 +38,6 @@ test('superadmin navigation exposes the seventeen flat blueprint modules', funct
         'Academic Year & Semester',
         'User Management',
         'Roles & Permissions',
-        'System Settings',
     ])->and($items->every(fn (array $item): bool => filled($item['route'] ?? null)))
         ->toBeTrue()
         ->and($items->contains(fn (array $item): bool => isset($item['children'])))->toBeFalse();

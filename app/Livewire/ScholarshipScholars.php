@@ -44,6 +44,11 @@ class ScholarshipScholars extends Component
 
     public int $perPage = 15;
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedScholarIds = [];
+
     public bool $showEditModal = false;
 
     public bool $showViewScholarModal = false;
@@ -132,6 +137,102 @@ class ScholarshipScholars extends Component
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        if (! $selected) {
+            $this->selectedScholarIds = [];
+
+            return;
+        }
+
+        $this->selectedScholarIds = $this->filteredStudentQuery()
+            ->orderBy('name')
+            ->paginate($this->perPage)
+            ->getCollection()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function bulkSetStatus(string $status): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        if (! in_array($status, ['active', 'inactive'], true)) {
+            return;
+        }
+
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+
+        $scholars = $this->studentQuery()->whereIn('id', $ids)->get();
+        if ($scholars->isEmpty()) {
+            $this->addError('bulk', 'No matching scholars found.');
+
+            return;
+        }
+
+        foreach ($scholars as $scholar) {
+            $scholar->update(['status' => $status]);
+            app(SecurityAuditService::class)->record(
+                'scholarship',
+                'scholar_bulk_status_updated',
+                auth()->user(),
+                $scholar,
+                ['status' => $status],
+            );
+        }
+
+        $count = $scholars->count();
+        $this->selectedScholarIds = [];
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
+        $this->dispatch('toast', message: "{$count} scholar(s) marked {$status}.", type: 'success');
+    }
+
+    public function exportSelected(): StreamedResponse
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.view');
+
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $scholars = $this->studentQuery()
+            ->when($ids !== [], fn (Builder $q): Builder => $q->whereIn('id', $ids))
+            ->orderBy('name')
+            ->get([
+                'user_code', 'name', 'email', 'department_id', 'course_program', 'year_level',
+                'faction', 'status', 'scholarship_type', 'scholarship_value', 'duty_type',
+            ])
+            ->load('department:id,name');
+
+        return response()->streamDownload(function () use ($scholars): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Student ID', 'Scholar', 'Email', 'Department', 'Course', 'Year Level', 'Faction', 'Status', 'Scholarship Type', 'Scholarship Value', 'Duty Type']);
+
+            foreach ($scholars as $scholar) {
+                fputcsv($stream, array_map($this->safeCsvCell(...), [
+                    $scholar->user_code,
+                    $scholar->name,
+                    $scholar->email,
+                    $scholar->department?->name,
+                    $scholar->course_program,
+                    $scholar->year_level,
+                    $scholar->faction,
+                    $scholar->status,
+                    $scholar->scholarship_type,
+                    $scholar->scholarship_value,
+                    $scholar->duty_type,
+                ]));
+            }
+
+            fclose($stream);
+        }, 'scholars-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function export(): StreamedResponse

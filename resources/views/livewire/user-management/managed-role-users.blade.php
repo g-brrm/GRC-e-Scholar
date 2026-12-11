@@ -37,6 +37,7 @@ x-data="{
                         <span>Delete Selected ({{ count($selectedUserIds) }})</span>
                     </flux:button>
                 @endif
+                @unless ($hideAddButton)
                 <flux:button
                     type="button"
                     size="sm"
@@ -47,6 +48,7 @@ x-data="{
                 >
                     Add {{ rtrim($moduleTitle, 's') }}
                 </flux:button>
+                @endunless
                 <flux:button
                     type="button"
                     size="sm"

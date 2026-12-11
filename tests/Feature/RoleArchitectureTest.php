@@ -2,9 +2,7 @@
 
 use App\Livewire\Administrators;
 use App\Livewire\UserAccess;
-use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
-use App\Models\RenewalWindow;
 use App\Models\User;
 use App\Services\BulkPermissionService;
 use App\Services\ScholarshipVoucherService;
@@ -139,6 +137,48 @@ test('user access rejects multiple role assignments instead of syncing them', fu
 
     expect($student->fresh()->roles)->toHaveCount(1)
         ->and($student->fresh()->hasRole('student'))->toBeTrue();
+});
+
+test('user access can save account details and record the audit event', function (): void {
+    $superAdmin = architectureUser('superadmin');
+    $student = architectureUser('student');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $student->id)
+        ->set('accountName', 'Updated Student')
+        ->set('accountEmail', 'updated-student@example.test')
+        ->set('accountCode', 'UPDATED-STUDENT-001')
+        ->set('accountStatus', 'active')
+        ->call('saveAccount');
+
+    expect($student->fresh()->name)->toBe('Updated Student');
+
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'admin',
+        'action' => 'user_account_updated',
+        'user_id' => $superAdmin->id,
+        'target_id' => $student->id,
+    ]);
+});
+
+test('user access can delete an account and record the audit event', function (): void {
+    $superAdmin = architectureUser('superadmin');
+    $employee = architectureUser('employee');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('confirmDeleteUser', $employee->id)
+        ->call('proceedDeleteUser');
+
+    expect(User::query()->find($employee->id))->toBeNull();
+
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'admin',
+        'action' => 'user_account_deleted',
+        'user_id' => $superAdmin->id,
+        'target_id' => $employee->id,
+    ]);
 });
 
 test('bulk role assignment rejects multiple or conflicting primary roles', function (): void {

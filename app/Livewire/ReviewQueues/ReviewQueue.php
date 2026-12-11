@@ -48,6 +48,10 @@ abstract class ReviewQueue extends Component
 
     public bool $showBulkApprovalModal = false;
 
+    public bool $showBulkRejectModal = false;
+
+    public string $bulkRejectionReason = '';
+
     public bool $selectPage = false;
 
     /** @var array<int, int|string> */
@@ -153,9 +157,8 @@ abstract class ReviewQueue extends Component
 
     public function selectAllFiltered(): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
-
         if (! $this->canBulkApprove()) {
+            $this->ensureAnyPermissionAccess($this->approvePermissions());
             throw ValidationException::withMessages([
                 'bulk' => 'Bulk approval is not available for this workflow or role.',
             ]);
@@ -191,9 +194,8 @@ abstract class ReviewQueue extends Component
 
     public function prepareBulkApproval(): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
-
         if (! $this->canBulkApprove()) {
+            $this->ensureAnyPermissionAccess($this->approvePermissions());
             throw ValidationException::withMessages([
                 'bulk' => 'Bulk approval is not available for this workflow or role.',
             ]);
@@ -218,6 +220,91 @@ abstract class ReviewQueue extends Component
         $this->resetValidation('bulk');
     }
 
+    public function confirmBulkReject(): void
+    {
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+
+        if ($this->selectedItemIds === []) {
+            $this->addError('bulk', 'Select at least one pending application to reject.');
+
+            return;
+        }
+
+        $this->bulkRejectionReason = '';
+        $this->resetValidation(['bulk', 'bulkRejectionReason']);
+        $this->showBulkRejectModal = true;
+    }
+
+    public function cancelBulkReject(): void
+    {
+        $this->showBulkRejectModal = false;
+        $this->bulkRejectionReason = '';
+        $this->resetValidation('bulkRejectionReason');
+    }
+
+    public function proceedBulkReject(): void
+    {
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+
+        $validated = $this->validate([
+            'bulkRejectionReason' => ['required', 'string', 'min:3', 'max:1000'],
+        ]);
+
+        $ids = collect($this->selectedItemIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            $this->cancelBulkReject();
+            $this->addError('bulk', 'Select at least one pending application to reject.');
+
+            return;
+        }
+
+        $items = $this->filteredPendingQuery($this->resolveTermId())
+            ->whereKey($ids->all())
+            ->with($this->queryWith())
+            ->get();
+
+        if ($items->isEmpty()) {
+            $this->cancelBulkReject();
+            $this->addError('bulk', 'No pending applications matched your selection.');
+
+            return;
+        }
+
+        $this->rejectionReason = trim($validated['bulkRejectionReason']);
+        $reviewService = app(ScholarshipReviewService::class);
+        $actor = auth()->user();
+
+        $rejectedCount = 0;
+        foreach ($items as $item) {
+            if ($item instanceof UpdatingApplication || $item instanceof RenewalRequest) {
+                $reviewService->reject($item, $actor, $this->rejectionReason);
+            } else {
+                DB::transaction(function () use ($item): void {
+                    $data = $this->rejectUpdateData($item);
+                    $this->updatePendingItem($item, $data);
+                    app(SecurityAuditService::class)->recordRequired(
+                        'scholarship',
+                        'requirement_rejected',
+                        auth()->user(),
+                        $item,
+                        ['reason' => $this->rejectionReason, 'bulk' => true],
+                    );
+                });
+            }
+            $rejectedCount++;
+        }
+
+        $this->rejectionReason = '';
+        $this->cancelBulkReject();
+        $this->clearBulkSelection();
+        $this->dispatch('toast', message: "{$rejectedCount} application(s) rejected.", type: 'success');
+    }
+
     public function clearBulkSelection(): void
     {
         $this->selectPage = false;
@@ -231,9 +318,8 @@ abstract class ReviewQueue extends Component
 
     public function bulkApprove(): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
-
         if (! $this->canBulkApprove()) {
+            $this->ensureAnyPermissionAccess($this->approvePermissions());
             throw ValidationException::withMessages([
                 'bulk' => 'Bulk approval is not available for this workflow or role.',
             ]);
@@ -735,11 +821,12 @@ abstract class ReviewQueue extends Component
             return false;
         }
 
-        if (! $this->canAccessAnyPermission($this->approvePermissions())) {
+        if (! $this->canAccessAnyPermission($this->approvePermissions()) && ! ($this->bulkApprovalType() === 'renewal' && auth()->user()?->isSuperAdmin() === true)) {
             return false;
         }
 
         return $this->bulkApprovalType() !== 'renewal'
+            || auth()->user()?->isSuperAdmin() === true
             || auth()->user()?->isScholarshipHead() === true;
     }
 

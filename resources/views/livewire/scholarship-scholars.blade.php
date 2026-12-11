@@ -85,9 +85,29 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
+        <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select scholars on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedScholarIds) }} selected</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @can('scholarship.scholars.update')
+                    <flux:button type="button" size="xs" variant="filled" icon="check-circle" wire:click="bulkSetStatus('active')" :disabled="$selectedScholarIds === []">Activate</flux:button>
+                    <flux:button type="button" size="xs" variant="filled" icon="pause-circle" wire:click="bulkSetStatus('inactive')" :disabled="$selectedScholarIds === []">Deactivate</flux:button>
+                @endcan
+                <flux:button type="button" size="xs" variant="filled" icon="arrow-down-tray" wire:click="exportSelected" :disabled="$selectedScholarIds === []">Export Selected</flux:button>
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="min-w-0 overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Scholar records table" tabindex="0">
             <flux:table class="min-w-[860px] text-sm">
                 <flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Scholar</flux:table.column>
                     <flux:table.column>Course</flux:table.column>
                     <flux:table.column>Scholarship</flux:table.column>
@@ -101,6 +121,15 @@
                             wire:click="openViewScholarModal({{ $scholar->id }})"
                             class="cursor-pointer"
                         >
+                            <flux:table.cell wire:click.stop>
+                                <input
+                                    type="checkbox"
+                                    value="{{ $scholar->id }}"
+                                    wire:model.live="selectedScholarIds"
+                                    aria-label="Select {{ $scholar->name ?: 'scholar' }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </flux:table.cell>
                             <flux:table.cell>
                                 <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $scholar->name ?: 'Unnamed scholar' }}</div>
                                 <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $scholar->user_code ?: 'No student ID' }}</div>
@@ -164,7 +193,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="5" class="py-0">
+                            <flux:table.cell colspan="6" class="py-0">
                                 <x-attendance-empty-state icon="users" title="No student records found." />
                             </flux:table.cell>
                         </flux:table.row>

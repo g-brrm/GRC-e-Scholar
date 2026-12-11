@@ -173,7 +173,8 @@ class ScholarshipVoucherService
     private function ensureIssuanceAccess(User $actor): void
     {
         abort_unless(
-            $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'),
+            $actor->isSuperAdmin()
+            || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage')),
             403,
         );
     }

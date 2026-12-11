@@ -39,7 +39,7 @@ it('shows all seventeen agreed modules in the superadmin sidebar', function (): 
         ->assertSee('Admin Operations')
         ->assertSee('Scholars')
         ->assertSee('Academic Year &amp; Semester', false)
-        ->assertSee('System Settings')
+        ->assertDontSee('System Settings')
         ->assertSee('Teams')
         ->assertSee('Departments')
         ->assertSee('Gratis Duty')
@@ -104,7 +104,6 @@ it('exposes technical administration in superadmin navigation', function (): voi
             'Academic Year & Semester',
             'User Management',
             'Roles & Permissions',
-            'System Settings',
         ]);
 });
 

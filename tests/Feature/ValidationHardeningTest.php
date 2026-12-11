@@ -135,6 +135,15 @@ test('grade slip verification requires a selected pending record', function (): 
         ->assertHasErrors('reviewingSubmissionId');
 });
 
+test('grade slip records render without an active academic term', function (): void {
+    $admin = validationHardeningAdmin();
+    AcademicTerm::query()->update(['is_active' => false]);
+
+    Livewire::actingAs($admin)
+        ->test(AdminGradeSlips::class)
+        ->assertSee('No active term');
+});
+
 test('devotion notebook rejection rejects reasons longer than the backend limit', function (): void {
     $term = validationHardeningTerm();
     $admin = validationHardeningAdmin();

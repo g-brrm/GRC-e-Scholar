@@ -3,30 +3,36 @@
         showCycleModal: $wire.entangle('showCycleModal'),
         showRuleModal: $wire.entangle('showRuleModal'),
     }"
-    class="admin-page"
+    class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
+    @unless ($embedded)
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Scholarship</span>
         <flux:icon.chevron-right class="size-4" />
         <span class="text-zinc-900 dark:text-zinc-100">Periods & Rules</span>
     </div>
+    @endunless
 
     <div class="flex flex-wrap items-center justify-between gap-4">
+        @unless ($embedded)
         <div>
             <flux:heading>Scholarship Periods & Rules</flux:heading>
             <flux:subheading>Configure term-scoped requirements and application windows.</flux:subheading>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <flux:button type="button" variant="outline" icon="adjustments-horizontal" wire:click="openRuleModal" x-on:click="showRuleModal = true">
+        @endunless
+        <div class="flex flex-wrap gap-2 {{ $embedded ? 'ml-auto' : '' }}">
+            <flux:button type="button" size="sm" variant="outline" icon="adjustments-horizontal" wire:click="openRuleModal" x-on:click="showRuleModal = true">
                 Publish rules
             </flux:button>
-            <flux:button type="button" variant="primary" icon="plus" wire:click="openCycleModal" x-on:click="showCycleModal = true">
+            <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="openCycleModal" x-on:click="showCycleModal = true">
                 Add application period
             </flux:button>
         </div>
     </div>
 
-    <flux:separator class="mb-6" />
+    @unless ($embedded)
+        <flux:separator class="mb-6" />
+    @endunless
 
     <section class="admin-card admin-table-panel">
         <div class="admin-card-head">

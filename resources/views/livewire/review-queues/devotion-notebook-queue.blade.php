@@ -67,9 +67,26 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
+        <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select pending devotion submissions on this page">
+                    Select pending on page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button type="button" size="xs" variant="primary" icon="check-circle" wire:click="bulkApproveSelected" :disabled="$selectedItemIds === []">Approve Selected</flux:button>
+                <flux:button type="button" size="xs" variant="danger" icon="x-circle" wire:click="confirmBulkReject" :disabled="$selectedItemIds === []">Reject Selected</flux:button>
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="w-full overflow-x-auto scrollbar-hide">
             <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Student Name</flux:table.column>
                     <flux:table.column>Code</flux:table.column>
                     <flux:table.column>Department</flux:table.column>
@@ -79,6 +96,16 @@
                 <flux:table.rows>
                     @forelse ($items as $item)
                         <flux:table.row wire:key="dnq-row-{{ $item->id }}">
+                            <flux:table.cell>
+                                <input
+                                    type="checkbox"
+                                    value="{{ $item->id }}"
+                                    wire:model.live="selectedItemIds"
+                                    @disabled($item->status !== 'pending')
+                                    aria-label="Select {{ $item->user?->name ?? 'devotion submission' }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </flux:table.cell>
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $item->user?->name ?? '—' }}
                             </flux:table.cell>
@@ -112,7 +139,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="5" class="py-0">
+                            <flux:table.cell colspan="6" class="py-0">
                                 <x-attendance-empty-state
                                     icon="book-open"
                                     title="All devotion notebook submissions are reviewed."
@@ -311,4 +338,21 @@
             </div>
         @endif
     </flux:modal>
+
+    <div x-show="$wire.showBulkRejectModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Reject selected devotion submissions">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reject Selected Devotion Submissions</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Provide a rejection reason that will be recorded on all selected pending submissions.</p>
+            <form wire:submit="proceedBulkReject" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="500" required />
+                    <flux:error name="bulkRejectionReason" />
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger">Reject Selected</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>

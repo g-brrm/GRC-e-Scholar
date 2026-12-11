@@ -172,7 +172,7 @@ test('Admin positions land on the canonical admin dashboard', function (): void 
 
 test('every scholarship role lands on its permitted dashboard and receives role-specific navigation', function (): void {
     $destinations = [
-        'superadmin' => ['dashboard.admin', 'System Settings'],
+        'superadmin' => ['dashboard.admin', 'User Management'],
         'scholarship_head' => ['scholarship.dashboard', 'Scholars'],
         'scholarship_assistant' => ['scholarship.dashboard', 'Scholars'],
         'employee' => ['employee.dashboard', 'Gratis Duty'],
@@ -215,9 +215,9 @@ test('superadmins see all seventeen flat blueprint modules', function (): void {
             'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
             'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
             'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-            'Academic Year & Semester', 'User Management', 'Roles & Permissions', 'System Settings',
+            'Academic Year & Semester', 'User Management', 'Roles & Permissions',
         ])
-        ->and(count($items))->toBe(17)
+        ->and(count($items))->toBe(16)
         ->and(collect($items)->contains(fn (array $item): bool => isset($item['children'])))->toBeFalse()
         ->and($labels)->toContain('Scholars', 'Renewal', 'Updating', 'Vouchers', 'Devotion');
 });
@@ -335,7 +335,7 @@ test('superadmin sidebar contains all blueprint route families', function (): vo
         'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
         'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-        'Academic Year & Semester', 'User Management', 'Roles & Permissions', 'System Settings',
+        'Academic Year & Semester', 'User Management', 'Roles & Permissions',
     );
 });
 

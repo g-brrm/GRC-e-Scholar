@@ -54,6 +54,13 @@ class Teams extends Component
 
     public ?int $selectedTeamId = null;
 
+    public bool $selectPage = false;
+
+    /** @var array<int, int> */
+    public array $selectedTeamIds = [];
+
+    public bool $showDeleteSelectedTeamsModal = false;
+
     public string $memberId = '';
 
     public string $memberRole = TeamRole::Member->value;
@@ -149,7 +156,69 @@ class Teams extends Component
 
     public function updatedSearch(): void
     {
+        $this->selectedTeamIds = [];
+        $this->selectPage = false;
         $this->resetPage();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        if (! $selected) {
+            $this->selectedTeamIds = [];
+
+            return;
+        }
+
+        $this->selectedTeamIds = $this->teamsQuery()
+            ->paginate($this->perPage)
+            ->getCollection()
+            ->reject(fn (Team $team): bool => $team->slug === Team::SUPER_ADMIN_TEAM_SLUG)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function confirmDeleteSelectedTeams(): void
+    {
+        $this->ensureAccess();
+
+        if ($this->selectedTeamIds === []) {
+            $this->addError('bulk', 'Select at least one team to delete.');
+
+            return;
+        }
+
+        $this->showDeleteSelectedTeamsModal = true;
+    }
+
+    public function cancelDeleteSelectedTeams(): void
+    {
+        $this->showDeleteSelectedTeamsModal = false;
+    }
+
+    public function proceedDeleteSelectedTeams(): void
+    {
+        $this->ensureAccess();
+
+        $ids = collect($this->selectedTeamIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $teams = Team::query()
+            ->whereIn('id', $ids)
+            ->where('slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG)
+            ->get();
+
+        $deleted = 0;
+        foreach ($teams as $team) {
+            $this->ensureVisibleTeam($team);
+            $team->delete();
+            $deleted++;
+        }
+
+        $this->cancelDeleteSelectedTeams();
+        $this->selectedTeamIds = [];
+        $this->selectPage = false;
+        $this->resetPage();
+        $this->dispatch('toast', message: "{$deleted} team(s) deleted.", type: 'success');
     }
 
     public function updatedTypeFilter(): void
