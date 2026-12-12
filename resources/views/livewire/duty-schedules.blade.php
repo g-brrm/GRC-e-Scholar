@@ -207,34 +207,69 @@
                             </flux:table.cell>
 
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right" x-on:click.stop>
-                                <flux:dropdown position="bottom" align="end">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item wire:click="openScholarDrawer({{ $scholar->id }})" icon="identification">Details</flux:menu.item>
-                                        <flux:menu.item wire:click="openCreateShiftForStudent({{ $scholar->id }})" icon="plus">Add shift</flux:menu.item>
-                                        @if ($canManageTrack)
-                                            <flux:menu.item wire:click="openTrackModal({{ $scholar->id }})" icon="adjustments-horizontal">{{ $assignment ? 'Edit track' : 'Assign track' }}</flux:menu.item>
-                                        @endif
-                                        @if ($firstPendingAdvance && $canReviewAdvanceDuty)
-                                            <flux:menu.separator />
-                                            <flux:menu.item wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})" icon="check-circle">Approve advance duty</flux:menu.item>
-                                            <flux:menu.item wire:click="rejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
-                                        @endif
-                                        @if ($firstPendingRegular && $canVerifyGratisHours)
-                                            <flux:menu.item wire:click="verifyGratisHour({{ $firstPendingRegular->id }})" icon="check">Verify hours</flux:menu.item>
-                                        @endif
-                                        @if ($primaryShift)
-                                            <flux:menu.separator />
-                                            <flux:menu.item wire:click="openViewModal({{ $primaryShift->id }})" icon="eye">View shift</flux:menu.item>
-                                            @if ($primaryShift->status === 'scheduled' && $canEditSchedules)
-                                                <flux:menu.item wire:click="openEditModal({{ $primaryShift->id }})" icon="pencil-square">Edit shift</flux:menu.item>
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    @if ($firstPendingAdvance && $canReviewAdvanceDuty)
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="primary"
+                                            icon="check-circle"
+                                            wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})"
+                                            wire:loading.attr="disabled"
+                                        >
+                                            Approve
+                                        </flux:button>
+                                    @endif
+
+                                    @if ($firstPendingRegular && $canVerifyGratisHours)
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="primary"
+                                            icon="check"
+                                            wire:click="verifyGratisHour({{ $firstPendingRegular->id }})"
+                                            wire:loading.attr="disabled"
+                                        >
+                                            Verify
+                                        </flux:button>
+                                    @endif
+
+                                    <flux:button
+                                        type="button"
+                                        size="xs"
+                                        variant="outline"
+                                        icon="plus"
+                                        wire:click="openCreateShiftForStudent({{ $scholar->id }})"
+                                        wire:loading.attr="disabled"
+                                        class="neu-btn-outline"
+                                    >
+                                        Add Shift
+                                    </flux:button>
+
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item wire:click="openScholarDrawer({{ $scholar->id }})" icon="identification">Details</flux:menu.item>
+                                            @if ($canManageTrack)
+                                                <flux:menu.item wire:click="openTrackModal({{ $scholar->id }})" icon="adjustments-horizontal">{{ $assignment ? 'Edit track' : 'Assign track' }}</flux:menu.item>
                                             @endif
-                                            @if ($primaryShift->status === 'scheduled')
-                                                <flux:menu.item wire:click="cancelSchedule({{ $primaryShift->id }})" icon="x-mark" variant="danger">Cancel shift</flux:menu.item>
+                                            @if ($firstPendingAdvance && $canReviewAdvanceDuty)
+                                                <flux:menu.separator />
+                                                <flux:menu.item wire:click="rejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
                                             @endif
-                                        @endif
-                                    </flux:menu>
-                                </flux:dropdown>
+                                            @if ($primaryShift)
+                                                <flux:menu.separator />
+                                                <flux:menu.item wire:click="openViewModal({{ $primaryShift->id }})" icon="eye">View shift</flux:menu.item>
+                                                @if ($primaryShift->status === 'scheduled' && $canEditSchedules)
+                                                    <flux:menu.item wire:click="openEditModal({{ $primaryShift->id }})" icon="pencil-square">Edit shift</flux:menu.item>
+                                                @endif
+                                                @if ($primaryShift->status === 'scheduled')
+                                                    <flux:menu.item wire:click="cancelSchedule({{ $primaryShift->id }})" icon="x-mark" variant="danger">Cancel shift</flux:menu.item>
+                                                @endif
+                                            @endif
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                </div>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
