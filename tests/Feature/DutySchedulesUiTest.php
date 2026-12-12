@@ -250,7 +250,7 @@ test('students cannot open the duty scheduling management screen', function (): 
         ->assertForbidden();
 });
 
-test('row action cell surfaces 1-click approve, verify, and add shift buttons outside the dropdown menu', function (): void {
+test('row action cell keeps approve, verify, and add shift inside the dropdown menu', function (): void {
     $superAdmin = dutySchedulesUiUser('superadmin');
     $department = Department::query()->create(['name' => 'Quick Actions', 'code' => 'QUICK-ACT']);
     $employee = dutySchedulesUiUser('employee', ['department_id' => $department->id]);
@@ -300,17 +300,25 @@ test('row action cell surfaces 1-click approve, verify, and add shift buttons ou
     $insideMenu = substr($actionsCell, $menuPos);
 
     expect($beforeMenu)
-        ->toContain('wire:click="approveAdvanceDuty('.$advanceEntry->id.')"')
-        ->toContain('Approve')
-        ->toContain('wire:click="verifyGratisHour('.$regularEntry->id.')"')
-        ->toContain('Verify')
-        ->toContain('wire:click="openCreateShiftForStudent('.$student->id.')"')
-        ->toContain('Add Shift');
+        ->toContain('Actions')
+        ->not->toContain('wire:click="approveAdvanceDuty('.$advanceEntry->id.')"')
+        ->not->toContain('Approve')
+        ->not->toContain('wire:click="verifyGratisHour('.$regularEntry->id.')"')
+        ->not->toContain('Verify')
+        ->not->toContain('wire:click="openCreateShiftForStudent('.$student->id.')"')
+        ->not->toContain('Add Shift');
 
     expect($insideMenu)
+        ->toContain('data-flux-menu-item')
         ->toContain('wire:click="openScholarDrawer('.$student->id.')"')
+        ->toContain('wire:click="openCreateShiftForStudent('.$student->id.')"')
+        ->toContain('Add shift')
         ->toContain('wire:click="openTrackModal('.$student->id.')"')
+        ->toContain('wire:click="approveAdvanceDuty('.$advanceEntry->id.')"')
+        ->toContain('Approve advance duty')
         ->toContain('wire:click="rejectAdvanceDuty('.$advanceEntry->id.')"')
+        ->toContain('wire:click="verifyGratisHour('.$regularEntry->id.')"')
+        ->toContain('Verify hours')
         ->toContain('wire:click="openViewModal('.$schedule->id.')"')
         ->toContain('wire:click="openEditModal('.$schedule->id.')"')
         ->toContain('wire:click="cancelSchedule('.$schedule->id.')"');

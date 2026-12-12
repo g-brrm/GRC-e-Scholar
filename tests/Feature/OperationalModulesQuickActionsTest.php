@@ -33,7 +33,7 @@ function quickActionSuperadmin(): User
     return $user->fresh();
 }
 
-test('scholarship vouchers keeps copy button before flux menu and restores action dropdown', function (): void {
+test('scholarship vouchers keeps all row actions inside action dropdown', function (): void {
     $admin = quickActionSuperadmin();
     $student = User::factory()->create(['name' => 'Voucher Scholar']);
     $termId = AcademicTerm::activeId();
@@ -58,12 +58,18 @@ test('scholarship vouchers keeps copy button before flux menu and restores actio
 
     $component = Livewire::actingAs($admin)->test(ScholarshipVouchers::class);
     $html = $component->html();
-    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $html, 2) + ['', ''];
+    $actionsPos = strpos($html, 'data-col="actions"');
+    expect($actionsPos)->not->toBeFalse();
+
+    $actionsCell = substr($html, $actionsPos);
+    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $actionsCell, 2) + ['', ''];
 
     expect($beforeMenu)
-        ->toContain('Copy')
+        ->toContain('Actions')
+        ->not->toContain('Copy')
         ->not->toContain('Copy Code')
-        ->not->toContain('Open Renewal Queue');
+        ->not->toContain('Open Renewal Queue')
+        ->not->toContain('navigator.clipboard');
 
     expect($afterMenuStart)
         ->toContain('data-flux-menu-item')
@@ -74,7 +80,7 @@ test('scholarship vouchers keeps copy button before flux menu and restores actio
     expect($voucher->code)->not->toBeEmpty();
 });
 
-test('departments keeps terminal access and edit buttons before flux menu and restores action dropdown', function (): void {
+test('departments keeps all row actions inside action dropdown', function (): void {
     $admin = quickActionSuperadmin();
 
     $department = Department::query()->create([
@@ -85,23 +91,32 @@ test('departments keeps terminal access and edit buttons before flux menu and re
 
     $component = Livewire::actingAs($admin)->test(Departments::class);
     $html = $component->html();
-    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $html, 2) + ['', ''];
+    $actionsPos = strpos($html, 'data-col="actions"');
+    expect($actionsPos)->not->toBeFalse();
+
+    $actionsCell = substr($html, $actionsPos);
+    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $actionsCell, 2) + ['', ''];
 
     expect($beforeMenu)
-        ->toContain('Terminal Access')
-        ->toContain(route('attendance-terminals', ['department' => $department->id]))
-        ->toContain('Edit')
-        ->toContain("openEditModal({$department->id})");
+        ->toContain('Actions')
+        ->not->toContain('Terminal Access')
+        ->not->toContain(route('attendance-terminals', ['department' => $department->id]))
+        ->not->toContain('Edit')
+        ->not->toContain('Delete')
+        ->not->toContain("openEditModal({$department->id})")
+        ->not->toContain("confirmDeleteDepartment({$department->id})");
 
     expect($afterMenuStart)
         ->toContain('data-flux-menu-item')
         ->toContain('Manage Terminal Access')
+        ->toContain(route('attendance-terminals', ['department' => $department->id]))
         ->toContain('Edit')
+        ->toContain("openEditModal({$department->id})")
         ->toContain('Delete')
         ->toContain("confirmDeleteDepartment({$department->id})");
 });
 
-test('fellowship caregroup keeps manage people and edit buttons before flux menu and restores action dropdown', function (): void {
+test('fellowship caregroup keeps manage people outside and edit/delete inside action dropdown', function (): void {
     $admin = quickActionSuperadmin();
 
     $schedule = FellowshipSchedule::query()->create([
@@ -127,13 +142,15 @@ test('fellowship caregroup keeps manage people and edit buttons before flux menu
 
     expect($beforeMenu)
         ->toContain('Manage people')
-        ->toContain('Edit')
-        ->toContain("openEditCaregroup({$caregroup->id})")
-        ->toContain('Caregroup actions');
+        ->toContain("openPeopleModal({$caregroup->id})")
+        ->toContain('Caregroup actions')
+        ->not->toContain("openEditCaregroup({$caregroup->id})")
+        ->not->toContain("deleteCaregroup({$caregroup->id})");
 
     expect($afterMenuStart)
         ->toContain('data-flux-menu-item')
         ->toContain('Edit name')
+        ->toContain("openEditCaregroup({$caregroup->id})")
         ->toContain('Delete')
         ->toContain("deleteCaregroup({$caregroup->id})")
         ->toContain('wire:confirm');

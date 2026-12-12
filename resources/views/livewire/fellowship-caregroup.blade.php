@@ -104,9 +104,8 @@
                                             @endif
                                         </div>
                                         @can('fellowship.structure.manage')
-                                            <div class="flex flex-wrap items-center gap-1.5">
+                                            <div class="flex items-center gap-2">
                                                 <flux:button type="button" size="xs" variant="outline" wire:click="openPeopleModal({{ $caregroup->id }})">Manage people</flux:button>
-                                                <flux:button type="button" size="xs" variant="outline" wire:click="openEditCaregroup({{ $caregroup->id }})" icon="pencil-square">Edit</flux:button>
                                                 <flux:dropdown position="bottom">
                                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" aria-label="Caregroup actions" />
                                                     <flux:menu>
