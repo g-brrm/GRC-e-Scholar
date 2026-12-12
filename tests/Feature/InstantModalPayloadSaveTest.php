@@ -7,7 +7,6 @@ use App\Livewire\Employees;
 use App\Livewire\Permissions as PermissionsComponent;
 use App\Livewire\Roles as RolesComponent;
 use App\Livewire\Students;
-use App\Livewire\UserAccess;
 use App\Models\AcademicTerm;
 use App\Models\Department;
 use App\Models\User;
@@ -357,44 +356,6 @@ test('employee edit modal opens with existing values loaded', function (): void 
         ->assertSet('status', 'inactive');
 });
 
-test('user access instant modal payload saves role and direct permission changes', function (): void {
-    $superAdmin = User::factory()->create([
-        'name' => 'Access Super Admin',
-        'user_code' => 'PAY-SAD-05',
-        'status' => 'active',
-    ]);
-    $superAdmin->assignRole('superadmin');
-
-    $employeeRole = Role::query()->where('name', 'employee')->firstOrFail();
-    $permission = Permission::query()->where('name', 'attendance.terminal.use')->firstOrFail();
-
-    $employee = User::factory()->create([
-        'name' => 'Payload Employee',
-        'user_code' => 'PAY-EMP-01',
-        'status' => 'active',
-    ]);
-    $employee->assignRole('student');
-
-    Livewire::actingAs($superAdmin)
-        ->test(UserAccess::class)
-        ->call('saveAccessPayload', [
-            'id' => $employee->id,
-            'name' => $employee->name,
-            'userCode' => $employee->user_code,
-            'email' => $employee->email,
-            'department' => '-',
-            'status' => 'active',
-            'selectedRoles' => [(string) $employeeRole->id],
-            'selectedPermissions' => [(string) $permission->id],
-        ])
-        ->assertSet('showAccessModal', false);
-
-    $employee->refresh();
-
-    expect($employee->hasRole('employee'))->toBeTrue();
-    expect($employee->hasDirectPermission($permission->name))->toBeTrue();
-});
-
 test('roles permission matrix supports group and global bulk selection helpers', function (): void {
     $superAdmin = User::factory()->create([
         'name' => 'Matrix Super Admin',
@@ -433,48 +394,6 @@ test('roles permission matrix supports group and global bulk selection helpers',
     $component->call('unselectAllPermissions');
 
     expect($component->get('selectedPermissions'))->toBe([]);
-});
-
-test('user access role changes sync inherited permissions without creating direct duplicates', function (): void {
-    $superAdmin = User::factory()->create([
-        'name' => 'Inherited Super Admin',
-        'user_code' => 'PAY-SAD-08',
-        'status' => 'active',
-    ]);
-    $superAdmin->assignRole('superadmin');
-
-    $employeeRole = Role::query()->where('name', 'employee')->firstOrFail();
-    $portalEmployeePermission = Permission::query()->where('name', 'portal.employee.access')->firstOrFail();
-    $attendanceOwnPermission = Permission::query()->where('name', 'attendance.logs.view.own')->firstOrFail();
-
-    $user = User::factory()->create([
-        'name' => 'Inherited Employee',
-        'user_code' => 'PAY-EMP-02',
-        'status' => 'active',
-    ]);
-    $user->assignRole('student');
-
-    $component = Livewire::actingAs($superAdmin)
-        ->test(UserAccess::class)
-        ->call('openEditModal', $user->id)
-        ->set('selectedRoles', [$employeeRole->id]);
-
-    expect($component->get('inheritedPermissionIds'))->toContain($portalEmployeePermission->id);
-    expect($component->get('inheritedPermissionIds'))->not->toContain($attendanceOwnPermission->id);
-    expect($component->get('selectedPermissions'))->toBe([]);
-
-    $component->call('selectDirectPermissionGroup', 'attendance');
-
-    expect($component->get('selectedPermissions'))->toContain($attendanceOwnPermission->id);
-
-    $component->call('clearDirectPermissionGroup', 'attendance');
-    $component->call('saveAccess');
-
-    $user->refresh();
-
-    expect($user->hasRole('employee'))->toBeTrue();
-    expect($user->can('portal.employee.access'))->toBeTrue();
-    expect($user->hasDirectPermission('portal.employee.access'))->toBeFalse();
 });
 
 test('department terminal access confirmation payload grants and revokes immediately', function (): void {

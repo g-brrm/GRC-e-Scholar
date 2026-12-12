@@ -17,7 +17,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('Fellowship & Caregroup')]
+#[Title('Fellowship')]
 class FellowshipCaregroup extends Component
 {
     use EnsuresSuperAdminAccess;

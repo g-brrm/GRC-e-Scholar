@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -50,7 +51,7 @@ class AttendanceReviewTable extends Component
 
     public bool $showSessionModal = false;
 
-    public string $sessionContext = 'caregroup';
+    public string $sessionContext = 'fellowship';
 
     public string $academicTermId = '';
 
@@ -84,6 +85,8 @@ class AttendanceReviewTable extends Component
 
     public string $academicTermFilter = '';
 
+    public string $locationFilter = 'all';
+
     public string $dateFrom = '';
 
     public string $dateTo = '';
@@ -103,6 +106,10 @@ class AttendanceReviewTable extends Component
     public string $scheduleEndTime = '';
 
     public string $scheduleLocation = '';
+
+    public string $scheduleChurch = '';
+
+    public bool $repeatWeeklyUntilSemesterEnd = false;
 
     public bool $showDeleteScheduleModal = false;
 
@@ -218,6 +225,7 @@ class AttendanceReviewTable extends Component
             'academicTerms' => $this->canManageSessions() || $this->canManageSchedules()
                 ? AcademicTerm::query()->orderByDesc('academic_year_start')->orderByDesc('id')->get()
                 : collect(),
+            'scheduleLocations' => $this->scheduleLocationOptions(),
             'fellowshipSchedules' => $this->canManageSessions() || $this->canManageSchedules()
                 ? FellowshipSchedule::query()->with('academicTerm')->orderByDesc('scheduled_date')->limit(100)->get()
                 : collect(),
@@ -254,6 +262,10 @@ class AttendanceReviewTable extends Component
                 $schedules->where('s.academic_term_id', $termFilter);
             }
 
+            if ($this->locationFilter !== 'all') {
+                $schedules->where('s.church', $this->locationFilter);
+            }
+
             if ($dateFrom !== null) {
                 $schedules->where('s.scheduled_date', '>=', $dateFrom);
             }
@@ -280,6 +292,10 @@ class AttendanceReviewTable extends Component
                 $fellowship->where('s.academic_term_id', $termFilter);
             }
 
+            if ($this->locationFilter !== 'all') {
+                $schedules->where('s.church', $this->locationFilter);
+            }
+
             if ($dateFrom !== null) {
                 $fellowship->where('s.scheduled_date', '>=', $dateFrom);
             }
@@ -303,6 +319,10 @@ class AttendanceReviewTable extends Component
 
             if ($termFilter !== null) {
                 $caregroup->where('a.academic_term_id', $termFilter);
+            }
+
+            if ($this->locationFilter !== 'all') {
+                $schedules->where('s.church', $this->locationFilter);
             }
 
             if ($dateFrom !== null) {
@@ -335,6 +355,10 @@ class AttendanceReviewTable extends Component
                 $sessions->where('s.academic_term_id', $termFilter);
             }
 
+            if ($this->locationFilter !== 'all') {
+                $schedules->where('s.church', $this->locationFilter);
+            }
+
             if ($dateFrom !== null) {
                 $sessions->whereRaw('COALESCE(s.meeting_date, s.opens_at) >= ?', [$dateFrom]);
             }
@@ -354,6 +378,10 @@ class AttendanceReviewTable extends Component
                 ->selectRaw("'Employee scanner' as detail")
                 ->selectRaw('sa.created_at as record_date')
                 ->selectRaw("'assigned' as state, 0 as flag, sa.area as extra");
+
+            if ($this->locationFilter !== 'all') {
+                $schedules->where('s.church', $this->locationFilter);
+            }
 
             if ($dateFrom !== null) {
                 $scanners->whereDate('sa.created_at', '>=', $dateFrom);
@@ -488,6 +516,8 @@ class AttendanceReviewTable extends Component
             $this->scheduleStartTime = $schedule->start_time?->format('H:i') ?? '';
             $this->scheduleEndTime = $schedule->end_time?->format('H:i') ?? '';
             $this->scheduleLocation = $schedule->location ?? '';
+            $this->scheduleChurch = $schedule->church ?? '';
+            $this->repeatWeeklyUntilSemesterEnd = false;
         }
 
         $this->showScheduleModal = true;
@@ -509,6 +539,7 @@ class AttendanceReviewTable extends Component
             'scheduleDate' => ['required', 'date'],
             'scheduleStartTime' => ['required', 'date_format:H:i'],
             'scheduleEndTime' => ['required', 'date_format:H:i', 'after:scheduleStartTime'],
+            'scheduleChurch' => ['nullable', 'string', 'max:100'],
             'scheduleLocation' => ['required', 'string', 'max:255'],
         ]);
 
@@ -524,12 +555,54 @@ class AttendanceReviewTable extends Component
             ? FellowshipSchedule::query()->findOrFail($this->editingScheduleId)
             : new FellowshipSchedule;
 
+        $title = trim($validated['scheduleTitle']);
+        $location = trim($validated['scheduleLocation']);
+        $church = filled($validated['scheduleChurch'] ?? null) ? trim((string) $validated['scheduleChurch']) : null;
+
+        if ($this->editingScheduleId === null && $this->repeatWeeklyUntilSemesterEnd) {
+            $term = AcademicTerm::query()->find($activeTermId);
+            $startDate = Carbon::parse($validated['scheduleDate'])->startOfDay();
+            $endDate = $term?->ends_on !== null
+                ? Carbon::parse($term->ends_on)->startOfDay()
+                : $startDate->copy()->addWeeks(16);
+
+            if ($endDate->lt($startDate)) {
+                $endDate = $startDate->copy();
+            }
+
+            $created = 0;
+            DB::transaction(function () use ($startDate, $endDate, $validated, $title, $location, $church, $activeTermId, &$created): void {
+                $cursor = $startDate->copy();
+                while ($cursor->lte($endDate) && $created < 30) {
+                    $dateString = $cursor->toDateString();
+                    FellowshipSchedule::query()->create([
+                        'academic_term_id' => $activeTermId,
+                        'title' => $title,
+                        'scheduled_date' => $dateString,
+                        'start_time' => $dateString.' '.$validated['scheduleStartTime'].':00',
+                        'end_time' => $dateString.' '.$validated['scheduleEndTime'].':00',
+                        'location' => $location,
+                        'church' => $church,
+                    ]);
+                    $created++;
+                    $cursor->addWeek();
+                }
+            });
+
+            $this->closeScheduleForm();
+            $this->resetPage();
+            $this->dispatch('toast', message: "{$created} weekly schedule(s) created through {$endDate->format('M d, Y')}.", type: 'success');
+
+            return;
+        }
+
         $schedule->fill([
-            'title' => trim($validated['scheduleTitle']),
+            'title' => $title,
             'scheduled_date' => $validated['scheduleDate'],
             'start_time' => $validated['scheduleDate'].' '.$validated['scheduleStartTime'].':00',
             'end_time' => $validated['scheduleDate'].' '.$validated['scheduleEndTime'].':00',
-            'location' => trim($validated['scheduleLocation']),
+            'location' => $location,
+            'church' => $church,
         ]);
 
         if ($this->editingScheduleId === null) {
@@ -1042,7 +1115,7 @@ class AttendanceReviewTable extends Component
 
     private function resetSessionForm(): void
     {
-        $this->sessionContext = 'caregroup';
+        $this->sessionContext = 'fellowship';
         $this->academicTermId = (string) (AcademicTerm::activeId() ?? '');
         $this->fellowshipScheduleId = '';
         $this->sessionTitle = '';
@@ -1123,5 +1196,32 @@ class AttendanceReviewTable extends Component
     private function canManageScanners(): bool
     {
         return Gate::forUser(auth()->user())->allows(self::SCANNER_PERMISSION);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function scheduleLocationOptions(): array
+    {
+        $scheduleChurches = FellowshipSchedule::query()
+            ->whereNotNull('church')
+            ->where('church', '!=', '')
+            ->distinct()
+            ->pluck('church');
+
+        $userChurches = User::query()
+            ->whereNotNull('church')
+            ->where('church', '!=', '')
+            ->distinct()
+            ->pluck('church');
+
+        return $scheduleChurches
+            ->merge($userChurches)
+            ->map(static fn (mixed $v): string => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 }

@@ -2,15 +2,18 @@
 
 use App\Livewire\AcademicYearSemester;
 use App\Livewire\AttendanceReviewTable;
+use App\Livewire\AttendanceTerminals;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
+use App\Livewire\ScholarshipAttendanceTerminal;
 use App\Livewire\ScholarshipScholars;
 use App\Livewire\ScholarshipVouchers;
 use App\Livewire\Teams;
 use App\Livewire\UserAccess;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
+use App\Models\Department;
 use App\Models\DevotionNotebook;
 use App\Models\DevotionVerification;
 use App\Models\FellowshipAttendance;
@@ -27,7 +30,13 @@ use App\Models\StudentDutyAssignment;
 use App\Models\Team;
 use App\Models\UpdatingApplication;
 use App\Models\User;
+use App\Services\ImportTemplateService;
+use App\Services\RoleUserImportService;
+use App\Services\ScholarshipAttendanceService;
+use App\Services\UserQrCodeService;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -151,9 +160,9 @@ it('supports bulk approve and bulk reject on devotion notebook queue', function 
 it('supports bulk status and delete in user access while protecting primary superadmin', function (): void {
     $superAdmin = createSuperAdminForBulk();
     $u1 = User::factory()->create(['user_code' => 'GRC1226-010', 'status' => 'active', 'onboarding_completed_at' => now()]);
-    $u1->assignRole('employee');
+    $u1->assignRole('pastor');
     $u2 = User::factory()->create(['user_code' => 'GRC1226-011', 'status' => 'active', 'onboarding_completed_at' => now()]);
-    $u2->assignRole('employee');
+    $u2->assignRole('cell_group_leader');
 
     Livewire::actingAs($superAdmin)
         ->test(UserAccess::class)
@@ -398,4 +407,150 @@ it('excludes student attendance rows when attendance review table is in schedule
         ->test(AttendanceReviewTable::class, ['schedulesOnly' => true])
         ->assertSee('Schedule Only Event')
         ->assertDontSee('Student Hidden Row');
+});
+
+it('renders unified staff terminal access table below launcher cards and assigns scanner', function (): void {
+    $superAdmin = createSuperAdminForBulk();
+    $employee = User::factory()->create(['user_code' => 'GRC1226-099', 'status' => 'active', 'onboarding_completed_at' => now()]);
+    $employee->assignRole('employee');
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceTerminals::class)
+        ->assertSee('Gratis Attendance Terminal')
+        ->assertSee('Fellowship & Caregroup Attendance Terminal')
+        ->assertSee('GRC1226-099')
+        ->call('openAssignScannerModal', $employee->id)
+        ->set('assignmentArea', 'SA')
+        ->call('assignScanner')
+        ->assertHasNoErrors();
+
+    expect($employee->fresh()->hasDirectPermission('attendance.terminal.use'))->toBeTrue();
+});
+
+it('creates weekly recurring caregroup schedules until end of semester and filters by partner church', function (): void {
+    $superAdmin = createSuperAdminForBulk();
+    $term = AcademicTerm::active();
+    $term->update(['ends_on' => now()->addWeeks(2)->toDateString()]);
+
+    Livewire::actingAs($superAdmin)
+        ->test(AttendanceReviewTable::class, ['schedulesOnly' => true])
+        ->call('openScheduleForm')
+        ->set('scheduleTitle', 'Caregroup Weekly')
+        ->set('scheduleDate', now()->toDateString())
+        ->set('scheduleStartTime', '18:00')
+        ->set('scheduleEndTime', '19:30')
+        ->set('scheduleChurch', 'Grace Partner Church')
+        ->set('scheduleLocation', 'Main Sanctuary')
+        ->set('repeatWeeklyUntilSemesterEnd', true)
+        ->call('saveSchedule')
+        ->assertHasNoErrors();
+
+    expect(FellowshipSchedule::query()->where('church', 'Grace Partner Church')->where('location', 'Main Sanctuary')->count())->toBe(3);
+});
+
+it('shows a single import users button in user management and imports mixed roles from one file', function (): void {
+    $superAdmin = createSuperAdminForBulk();
+
+    $this->actingAs($superAdmin)
+        ->get(route('user-management'))
+        ->assertOk()
+        ->assertSee('Import Users')
+        ->assertDontSee('Import Cell Group Leaders')
+        ->assertDontSee('Import Pastors')
+        ->assertDontSee('Import Employees');
+
+    $headers = app(ImportTemplateService::class)->templateHeaders('users');
+    expect($headers)->toContain('role', 'church');
+
+    $csv = implode("\n", [
+        'first_name,last_name,user_code,role,church,status',
+        'Juan,Dela Cruz,GRC1226-101,cell_group_leader,Grace Partner Church,active',
+        'Maria,Santos,GRC1226-102,pastor,Hope Partner Church,active',
+        'Pedro,Reyes,GRC1226-103,department_head,,active',
+    ]);
+    $file = UploadedFile::fake()->createWithContent('users.csv', $csv);
+
+    $summary = app(RoleUserImportService::class)->importUsers($file, 'cell_group_leader');
+
+    expect($summary['created'])->toBe(3)
+        ->and($summary['failed'])->toBe(0);
+
+    expect(User::query()->where('user_code', 'GRC1226-101')->firstOrFail()->hasRole('cell_group_leader'))->toBeTrue()
+        ->and(User::query()->where('user_code', 'GRC1226-101')->firstOrFail()->church)->toBe('Grace Partner Church')
+        ->and(User::query()->where('user_code', 'GRC1226-102')->firstOrFail()->hasRole('pastor'))->toBeTrue()
+        ->and(User::query()->where('user_code', 'GRC1226-103')->firstOrFail()->hasRole('department_head'))->toBeTrue();
+});
+
+it('updates split name, role, and Scholar department scholarship position in edit user account modal', function (): void {
+    $superAdmin = createSuperAdminForBulk();
+    $scholarDepartment = Department::query()->create([
+        'name' => 'Scholar',
+        'code' => 'SCHOLAR',
+    ]);
+    $user = User::factory()->create([
+        'user_code' => 'GRC1226-150',
+        'first_name' => 'Old',
+        'last_name' => 'Name',
+        'department_id' => $scholarDepartment->id,
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $user->assignRole('pastor');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $user->id)
+        ->set('accountFirstName', 'Elena')
+        ->set('accountMiddleName', 'Cruz')
+        ->set('accountLastName', 'Ramos')
+        ->set('accountRole', 'admin')
+        ->set('accountDepartmentId', (string) $scholarDepartment->id)
+        ->set('accountChurch', 'Grace Partner Church')
+        ->set('accountScholarshipPosition', 'assistant')
+        ->call('saveAccount')
+        ->assertHasNoErrors();
+
+    $user->refresh();
+    expect($user->first_name)->toBe('Elena')
+        ->and($user->middle_name)->toBe('Cruz')
+        ->and($user->last_name)->toBe('Ramos')
+        ->and($user->name)->toBe('Elena Cruz Ramos')
+        ->and($user->department_id)->toBe($scholarDepartment->id)
+        ->and($user->church)->toBeNull()
+        ->and($user->hasRole('admin'))->toBeTrue()
+        ->and($user->scholarshipPosition())->toBe('assistant');
+});
+
+it('records auto-verified weekly caregroup attendance directly for cell group leaders and enforces one scan per week', function (): void {
+    $leader = User::factory()->create([
+        'user_code' => 'GRC1226-088',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $leader->assignRole('cell_group_leader');
+
+    $student = User::factory()->create([
+        'user_code' => '2025-01-00088',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $student->assignRole('student');
+    $student->academicTerms()->attach(AcademicTerm::activeId());
+
+    $payload = app(UserQrCodeService::class)->makePayload($student);
+
+    Livewire::actingAs($leader)
+        ->test(ScholarshipAttendanceTerminal::class)
+        ->assertSet('sessionId', 'caregroup-direct')
+        ->set('qrPayload', $payload)
+        ->call('scan')
+        ->assertSet('messageType', 'success');
+
+    $attendance = CaregroupAttendance::query()->where('user_id', $student->id)->firstOrFail();
+    expect($attendance->attended)->toBeTrue()
+        ->and($attendance->verified_by)->toBe($leader->id)
+        ->and($attendance->verified_at)->not->toBeNull();
+
+    expect(fn () => app(ScholarshipAttendanceService::class)->recordCaregroupDirect($payload, $leader))
+        ->toThrow(ValidationException::class);
 });

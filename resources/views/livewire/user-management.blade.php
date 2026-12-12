@@ -3,9 +3,9 @@
         section="System Management"
         title="User Management"
         icon="users"
-        description="Manage administrator, employee, pastor, and cell leader accounts, roles, and direct permissions in one table."
+        description="Manage administrator, pastor, and cell group leader accounts, roles, and access in one table."
         management-title="Staff & Access Directory"
-        management-description="Create or import accounts, edit roles, and assign direct permissions without student clutter."
+        management-description="Create or import cell group leaders and pastors, manage account details, and keep role presets centralized."
     >
         <x-slot:actions>
             <flux:button
@@ -18,7 +18,16 @@
             >
                 Add User
             </flux:button>
-            <livewire:employees :embedded="true" :actions-only="true" :hide-add-button="true" :key="'user-mgmt-employee-actions'" />
+            <flux:button
+                type="button"
+                size="sm"
+                variant="outline"
+                icon="arrow-up-tray"
+                x-on:click="Livewire.dispatch('open-import-users-modal')"
+                class="w-full shrink-0 justify-center sm:w-auto"
+            >
+                Import Users
+            </flux:button>
         </x-slot:actions>
     </x-admin-module-header>
 

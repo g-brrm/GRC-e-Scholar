@@ -29,7 +29,6 @@ test('login accepts a normalized user code', function () {
     $response->assertRedirect(config('fortify.home'));
     $this->assertAuthenticatedAs($user);
 });
-
 test('ambiguous normalized user codes are denied instead of selecting an arbitrary account', function () {
     User::factory()->create([
         'user_code' => 'GRC-0726-002',
@@ -393,34 +392,6 @@ test('the last active superadmin cannot be removed when another superadmin is in
             'passwordConfirmation' => '',
         ])
         ->assertHasErrors('selectedRole');
-
-    expect($activeSuperAdmin->fresh()->hasRole('superadmin'))->toBeTrue();
-});
-
-test('user access cannot remove the last active superadmin role', function () {
-    $this->seed(RolesAndPermissionsSeeder::class);
-
-    $activeSuperAdmin = User::factory()->create([
-        'user_code' => 'SAD-LOCK-05',
-        'status' => 'active',
-    ]);
-    $activeSuperAdmin->assignRole('superadmin');
-
-    $inactiveSuperAdmin = User::factory()->create([
-        'user_code' => 'SAD-LOCK-06',
-        'status' => 'inactive',
-    ]);
-    $inactiveSuperAdmin->assignRole('superadmin');
-
-    $adminRole = Role::query()->where('name', 'admin')->firstOrFail();
-
-    Livewire::actingAs($activeSuperAdmin)
-        ->test(UserAccess::class)
-        ->call('openEditModal', $activeSuperAdmin->id)
-        ->set('selectedRoles', [$adminRole->id])
-        ->set('selectedPermissions', [])
-        ->call('saveAccess')
-        ->assertHasErrors('selectedRoles');
 
     expect($activeSuperAdmin->fresh()->hasRole('superadmin'))->toBeTrue();
 });

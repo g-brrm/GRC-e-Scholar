@@ -157,10 +157,15 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public function scholarshipPosition(): ?string
     {
-        return $this->primaryRoleName() === 'admin'
-            && in_array($this->scholarship_position, ['scholar_head', 'assistant'], true)
-            ? $this->scholarship_position
-            : null;
+        if ($this->primaryRoleName() !== 'admin') {
+            return null;
+        }
+
+        return match ($this->scholarship_position) {
+            'scholar_head' => 'scholar_head',
+            'assistant', 'scholar_assistant' => 'assistant',
+            default => null,
+        };
     }
 
     public function isScholarshipOperator(): bool

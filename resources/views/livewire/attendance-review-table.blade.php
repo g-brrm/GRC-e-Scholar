@@ -82,6 +82,16 @@
                 aria-label="Filter records through this date"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
+            <select
+                wire:model.live="locationFilter"
+                aria-label="Filter by partner church"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="all">All Partner Churches</option>
+                @foreach ($scheduleLocations as $church)
+                    <option value="{{ $church }}">{{ $church }}</option>
+                @endforeach
+            </select>
         </div>
         @error('dateFrom') <flux:error name="dateFrom" class="mt-2" /> @enderror
         @error('dateTo') <flux:error name="dateTo" class="mt-2" /> @enderror
@@ -221,11 +231,10 @@
     <div x-show="showSessionModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Create attendance session">
         <div class="grc-modal-shell w-full max-w-2xl" x-on:click.stop>
             <flux:heading size="lg">Create attendance session</flux:heading>
-            <flux:subheading class="mt-1">Choose one context. The same student QR is resolved, but records stay in that context only.</flux:subheading>
+            <flux:subheading class="mt-1">Create a Fellowship attendance session linked to a Fellowship schedule.</flux:subheading>
             <form wire:submit="saveSession" class="mt-6 space-y-5">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:select wire:model.live="sessionContext" label="Context" required>
-                        <option value="caregroup">Caregroup</option>
                         <option value="fellowship">Fellowship</option>
                     </flux:select>
                     <flux:select wire:model="academicTermId" label="Academic term" required>
@@ -235,7 +244,7 @@
                         @endforeach
                     </flux:select>
                 </div>
-                @if ($sessionContext === 'fellowship')
+                @if ($showSessionModal && $sessionContext === 'fellowship')
                     <flux:select wire:model="fellowshipScheduleId" label="Fellowship schedule" required>
                         <option value="">Select a Fellowship schedule</option>
                         @foreach ($fellowshipSchedules as $schedule)
@@ -243,7 +252,7 @@
                         @endforeach
                     </flux:select>
                 @endif
-                <flux:input wire:model="sessionTitle" label="Session title" placeholder="Caregroup November 10" required />
+                <flux:input wire:model="sessionTitle" label="Session title" placeholder="Fellowship November 10" required />
                 <flux:input type="date" wire:model="meetingDate" label="Meeting date" required />
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input type="datetime-local" wire:model="opensAt" label="Opens at (Manila)" required />
@@ -313,7 +322,7 @@
     <div x-show="showScheduleModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Fellowship activity form">
         <div class="grc-modal-shell w-full max-w-xl" x-on:click.stop>
             <flux:heading size="lg">{{ $isEditingSchedule ? 'Edit activity' : 'Create activity' }}</flux:heading>
-            <flux:subheading class="mt-1">Activities carry their own pastors, caregroups, and attendance.</flux:subheading>
+            <flux:subheading class="mt-1">Activities carry their own partner church, location, and fellowship attendance.</flux:subheading>
             <form wire:submit="saveSchedule" class="mt-6 space-y-5">
                 <flux:input wire:model="scheduleTitle" label="Title" placeholder="Weekly Fellowship" required />
                 <flux:input type="date" wire:model="scheduleDate" label="Date" required />
@@ -321,7 +330,19 @@
                     <flux:input type="time" wire:model="scheduleStartTime" label="Start time" required />
                     <flux:input type="time" wire:model="scheduleEndTime" label="End time" required />
                 </div>
-                <flux:input wire:model="scheduleLocation" label="Location" placeholder="Room 101" required />
+                <flux:select wire:model="scheduleChurch" label="Partner Church">
+                    <option value="">Select partner church</option>
+                    @foreach ($scheduleLocations as $church)
+                        <option value="{{ $church }}">{{ $church }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:input wire:model="scheduleLocation" label="Location" placeholder="Room 101 / Venue" required />
+                @unless ($isEditingSchedule)
+                    <label class="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
+                        <input type="checkbox" wire:model="repeatWeeklyUntilSemesterEnd" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950">
+                        <span>Repeat weekly until end of semester</span>
+                    </label>
+                @endunless
                 @error('scheduleTitle') <flux:error name="scheduleTitle" /> @enderror
                 @error('scheduleDate') <flux:error name="scheduleDate" /> @enderror
                 @error('scheduleStartTime') <flux:error name="scheduleStartTime" /> @enderror

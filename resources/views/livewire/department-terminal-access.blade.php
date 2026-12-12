@@ -2,8 +2,9 @@
     x-data="{
         showAccessConfirmationModal: $wire.entangle('showAccessConfirmationModal'),
     }"
-    class="admin-page"
+    class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
+    @unless ($embedded)
     <div class="flex items-center gap-2 text-sm text-zinc-400">
         <span>Department Terminal Access</span>
         <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -11,14 +12,18 @@
         </svg>
         <span class="text-zinc-900 dark:text-zinc-100">List</span>
     </div>
+    @endunless
 
     <div class="flex items-center justify-between gap-4">
+        @unless ($embedded)
         <div>
             <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Department Terminal Access</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Grant or revoke delegated attendance terminal access for employees.</p>
         </div>
+        @endunless
         <div @class([
             'rounded-xl border px-4 py-2 text-xs font-medium',
+            'ml-auto' => $embedded,
             'border-rose-300/60 bg-rose-500/10 text-rose-700 dark:border-rose-500/40 dark:text-rose-300' => $isDepartmentDelegateCapReached,
             'border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300' => ! $isDepartmentDelegateCapReached,
         ])>

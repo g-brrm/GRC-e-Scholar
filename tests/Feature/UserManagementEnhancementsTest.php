@@ -1,10 +1,10 @@
 <?php
 
 use App\Livewire\UserAccess;
+use App\Models\Department;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -24,7 +24,7 @@ it('renders unified add user button, color-tagged roles, and omits qr, direct pe
         'status' => 'active',
         'onboarding_completed_at' => now(),
     ]);
-    $employee->assignRole('employee');
+    $employee->assignRole('pastor');
 
     $this->actingAs($superAdmin)
         ->get(route('user-management'))
@@ -36,10 +36,156 @@ it('renders unified add user button, color-tagged roles, and omits qr, direct pe
     Livewire::actingAs($superAdmin)
         ->test(UserAccess::class, ['embedded' => true])
         ->assertSee('Protected')
+        ->assertDontSee('wire:click="openAccountEditModal('.$superAdmin->id.')"', false)
+        ->assertDontSee('Edit Access')
+        ->assertDontSee('wire:click="confirmResetUserPassword('.$superAdmin->id.')"', false)
+        ->assertDontSee('wire:click="confirmResetUserEmail('.$superAdmin->id.')"', false)
         ->assertSee('Reset Email')
         ->assertDontSee('Direct Permissions')
         ->assertDontSee('>Updated<', false)
         ->assertDontSee('QR Code');
+});
+
+it('removes per-user access editing in favor of role presets', function (): void {
+    $superAdmin = User::factory()->create([
+        'user_code' => 'GRC-SA-0002',
+        'email' => 'preset-admin@grc-attendance.local',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $staff = User::factory()->create([
+        'user_code' => 'GRC1226-004',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $staff->assignRole('pastor');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class, ['embedded' => true])
+        ->assertDontSee('Edit Access')
+        ->assertDontSee('Edit User Access')
+        ->assertDontSee('Save Access')
+        ->assertDontSee('wire:click="openEditModal('.$staff->id.')"', false);
+});
+
+it('shows role-specific account fields in the edit user modal', function (): void {
+    $superAdmin = User::factory()->create([
+        'user_code' => 'GRC-SA-0003',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $scholarDepartment = Department::query()->create([
+        'name' => 'Scholar',
+        'code' => 'SCHOLAR',
+    ]);
+
+    $pastor = User::factory()->create([
+        'user_code' => 'GRC1226-005',
+        'department_id' => $scholarDepartment->id,
+        'church' => 'Existing Church',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $pastor->assignRole('pastor');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $pastor->id)
+        ->assertSee('wire:model="accountChurch"', false)
+        ->assertDontSee('wire:model.live="accountDepartmentId"', false)
+        ->assertDontSee('Scholarship Position');
+
+    $cellGroupLeader = User::factory()->create([
+        'user_code' => 'GRC1226-009',
+        'department_id' => $scholarDepartment->id,
+        'church' => 'Existing Leader Church',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $cellGroupLeader->assignRole('cell_group_leader');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $cellGroupLeader->id)
+        ->assertSee('wire:model="accountChurch"', false)
+        ->assertDontSee('wire:model.live="accountDepartmentId"', false)
+        ->assertDontSee('Scholarship Position');
+
+    $admin = User::factory()->create([
+        'user_code' => 'GRC1226-006',
+        'department_id' => $scholarDepartment->id,
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $admin->assignRole('admin');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $admin->id)
+        ->assertSee('wire:model.live="accountDepartmentId"', false)
+        ->assertSee('Scholarship Position')
+        ->assertDontSee('wire:model="accountChurch"', false);
+});
+
+it('clears account fields that do not match the selected role or Scholar department', function (): void {
+    $superAdmin = User::factory()->create([
+        'user_code' => 'GRC-SA-0004',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $scholarDepartment = Department::query()->create([
+        'name' => 'Scholar',
+        'code' => 'SCHOLAR',
+    ]);
+    $registrarDepartment = Department::query()->create([
+        'name' => 'Registrar',
+        'code' => 'REGISTRAR',
+    ]);
+
+    $pastor = User::factory()->create([
+        'user_code' => 'GRC1226-007',
+        'department_id' => $scholarDepartment->id,
+        'church' => 'Existing Church',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $pastor->assignRole('pastor');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $pastor->id)
+        ->set('accountChurch', 'Updated Church')
+        ->call('saveAccount')
+        ->assertHasNoErrors();
+
+    expect($pastor->fresh()->department_id)->toBeNull()
+        ->and($pastor->fresh()->church)->toBe('Updated Church');
+
+    $admin = User::factory()->create([
+        'user_code' => 'GRC1226-008',
+        'department_id' => $registrarDepartment->id,
+        'church' => 'Should Be Cleared',
+        'scholarship_position' => 'assistant',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $admin->assignRole('admin');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->call('openAccountEditModal', $admin->id)
+        ->set('accountScholarshipPosition', 'scholar_head')
+        ->call('saveAccount')
+        ->assertHasNoErrors();
+
+    expect($admin->fresh()->church)->toBeNull()
+        ->and($admin->fresh()->scholarship_position)->toBeNull();
 });
 
 it('protects the primary superadmin from deletion, demotion, deactivation, and email reset', function () {
@@ -58,22 +204,22 @@ it('protects the primary superadmin from deletion, demotion, deactivation, and e
     ]);
     $promoted->assignRole('superadmin');
 
-    $adminRole = Role::query()->where('name', 'admin')->firstOrFail();
-
     Livewire::actingAs($promoted)
         ->test(UserAccess::class)
+        ->call('confirmResetUserPassword', $protected->id)
+        ->assertHasErrors('user')
+        ->call('openAccountEditModal', $protected->id)
+        ->assertHasErrors('user')
         ->call('demoteSuperAdmin', $protected->id)
         ->assertHasErrors('user')
         ->call('confirmResetUserEmail', $protected->id)
         ->assertHasErrors('user')
-        ->call('openAccountEditModal', $protected->id)
-        ->set('accountStatus', 'inactive')
+        ->set('accountUserId', $protected->id)
         ->call('saveAccount')
-        ->assertHasErrors('accountStatus')
-        ->call('openEditModal', $protected->id)
-        ->set('selectedRoles', [$adminRole->id])
-        ->call('saveAccess')
-        ->assertHasErrors('selectedRoles');
+        ->assertHasErrors('user')
+        ->set('pendingResetUserPasswordId', $protected->id)
+        ->call('proceedResetUserPassword')
+        ->assertHasErrors('user');
 
     Livewire::actingAs($promoted)
         ->test(UserAccess::class)
@@ -98,10 +244,10 @@ it('allows promoting up to two additional superadmins and demoting them', functi
     $staff1->assignRole('admin');
 
     $staff2 = User::factory()->create(['user_code' => 'GRC1226-002', 'status' => 'active', 'onboarding_completed_at' => now()]);
-    $staff2->assignRole('employee');
+    $staff2->assignRole('cell_group_leader');
 
     $staff3 = User::factory()->create(['user_code' => 'GRC1226-003', 'status' => 'active', 'onboarding_completed_at' => now()]);
-    $staff3->assignRole('employee');
+    $staff3->assignRole('pastor');
 
     Livewire::actingAs($protected)
         ->test(UserAccess::class)
@@ -146,19 +292,19 @@ it('creates users with queueing employee id format and resets user email for re-
         ->set('createFirstName', 'Juan')
         ->set('createLastName', 'Dela Cruz')
         ->set('createCode', 'INVALID-123')
-        ->set('createRole', 'employee')
+        ->set('createRole', 'pastor')
         ->call('createUser')
         ->assertHasErrors('createCode');
 
     $component
         ->set('createCode', $expectedPrefix.'001')
         ->set('createEmail', 'juan@grc.local')
-        ->set('createRole', 'employee')
+        ->set('createRole', 'pastor')
         ->call('createUser')
         ->assertHasNoErrors();
 
     $created = User::query()->where('user_code', $expectedPrefix.'001')->firstOrFail();
-    expect($created->hasRole('employee'))->toBeTrue()
+    expect($created->hasRole('pastor'))->toBeTrue()
         ->and($created->email)->toBe('juan@grc.local');
 
     Livewire::actingAs($superAdmin)

@@ -191,7 +191,8 @@
                                     <flux:menu>
                                         @can('attendance.terminal.assign.department')
                                             <flux:menu.item
-                                                wire:click="openTerminalAccess({{ $department->id }})"
+                                                :href="route('attendance-terminals', ['department' => $department->id])"
+                                                wire:navigate
                                                 icon="key"
                                             >Manage Terminal Access</flux:menu.item>
                                         @endcan
@@ -302,16 +303,5 @@
             </div>
         </div>
     </div>
-
-    <flux:modal :closable="false" wire:model.self="showTerminalAccessModal" class="w-[95vw] max-w-6xl">
-        @if ($showTerminalAccessModal && $terminalAccessDepartmentId !== null)
-            <div class="max-h-[82vh] overflow-y-auto">
-                <div class="mb-4 flex justify-end">
-                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeTerminalAccess">Close</flux:button>
-                </div>
-                @livewire('department-terminal-access', ['departmentFilter' => (string) $terminalAccessDepartmentId], key('department-terminal-access-'.$terminalAccessDepartmentId))
-            </div>
-        @endif
-    </flux:modal>
 </div>
 

@@ -47,7 +47,7 @@ function operationsNavigationLabelsDeep(array $items): array
         ->all();
 }
 
-test('scholarship operators receive a flat operational menu', function (): void {
+test('scholarship operators receive the admin operations menu', function (): void {
     foreach (['scholarship_head', 'scholarship_assistant'] as $index => $role) {
         $user = operationsNavigationUser($role, 'NAV-FLAT-'.($index + 1));
         $menu = app(NavigationService::class)->menuFor($user);
@@ -56,25 +56,32 @@ test('scholarship operators receive a flat operational menu', function (): void 
             ->all();
 
         expect(navigationHasChildren($menu))->toBeFalse()
-            ->and($labels)->toContain(
+            ->and(collect($menu)->pluck('heading')->all())->toBe([
+                'Overview',
+                'Scholarship Operations',
+                'System Management',
+            ])
+            ->and($labels)->toBe([
                 'Dashboard',
                 'Scholars',
-                'Attendance',
-            )
-            ->and($labels)->not->toContain(
+                'Teams',
+                'Departments',
                 'Gratis Duty',
-                'Requirements',
-                'Applications',
+                'Fellowship',
+                'Attendance Terminals',
+                'Attendance Logs',
+                'Devotion',
+                'Community Service',
+                'Updating',
+                'Renewal',
                 'Vouchers',
-                'Administration',
-                'Fellowship Management',
-                'Caregroup Management',
-                'Grades & Documents',
-            );
+                'Academic Year & Semester',
+                'User Management',
+            ]);
     }
 });
 
-test('unpositioned admins do not receive scholarship navigation', function (): void {
+test('unpositioned admins receive non-scholarship admin modules without roles and permissions', function (): void {
     $user = operationsNavigationUser('admin', 'NAV-FLAT-MANAGEMENT-1');
     $menu = app(NavigationService::class)->menuFor($user);
     $items = collect($menu)
@@ -83,8 +90,13 @@ test('unpositioned admins do not receive scholarship navigation', function (): v
     $labels = operationsNavigationLabelsDeep($items);
 
     expect(navigationHasChildren($menu))->toBeFalse()
-        ->and(collect($menu)->pluck('heading')->all())
-        ->and($labels)->not->toContain('Scholars', 'Students', 'Devotion', 'Grade Slips', 'Updating', 'Renewal', 'Vouchers');
+        ->and(collect($menu)->pluck('heading')->all())->toBe([
+            'Overview',
+            'Scholarship Operations',
+            'System Management',
+        ])
+        ->and($labels)->toContain('Dashboard', 'Teams', 'Departments', 'Attendance Terminals', 'Attendance Logs', 'User Management', 'Academic Year & Semester')
+        ->and($labels)->not->toContain('Scholars', 'Roles & Permissions', 'System Settings');
 });
 
 test('superadmins receive seventeen flat links for the agreed modules', function (): void {
@@ -105,7 +117,7 @@ test('superadmins receive seventeen flat links for the agreed modules', function
             'Teams',
             'Departments',
             'Gratis Duty',
-            'Fellowship & Caregroup',
+            'Fellowship',
             'Attendance Terminals',
             'Attendance Logs',
             'Devotion',

@@ -6,17 +6,19 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
+use App\Models\Department;
 use App\Models\EmailOtp;
 use App\Models\User;
-use App\Services\BulkPermissionService;
 use App\Services\DepartmentDirectory;
+use App\Services\ImportTemplateService;
 use App\Services\PrimaryRoleService;
+use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
-use App\Support\PermissionMatrix;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -25,9 +27,10 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 #[Title('User Access')]
 class UserAccess extends Component
@@ -36,6 +39,7 @@ class UserAccess extends Component
     use ExclusiveModalState;
     use HandlesFilterDropdowns;
     use RevealsGeneratedPassword;
+    use WithFileUploads;
     use WithPagination;
 
     public bool $embedded = false;
@@ -47,8 +51,6 @@ class UserAccess extends Component
     public string $statusFilter = 'all';
 
     public string $roleFilter = 'all';
-
-    public bool $showAccessModal = false;
 
     public bool $selectPage = false;
 
@@ -79,6 +81,8 @@ class UserAccess extends Component
 
     public string $createDepartmentId = '';
 
+    public string $createChurch = '';
+
     public string $createStatus = 'active';
 
     public string $createRole = '';
@@ -93,6 +97,12 @@ class UserAccess extends Component
 
     public ?int $accountUserId = null;
 
+    public string $accountFirstName = '';
+
+    public string $accountMiddleName = '';
+
+    public string $accountLastName = '';
+
     public string $accountName = '';
 
     public string $accountEmail = '';
@@ -101,41 +111,37 @@ class UserAccess extends Component
 
     public string $accountDepartmentId = '';
 
+    public string $accountChurch = '';
+
+    public string $accountRole = '';
+
     public string $accountStatus = 'active';
 
     public string $accountScholarshipPosition = '';
 
-    public bool $accountIsAdmin = false;
+    public bool $accountIsScholarDepartment = false;
+
+    public bool $accountIsSuperAdmin = false;
+
+    public bool $showImportUsersModal = false;
+
+    public mixed $importFile = null;
+
+    public string $importDefaultRole = 'cell_group_leader';
+
+    /** @var array<int, string> */
+    public array $importErrors = [];
+
+    public ?string $importSummary = null;
 
     public bool $showDeleteUserModal = false;
 
     public ?int $pendingDeleteUserId = null;
 
-    public ?int $editingUserId = null;
-
-    public string $editingUserName = '';
-
-    public string $editingUserCode = '';
-
-    public string $editingUserEmail = '';
-
-    public string $editingUserStatus = '';
-
-    public string $editingUserDepartment = '';
-
-    /** @var array<int, int> */
-    public array $selectedRoles = [];
-
-    /** @var array<int, int> */
-    public array $selectedPermissions = [];
-
-    /** @var array<int, int> */
-    public array $inheritedPermissionIds = [];
-
     public function mount(bool $embedded = false): void
     {
         $this->embedded = $embedded;
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
     }
 
     public function updatedSearch(): void
@@ -179,7 +185,7 @@ class UserAccess extends Component
 
     public function bulkSetUserStatus(string $status): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         if (! in_array($status, ['active', 'inactive'], true)) {
             return;
@@ -228,7 +234,7 @@ class UserAccess extends Component
 
     public function confirmDeleteSelectedUsers(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         if ($this->selectedUserIds === []) {
             $this->addError('bulk', 'Select at least one user to delete.');
@@ -246,7 +252,7 @@ class UserAccess extends Component
 
     public function proceedDeleteSelectedUsers(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
         if ($ids === []) {
@@ -286,11 +292,6 @@ class UserAccess extends Component
         $this->dispatch('toast', message: "{$count} user account(s) deleted.", type: 'success');
     }
 
-    public function updatedSelectedRoles(): void
-    {
-        $this->syncInheritedPermissionIds();
-    }
-
     public function clearFilters(): void
     {
         $this->search = '';
@@ -304,49 +305,14 @@ class UserAccess extends Component
         return ['statusFilter', 'roleFilter'];
     }
 
-    public function openEditModal(int $userId): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $user = User::query()
-            ->visibleTo(auth()->user())
-            ->with(['department:id,name', 'roles:id,name', 'permissions:id,name'])
-            ->findOrFail($userId);
-
-        $this->editingUserId = $user->id;
-        $this->editingUserName = (string) $user->name;
-        $this->editingUserCode = (string) ($user->user_code ?? '-');
-        $this->editingUserEmail = (string) ($user->email ?? '-');
-        $this->editingUserStatus = (string) ($user->status ?? 'active');
-        $this->editingUserDepartment = (string) ($user->department?->name ?? '-');
-        $this->selectedRoles = $user->roles
-            ->pluck('id')
-            ->map(static fn (mixed $value): int => (int) $value)
-            ->values()
-            ->all();
-        $this->selectedPermissions = $user->permissions
-            ->pluck('id')
-            ->map(static fn (mixed $value): int => (int) $value)
-            ->values()
-            ->all();
-        $this->syncInheritedPermissionIds();
-
-        $this->showAccessModal = true;
-    }
-
-    public function closeAccessModal(): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $this->showAccessModal = false;
-        $this->resetValidation();
-        $this->resetEditState();
-    }
-
     public function confirmResetUserPassword(int $userId): void
     {
-        $this->ensureSuperAdminAccess();
-        User::query()->visibleTo(auth()->user())->findOrFail($userId);
+        $this->ensureUserDirectoryAccess();
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->with('roles:id,name')
+            ->findOrFail($userId);
+        $this->ensureUserIsEditable($user);
         $this->pendingResetUserPasswordId = $userId;
         $this->showOnlyModal('showResetUserPasswordModal');
     }
@@ -359,7 +325,7 @@ class UserAccess extends Component
 
     public function proceedResetUserPassword(UserPasswordResetService $passwordResetService): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         if ($this->pendingResetUserPasswordId === null) {
             $this->cancelResetUserPassword();
@@ -367,7 +333,11 @@ class UserAccess extends Component
             return;
         }
 
-        $user = User::query()->visibleTo(auth()->user())->findOrFail($this->pendingResetUserPasswordId);
+        $user = User::query()
+            ->visibleTo(auth()->user())
+            ->with('roles:id,name')
+            ->findOrFail($this->pendingResetUserPasswordId);
+        $this->ensureUserIsEditable($user);
         $actor = auth()->user();
         abort_unless($actor instanceof User, 403);
         $temporaryPassword = $passwordResetService->reset($user, $actor);
@@ -378,7 +348,7 @@ class UserAccess extends Component
 
     public function confirmResetUserEmail(int $userId): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
         $user = User::query()->visibleTo(auth()->user())->with('roles:id,name')->findOrFail($userId);
 
         if ($user->isProtectedSuperAdmin()) {
@@ -399,7 +369,7 @@ class UserAccess extends Component
 
     public function proceedResetUserEmail(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         if ($this->pendingResetUserEmailId === null) {
             $this->cancelResetUserEmail();
@@ -448,7 +418,7 @@ class UserAccess extends Component
     #[On('open-create-user-modal')]
     public function openCreateUserModal(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
         $this->resetValidation();
         $this->resetCreateForm();
         $this->createCode = User::generateEmployeeCode();
@@ -464,9 +434,12 @@ class UserAccess extends Component
 
     public function createUser(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
-        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student']));
+        $excludedRoles = $this->isSuperAdmin()
+            ? ['student', 'employee']
+            : ['student', 'employee', 'superadmin'];
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
 
         $validated = $this->validate([
             'createFirstName' => ['required', 'string', 'max:255'],
@@ -481,6 +454,7 @@ class UserAccess extends Component
                 Rule::unique('users', 'user_code'),
             ],
             'createDepartmentId' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'createChurch' => ['nullable', 'string', 'max:255'],
             'createStatus' => ['required', Rule::in(['active', 'inactive'])],
             'createRole' => ['required', Rule::in($allowedRoles)],
             'createScholarshipPosition' => ['nullable', Rule::in(['', 'scholar_head', 'scholar_assistant', 'assistant'])],
@@ -523,9 +497,10 @@ class UserAccess extends Component
             'email' => filled($validated['createEmail']) ? trim((string) $validated['createEmail']) : null,
             'user_code' => $normalizedCode,
             'department_id' => filled($validated['createDepartmentId']) ? (int) $validated['createDepartmentId'] : null,
+            'church' => filled($validated['createChurch']) ? trim($validated['createChurch']) : null,
             'status' => $validated['createStatus'],
             'scholarship_position' => $validated['createRole'] === 'admin' && filled($validated['createScholarshipPosition'])
-                ? $validated['createScholarshipPosition']
+                ? ($validated['createScholarshipPosition'] === 'scholar_assistant' ? 'assistant' : $validated['createScholarshipPosition'])
                 : null,
             'onboarding_completed_at' => now(),
         ]);
@@ -629,184 +604,6 @@ class UserAccess extends Component
         $this->dispatch('toast', message: "{$user->name} demoted to Admin.", type: 'success');
     }
 
-    public function selectAllDirectPermissions(): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $this->selectedPermissions = Permission::query()
-            ->orderBy('name')
-            ->pluck('id')
-            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
-            ->reject(fn (int $permissionId): bool => in_array($permissionId, $this->inheritedPermissionIds, true))
-            ->values()
-            ->all();
-    }
-
-    public function clearAllDirectPermissions(): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $this->selectedPermissions = [];
-    }
-
-    public function selectDirectPermissionGroup(string $groupKey): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $this->selectedPermissions = collect([
-            ...$this->selectedPermissions,
-            ...$this->eligiblePermissionIdsForGroup($groupKey),
-        ])
-            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
-            ->unique()
-            ->values()
-            ->all();
-    }
-
-    public function clearDirectPermissionGroup(string $groupKey): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $groupIds = $this->eligiblePermissionIdsForGroup($groupKey);
-
-        $this->selectedPermissions = collect($this->selectedPermissions)
-            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
-            ->reject(static fn (int $permissionId): bool => in_array($permissionId, $groupIds, true))
-            ->values()
-            ->all();
-    }
-
-    public function saveAccess(): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        if ($this->editingUserId === null) {
-            throw ValidationException::withMessages([
-                'user' => 'No user selected for access update.',
-            ]);
-        }
-
-        $validated = $this->validate([
-            'selectedRoles' => ['required', 'array', 'size:1'],
-            'selectedRoles.*' => ['integer', Rule::exists('roles', 'id')],
-            'selectedPermissions' => ['array'],
-            'selectedPermissions.*' => ['integer', Rule::exists('permissions', 'id')],
-        ], [
-            'selectedRoles.required' => 'Select one primary system role.',
-            'selectedRoles.size' => 'Select exactly one primary system role.',
-        ]);
-
-        $user = User::query()->findOrFail($this->editingUserId);
-
-        $roleNames = Role::query()
-            ->whereIn('id', $validated['selectedRoles'])
-            ->pluck('name')
-            ->values()
-            ->all();
-
-        if ($user->isProtectedSuperAdmin() && ! in_array('superadmin', $roleNames, true)) {
-            throw ValidationException::withMessages([
-                'selectedRoles' => 'The protected superadmin account cannot be demoted.',
-            ]);
-        }
-
-        if (in_array('superadmin', $roleNames, true) && ! $user->hasRole('superadmin') && User::superAdminCount() >= User::MAX_SUPERADMINS) {
-            throw ValidationException::withMessages([
-                'selectedRoles' => 'Maximum of 3 superadmin accounts allowed (1 protected + 2 promoted).',
-            ]);
-        }
-
-        if ($user->isActive() && $user->hasRole('superadmin') && ! in_array('superadmin', $roleNames, true)) {
-            $activeSuperAdminCount = User::query()
-                ->where('status', 'active')
-                ->whereHas('roles', fn (Builder $query): Builder => $query->where('name', 'superadmin'))
-                ->count();
-
-            if ($activeSuperAdminCount <= 1) {
-                throw ValidationException::withMessages([
-                    'selectedRoles' => 'Cannot remove the last superadmin role assignment.',
-                ]);
-            }
-        }
-
-        // Use batch operations for direct permissions (no N+1)
-        $currentDirectPermissionIds = $user->permissions()
-            ->pluck('id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
-        $targetPermissionIds = collect($validated['selectedPermissions'])
-            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
-            ->diff($this->inheritedPermissionIds)
-            ->values()
-            ->all();
-
-        $toAdd = array_diff($targetPermissionIds, $currentDirectPermissionIds);
-        $toRemove = array_diff($currentDirectPermissionIds, $targetPermissionIds);
-
-        app(BulkPermissionService::class)->assertUserDirectPermissionAssignmentAllowed(
-            $user,
-            array_values($toAdd),
-            $roleNames[0],
-            $roleNames[0] === 'admin' ? $user->scholarshipPosition() : null,
-        );
-
-        app(PrimaryRoleService::class)->replace($user, $roleNames[0], 'selectedRoles');
-
-        $bulkPermissionService = app(BulkPermissionService::class);
-        $userId = (int) $user->id;
-
-        if ($toRemove !== []) {
-            $bulkPermissionService->removeBulkUserDirectPermissions($userId, $toRemove);
-        }
-
-        if ($toAdd !== []) {
-            $bulkPermissionService->assignBulkUserDirectPermissions($userId, $toAdd);
-        }
-
-        app(SecurityAuditService::class)->record(
-            'authorization',
-            'user_access_updated',
-            auth()->user(),
-            $user,
-            [
-                'roles' => $roleNames,
-                'direct_permission_ids' => $targetPermissionIds,
-            ],
-        );
-
-        $this->closeAccessModal();
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    public function saveAccessPayload(array $payload): void
-    {
-        $this->ensureSuperAdminAccess();
-
-        $this->editingUserId = (int) ($payload['id'] ?? 0);
-        $this->editingUserName = (string) ($payload['name'] ?? '');
-        $this->editingUserCode = (string) ($payload['userCode'] ?? '-');
-        $this->editingUserEmail = (string) ($payload['email'] ?? '-');
-        $this->editingUserStatus = (string) ($payload['status'] ?? 'active');
-        $this->editingUserDepartment = (string) ($payload['department'] ?? '-');
-        $this->selectedRoles = collect($payload['selectedRoles'] ?? [])
-            ->map(static fn (mixed $value): int => (int) $value)
-            ->filter(static fn (int $value): bool => $value > 0)
-            ->values()
-            ->all();
-        $this->selectedPermissions = collect($payload['selectedPermissions'] ?? [])
-            ->map(static fn (mixed $value): int => (int) $value)
-            ->filter(static fn (int $value): bool => $value > 0)
-            ->values()
-            ->all();
-        $this->syncInheritedPermissionIds();
-
-        $this->showAccessModal = true;
-        $this->saveAccess();
-    }
-
     #[On('user-management-updated')]
     public function refreshDirectory(): void
     {
@@ -815,22 +612,36 @@ class UserAccess extends Component
 
     public function openAccountEditModal(int $userId): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         $user = User::query()
             ->visibleTo(auth()->user())
             ->with('roles:id,name')
             ->findOrFail($userId);
+        $this->ensureUserIsEditable($user);
 
         $this->resetValidation();
         $this->accountUserId = $user->id;
+        $this->accountFirstName = (string) ($user->first_name ?? '');
+        $this->accountMiddleName = (string) ($user->middle_name ?? '');
+        $this->accountLastName = (string) ($user->last_name ?? '');
+        if ($this->accountFirstName === '' && $this->accountLastName === '' && filled($user->name)) {
+            $parts = preg_split('/\s+/', trim((string) $user->name)) ?: [];
+            $this->accountFirstName = $parts[0] ?? '';
+            $this->accountLastName = count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : '';
+        }
         $this->accountName = (string) $user->name;
         $this->accountEmail = (string) ($user->email ?? '');
         $this->accountCode = (string) ($user->user_code ?? '');
         $this->accountDepartmentId = $user->department_id !== null ? (string) $user->department_id : '';
+        $this->accountChurch = (string) ($user->church ?? '');
+        $this->accountRole = (string) ($user->primaryRoleName() ?? '');
         $this->accountStatus = (string) ($user->status ?? 'active');
-        $this->accountScholarshipPosition = (string) ($user->scholarship_position ?? '');
-        $this->accountIsAdmin = $user->hasRole('admin');
+        $this->accountScholarshipPosition = $user->scholarship_position === 'scholar_assistant'
+            ? 'assistant'
+            : (string) ($user->scholarship_position ?? '');
+        $this->accountIsSuperAdmin = $user->hasRole('superadmin');
+        $this->accountIsScholarDepartment = $this->isScholarDepartmentId($this->accountDepartmentId);
         $this->showOnlyModal('showAccountModal');
     }
 
@@ -841,56 +652,178 @@ class UserAccess extends Component
         $this->resetValidation();
     }
 
+    public function updatedAccountRole(string $role): void
+    {
+        if (in_array($role, ['pastor', 'cell_group_leader'], true)) {
+            $this->accountDepartmentId = '';
+            $this->accountScholarshipPosition = '';
+            $this->accountIsScholarDepartment = false;
+
+            return;
+        }
+
+        if ($role !== 'admin') {
+            $this->accountScholarshipPosition = '';
+        }
+    }
+
+    public function updatedAccountDepartmentId(string $departmentId): void
+    {
+        $this->accountIsScholarDepartment = $this->isScholarDepartmentId($departmentId);
+
+        if (! $this->accountIsScholarDepartment) {
+            $this->accountScholarshipPosition = '';
+        }
+    }
+
     public function saveAccount(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
         abort_unless($this->accountUserId !== null, 404);
 
         $user = User::query()
             ->visibleTo(auth()->user())
+            ->with('roles:id,name')
             ->findOrFail($this->accountUserId);
+        $this->ensureUserIsEditable($user);
+
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
 
         $validated = $this->validate([
-            'accountName' => ['required', 'string', 'max:255'],
+            'accountFirstName' => ['required', 'string', 'max:255'],
+            'accountMiddleName' => ['nullable', 'string', 'max:255'],
+            'accountLastName' => ['required', 'string', 'max:255'],
             'accountEmail' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'accountCode' => ['required', 'string', 'max:50', Rule::unique('users', 'user_code')->ignore($user->id)],
             'accountDepartmentId' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'accountChurch' => ['nullable', 'string', 'max:255'],
+            'accountRole' => $user->hasRole('superadmin') ? ['nullable', 'string'] : ['required', Rule::in($allowedRoles)],
             'accountStatus' => ['required', Rule::in(['active', 'inactive'])],
-            'accountScholarshipPosition' => ['nullable', Rule::in(['', 'scholar_head', 'scholar_assistant'])],
+            'accountScholarshipPosition' => ['nullable', Rule::in(['', 'scholar_head', 'assistant', 'scholar_assistant'])],
         ]);
 
-        if ($user->isProtectedSuperAdmin() && $validated['accountStatus'] === 'inactive') {
-            throw ValidationException::withMessages([
-                'accountStatus' => 'The protected superadmin account cannot be deactivated.',
-            ]);
-        }
+        $firstName = trim($validated['accountFirstName']);
+        $middleName = filled($validated['accountMiddleName']) ? trim((string) $validated['accountMiddleName']) : null;
+        $lastName = trim($validated['accountLastName']);
+        $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $lastName])));
+        $effectiveRole = $user->hasRole('superadmin') ? 'superadmin' : (string) $validated['accountRole'];
+
+        $position = $effectiveRole === 'admin' && filled($validated['accountScholarshipPosition'])
+            && $this->isScholarDepartmentId($validated['accountDepartmentId'] ?? null)
+            ? ($validated['accountScholarshipPosition'] === 'scholar_assistant' ? 'assistant' : $validated['accountScholarshipPosition'])
+            : null;
+
+        $isPartnerChurchRole = in_array($effectiveRole, ['pastor', 'cell_group_leader'], true);
+        $departmentId = $isPartnerChurchRole || blank($validated['accountDepartmentId'] ?? null)
+            ? null
+            : (int) $validated['accountDepartmentId'];
 
         $user->update([
-            'name' => trim($validated['accountName']),
+            'first_name' => $firstName,
+            'middle_name' => $middleName,
+            'last_name' => $lastName,
+            'name' => $fullName,
             'email' => filled($validated['accountEmail']) ? trim((string) $validated['accountEmail']) : null,
             'user_code' => trim($validated['accountCode']),
-            'department_id' => filled($validated['accountDepartmentId']) ? (int) $validated['accountDepartmentId'] : null,
+            'department_id' => $departmentId,
+            'church' => $isPartnerChurchRole && filled($validated['accountChurch'])
+                ? trim((string) $validated['accountChurch'])
+                : null,
             'status' => $validated['accountStatus'],
-            'scholarship_position' => $user->hasRole('admin') && filled($validated['accountScholarshipPosition'])
-                ? $validated['accountScholarshipPosition']
-                : ($user->hasRole('admin') ? null : $user->scholarship_position),
+            'scholarship_position' => $position,
         ]);
+
+        if (! $user->hasRole('superadmin') && $effectiveRole !== $user->primaryRoleName()) {
+            app(PrimaryRoleService::class)->replace($user, $effectiveRole);
+        }
 
         app(SecurityAuditService::class)->record(
             module: 'admin',
             action: 'user_account_updated',
             actor: auth()->user(),
             target: $user,
-            context: ['description' => "Updated account details for {$user->name}"],
+            context: ['description' => "Updated account details for {$user->name}", 'role' => $effectiveRole],
         );
 
         $this->closeAccountModal();
         $this->dispatch('toast', message: 'User account updated.', type: 'success');
     }
 
+    #[On('open-import-users-modal')]
+    public function openImportUsersModal(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $this->resetValidation();
+        $this->importFile = null;
+        $this->importErrors = [];
+        $this->importSummary = null;
+        $this->importDefaultRole = 'cell_group_leader';
+        $this->showOnlyModal('showImportUsersModal');
+    }
+
+    public function closeImportUsersModal(): void
+    {
+        $this->showImportUsersModal = false;
+        $this->importFile = null;
+        $this->resetValidation();
+    }
+
+    public function downloadUsersTemplate(): BinaryFileResponse
+    {
+        $this->ensureUserDirectoryAccess();
+
+        return app(ImportTemplateService::class)->downloadExcelTemplate('user-management-import-template.xlsx', 'users');
+    }
+
+    public function downloadUsersCsvTemplate(): BinaryFileResponse
+    {
+        $this->ensureUserDirectoryAccess();
+
+        return app(ImportTemplateService::class)->downloadCsvTemplate('user-management-import-template.csv', 'users');
+    }
+
+    public function processImportUsers(RoleUserImportService $importService): void
+    {
+        $this->ensureUserDirectoryAccess();
+
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
+
+        $validated = $this->validate([
+            'importDefaultRole' => ['nullable', Rule::in($allowedRoles)],
+            'importFile' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:20480'],
+        ]);
+
+        try {
+            /** @var UploadedFile $file */
+            $file = $validated['importFile'];
+            $summary = $importService->importUsers(
+                $file,
+                filled($validated['importDefaultRole']) ? (string) $validated['importDefaultRole'] : null
+            );
+
+            $this->importErrors = $summary['errors'];
+            $this->importSummary = sprintf(
+                'Import finished: %d created, %d updated, %d skipped, %d failed.',
+                $summary['created'],
+                $summary['updated'],
+                $summary['skipped'],
+                $summary['failed'],
+            );
+            $this->importFile = null;
+            $this->resetPage();
+
+            if ($summary['failed'] === 0) {
+                $this->closeImportUsersModal();
+                $this->dispatch('toast', message: $this->importSummary, type: 'success');
+            }
+        } catch (\Throwable $exception) {
+            $this->addError('importFile', $exception->getMessage());
+        }
+    }
+
     public function confirmDeleteUser(int $userId): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
         abort_if($userId === auth()->id(), 403, 'You cannot delete your own account.');
 
         $user = User::query()->visibleTo(auth()->user())->with('roles:id,name')->findOrFail($userId);
@@ -908,7 +841,7 @@ class UserAccess extends Component
 
     public function proceedDeleteUser(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureUserDirectoryAccess();
 
         if ($this->pendingDeleteUserId === null) {
             return;
@@ -942,13 +875,12 @@ class UserAccess extends Component
 
     public function render(): View
     {
-        $roles = Role::query()
-            ->with('permissions:id')
-            ->whereIn('name', PrimaryRoleService::PRIMARY_ROLES)
-            ->orderBy('name')
-            ->get(['id', 'name']);
+        $excludedRoles = $this->isSuperAdmin()
+            ? ['student', 'employee']
+            : ['student', 'employee', 'superadmin'];
 
-        $permissions = Permission::query()
+        $roles = Role::query()
+            ->whereIn('name', array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles)))
             ->orderBy('name')
             ->get(['id', 'name']);
 
@@ -956,14 +888,16 @@ class UserAccess extends Component
 
         return view('livewire.user-access', [
             'users' => $this->usersQuery()->paginate($this->perPage),
-            'roleOptions' => $roles->pluck('name', 'id')->toArray(),
-            'createRoleOptions' => $roles->reject(fn ($role): bool => $role->name === 'student' || ($role->name === 'superadmin' && $superAdminCount >= User::MAX_SUPERADMINS))
+            'createRoleOptions' => $roles->reject(fn ($role): bool => $role->name === 'superadmin' && $superAdminCount >= User::MAX_SUPERADMINS)
                 ->pluck('name', 'name')
                 ->toArray(),
-            'permissionOptions' => $permissions->pluck('name', 'id')->toArray(),
-            'permissionGroups' => app(PermissionMatrix::class)->groupedPermissions($permissions),
-            'rolePermissionMap' => app(PermissionMatrix::class)->rolePermissionMap($roles),
-            'roleFilterOptions' => $roles->reject(fn ($role): bool => $role->name === 'student')->pluck('name', 'name')->toArray(),
+            'accountRoleOptions' => $roles->reject(fn ($role): bool => $role->name === 'superadmin')
+                ->pluck('name', 'name')
+                ->toArray(),
+            'importRoleOptions' => $roles->reject(fn ($role): bool => $role->name === 'superadmin')
+                ->pluck('name', 'name')
+                ->toArray(),
+            'roleFilterOptions' => $roles->pluck('name', 'name')->toArray(),
             'departmentOptions' => app(DepartmentDirectory::class)->options(),
             'superAdminCount' => $superAdminCount,
             'maxSuperAdmins' => User::MAX_SUPERADMINS,
@@ -975,9 +909,8 @@ class UserAccess extends Component
     {
         return User::query()
             ->visibleTo(auth()->user())
-            ->whereDoesntHave('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'student'))
-            ->with(['department:id,name', 'roles:id,name', 'permissions:id,name'])
-            ->withCount('permissions')
+            ->whereDoesntHave('roles', fn (Builder $roleQuery): Builder => $roleQuery->whereIn('name', ['student', 'employee']))
+            ->with(['department:id,name', 'roles:id,name'])
             ->when(
                 $this->search !== '',
                 fn (Builder $query): Builder => $query->where(function (Builder $inner): void {
@@ -1006,6 +939,7 @@ class UserAccess extends Component
         $this->createEmail = '';
         $this->createCode = '';
         $this->createDepartmentId = '';
+        $this->createChurch = '';
         $this->createStatus = 'active';
         $this->createRole = '';
         $this->createScholarshipPosition = '';
@@ -1013,49 +947,43 @@ class UserAccess extends Component
         $this->createPasswordConfirmation = '';
     }
 
-    private function resetEditState(): void
+    private function isScholarDepartmentId(?string $departmentId): bool
     {
-        $this->editingUserId = null;
-        $this->editingUserName = '';
-        $this->editingUserCode = '';
-        $this->editingUserEmail = '';
-        $this->editingUserStatus = '';
-        $this->editingUserDepartment = '';
-        $this->selectedRoles = [];
-        $this->selectedPermissions = [];
-        $this->inheritedPermissionIds = [];
-    }
+        $id = (int) $departmentId;
 
-    private function syncInheritedPermissionIds(): void
-    {
-        if ($this->selectedRoles === []) {
-            $this->inheritedPermissionIds = [];
-
-            return;
+        if ($id <= 0) {
+            return false;
         }
 
-        $this->inheritedPermissionIds = Role::query()
-            ->with('permissions:id')
-            ->whereIn('id', $this->selectedRoles)
-            ->get()
-            ->flatMap(fn (Role $role) => $role->permissions->pluck('id'))
-            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
-            ->unique()
-            ->values()
-            ->all();
+        $department = Department::query()->find($id);
+
+        if ($department === null) {
+            return false;
+        }
+
+        return DepartmentDirectory::canonicalName((string) $department->getRawOriginal('name')) === 'Scholar'
+            || strtoupper(trim((string) $department->getRawOriginal('code'))) === 'SCHOLAR';
     }
 
-    /**
-     * @return array<int, int>
-     */
-    private function eligiblePermissionIdsForGroup(string $groupKey): array
+    private function ensureUserDirectoryAccess(): void
     {
-        return Permission::query()
-            ->where('name', 'like', $groupKey.'.%')
-            ->pluck('id')
-            ->map(static fn (mixed $permissionId): int => (int) $permissionId)
-            ->reject(fn (int $permissionId): bool => in_array($permissionId, $this->inheritedPermissionIds, true))
-            ->values()
-            ->all();
+        $this->ensureAnyPermissionAccess([
+            'users.admins.manage',
+            'users.employees.manage',
+            'user_access.manage',
+        ]);
+    }
+
+    private function ensureUserIsEditable(User $user): void
+    {
+        if (! $this->isSuperAdmin() && $user->hasRole('superadmin')) {
+            abort(403);
+        }
+
+        if ($user->isProtectedSuperAdmin()) {
+            throw ValidationException::withMessages([
+                'user' => 'The protected superadmin account is read-only.',
+            ]);
+        }
     }
 }

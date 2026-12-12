@@ -47,6 +47,8 @@ abstract class ManagedRoleUsers extends Component
 
     public bool $hideAddButton = false;
 
+    public bool $compactImportActions = false;
+
     public string $search = '';
 
     public int $perPage = 10;

@@ -15,13 +15,18 @@ class UserManagement extends Component
 
     public function mount(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureAnyPermissionAccess([
+            'users.admins.manage',
+            'users.employees.manage',
+            'user_access.manage',
+        ]);
     }
 
     public function render(): View
     {
         $nonStudentUsers = User::query()
-            ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery->where('name', 'student'));
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery->whereIn('name', ['student', 'employee']));
 
         return view('livewire.user-management', [
             'totalUsers' => (clone $nonStudentUsers)->count(),

@@ -60,6 +60,7 @@ x-data="{
                 >
                     Import {{ $moduleTitle }}
                 </flux:button>
+                @unless ($compactImportActions)
                 <flux:button
                     type="button"
                     size="sm"
@@ -80,6 +81,7 @@ x-data="{
                 >
                     Download Guide
                 </flux:button>
+                @endunless
                 @if (! $actionsOnly)
                     <flux:button
                         type="button"

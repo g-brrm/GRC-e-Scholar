@@ -1,122 +1,6 @@
 <div
     x-data="{
-        showAccessModal: $wire.entangle('showAccessModal'),
-        showDiscardChangesModal: false,
         showResetUserPasswordModal: $wire.entangle('showResetUserPasswordModal'),
-        selectedRoles: $wire.entangle('selectedRoles').live,
-        selectedPermissions: $wire.entangle('selectedPermissions').live,
-        inheritedPermissionIds: $wire.entangle('inheritedPermissionIds').live,
-        rolePermissionMap: @js($rolePermissionMap),
-        permissionGroups: @js($permissionGroups),
-        initialRolesSnapshot: [],
-        initialPermissionsSnapshot: [],
-        normalizeRoleSelection() {
-            this.selectedRoles = [...new Set((this.selectedRoles ?? []).map((value) => Number(value)).filter((value) => value > 0))];
-        },
-        normalizePermissionSelection() {
-            this.selectedPermissions = [...new Set((this.selectedPermissions ?? []).map((value) => Number(value)).filter((value) => value > 0))];
-        },
-        refreshInheritedPermissions() {
-            const inherited = new Set();
-
-            (this.selectedRoles ?? []).map((value) => Number(value)).forEach((roleId) => {
-                (this.rolePermissionMap[String(roleId)] ?? []).forEach((permissionId) => inherited.add(Number(permissionId)));
-            });
-
-            this.inheritedPermissionIds = [...inherited];
-        },
-        captureSnapshot() {
-            this.initialRolesSnapshot = [...(this.selectedRoles ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
-            this.initialPermissionsSnapshot = [...(this.selectedPermissions ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
-        },
-        hasPendingChanges() {
-            const currentRoles = [...(this.selectedRoles ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
-            const currentPermissions = [...(this.selectedPermissions ?? [])].map((value) => Number(value)).sort((a, b) => a - b);
-
-            return JSON.stringify(currentRoles) !== JSON.stringify(this.initialRolesSnapshot)
-                || JSON.stringify(currentPermissions) !== JSON.stringify(this.initialPermissionsSnapshot);
-        },
-        attemptCloseAccessModal() {
-            if (this.hasPendingChanges()) {
-                this.showDiscardChangesModal = true;
-                return;
-            }
-
-            this.showAccessModal = false;
-            this.$wire.closeAccessModal();
-        },
-        isInherited(permissionId) {
-            return (this.inheritedPermissionIds ?? []).map((value) => Number(value)).includes(Number(permissionId));
-        },
-        isChecked(permissionId) {
-            const id = Number(permissionId);
-
-            return this.isInherited(id) || (this.selectedPermissions ?? []).map((value) => Number(value)).includes(id);
-        },
-        groupIds(groupKey) {
-            return (this.permissionGroups.find((group) => group.key === groupKey)?.ids ?? []).map((value) => Number(value));
-        },
-        eligibleGroupIds(groupKey) {
-            return this.groupIds(groupKey).filter((permissionId) => ! this.isInherited(permissionId));
-        },
-        setGroup(groupKey, shouldSelect) {
-            const ids = this.eligibleGroupIds(groupKey);
-            const selected = new Set((this.selectedPermissions ?? []).map((value) => Number(value)));
-
-            ids.forEach((permissionId) => {
-                if (shouldSelect) {
-                    selected.add(permissionId);
-                } else {
-                    selected.delete(permissionId);
-                }
-            });
-
-            this.selectedPermissions = [...selected];
-            this.normalizePermissionSelection();
-        },
-        setAllDirectPermissions(shouldSelect) {
-            const allDirectIds = this.permissionGroups
-                .flatMap((group) => group.ids.map((value) => Number(value)))
-                .filter((permissionId) => ! this.isInherited(permissionId));
-
-            if (! shouldSelect) {
-                this.selectedPermissions = (this.selectedPermissions ?? [])
-                    .map((value) => Number(value))
-                    .filter((permissionId) => this.isInherited(permissionId));
-
-                return;
-            }
-
-            const selected = new Set((this.selectedPermissions ?? []).map((value) => Number(value)));
-            allDirectIds.forEach((permissionId) => selected.add(permissionId));
-            this.selectedPermissions = [...selected];
-            this.normalizePermissionSelection();
-        },
-        selectedCount(groupKey = null) {
-            if (groupKey === null) {
-                return this.permissionGroups
-                    .flatMap((group) => group.ids)
-                    .filter((permissionId) => this.isChecked(permissionId))
-                    .length;
-            }
-
-            return this.groupIds(groupKey).filter((permissionId) => this.isChecked(permissionId)).length;
-        },
-        init() {
-            this.$watch('selectedRoles', () => {
-                this.normalizeRoleSelection();
-                this.refreshInheritedPermissions();
-            });
-
-            this.$watch('selectedPermissions', () => this.normalizePermissionSelection());
-
-            this.$watch('showAccessModal', (value) => {
-                if (value) {
-                    this.refreshInheritedPermissions();
-                    this.captureSnapshot();
-                }
-            });
-        },
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
@@ -133,7 +17,7 @@
             </div>
             <flux:heading size="xl">User Access</flux:heading>
         </div>
-        <flux:text class="mt-2 max-w-3xl">Update user roles and direct permission grants.</flux:text>
+        <flux:text class="mt-2 max-w-3xl">Manage staff account status, resets, and account lifecycle actions.</flux:text>
     </div>
     @endunless
 
@@ -265,29 +149,25 @@
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
-                                <flux:dropdown position="bottom">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
+                                @if ($user->isProtectedSuperAdmin())
+                                    <flux:button size="xs" variant="outline" icon="lock-closed" disabled>Protected</flux:button>
+                                @else
+                                    <flux:dropdown position="bottom">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
                                         <flux:menu.item
                                             wire:click="openAccountEditModal({{ $user->id }})"
                                             icon="user"
                                         >Edit Account</flux:menu.item>
                                         <flux:menu.item
-                                            x-on:click="showAccessModal = true"
-                                            wire:click="openEditModal({{ $user->id }})"
-                                            icon="pencil-square"
-                                        >Edit Access</flux:menu.item>
-                                        <flux:menu.item
                                             x-on:click="showResetUserPasswordModal = true"
                                             wire:click="confirmResetUserPassword({{ $user->id }})"
                                             icon="key"
                                         >Reset Password</flux:menu.item>
-                                        @if (! $user->isProtectedSuperAdmin())
-                                            <flux:menu.item
-                                                wire:click="confirmResetUserEmail({{ $user->id }})"
-                                                icon="envelope"
-                                            >Reset Email</flux:menu.item>
-                                        @endif
+                                        <flux:menu.item
+                                            wire:click="confirmResetUserEmail({{ $user->id }})"
+                                            icon="envelope"
+                                        >Reset Email</flux:menu.item>
                                         @if (! $user->hasRole('superadmin') && $canPromoteSuperAdmin)
                                             <flux:menu.item
                                                 wire:click="promoteToSuperAdmin({{ $user->id }})"
@@ -300,7 +180,7 @@
                                                 icon="arrow-down-circle"
                                             >Demote to Admin</flux:menu.item>
                                         @endif
-                                        @if ($user->id !== auth()->id() && ! $user->isProtectedSuperAdmin())
+                                        @if ($user->id !== auth()->id())
                                             <flux:menu.separator />
                                             <flux:menu.item
                                                 wire:click="confirmDeleteUser({{ $user->id }})"
@@ -308,8 +188,9 @@
                                                 variant="danger"
                                             >Delete</flux:menu.item>
                                         @endif
-                                    </flux:menu>
-                                </flux:dropdown>
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                @endif
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
@@ -343,125 +224,24 @@
             </div>
     </div>
 
-    <div x-show="showAccessModal" x-cloak class="grc-modal-backdrop z-50">
-            <div class="grc-modal-shell max-w-6xl">
-                <div class="grc-modal-header">
-                    <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Edit User Access</h3>
-                </div>
-
-                <form wire:submit.prevent="saveAccess" class="space-y-4 px-5 py-4">
-                    <div class="grid gap-4 rounded-xl border border-zinc-200 p-4 md:grid-cols-2 dark:border-zinc-700">
-                        <div>
-                            <p class="text-xs uppercase tracking-wide text-zinc-500">Name</p>
-                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $editingUserName }}</p>
-                        </div>
-                        <div>
-                            <p class="text-xs uppercase tracking-wide text-zinc-500">Employee ID</p>
-                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $editingUserCode }}</p>
-                        </div>
-                        <div>
-                            <p class="text-xs uppercase tracking-wide text-zinc-500">Email</p>
-                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $editingUserEmail }}</p>
-                        </div>
-                        <div>
-                            <p class="text-xs uppercase tracking-wide text-zinc-500">Department</p>
-                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $editingUserDepartment }}</p>
-                        </div>
-                        <div>
-                            <p class="text-xs uppercase tracking-wide text-zinc-500">Status</p>
-                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ ucfirst($editingUserStatus) }}</p>
-                        </div>
-                    </div>
-
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <div>
-                            <div class="flex items-center justify-between gap-3">
-                                <div>
-                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Primary system role <span class="text-rose-500" aria-hidden="true">*</span></p>
-                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Select exactly one role. Inherited permissions update automatically.</p>
-                                </div>
-                            </div>
-                            <div class="mt-2 grid max-h-72 gap-2 overflow-auto rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
-                                @foreach ($roleOptions as $roleId => $roleName)
-                                    <label class="grc-permission-option">
-                                        <input type="radio" name="primary-system-role" value="{{ $roleId }}" :checked="selectedRoles.includes(Number('{{ $roleId }}'))" x-on:change="selectedRoles = [Number($event.target.value)]" class="border-zinc-300 text-sky-500 focus:ring-sky-500">
-                                        <span>{{ str($roleName)->headline() }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                            @error('selectedRoles') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
-                            @error('selectedRoles.*') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div>
-                            <div class="flex items-center justify-between gap-3">
-                                <div>
-                                    <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Effective Permissions</p>
-                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Locked items come from roles. Direct toggles only affect extra user-specific grants.</p>
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAllDirectPermissions(true)" wire:click="selectAllDirectPermissions">Select All</flux:button>
-                                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAllDirectPermissions(false)" wire:click="clearAllDirectPermissions">Unselect All</flux:button>
-                                </div>
-                            </div>
-                            <div class="mt-3 space-y-3">
-                                @foreach ($permissionGroups as $group)
-                                    <section class="grc-permission-group-card">
-                                        <div class="flex flex-col gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
-                                            <div>
-                                                <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $group['label'] }}</p>
-                                                <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                                                    <span x-text="selectedCount('{{ $group['key'] }}')"></span> / {{ count($group['ids']) }} effective
-                                                </p>
-                                            </div>
-                                            <div class="flex items-center gap-2">
-                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectDirectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
-                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="clearDirectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
-                                            </div>
-                                        </div>
-                                        <div class="grid gap-2 px-4 py-4 md:grid-cols-2">
-                                            @foreach ($group['permissions'] as $permission)
-                                                <label class="grc-permission-option" :class="{ 'is-inherited': isInherited({{ $permission['id'] }}) }">
-                                                    <input
-                                                        type="checkbox"
-                                                        value="{{ $permission['id'] }}"
-                                                        x-model="selectedPermissions"
-                                                        :checked="isChecked({{ $permission['id'] }})"
-                                                        :disabled="isInherited({{ $permission['id'] }})"
-                                                        x-on:change="normalizePermissionSelection()"
-                                                        class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500"
-                                                    >
-                                                    <span>{{ $permission['name'] }}</span>
-                                                    <span x-show="isInherited({{ $permission['id'] }})" x-cloak class="grc-tag grc-permission-pill">Role</span>
-                                                </label>
-                                            @endforeach
-                                        </div>
-                                    </section>
-                                @endforeach
-                            </div>
-                            @error('selectedPermissions.*') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-
-                    <div class="grc-modal-footer">
-                        <flux:button type="button" variant="ghost" x-on:click="attemptCloseAccessModal()">Cancel</flux:button>
-                        <flux:button type="submit" variant="primary">
-
-                            <span>Save Access</span>
-                        </flux:button>
-                    </div>
-                </form>
-            </div>
-    </div>
-
     <div x-show="$wire.showAccountModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Edit user account">
-        <div class="grc-modal-shell w-full max-w-xl" x-on:click.stop>
+        <div class="grc-modal-shell w-full max-w-2xl" x-on:click.stop>
             <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Edit User Account</h3>
-            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Update profile details, department, status, or scholarship position.</p>
+            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Update name, role, status, and role-specific profile fields.</p>
             <form wire:submit="saveAccount" class="mt-4 space-y-4">
-                <div>
-                    <flux:input wire:model="accountName" label="Full name" maxlength="255" required />
-                    <flux:error name="accountName" />
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div>
+                        <flux:input wire:model="accountFirstName" label="First name" maxlength="255" required />
+                        <flux:error name="accountFirstName" />
+                    </div>
+                    <div>
+                        <flux:input wire:model="accountMiddleName" label="Middle name" maxlength="255" />
+                        <flux:error name="accountMiddleName" />
+                    </div>
+                    <div>
+                        <flux:input wire:model="accountLastName" label="Last name" maxlength="255" required />
+                        <flux:error name="accountLastName" />
+                    </div>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
@@ -475,13 +255,17 @@
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
-                        <flux:select wire:model="accountDepartmentId" label="Department">
-                            <option value="">No department</option>
-                            @foreach ($departmentOptions as $deptId => $deptName)
-                                <option value="{{ $deptId }}">{{ $deptName }}</option>
-                            @endforeach
-                        </flux:select>
-                        <flux:error name="accountDepartmentId" />
+                        @if ($accountIsSuperAdmin)
+                            <flux:input value="Superadmin" label="Role" disabled />
+                        @else
+                            <flux:select wire:model.live="accountRole" label="Role" required>
+                                <option value="">Select role</option>
+                                @foreach ($accountRoleOptions as $roleValue => $roleLabel)
+                                    <option value="{{ $roleValue }}">{{ str($roleLabel)->headline() }}</option>
+                                @endforeach
+                            </flux:select>
+                        @endif
+                        <flux:error name="accountRole" />
                     </div>
                     <div>
                         <flux:select wire:model="accountStatus" label="Status" required>
@@ -491,16 +275,34 @@
                         <flux:error name="accountStatus" />
                     </div>
                 </div>
-                @if ($accountIsAdmin)
-                    <div>
-                        <flux:select wire:model="accountScholarshipPosition" label="Scholarship Position">
-                            <option value="">Not assigned</option>
-                            <option value="scholar_head">Scholar Head</option>
-                            <option value="scholar_assistant">Scholar Assistant</option>
-                        </flux:select>
-                        <flux:error name="accountScholarshipPosition" />
-                    </div>
-                @endif
+                <div class="grid gap-4 sm:grid-cols-2">
+                    @if (! in_array($accountRole, ['pastor', 'cell_group_leader'], true))
+                        <div>
+                            <flux:select wire:model.live="accountDepartmentId" label="Department">
+                                <option value="">No department</option>
+                                @foreach ($departmentOptions as $deptId => $deptName)
+                                    <option value="{{ $deptId }}">{{ $deptName }}</option>
+                                @endforeach
+                            </flux:select>
+                            <flux:error name="accountDepartmentId" />
+                        </div>
+                    @endif
+                    @if (in_array($accountRole, ['pastor', 'cell_group_leader'], true))
+                        <div>
+                            <flux:input wire:model="accountChurch" label="Partner Church" placeholder="e.g., Grace Partner Church" maxlength="255" />
+                            <flux:error name="accountChurch" />
+                        </div>
+                    @elseif ($accountRole === 'admin' && $accountIsScholarDepartment)
+                        <div>
+                            <flux:select wire:model="accountScholarshipPosition" label="Scholarship Position">
+                                <option value="">Not assigned</option>
+                                <option value="scholar_head">Scholar Head</option>
+                                <option value="assistant">Scholar Assistant</option>
+                            </flux:select>
+                            <flux:error name="accountScholarshipPosition" />
+                        </div>
+                    @endif
+                </div>
                 <div class="flex justify-end gap-2 pt-2">
                     <flux:button type="button" variant="ghost" wire:click="closeAccountModal">Cancel</flux:button>
                     <flux:button type="submit" variant="primary">Save Account</flux:button>
@@ -593,11 +395,15 @@
                         <flux:select wire:model="createScholarshipPosition" label="Scholarship Position">
                             <option value="">Not assigned</option>
                             <option value="scholar_head">Scholar Head</option>
-                            <option value="scholar_assistant">Scholar Assistant</option>
+                            <option value="assistant">Scholar Assistant</option>
                         </flux:select>
                         <flux:error name="createScholarshipPosition" />
                     </div>
                 @endif
+                <div>
+                    <flux:input wire:model="createChurch" label="Partner Church (optional)" placeholder="e.g., Grace Partner Church" maxlength="255" />
+                    <flux:error name="createChurch" />
+                </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <flux:input type="password" wire:model="createPassword" label="Password (optional)" autocomplete="new-password" />
@@ -617,6 +423,55 @@
         </div>
     </div>
 
+    <div x-show="$wire.showImportUsersModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Import users">
+        <div class="grc-modal-shell w-full max-w-xl" x-on:click.stop>
+            <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Import Users</h3>
+            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Import cell group leaders, pastors, department heads, admins, and other staff from one file. Include a <code class="font-mono">role</code> column per row or choose a default role below.</p>
+            <form wire:submit="processImportUsers" class="mt-4 space-y-4">
+                <div>
+                    <flux:select wire:model="importDefaultRole" label="Default Role (when role column is blank)">
+                        @foreach ($importRoleOptions as $roleValue => $roleLabel)
+                            <option value="{{ $roleValue }}">{{ str($roleLabel)->headline() }}</option>
+                        @endforeach
+                    </flux:select>
+                    <flux:error name="importDefaultRole" />
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Spreadsheet (.xlsx, .xls, .csv)</label>
+                    <input type="file" wire:model="importFile" accept=".xlsx,.xls,.csv,.txt" class="block w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
+                    <flux:error name="importFile" />
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <flux:button type="button" size="xs" variant="outline" icon="arrow-down-tray" wire:click="downloadUsersTemplate">Excel Template</flux:button>
+                    <flux:button type="button" size="xs" variant="outline" icon="arrow-down-tray" wire:click="downloadUsersCsvTemplate">CSV Template</flux:button>
+                </div>
+
+                @if ($importSummary !== null)
+                    <div class="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                        {{ $importSummary }}
+                    </div>
+                @endif
+
+                @if ($importErrors !== [])
+                    <div class="max-h-40 overflow-auto rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+                        <ul class="list-disc space-y-1 pl-4">
+                            @foreach ($importErrors as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <flux:button type="button" variant="ghost" wire:click="closeImportUsersModal">Cancel</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="processImportUsers,importFile">Import Users</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div x-show="$wire.showDeleteSelectedUsersModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Delete selected user accounts">
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
             <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected User Accounts</h3>
@@ -624,17 +479,6 @@
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" wire:click="cancelDeleteSelectedUsers">Cancel</flux:button>
                 <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedUsers">Delete Selected</flux:button>
-            </div>
-        </div>
-    </div>
-
-    <div x-show="showDiscardChangesModal" x-cloak class="grc-modal-backdrop z-[80]" role="dialog" aria-modal="true" aria-label="Discard unsaved access changes">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Discard Unsaved Changes?</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">You have unsaved role or permission changes. Discard them and close?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDiscardChangesModal = false">Keep Editing</flux:button>
-                <flux:button type="button" variant="danger" x-on:click="showDiscardChangesModal = false; showAccessModal = false; $wire.closeAccessModal()">Discard Changes</flux:button>
             </div>
         </div>
     </div>

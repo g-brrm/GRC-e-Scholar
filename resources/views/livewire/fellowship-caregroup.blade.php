@@ -8,7 +8,7 @@
     class="admin-page min-w-0"
 >
     <x-admin-module-header
-        title="Fellowship & Caregroup"
+        title="Fellowship"
         icon="heart"
         description="Connect pastors, caregroups, cell leaders, and scholars under each fellowship."
         management-title="Attendance Records"

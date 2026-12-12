@@ -17,7 +17,7 @@
 
         <div class="flex items-center justify-between gap-4">
             <div>
-                <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ auth()->user()?->hasRole('superadmin') ? 'Fellowship & Caregroup' : 'Fellowship Schedules' }}</h1>
+                <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ auth()->user()?->hasRole('superadmin') ? 'Fellowship' : 'Fellowship Schedules' }}</h1>
                 <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Manage fellowship schedules and attendance records.</p>
             </div>
         </div>

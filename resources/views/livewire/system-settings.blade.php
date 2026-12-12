@@ -3,7 +3,11 @@
 
     <flux:heading class="sr-only">{{ __('System Settings') }}</flux:heading>
 
-    <x-pages::settings.layout :heading="__('System Settings')" :subheading="__('Manage global behavior used by attendance and admin modules.')" :wide="true">
+    <x-pages::settings.layout
+        :heading="__('System Settings')"
+        :subheading="$canManageFullSystemSettings ? __('Manage global behavior used by attendance and admin modules.') : __('Manage scholarship requirement rules and active rule-set versions.')"
+        :wide="true"
+    >
         <div class="space-y-5">
             <div class="flex flex-wrap items-center justify-end gap-2">
                 @if (auth()->user()?->hasRole('superadmin'))
@@ -23,6 +27,7 @@
         </div>
     @endif
 
+    @if ($canManageFullSystemSettings)
     <section class="admin-card">
         <header class="admin-card-head">
             <h2 class="admin-card-title">Application & Interface Configuration</h2>
@@ -116,6 +121,7 @@
             @endif
         </div>
     </section>
+    @endif
 
     <section class="admin-card">
         <header class="admin-card-head flex flex-wrap items-start justify-between gap-3">

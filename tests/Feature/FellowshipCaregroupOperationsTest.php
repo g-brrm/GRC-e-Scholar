@@ -61,16 +61,16 @@ test('scholarship administrators and superadmins can open the unified structure 
     $this->actingAs($head)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship & Caregroup')
-        ->assertSee('wire:click="$dispatch(\'attendance-review-context\', { context: \'fellowship\' })"', false)
-        ->assertSee('wire:click="$dispatch(\'attendance-review-context\', { context: \'caregroup\' })"', false);
+        ->assertSee('Fellowship')
+        ->assertSee('Add Schedule')
+        ->assertSee('Add session');
 
     $superAdmin = fellowshipCaregroupUser('superadmin', 'Structure Superadmin');
 
     $this->actingAs($superAdmin)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertSee('Fellowship', false)
         ->assertSee('Attendance Records');
 });
 
@@ -240,7 +240,7 @@ test('scholarship assistants keep the compact menu and can open their operationa
     $this->actingAs($operator)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship & Caregroup');
+        ->assertSee('Fellowship');
 });
 
 test('management roles expose one fellowship and caregroup module', function (): void {

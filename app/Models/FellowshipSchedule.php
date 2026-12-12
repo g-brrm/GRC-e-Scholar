@@ -21,6 +21,7 @@ class FellowshipSchedule extends Model
         'start_time',
         'end_time',
         'location',
+        'church',
     ];
 
     protected function casts(): array

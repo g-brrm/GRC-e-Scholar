@@ -97,7 +97,7 @@ class Teams extends Component
             })
             ->when(
                 $this->memberRoleFilter !== 'all',
-                fn ($query) => $query->wherePivot('role', $this->memberRoleFilter),
+                fn (Builder $query) => $query->where('team_members.role', $this->memberRoleFilter),
             )
             ->orderBy('users.name')
             ->orderBy('users.id');
@@ -140,6 +140,8 @@ class Teams extends Component
             'availableMembers' => $availableMembers,
             'selectedMember' => $selectedMember,
             'selectedTeamMemberCount' => $selectedTeam?->members()->visibleTo(auth()->user())->count() ?? 0,
+            'selectedTeamAdminCount' => $selectedTeam?->members()->visibleTo(auth()->user())->whereIn('team_members.role', [TeamRole::Owner->value, TeamRole::Admin->value])->count() ?? 0,
+            'selectedTeamRegularCount' => $selectedTeam?->members()->visibleTo(auth()->user())->where('team_members.role', TeamRole::Member->value)->count() ?? 0,
             'memberRoles' => TeamRole::assignable(),
             'teamStats' => [
                 ['label' => 'Total Teams', 'value' => $this->visibleTeamsQuery()->count(), 'icon' => 'user-group', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],

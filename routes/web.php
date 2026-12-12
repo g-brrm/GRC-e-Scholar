@@ -105,7 +105,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('admin.scholarship-attendance-sessions');
     });
     Route::livewire('system-settings', SystemSettings::class)
-        ->middleware('permission:system_settings.manage')
+        ->middleware('permission:system_settings.manage|scholarship.rules.manage')
         ->name('system-settings');
     Route::livewire('academic-year-semester', AcademicYearSemester::class)
         ->middleware('permission:academic_terms.manage')

@@ -213,7 +213,7 @@ test('superadmins see all seventeen flat blueprint modules', function (): void {
 
     expect($menu->flatMap(fn (array $group): array => $group['items'])->pluck('label')->all())->toBe([
             'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
-            'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
+            'Fellowship', 'Attendance Terminals', 'Attendance Logs',
             'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
             'Academic Year & Semester', 'User Management', 'Roles & Permissions',
         ])
@@ -333,7 +333,7 @@ test('superadmin sidebar contains all blueprint route families', function (): vo
 
     expect($labels)->toContain(
         'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
-        'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
+        'Fellowship', 'Attendance Terminals', 'Attendance Logs',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
         'Academic Year & Semester', 'User Management', 'Roles & Permissions',
     );

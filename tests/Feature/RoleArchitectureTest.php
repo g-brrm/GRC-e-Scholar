@@ -122,43 +122,28 @@ test('administrator form shows the position control only for Admin and clears it
         ->assertSet('scholarshipPosition', '');
 });
 
-test('user access rejects multiple role assignments instead of syncing them', function (): void {
-    $superAdmin = architectureUser('superadmin');
-    $student = architectureUser('student');
-    $roleIds = Role::query()->whereIn('name', ['student', 'employee'])->pluck('id')->all();
-
-    Livewire::actingAs($superAdmin)
-        ->test(UserAccess::class)
-        ->call('openEditModal', $student->id)
-        ->set('selectedRoles', $roleIds)
-        ->set('selectedPermissions', [])
-        ->call('saveAccess')
-        ->assertHasErrors('selectedRoles');
-
-    expect($student->fresh()->roles)->toHaveCount(1)
-        ->and($student->fresh()->hasRole('student'))->toBeTrue();
-});
-
 test('user access can save account details and record the audit event', function (): void {
     $superAdmin = architectureUser('superadmin');
-    $student = architectureUser('student');
+    $admin = architectureUser('admin');
 
     Livewire::actingAs($superAdmin)
         ->test(UserAccess::class)
-        ->call('openAccountEditModal', $student->id)
-        ->set('accountName', 'Updated Student')
+        ->call('openAccountEditModal', $admin->id)
+        ->set('accountFirstName', 'Updated')
+        ->set('accountMiddleName', '')
+        ->set('accountLastName', 'Student')
         ->set('accountEmail', 'updated-student@example.test')
         ->set('accountCode', 'UPDATED-STUDENT-001')
         ->set('accountStatus', 'active')
         ->call('saveAccount');
 
-    expect($student->fresh()->name)->toBe('Updated Student');
+    expect($admin->fresh()->name)->toBe('Updated Student');
 
     $this->assertDatabaseHas('audit_logs', [
         'module' => 'admin',
         'action' => 'user_account_updated',
         'user_id' => $superAdmin->id,
-        'target_id' => $student->id,
+        'target_id' => $admin->id,
     ]);
 });
 

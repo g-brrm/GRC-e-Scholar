@@ -43,7 +43,7 @@ it('shows all seventeen agreed modules in the superadmin sidebar', function (): 
         ->assertSee('Teams')
         ->assertSee('Departments')
         ->assertSee('Gratis Duty')
-        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertSee('Fellowship', false)
         ->assertSee('Attendance Terminals')
         ->assertSee('Attendance Logs')
         ->assertSee('Devotion')
@@ -68,7 +68,7 @@ it('allows superadmin direct access to the consolidated fellowship and caregroup
     $this->actingAs($superAdmin)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship &amp; Caregroup', false);
+        ->assertSee('Fellowship', false);
 });
 
 it('exposes technical administration in superadmin navigation', function (): void {
@@ -93,7 +93,7 @@ it('exposes technical administration in superadmin navigation', function (): voi
             'Teams',
             'Departments',
             'Gratis Duty',
-            'Fellowship & Caregroup',
+            'Fellowship',
             'Attendance Terminals',
             'Attendance Logs',
             'Devotion',

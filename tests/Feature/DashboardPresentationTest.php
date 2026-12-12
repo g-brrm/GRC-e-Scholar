@@ -53,7 +53,7 @@ test('admin dashboard exposes the agreed operations workspaces', function (): vo
         ->assertSee('Admin Operations')
         ->assertSee('Student Records')
         ->assertSee('Attendance Station')
-        ->assertSee('Fellowship & Caregroup')
+        ->assertSee('Fellowship')
         ->assertSee('Reviews & Setup')
         ->assertSee(route('scholarship.scholars'))
         ->assertSee(route('scholarship.attendance.station'))
@@ -99,7 +99,7 @@ test('superadmins see the same admin operations hub', function (): void {
         ->assertSee('Admin Operations')
         ->assertSee('Student Records')
         ->assertSee('Attendance Station')
-        ->assertSee('Fellowship & Caregroup')
+        ->assertSee('Fellowship')
         ->assertSee('Scholarship review center');
 });
 

@@ -13,9 +13,11 @@ class NavigationService
      */
     public function menuFor(?User $user): array
     {
-        $menu = $user?->isSuperAdmin()
-            ? $this->superAdminMenuItems()
-            : $this->flatMenuItems($user);
+        $menu = match (true) {
+            $user?->isSuperAdmin() => $this->superAdminMenuItems(),
+            $user?->hasRole('admin') => $this->adminMenuItems($user),
+            default => $this->flatMenuItems($user),
+        };
 
         return collect($menu)
             ->map(function (array $group) use ($user): array {
@@ -261,8 +263,8 @@ class NavigationService
                     ->reject(fn (array $item): bool => ($item['route'] ?? null) === 'admin.queues.advance-duty')
                     ->map(function (array $item): array {
                         if (($item['route'] ?? null) === 'admin.fellowship-caregroup') {
-                            $item['label'] = 'Fellowship & Caregroup';
-                            $item['title'] = 'Fellowship & Caregroup Structure';
+                            $item['label'] = 'Fellowship';
+                            $item['title'] = 'Fellowship Structure';
                         }
 
                         return $item;
@@ -274,6 +276,35 @@ class NavigationService
             })
             ->values()
             ->all();
+    }
+
+    /** @return array<int, array{heading: string, items: array<int, array<string, mixed>>}> */
+    private function adminMenuItems(User $user): array
+    {
+        $menu = $this->superAdminMenuItems();
+
+        $dashboardRoute = $user->hasEffectivePermission('scholarship.dashboard.access')
+            ? 'scholarship.dashboard'
+            : 'dashboard.admin';
+
+        foreach ($menu as &$group) {
+            if ($group['heading'] === 'Overview') {
+                $group['items'] = [
+                    [
+                        'label' => 'Dashboard',
+                        'title' => 'Dashboard',
+                        'route' => $dashboardRoute,
+                        'routes' => ['dashboard', 'dashboard.admin', 'scholarship.dashboard'],
+                        'icon' => 'home',
+                        'can' => ['scholarship.dashboard.access', 'admin.panel.access'],
+                        'roles' => null,
+                    ],
+                ];
+            }
+        }
+        unset($group);
+
+        return $menu;
     }
 
     /** @return array<int, array{heading: string, items: array<int, array<string, mixed>>}> */
@@ -299,7 +330,7 @@ class NavigationService
                 $item('Teams', 'teams', 'user-group', 'teams.manage'),
                 $item('Departments', 'departments', 'building-office-2', 'departments.manage', ['department-terminal-access']),
                 $item('Gratis Duty', 'duty-schedules', 'calendar-days', ['renewal.window.manage', 'duty.schedules.manage.department'], ['duty-assignments', 'admin.queues.advance-duty', 'admin.gratis-hours']),
-                $item('Fellowship & Caregroup', 'admin.fellowship-caregroup', 'heart', 'fellowship.structure.manage', ['admin.fellowship-schedules', 'admin.queues.fellowship-attendance', 'admin.caregroup-attendance', 'admin.queues.caregroup-attendance', 'admin.scholarship-attendance-sessions', 'scholarship.scanners']),
+                $item('Fellowship', 'admin.fellowship-caregroup', 'heart', 'fellowship.structure.manage', ['admin.fellowship-schedules', 'admin.queues.fellowship-attendance', 'admin.caregroup-attendance', 'admin.queues.caregroup-attendance', 'admin.scholarship-attendance-sessions', 'scholarship.scanners']),
                 $item('Attendance Terminals', 'attendance-terminals', 'qr-code', ['attendance_terminal.manage', 'attendance.terminal.use', 'scholarship.attendance.scan'], ['attendance-terminal', 'scholarship.attendance.terminal', 'scholarship.attendance.station']),
                 $item('Attendance Logs', 'attendance-logs', 'clipboard-document-list', ['attendance.logs.view.all', 'attendance.reports.view', 'attendance_logs.manage', 'attendance.logs.view.department']),
                 $item('Devotion', 'admin.queues.devotion-notebooks', 'book-open', 'devotion.notebooks.review', ['admin.devotion-notebooks']),
@@ -436,7 +467,7 @@ class NavigationService
         $fellowshipStructure = $adminPick('admin.fellowship-caregroup');
         $fellowshipModule = $module(
             $fellowshipStructure,
-            'Fellowship & Caregroup',
+            'Fellowship',
             [
                 'admin.fellowship-schedules',
                 'admin.queues.fellowship-attendance',
@@ -911,7 +942,7 @@ class NavigationService
                 'heading' => 'Scholarship Compliance',
                 'items' => [
                     [
-                        'label' => 'Fellowship & Caregroup',
+                        'label' => 'Fellowship',
                         'route' => 'admin.fellowship-caregroup',
                         'icon' => 'user-group',
                         'can' => 'fellowship.structure.manage',

@@ -10,7 +10,12 @@
     <div>
         <flux:breadcrumbs>
             <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Teams</flux:breadcrumbs.item>
+            @if ($selectedTeam && $showMembersModal)
+                <flux:breadcrumbs.item href="#" wire:click.prevent="closeMembers">Teams</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $selectedTeam->name }}</flux:breadcrumbs.item>
+            @else
+                <flux:breadcrumbs.item>Teams</flux:breadcrumbs.item>
+            @endif
         </flux:breadcrumbs>
 
         <div class="mt-4 flex items-center gap-3">
@@ -23,6 +28,7 @@
     </div>
 
     <div class="admin-page">
+    @if (! $selectedTeam || ! $showMembersModal)
     <div class="admin-header">
         <div>
             <flux:heading>Team Management</flux:heading>
@@ -251,172 +257,206 @@
 
         <x-attendance-pagination :paginator="$teams" />
     </div>
+    @else
+        <div class="space-y-4" data-team-members-modal>
+            <div class="admin-header">
+                <div class="min-w-0">
+                    <flux:heading>Manage Members — {{ $selectedTeam->name }}</flux:heading>
+                    <flux:subheading>{{ number_format($selectedTeamMemberCount) }} {{ Str::plural('member', $selectedTeamMemberCount) }} · Add members, find accounts, or update team roles.</flux:subheading>
+                </div>
 
-    </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <flux:button type="button" size="sm" variant="outline" icon="arrow-left" wire:click="closeMembers">
+                        Back to Teams
+                    </flux:button>
+                    <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh">
+                        Refresh
+                    </flux:button>
+                </div>
+            </div>
 
-    @if ($selectedTeam)
-        <div
-            x-show="showMembersModal"
-            x-cloak
-            x-on:click.self="$wire.closeMembers()"
-            x-on:keydown.escape.window="if (showMembersModal) $wire.closeMembers()"
-            class="grc-modal-backdrop z-[55]"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="team-members-modal-title"
-        >
-            <div class="grc-modal-frame grc-team-members-modal-frame mx-auto max-w-6xl">
-                <div class="grc-modal-shell grc-team-members-modal w-full" data-team-members-modal>
-                    <div class="grc-modal-header !mb-4 shrink-0">
-                        <div class="min-w-0">
-                            <h3 id="team-members-modal-title" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Manage Members</h3>
-                            <p class="mt-1 truncate text-sm font-medium text-zinc-700 dark:text-zinc-300">{{ $selectedTeam->name }}</p>
-                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ number_format($selectedTeamMemberCount) }} {{ Str::plural('member', $selectedTeamMemberCount) }} · Add members, find accounts, or update team roles.</p>
+            <flux:separator class="mb-6" />
+
+            <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Team member summary">
+                @foreach ([
+                    ['label' => 'Total members', 'value' => $selectedTeamMemberCount, 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+                    ['label' => 'Owners & admins', 'value' => $selectedTeamAdminCount, 'icon' => 'shield-check', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                    ['label' => 'Members', 'value' => $selectedTeamRegularCount, 'icon' => 'user', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                ] as $stat)
+                    <section class="admin-stat" wire:key="team-member-stat-{{ $loop->index }}">
+                        <div class="admin-stat-inline">
+                            <div class="admin-stat-icon {{ $stat['iconClass'] }}">
+                                <flux:icon :name="$stat['icon']" class="size-5" />
+                            </div>
+                            <div>
+                                <div class="admin-stat-value">{{ number_format($stat['value']) }}</div>
+                                <div class="admin-stat-label">{{ $stat['label'] }}</div>
+                            </div>
                         </div>
-                        <flux:button type="button" size="sm" variant="outline" wire:click="closeMembers">Close</flux:button>
+                    </section>
+                @endforeach
+            </section>
+
+            <section aria-label="Search and manage team members" class="admin-card admin-card-pad mt-4 min-w-0">
+                <div class="admin-filters-label">Search members or active users</div>
+                <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
+                    <input
+                        type="search"
+                        wire:model.live.debounce.300ms="memberSearch"
+                        placeholder="Name, Student ID, or email"
+                        aria-label="Search members or active users"
+                        autocomplete="off"
+                        class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                    <select
+                        wire:model.live="memberRoleFilter"
+                        aria-label="Filter by team role"
+                        class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                        <option value="all">All roles</option>
+                        <option value="owner">Owner</option>
+                        <option value="admin">Admin</option>
+                        <option value="member">Member</option>
+                    </select>
+                    <flux:button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        icon="x-mark"
+                        x-on:click="$wire.set('memberSearch', ''); $wire.set('memberRoleFilter', 'all')"
+                        class="min-h-10 shrink-0"
+                    >
+                        Clear Filters
+                    </flux:button>
+                </div>
+
+                @if (mb_strlen(trim($memberSearch)) >= 2 && $memberId === '')
+                    <div class="mt-3 max-h-56 overflow-y-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950" role="listbox" aria-label="Active accounts available to add">
+                        @forelse ($availableMembers as $candidate)
+                            <button
+                                type="button"
+                                role="option"
+                                aria-selected="false"
+                                wire:key="team-member-option-{{ $candidate->id }}"
+                                wire:click="selectMember({{ $candidate->id }})"
+                                class="flex w-full items-center justify-between gap-4 border-b border-zinc-100 px-3 py-2.5 text-left last:border-b-0 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 dark:border-zinc-800 dark:hover:bg-zinc-900"
+                            >
+                                <span class="min-w-0">
+                                    <span class="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $candidate->name }}</span>
+                                    <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $candidate->user_code ?: ($candidate->email ?: 'No student ID or email') }}</span>
+                                </span>
+                                <span class="shrink-0 text-xs font-medium text-red-600 dark:text-red-400">Select to add</span>
+                            </button>
+                        @empty
+                            <p class="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">No additional active accounts match. Matching team members appear in the roster below.</p>
+                        @endforelse
                     </div>
+                @elseif ($selectedMember)
+                    <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
+                        <p class="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
+                            Selected to add: <span class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $selectedMember->name }}</span>
+                            <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $selectedMember->user_code ?: ($selectedMember->email ?: 'No ID or email') }}</span>
+                        </p>
+                        <div class="flex flex-wrap items-end gap-3">
+                            <flux:select wire:model="memberRole" label="Assign team role" size="sm">
+                                @foreach ($memberRoles as $role)
+                                    <option value="{{ $role['value'] }}">{{ $role['label'] }}</option>
+                                @endforeach
+                            </flux:select>
+                            <flux:button type="button" size="sm" variant="primary" wire:click="addMember">
+                                Add Member
+                            </flux:button>
+                        </div>
+                    </div>
+                @else
+                    <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Search once to filter current members or find an active account to add.</p>
+                @endif
 
-                    <div class="grc-team-members-modal-body">
-                        <div class="grc-team-members-tools">
-                            <section aria-label="Search and manage team members" class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900">
-                                <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px] md:items-end">
-                                    <flux:input
-                                        wire:model.live.debounce.300ms="memberSearch"
-                                        label="Search members or active users"
-                                        placeholder="Name, Student ID, or email"
-                                        autocomplete="off"
-                                    />
-                                    <flux:select wire:model.live="memberRoleFilter" label="Filter by role" size="sm">
-                                        <option value="all">All roles</option>
-                                        <option value="owner">Owner</option>
-                                        <option value="admin">Admin</option>
-                                        <option value="member">Member</option>
-                                    </flux:select>
-                                </div>
+                <flux:error name="memberId" />
+                <flux:error name="memberRole" />
+            </section>
 
-                                @if (mb_strlen(trim($memberSearch)) >= 2 && $memberId === '')
-                                    <div class="mt-3 max-h-44 overflow-y-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950" role="listbox" aria-label="Active accounts available to add">
-                                        @forelse ($availableMembers as $candidate)
-                                            <button
-                                                type="button"
-                                                role="option"
-                                                aria-selected="false"
-                                                wire:key="team-member-option-{{ $candidate->id }}"
-                                                wire:click="selectMember({{ $candidate->id }})"
-                                                class="flex w-full items-center justify-between gap-4 border-b border-zinc-100 px-3 py-2.5 text-left last:border-b-0 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500 dark:border-zinc-800 dark:hover:bg-zinc-900"
-                                            >
-                                                <span class="min-w-0">
-                                                    <span class="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $candidate->name }}</span>
-                                                    <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $candidate->user_code ?: ($candidate->email ?: 'No student ID or email') }}</span>
-                                                </span>
-                                                <span class="shrink-0 text-xs font-medium text-red-600 dark:text-red-400">Select to add</span>
-                                            </button>
-                                        @empty
-                                            <p class="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400">No additional active accounts match. Matching team members appear in the roster below.</p>
-                                        @endforelse
-                                    </div>
-                                @elseif ($selectedMember)
-                                    <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
-                                        <p class="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
-                                            Selected to add: <span class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $selectedMember->name }}</span>
-                                            <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $selectedMember->user_code ?: ($selectedMember->email ?: 'No ID or email') }}</span>
-                                        </p>
-                                        <div class="flex flex-wrap items-end gap-3">
-                                            <flux:select wire:model="memberRole" label="Assign team role" size="sm">
-                                                @foreach ($memberRoles as $role)
-                                                    <option value="{{ $role['value'] }}">{{ $role['label'] }}</option>
-                                                @endforeach
-                                            </flux:select>
-                                            <flux:button type="button" size="sm" variant="primary" wire:click="addMember">
-                                                Add Member
-                                            </flux:button>
+            <div class="admin-card admin-table-panel mt-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+                    <div class="flex items-center gap-3">
+                        <span class="text-sm font-medium text-zinc-900 dark:text-zinc-100">Team Members</span>
+                        <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ number_format($selectedTeamMemberCount) }} total</span>
+                    </div>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">Manage roles from each row</span>
+                </div>
+                <div class="min-w-0 overflow-x-auto admin-table-wrap" data-responsive-table="scroll" role="region" aria-label="Team member list" tabindex="0">
+                    <flux:table class="min-w-[860px] text-sm">
+                    <flux:table.columns>
+                        <flux:table.column>Member</flux:table.column>
+                        <flux:table.column>Email</flux:table.column>
+                        <flux:table.column>Team role</flux:table.column>
+                        <flux:table.column class="text-right">Actions</flux:table.column>
+                    </flux:table.columns>
+
+                    <flux:table.rows>
+                        @forelse ($teamMembers as $member)
+                            @php
+                                $teamRole = $member->pivot->role instanceof \App\Enums\TeamRole
+                                    ? $member->pivot->role->value
+                                    : (string) $member->pivot->role;
+                            @endphp
+                            <flux:table.row wire:key="team-member-row-{{ $selectedTeam->id }}-{{ $member->id }}">
+                                <flux:table.cell>
+                                    <div class="admin-user-cell">
+                                        <flux:avatar size="xs" :name="$member->name" />
+                                        <div class="min-w-0">
+                                            <div class="admin-user-name truncate">{{ $member->name }}</div>
+                                            <div class="admin-user-meta truncate">{{ $member->user_code ?: 'No student ID' }}</div>
                                         </div>
                                     </div>
-                                @else
-                                    <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Search once to filter current members or find an active account to add.</p>
-                                @endif
-
-                                <flux:error name="memberId" />
-                                <flux:error name="memberRole" />
-                            </section>
-                        </div>
-
-                        <section aria-label="Team member list" class="grc-team-members-roster">
-                            <div class="grc-team-members-table-viewport rounded-xl border border-zinc-200 dark:border-zinc-700">
-                                <flux:table class="grc-team-members-table">
-                                    <flux:table.columns>
-                                        <flux:table.column>Member</flux:table.column>
-                                        <flux:table.column class="team-members-email-col">Email</flux:table.column>
-                                        <flux:table.column>Team role</flux:table.column>
-                                        <flux:table.column class="text-right">Actions</flux:table.column>
-                                    </flux:table.columns>
-
-                                    <flux:table.rows>
-                                        @forelse ($teamMembers as $member)
-                                            @php
-                                                $teamRole = $member->pivot->role instanceof \App\Enums\TeamRole
-                                                    ? $member->pivot->role->value
-                                                    : (string) $member->pivot->role;
-                                            @endphp
-                                            <flux:table.row wire:key="team-member-row-{{ $selectedTeam->id }}-{{ $member->id }}">
-                                                <flux:table.cell>
-                                                    <div class="admin-user-cell">
-                                                        <flux:avatar size="xs" :name="$member->name" />
-                                                        <div class="min-w-0">
-                                                            <div class="admin-user-name truncate">{{ $member->name }}</div>
-                                                            <div class="admin-user-meta truncate">{{ $member->user_code ?: 'No student ID' }}</div>
-                                                        </div>
-                                                    </div>
-                                                </flux:table.cell>
-                                                <flux:table.cell class="team-members-email-col">{{ $member->email ?: 'No email on file' }}</flux:table.cell>
-                                                <flux:table.cell>
-                                                    <flux:badge class="grc-tag" :color="$teamRole === 'owner' ? 'amber' : 'blue'" size="sm">
-                                                        {{ ucfirst($teamRole) }}
-                                                    </flux:badge>
-                                                </flux:table.cell>
-                                                <flux:table.cell data-col="actions">
-                                                    @if ($teamRole === 'owner')
-                                                        <span class="admin-user-meta">Protected</span>
-                                                    @else
-                                                        <flux:dropdown position="bottom" align="end">
-                                                            <flux:button size="xs" variant="outline" class="neu-btn-outline">Actions</flux:button>
-                                                            <flux:menu>
-                                                                @foreach ($memberRoles as $role)
-                                                                    <flux:menu.item
-                                                                        wire:click="updateMemberRole({{ $member->id }}, '{{ $role['value'] }}')"
-                                                                    >Make {{ $role['label'] }}</flux:menu.item>
-                                                                @endforeach
-                                                                <flux:menu.item
-                                                                    wire:click="removeMember({{ $member->id }})"
-                                                                    variant="danger"
-                                                                >Remove Member</flux:menu.item>
-                                                            </flux:menu>
-                                                        </flux:dropdown>
-                                                    @endif
-                                                </flux:table.cell>
-                                            </flux:table.row>
-                                        @empty
-                                            <flux:table.row>
-                                                <flux:table.cell colspan="4" class="py-0">
-                                                    <x-attendance-empty-state
-                                                        icon="users"
-                                                        title="No members match these filters."
-                                                        description="Clear the search or role filter, or add an active account."
-                                                    />
-                                                </flux:table.cell>
-                                            </flux:table.row>
-                                        @endforelse
-                                    </flux:table.rows>
-                                </flux:table>
-                            </div>
-
-                            <x-attendance-pagination :paginator="$teamMembers" />
-                        </section>
-                    </div>
+                                </flux:table.cell>
+                                <flux:table.cell>{{ $member->email ?: 'No email on file' }}</flux:table.cell>
+                                <flux:table.cell>
+                                    <flux:badge class="grc-tag" :color="$teamRole === 'owner' ? 'amber' : 'blue'" size="sm">
+                                        {{ ucfirst($teamRole) }}
+                                    </flux:badge>
+                                </flux:table.cell>
+                                <flux:table.cell data-col="actions">
+                                    @if ($teamRole === 'owner')
+                                        <span class="admin-user-meta">Protected</span>
+                                    @else
+                                        <flux:dropdown position="bottom" align="end">
+                                            <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                            <flux:menu>
+                                                @foreach ($memberRoles as $role)
+                                                    <flux:menu.item
+                                                        wire:click="updateMemberRole({{ $member->id }}, '{{ $role['value'] }}')"
+                                                    >Make {{ $role['label'] }}</flux:menu.item>
+                                                @endforeach
+                                                <flux:menu.item
+                                                    wire:click="removeMember({{ $member->id }})"
+                                                    variant="danger"
+                                                >Remove Member</flux:menu.item>
+                                            </flux:menu>
+                                        </flux:dropdown>
+                                    @endif
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @empty
+                            <flux:table.row>
+                                <flux:table.cell colspan="4" class="py-0">
+                                    <x-attendance-empty-state
+                                        icon="users"
+                                        title="No members match these filters."
+                                        description="Clear the search or role filter, or add an active account."
+                                    />
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @endforelse
+                    </flux:table.rows>
+                    </flux:table>
                 </div>
+                <x-attendance-pagination :paginator="$teamMembers" />
             </div>
         </div>
     @endif
+
+    </div>
 
     <div
         x-show="showTeamModal"

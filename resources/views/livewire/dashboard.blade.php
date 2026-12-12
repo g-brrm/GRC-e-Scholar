@@ -41,38 +41,43 @@
     $activityTotal = array_sum($activityValues);
     $activityPeak = count($activityValues) > 0 ? max($activityValues) : 0;
 
-    $chartWidth = 640;
-    $chartHeight = 200;
-    $padLeft = 34;
-    $padRight = 20;
-    $padTop = 22;
-    $padBottom = 30;
-    $plotWidth = $chartWidth - $padLeft - $padRight;
-    $plotHeight = $chartHeight - $padTop - $padBottom;
-    $pointCount = max(1, count($activityLabels));
-
-    $chartPoints = collect($activityLabels)->values()->map(function (string $day, int $index) use ($activityValues, $activityMax, $pointCount, $padLeft, $padTop, $plotWidth, $plotHeight): array {
-        $value = (int) ($activityValues[$index] ?? 0);
-        $x = $pointCount > 1
-            ? $padLeft + ($index * ($plotWidth / ($pointCount - 1)))
-            : $padLeft + ($plotWidth / 2);
-        $y = $padTop + $plotHeight - (($value / $activityMax) * $plotHeight);
+    $lastChartIndex = max(1, count($activityValues) - 1);
+    $chartPoints = collect($activityValues)->values()->map(function (int $value, int $index) use ($lastChartIndex, $activityMax, $activityLabels): array {
+        $height = min(88, max(8, (int) round(($value / max(1, $activityMax)) * 88)));
 
         return [
-            'day' => $day,
+            'x' => round($index * (700 / $lastChartIndex), 2),
+            'y' => round(92 - ($height * 0.78), 2),
+            'day' => $activityLabels[$index] ?? '',
             'value' => $value,
-            'x' => round($x, 1),
-            'y' => round($y, 1),
+            'index' => $index,
         ];
     })->all();
 
-    $polylinePoints = collect($chartPoints)
-        ->map(fn (array $point): string => $point['x'].','.$point['y'])
-        ->implode(' ');
+    $linePath = '';
 
-    $baselineY = $padTop + $plotHeight;
-    $areaPath = count($chartPoints) > 0
-        ? 'M '.$chartPoints[0]['x'].','.$baselineY.' L '.collect($chartPoints)->map(fn (array $point): string => $point['x'].','.$point['y'])->implode(' L ').' L '.$chartPoints[count($chartPoints) - 1]['x'].','.$baselineY.' Z'
+    if (count($chartPoints) > 1) {
+        $linePath = sprintf('M %.2f %.2f', $chartPoints[0]['x'], $chartPoints[0]['y']);
+
+        for ($index = 1; $index < count($chartPoints); $index++) {
+            $previous = $chartPoints[$index - 1];
+            $current = $chartPoints[$index];
+            $controlOffset = ($current['x'] - $previous['x']) * 0.45;
+
+            $linePath .= sprintf(
+                ' C %.2f %.2f %.2f %.2f %.2f %.2f',
+                $previous['x'] + $controlOffset,
+                $previous['y'],
+                $current['x'] - $controlOffset,
+                $current['y'],
+                $current['x'],
+                $current['y'],
+            );
+        }
+    }
+
+    $areaPath = $linePath !== ''
+        ? $linePath.' L '.$chartPoints[array_key_last($chartPoints)]['x'].' 92 L '.$chartPoints[0]['x'].' 92 Z'
         : '';
 @endphp
 
@@ -190,7 +195,7 @@
                             <span class="inline-flex size-9 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-300"><flux:icon.user-group class="size-4" /></span>
                             <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                         </div>
-                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Fellowship &amp; Caregroup</p>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Fellowship</p>
                         <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Connect pastors, caregroups, cell leaders, and scholars.</p>
                     </a>
                 @endcan
@@ -265,7 +270,7 @@
             </section>
         </div>
 
-        <section class="dash-card dash-pad flex flex-col justify-between xl:col-span-7">
+        <section class="dash-card dash-pad flex flex-col justify-between xl:col-span-7 xl:self-start">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <div class="flex items-center gap-2.5">
@@ -286,44 +291,47 @@
                 </div>
             </div>
 
-            <div class="mt-4 flex-1" role="img" aria-label="Attendance log totals line graph for the last seven days">
-                <svg viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}" class="h-full min-h-[210px] w-full overflow-visible">
-                    <defs>
-                        <linearGradient id="attendanceTrendArea" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#dc2626" stop-opacity="0.28" />
-                            <stop offset="100%" stop-color="#dc2626" stop-opacity="0.02" />
-                        </linearGradient>
-                    </defs>
+            <div class="dash-line-chart">
+                @if ($linePath !== '')
+                    <svg
+                        class="dash-chart-svg"
+                        viewBox="0 0 700 100"
+                        preserveAspectRatio="none"
+                        role="img"
+                        aria-labelledby="attendance-trend-title attendance-trend-description"
+                    >
+                        <title id="attendance-trend-title">Attendance trend line chart</title>
+                        <desc id="attendance-trend-description">Attendance log totals for the last seven days.</desc>
 
-                    @foreach ([0, 0.5, 1] as $tick)
-                        @php
-                            $gridY = round($padTop + $plotHeight - ($tick * $plotHeight), 1);
-                            $tickValue = (int) round($tick * $activityMax);
-                        @endphp
-                        <line x1="{{ $padLeft }}" y1="{{ $gridY }}" x2="{{ $chartWidth - $padRight }}" y2="{{ $gridY }}" stroke="currentColor" class="text-zinc-200 dark:text-zinc-800" stroke-dasharray="3 3" stroke-width="1" />
-                        <text x="{{ $padLeft - 8 }}" y="{{ $gridY + 3.5 }}" text-anchor="end" class="fill-zinc-500 text-[10px] tabular-nums dark:fill-zinc-400">{{ $tickValue }}</text>
-                    @endforeach
+                        <g class="dash-chart-grid" aria-hidden="true">
+                            <line x1="0" y1="24" x2="700" y2="24" />
+                            <line x1="0" y1="58" x2="700" y2="58" />
+                            <line x1="0" y1="92" x2="700" y2="92" />
+                        </g>
 
-                    @if ($areaPath !== '')
-                        <path d="{{ $areaPath }}" fill="url(#attendanceTrendArea)" />
-                    @endif
+                        <path class="dash-chart-area" d="{{ $areaPath }}" />
+                        <path class="dash-chart-line" pathLength="1000" d="{{ $linePath }}" />
 
-                    @if ($polylinePoints !== '')
-                        <polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="{{ $polylinePoints }}" />
-                    @endif
-
-                    @foreach ($chartPoints as $point)
-                        <g wire:key="attendance-point-{{ $point['day'] }}">
-                            <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="4.5" fill="#dc2626" stroke="var(--admin-surface)" stroke-width="2">
+                        @foreach ($chartPoints as $point)
+                            <circle
+                                wire:key="attendance-chart-point-{{ $point['day'] }}"
+                                class="dash-chart-point"
+                                cx="{{ $point['x'] }}"
+                                cy="{{ $point['y'] }}"
+                                r="4"
+                                style="--chart-point-delay: {{ $point['index'] * 75 }}ms"
+                            >
                                 <title>{{ $point['day'] }}: {{ number_format($point['value']) }} logs</title>
                             </circle>
-                            @if ($point['value'] > 0)
-                                <text x="{{ $point['x'] }}" y="{{ $point['y'] - 10 }}" text-anchor="middle" class="fill-zinc-700 text-[10px] font-semibold tabular-nums dark:fill-zinc-200">{{ $point['value'] }}</text>
-                            @endif
-                            <text x="{{ $point['x'] }}" y="{{ $chartHeight - 8 }}" text-anchor="middle" class="fill-zinc-500 text-[10.5px] dark:fill-zinc-400">{{ $point['day'] }}</text>
-                        </g>
-                    @endforeach
-                </svg>
+                        @endforeach
+                    </svg>
+
+                    <div class="dash-chart-labels" aria-hidden="true">
+                        @foreach ($chartPoints as $point)
+                            <span wire:key="attendance-chart-label-{{ $point['day'] }}" class="dash-chart-label">{{ $point['day'] }}</span>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </section>
     </div>

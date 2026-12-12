@@ -114,7 +114,7 @@ test('superadmin role and stale direct grants cannot provide scholarship permiss
 
     expect($labels)->toContain(
         'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
-        'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
+        'Fellowship', 'Attendance Terminals', 'Attendance Logs',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
         'Academic Year & Semester', 'User Management', 'Roles & Permissions',
     );

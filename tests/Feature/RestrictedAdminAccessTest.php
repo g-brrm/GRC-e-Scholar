@@ -2,10 +2,14 @@
 
 use App\Enums\TeamRole;
 use App\Livewire\Employees;
+use App\Livewire\SystemSettings;
 use App\Livewire\Teams;
+use App\Livewire\UserAccess;
+use App\Models\ScholarshipRuleSet;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\NavigationService;
+use App\Support\SystemSettings as SystemSettingsStore;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
 
@@ -36,20 +40,44 @@ test('the admin menu exposes operational modules without technical settings', fu
     $menu = collect(app(NavigationService::class)->menuFor($admin));
 
     expect($menu->pluck('heading')->all())
-        ->toContain('Overview', 'Scholarship Operations');
+        ->toContain('Overview', 'Scholarship Operations', 'System Management');
 
     expect($menu->flatMap(fn (array $group): array => $group['items'])
         ->pluck('label')->all())
-        ->toContain('Scholars', 'Attendance')
-        ->not->toContain('System Settings', 'User Access', 'Roles', 'Permissions');
+        ->toContain(
+            'Dashboard',
+            'Scholars',
+            'Teams',
+            'Departments',
+            'Gratis Duty',
+            'Fellowship',
+            'Attendance Terminals',
+            'Attendance Logs',
+            'Devotion',
+            'Community Service',
+            'Updating',
+            'Renewal',
+            'Vouchers',
+            'Academic Year & Semester',
+            'User Management',
+        )
+        ->not->toContain('System Settings', 'Roles & Permissions', 'User Access', 'Roles', 'Permissions');
 
     $this->actingAs($admin)
         ->get(route('teams'))
         ->assertOk();
 
     $this->actingAs($admin)->get(route('departments'))->assertOk();
+    $this->actingAs($admin)->get(route('user-management'))->assertOk();
+    $this->actingAs($admin)
+        ->get(route('system-settings'))
+        ->assertOk()
+        ->assertSee('Scholarship Requirement Rules')
+        ->assertDontSee('Application & Interface Configuration')
+        ->assertDontSee('Attendance Integrations')
+        ->assertDontSee('Updating Periods');
 
-    foreach (['administrators', 'user-access', 'roles', 'permissions', 'system-settings'] as $routeName) {
+    foreach (['administrators', 'user-access', 'roles', 'permissions'] as $routeName) {
         $this->actingAs($admin)
             ->get(route($routeName))
             ->assertForbidden();
@@ -125,4 +153,43 @@ test('admin employee lists exclude users with the superadmin role', function ():
         ->assertSee($employee->name)
         ->assertDontSee($superAdmin->name)
         ->assertDontSee($superAdmin->email);
+});
+
+test('admin can update scholarship requirement rules without changing global system settings', function (): void {
+    $admin = restrictedAdminAccessUser();
+    $initialName = SystemSettingsStore::string('app.name', (string) config('app.name', 'Laravel'));
+
+    Livewire::actingAs($admin)
+        ->test(SystemSettings::class)
+        ->set('applicationName', 'Tampered App Name')
+        ->set('gratisRequiredHours', 30)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(ScholarshipRuleSet::current()->gratis_required_hours)->toBe(30)
+        ->and(SystemSettingsStore::string('app.name', (string) config('app.name', 'Laravel')))->toBe($initialName);
+});
+
+test('admin in user management cannot see or promote superadmins', function (): void {
+    $admin = restrictedAdminAccessUser();
+    $superAdmin = User::factory()->create([
+        'name' => 'Hidden Superadmin',
+        'email' => 'hidden-superadmin@example.test',
+        'user_code' => 'SA-HIDDEN-01',
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $pastor = User::factory()->create([
+        'name' => 'Visible Pastor',
+        'email' => 'visible-pastor@example.test',
+        'user_code' => 'PAS-VISIBLE-01',
+    ]);
+    $pastor->assignRole('pastor');
+
+    Livewire::actingAs($admin)
+        ->test(UserAccess::class, ['embedded' => true])
+        ->assertSee($pastor->name)
+        ->assertDontSee($superAdmin->name)
+        ->call('promoteToSuperAdmin', $pastor->id)
+        ->assertForbidden();
 });
