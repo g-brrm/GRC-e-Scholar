@@ -487,3 +487,47 @@ test('approveAndNext approves current request, advances to next pending request,
         ->and($doc2A->fresh()->status)->toBe('verified')
         ->and($doc2B->fresh()->status)->toBe('verified');
 });
+
+test('scholarship.documents.file returns clean 422 HTML instead of 500 when RenewalDocument provider_key fails decryption', function (): void {
+    $head = quickRenewalUser('scholarship_head', 'QUICK-HEAD-9');
+    $student = quickRenewalUser('student', 'QUICK-STU-9');
+    $rules = quickRenewalRules($head);
+    $window = quickRenewalWindow();
+    $request = createQuickRenewalRequest($student, $rules, $window);
+    [$oldCor] = attachPendingRenewalDocs($request, $student);
+
+    \Illuminate\Support\Facades\DB::table('renewal_documents')
+        ->where('id', $oldCor->id)
+        ->update(['provider_key' => 'corrupted-unencrypted-or-wrong-app-key-payload']);
+
+    $response = $this->actingAs($head)
+        ->get(route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCor->id]));
+
+    $response->assertStatus(422)
+        ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
+        ->assertSee('Document preview unavailable (file key mismatch or corrupted record).');
+});
+
+test('review renewal modal renders compact zero-scroll 2-column layout with collapsible snapshot and sticky footer', function (): void {
+    $head = quickRenewalUser('scholarship_head', 'QUICK-HEAD-10');
+    $student = quickRenewalUser('student', 'QUICK-STU-10');
+    $rules = quickRenewalRules($head);
+    $window = quickRenewalWindow();
+    $request = createQuickRenewalRequest($student, $rules, $window);
+    seedCompleteRenewalCompliance($student, $head);
+    attachPendingRenewalDocs($request, $student);
+
+    Livewire::actingAs($head)
+        ->test(RenewalApprovalQueue::class)
+        ->call('openReview', $request->id)
+        ->assertSet('showReviewModal', true)
+        ->assertSee('max-h-[84vh] flex-col', false)
+        ->assertSee('lg:grid-cols-12', false)
+        ->assertSee('lg:col-span-5', false)
+        ->assertSee('lg:col-span-7', false)
+        ->assertSee('<details', false)
+        ->assertSee('Submitted snapshot')
+        ->assertSee('Current evidence')
+        ->assertDontSee('Compliance Checklist')
+        ->assertSee('Return to queue');
+});

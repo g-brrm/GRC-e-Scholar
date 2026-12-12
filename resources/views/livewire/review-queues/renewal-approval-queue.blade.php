@@ -311,215 +311,212 @@
         aria-modal="true"
         aria-label="Review Renewal Request"
     >
-        <div class="grc-modal-shell max-h-[calc(100dvh-2rem)] w-full overflow-y-auto" style="width: min(76rem, calc(100vw - 2rem)); max-width: min(76rem, calc(100vw - 2rem));" x-on:click.stop>
+        <div class="grc-modal-shell max-h-[calc(100dvh-2rem)] w-full overflow-hidden" style="width: min(74rem, calc(100vw - 2rem)); max-width: min(74rem, calc(100vw - 2rem));" x-on:click.stop>
         @if ($reviewingItem)
             @php
                 $alreadyReviewed = in_array($reviewingItem->status, ['approved', 'rejected']);
                 $canApprove = (auth()->user()->isSuperAdmin() || auth()->user()->isScholarshipHead())
                     && (auth()->user()->isSuperAdmin() || auth()->user()->hasEffectivePermission('renewal.requests.approve'));
                 $canReject = auth()->user()->can('renewal.requests.review');
-                $canReviewDocuments = auth()->user()->hasEffectivePermission('scholarship.documents.review');
-                $hasPendingDocuments = $reviewingItem->renewalDocuments->contains(fn ($doc): bool => $doc->status === 'pending')
-                    && ! $reviewingItem->renewalDocuments->contains(fn ($doc): bool => $doc->status === 'rejected');
                 $applicationEvidence = $reviewEvidence['application'] ?? [];
                 $snapshotEvidence = $reviewEvidence['snapshot'] ?? [];
                 $currentRequirements = $reviewEvidence['current_requirements'] ?? [];
                 $readiness = $reviewEvidence['readiness'] ?? [];
+                $readinessIsReady = (bool) ($readiness['is_ready'] ?? false);
+                $snapshotStatus = $applicationEvidence['snapshot_status'] ?? 'Snapshot unavailable';
+                $snapshotValid = ($applicationEvidence['snapshot_integrity'] ?? null) === 'valid';
+
+                $firstDocument = $reviewingItem->renewalDocuments->first();
+                $initialPreviewUrl = $firstDocument
+                    ? route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $firstDocument->id])
+                    : '';
+                $initialPreviewLabel = $firstDocument
+                    ? ($firstDocument->type === 'old_cor' ? 'Old COR' : 'Gradeslip')
+                    : '';
+                $initialPreviewIsImage = $firstDocument
+                    ? str_starts_with((string) $firstDocument->mime_type, 'image/')
+                    : false;
             @endphp
 
-            <div class="space-y-3">
-                {{-- Modal Header --}}
-                <div class="border-b border-zinc-200 pb-3 dark:border-zinc-800">
-                    <flux:heading size="lg">Review Renewal Request</flux:heading>
-                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                        {{ $applicationEvidence['student_name'] ?? $reviewingItem->user?->name ?? '—' }} · {{ $applicationEvidence['user_code'] ?? $reviewingItem->user?->user_code ?? '—' }}
-                    </p>
-                </div>
-
-                <section aria-labelledby="renewal-application-summary">
+            <div class="flex max-h-[84vh] flex-col gap-3">
+                {{-- Compact Header --}}
+                <section aria-labelledby="renewal-application-summary" class="shrink-0 border-b border-zinc-200 pb-2.5 dark:border-zinc-800">
                     <h3 id="renewal-application-summary" class="sr-only">Application summary</h3>
-                    <div class="grid gap-3 lg:grid-cols-3">
-                        <x-detail-card title="Student" icon="user" accent="sky">
-                            <x-detail-row label="Name" :value="$applicationEvidence['student_name'] ?? $reviewingItem->user?->name ?? '—'" long />
-                            <x-detail-row label="Student ID" :value="$applicationEvidence['user_code'] ?? $reviewingItem->user?->user_code ?? '—'" />
-                            <x-detail-row label="Department" :value="$applicationEvidence['department'] ?? '—'" long />
-                        </x-detail-card>
-                        <x-detail-card title="Application" icon="document-text" accent="violet">
-                            <x-detail-row label="Term" :value="$applicationEvidence['term'] ?? $reviewingItem->academicTerm?->label ?? '—'" long />
-                            <x-detail-row label="Submitted" :value="$applicationEvidence['submitted_at'] ?? $reviewingItem->created_at?->format('F d, Y') ?? '—'" />
-                            <x-detail-row label="Renewal date" :value="$reviewingItem->selected_renewal_date?->format('F d, Y') ?? '—'" />
-                        </x-detail-card>
-                        <div class="flex flex-col gap-2.5">
-                            <div class="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 dark:border-sky-900/60 dark:bg-sky-950/20">
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <p class="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Eligibility at submission</p>
-                                    <span class="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-200 dark:bg-sky-950/50 dark:text-sky-200 dark:ring-sky-800">Rule version {{ $applicationEvidence['rule_version'] ?? '—' }}</span>
-                                </div>
-                                <p class="mt-1 text-xs font-medium text-sky-800 dark:text-sky-200">{{ $applicationEvidence['snapshot_status'] ?? 'Snapshot unavailable' }}</p>
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <flux:heading size="lg">Review Renewal Request</flux:heading>
+                                <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $readinessIsReady ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }}">
+                                    {{ $readiness['label'] ?? 'Needs review' }}
+                                </span>
+                                <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $snapshotValid ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }}">
+                                    {{ $snapshotStatus }}
+                                </span>
                             </div>
-                            <div class="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 dark:border-zinc-700 dark:bg-zinc-950/40">
-                                <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Current review readiness</p>
-                                <p class="mt-0.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ $readiness['label'] ?? 'Needs review' }}</p>
-                                @if (! empty($readiness['blocking_reasons']))
-                                    <ul class="mt-1 list-disc space-y-0.5 ps-4 text-xs text-zinc-600 dark:text-zinc-300">
-                                        @foreach ($readiness['blocking_reasons'] as $reason)
-                                            <li>{{ $reason }}</li>
-                                        @endforeach
-                                    </ul>
-                                @else
-                                    <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">Current verified evidence satisfies the configured requirements.</p>
-                                @endif
-                            </div>
+                            <p class="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">
+                                <span class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $applicationEvidence['student_name'] ?? $reviewingItem->user?->name ?? '—' }}</span>
+                                · {{ $applicationEvidence['user_code'] ?? $reviewingItem->user?->user_code ?? '—' }}
+                                · {{ $applicationEvidence['department'] ?? '—' }}
+                                · {{ $applicationEvidence['term'] ?? $reviewingItem->academicTerm?->label ?? '—' }}
+                                · Submitted {{ $applicationEvidence['submitted_at'] ?? $reviewingItem->created_at?->format('M d, Y') ?? '—' }}
+                            </p>
                         </div>
+                        <button
+                            type="button"
+                            wire:click="closeReview"
+                            aria-label="Close review modal"
+                            class="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                        >
+                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" /></svg>
+                        </button>
                     </div>
                 </section>
 
-                <div class="grid gap-3 lg:grid-cols-3">
-                    <section aria-labelledby="renewal-submitted-snapshot" class="rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-950/30">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 id="renewal-submitted-snapshot" class="text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">Submitted snapshot</h3>
-                            <span class="text-[11px] text-zinc-500 dark:text-zinc-400">Rule v<strong>{{ $applicationEvidence['rule_version'] ?? '—' }}</strong></span>
-                        </div>
-                        <p class="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">Evaluated: <strong>{{ $applicationEvidence['evaluated_at'] ?? '—' }}</strong></p>
-                        @if (($applicationEvidence['snapshot_integrity'] ?? null) !== 'valid')
-                            <p class="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Snapshot unavailable or incomplete.</p>
+                {{-- 2-Column Body --}}
+                <div class="grid flex-1 min-h-0 gap-3 lg:grid-cols-12">
+                    {{-- Left Column: Readiness + Current Evidence + Collapsible Snapshot --}}
+                    <div class="lg:col-span-5 flex flex-col gap-2.5 overflow-y-auto pr-1">
+                        @if (! empty($readiness['blocking_reasons']))
+                            <div class="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 dark:border-amber-900/60 dark:bg-amber-950/20">
+                                <p class="text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">Blocking reasons</p>
+                                <ul class="mt-1 list-disc space-y-0.5 ps-4 text-xs text-amber-900 dark:text-amber-200">
+                                    @foreach ($readiness['blocking_reasons'] as $reason)
+                                        <li>{{ $reason }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
                         @endif
-                        <div class="mt-2 space-y-1.5">
-                            @forelse ($snapshotEvidence['requirements'] ?? [] as $requirement)
-                                <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900/60">
-                                    <span class="truncate text-zinc-700 dark:text-zinc-300">{{ $requirement['label'] ?? $requirement['key'] ?? 'Requirement' }}</span>
-                                    <span class="shrink-0 font-semibold {{ ($requirement['is_complete'] ?? false) ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">{{ ($requirement['is_complete'] ?? false) ? 'Complete' : 'Incomplete' }}</span>
-                                </div>
-                            @empty
-                                <p class="rounded-lg border border-dashed border-zinc-300 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-700">No requirement details were captured.</p>
-                            @endforelse
-                        </div>
-                    </section>
 
-                    <section aria-labelledby="renewal-current-evidence" class="rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-950/30">
-                        <div class="flex items-center justify-between gap-2">
-                            <h3 id="renewal-current-evidence" class="text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">Current evidence</h3>
-                            <span class="text-[11px] text-zinc-500 dark:text-zinc-400">Live compliance</span>
-                        </div>
-                        <div class="mt-2 space-y-1.5">
-                            @forelse ($currentRequirements as $key => $requirement)
-                                @php
-                                    $completed = $requirement['completed'] ?? null;
-                                    $required = $requirement['required'] ?? null;
-                                    $isComplete = (bool) ($requirement['is_complete'] ?? false);
-                                    $completedLabel = $completed === null ? 'Not available' : number_format((float) $completed, $key === 'gratis_hours' ? 2 : 0);
-                                    $requiredLabel = $required === null ? '—' : number_format((float) $required, $key === 'academic' ? 2 : ($key === 'gratis_hours' ? 2 : 0));
-                                @endphp
-                                <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 dark:border-zinc-700 dark:bg-zinc-900/60">
-                                    <div class="min-w-0">
-                                        <p class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100">{{ $requirement['label'] }}</p>
-                                        <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ $completedLabel }} / {{ $requiredLabel }} {{ $requirement['unit'] ?? '' }}</p>
+                        <section aria-labelledby="renewal-current-evidence" class="rounded-xl border border-zinc-200 bg-zinc-50/50 p-2.5 dark:border-zinc-800 dark:bg-zinc-950/30">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 id="renewal-current-evidence" class="text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">Current evidence</h3>
+                                <span class="text-[11px] text-zinc-500 dark:text-zinc-400">Live compliance</span>
+                            </div>
+                            <div class="mt-2 space-y-1">
+                                @forelse ($currentRequirements as $key => $requirement)
+                                    @php
+                                        $completed = $requirement['completed'] ?? null;
+                                        $required = $requirement['required'] ?? null;
+                                        $isComplete = (bool) ($requirement['is_complete'] ?? false);
+                                        $completedLabel = $completed === null ? 'Not available' : number_format((float) $completed, $key === 'gratis_hours' ? 2 : 0);
+                                        $requiredLabel = $required === null ? '—' : number_format((float) $required, $key === 'academic' ? 2 : ($key === 'gratis_hours' ? 2 : 0));
+                                    @endphp
+                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 dark:border-zinc-700 dark:bg-zinc-900/60">
+                                        <div class="min-w-0">
+                                            <p class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100">{{ $requirement['label'] }}</p>
+                                            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ $completedLabel }} / {{ $requiredLabel }} {{ $requirement['unit'] ?? '' }}</p>
+                                        </div>
+                                        <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $isComplete ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }}">{{ $isComplete ? 'Complete' : str($requirement['status'] ?? 'Needs review')->replace('_', ' ')->title() }}</span>
                                     </div>
-                                    <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $isComplete ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }}">{{ $isComplete ? 'Complete' : str($requirement['status'] ?? 'Needs review')->replace('_', ' ')->title() }}</span>
-                                </div>
-                            @empty
-                                <p class="text-xs text-zinc-500 dark:text-zinc-400">Current evidence is unavailable.</p>
-                            @endforelse
-                        </div>
-                    </section>
+                                @empty
+                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Current evidence is unavailable.</p>
+                                @endforelse
+                            </div>
+                        </section>
 
-                    <div class="flex flex-col gap-2.5">
-                        @php
-                            $firstDocument = $reviewingItem->renewalDocuments->first();
-                            $initialPreviewUrl = $firstDocument
-                                ? route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $firstDocument->id])
-                                : '';
-                            $initialPreviewLabel = $firstDocument
-                                ? ($firstDocument->type === 'old_cor' ? 'Old COR' : 'Gradeslip')
-                                : '';
-                            $initialPreviewIsImage = $firstDocument
-                                ? str_starts_with((string) $firstDocument->mime_type, 'image/')
-                                : false;
-                        @endphp
-                        <div
-                            wire:key="renewal-docs-preview-{{ $reviewingItem->id }}"
-                            x-data="{
-                                previewUrl: @js($initialPreviewUrl),
-                                previewLabel: @js($initialPreviewLabel),
-                                previewIsImage: @js($initialPreviewIsImage),
-                            }"
-                            class="rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-950/30"
-                        >
+                        <details class="group rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/30">
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">
+                                <span>Submitted snapshot</span>
+                                <span class="flex items-center gap-1.5 text-[11px] font-normal normal-case text-zinc-500 dark:text-zinc-400">
+                                    <span>Rule v<strong>{{ $applicationEvidence['rule_version'] ?? '—' }}</strong></span>
+                                    <svg class="size-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                                </span>
+                            </summary>
+                            <div class="mt-2 space-y-1.5 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+                                <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Evaluated: <strong>{{ $applicationEvidence['evaluated_at'] ?? '—' }}</strong></p>
+                                @if (! $snapshotValid)
+                                    <p class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Snapshot unavailable or incomplete.</p>
+                                @endif
+                                @forelse ($snapshotEvidence['requirements'] ?? [] as $requirement)
+                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900/60">
+                                        <span class="truncate text-zinc-700 dark:text-zinc-300">{{ $requirement['label'] ?? $requirement['key'] ?? 'Requirement' }}</span>
+                                        <span class="shrink-0 font-semibold {{ ($requirement['is_complete'] ?? false) ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">{{ ($requirement['is_complete'] ?? false) ? 'Complete' : 'Incomplete' }}</span>
+                                    </div>
+                                @empty
+                                    <p class="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-center text-xs text-zinc-500 dark:border-zinc-700">No requirement details were captured.</p>
+                                @endforelse
+                            </div>
+                        </details>
+                    </div>
+
+                    {{-- Right Column: Renewal Documents Tabs + Preview Box --}}
+                    <div
+                        wire:key="renewal-docs-preview-{{ $reviewingItem->id }}"
+                        x-data="{
+                            previewUrl: @js($initialPreviewUrl),
+                            previewLabel: @js($initialPreviewLabel),
+                            previewIsImage: @js($initialPreviewIsImage),
+                        }"
+                        class="lg:col-span-7 flex flex-col min-h-0 gap-2"
+                    >
+                        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2">
                             <p class="text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">Renewal documents</p>
-                            @error('document')
-                                <p role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
-                            @enderror
-                            <div class="mt-2 space-y-1.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
                                 @forelse ($reviewingItem->renewalDocuments as $document)
                                     @php
                                         $docUrl = route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $document->id]);
                                         $docLabel = $document->type === 'old_cor' ? 'Old COR' : 'Gradeslip';
                                         $docIsImage = str_starts_with((string) $document->mime_type, 'image/');
-                                        $docStatusColor = match ($document->status) {
-                                            'verified' => 'text-emerald-600 dark:text-emerald-400',
-                                            'rejected' => 'text-rose-600 dark:text-rose-400',
-                                            default => 'text-amber-600 dark:text-amber-400',
+                                        $docDotColor = match ($document->status) {
+                                            'verified' => 'bg-emerald-500',
+                                            'rejected' => 'bg-rose-500',
+                                            default => 'bg-amber-500',
                                         };
                                     @endphp
-                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900/60">
-                                        <button
-                                            type="button"
-                                            x-on:click="previewUrl = @js($docUrl); previewLabel = @js($docLabel); previewIsImage = @js($docIsImage)"
-                                            class="truncate text-left font-medium text-sky-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-400"
-                                            :class="previewUrl === @js($docUrl) ? 'underline' : ''"
-                                        >
-                                            Open protected document: {{ $docLabel }}
-                                        </button>
-                                        <span class="shrink-0 text-[11px] font-semibold uppercase {{ $docStatusColor }}">{{ $document->status }}</span>
-                                    </div>
+                                    <button
+                                        type="button"
+                                        x-on:click="previewUrl = @js($docUrl); previewLabel = @js($docLabel); previewIsImage = @js($docIsImage)"
+                                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                        :class="previewUrl === @js($docUrl)
+                                            ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200'
+                                            : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'"
+                                    >
+                                        <span class="size-2 rounded-full {{ $docDotColor }}" aria-hidden="true"></span>
+                                        <span class="sr-only">Open protected document: </span>
+                                        <span>{{ $docLabel }}</span>
+                                        <span class="text-[10px] uppercase text-zinc-500 dark:text-zinc-400">({{ $document->status }})</span>
+                                    </button>
                                 @empty
-                                    <p class="text-xs text-zinc-500">No Renewal documents uploaded.</p>
+                                    <span class="text-xs text-zinc-500">No Renewal documents uploaded.</span>
                                 @endforelse
-                            </div>
-
-                            <div x-show="previewUrl" x-cloak class="mt-3 space-y-2 rounded-lg border border-zinc-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-zinc-900/60">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100" x-text="previewLabel"></span>
-                                    <a :href="previewUrl" target="_blank" rel="noopener" class="shrink-0 text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400">Open in new tab</a>
-                                </div>
-                                <template x-if="previewIsImage">
-                                    <img :src="previewUrl" :alt="previewLabel" class="max-h-72 w-full rounded-md border border-zinc-200 bg-zinc-50 object-contain dark:border-zinc-700 dark:bg-zinc-950" />
-                                </template>
-                                <template x-if="! previewIsImage">
-                                    <iframe :src="previewUrl" :title="previewLabel" class="h-72 w-full rounded-md border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950"></iframe>
-                                </template>
                             </div>
                         </div>
 
-                        <div class="flex-1 rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-950/30">
-                            <p class="text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">Compliance Checklist</p>
-                            <div class="mt-2 space-y-1">
-                                @forelse ($studentChecklist as $checkItem)
-                                    <div class="flex items-center gap-2 text-xs">
-                                        @if ($checkItem['isComplete'])
-                                            <span class="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
-                                                <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                                            </span>
-                                        @else
-                                            <span class="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-500">
-                                                <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18 18 6M6 6l12 12" /></svg>
-                                            </span>
-                                        @endif
-                                        <span class="truncate text-zinc-700 dark:text-zinc-300">{{ $checkItem['label'] }}</span>
+                        @error('document')
+                            <p role="alert" class="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+                        @enderror
+
+                        <div class="flex flex-1 min-h-[280px] flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900/60">
+                            <template x-if="previewUrl">
+                                <div class="flex h-full flex-1 flex-col min-h-0">
+                                    <div class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+                                        <span class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100" x-text="previewLabel"></span>
+                                        <a :href="previewUrl" target="_blank" rel="noopener" class="shrink-0 text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400">Open in new tab</a>
                                     </div>
-                                @empty
-                                    <p class="text-xs text-zinc-400 dark:text-zinc-500">No compliance data available.</p>
-                                @endforelse
-                            </div>
+                                    <div class="flex-1 min-h-0 bg-zinc-50 dark:bg-zinc-950">
+                                        <template x-if="previewIsImage">
+                                            <img :src="previewUrl" :alt="previewLabel" class="h-full max-h-[420px] w-full object-contain p-2" />
+                                        </template>
+                                        <template x-if="! previewIsImage">
+                                            <iframe :src="previewUrl" :title="previewLabel" class="h-full w-full min-h-[280px]"></iframe>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                            <template x-if="! previewUrl">
+                                <div class="flex flex-1 items-center justify-center p-6 text-xs text-zinc-500 dark:text-zinc-400">
+                                    No document selected for preview.
+                                </div>
+                            </template>
                         </div>
                     </div>
                 </div>
 
-                {{-- Decision --}}
-                <section aria-labelledby="renewal-review-decision" class="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                {{-- Sticky Footer --}}
+                <section aria-labelledby="renewal-review-decision" class="shrink-0 space-y-2 border-t border-zinc-200 pt-2.5 dark:border-zinc-800">
                     <h3 id="renewal-review-decision" class="sr-only">Decision</h3>
                     @error('application')
-                        <p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+                        <p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
                     @enderror
 
                     @if ($alreadyReviewed)
@@ -541,11 +538,36 @@
                             <flux:button variant="outline" size="sm" type="button" wire:click="closeReview">Return to queue</flux:button>
                         </div>
                         @if ($reviewingItem->notes)
-                            <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-900/20 dark:text-rose-300">
+                            <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-900/20 dark:text-rose-300">
                                 <strong>Notes:</strong> {{ $reviewingItem->notes }}
                             </div>
                         @endif
                     @else
+                        <div
+                            x-show="$wire.action === 'reject'"
+                            x-cloak
+                            x-transition:enter="transition ease-out duration-200"
+                            x-transition:enter-start="opacity-0 translate-y-1"
+                            x-transition:enter-end="opacity-100 translate-y-0"
+                            class="space-y-1 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/20"
+                        >
+                            <label for="raqRejectionReason" class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                                Rejection Reason <span class="text-rose-500">*</span>
+                            </label>
+                            <textarea
+                                id="raqRejectionReason"
+                                wire:model="rejectionReason"
+                                placeholder="Enter the reason for rejection..."
+                                rows="2"
+                                required
+                                maxlength="1000"
+                                class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            ></textarea>
+                            @error('rejectionReason')
+                                <p role="alert" class="text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <p class="text-xs text-sky-700 dark:text-sky-300">Approval issues one unique voucher automatically.</p>
                             <div class="flex flex-wrap items-center justify-end gap-2">
@@ -589,30 +611,6 @@
                                     @endif
                                 @endif
                             </div>
-                        </div>
-
-                        <div
-                            x-show="$wire.action === 'reject'"
-                            x-transition:enter="transition ease-out duration-200"
-                            x-transition:enter-start="opacity-0 translate-y-1"
-                            x-transition:enter-end="opacity-100 translate-y-0"
-                            class="space-y-1.5 rounded-lg border border-rose-200 bg-rose-50/70 p-3 dark:border-rose-900/60 dark:bg-rose-950/20"
-                        >
-                            <label for="raqRejectionReason" class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                                Rejection Reason <span class="text-rose-500">*</span>
-                            </label>
-                            <textarea
-                                id="raqRejectionReason"
-                                wire:model="rejectionReason"
-                                placeholder="Enter the reason for rejection..."
-                                rows="2"
-                                required
-                                maxlength="1000"
-                                class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                            ></textarea>
-                            @error('rejectionReason')
-                                <p role="alert" class="text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
                         </div>
                     @endif
                 </section>
