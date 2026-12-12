@@ -164,7 +164,7 @@ abstract class ReviewQueue extends Component
             ]);
         }
 
-        if ($this->readinessFilter !== 'all' && $this->readinessFilter !== 'ready') {
+        if (! in_array($this->readinessFilter, $this->allowedBulkReadinessFilters(), true)) {
             throw ValidationException::withMessages([
                 'bulk' => 'Choose All readiness or Ready before selecting applications for approval.',
             ]);
@@ -638,6 +638,13 @@ abstract class ReviewQueue extends Component
         $this->resetValidation();
     }
 
+    public function quickApprove(int $id): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->openReview($id);
+        $this->approve();
+    }
+
     public function approve(): void
     {
         $this->ensureAnyPermissionAccess($this->approvePermissions());
@@ -922,15 +929,31 @@ abstract class ReviewQueue extends Component
     }
 
     /**
+     * @return array<int, string>
+     */
+    protected function allowedBulkReadinessFilters(): array
+    {
+        return ['all', 'ready'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $readiness
+     */
+    protected function isRowBulkSelectable(array $readiness): bool
+    {
+        return ($readiness['state'] ?? null) === 'ready';
+    }
+
+    /**
      * @return array<int, int>
      */
-    private function readyIdsForCurrentPage(): array
+    protected function readyIdsForCurrentPage(): array
     {
         [$items, $readinessById] = $this->scopedReadiness();
 
         return $items
             ->forPage($this->getPage(), $this->perPage)
-            ->filter(fn (Model $item): bool => ($readinessById[$item->getKey()]['state'] ?? null) === 'ready')
+            ->filter(fn (Model $item): bool => $this->isRowBulkSelectable($readinessById[$item->getKey()] ?? []))
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
             ->values()
