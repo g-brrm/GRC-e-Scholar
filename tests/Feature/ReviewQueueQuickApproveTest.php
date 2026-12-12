@@ -492,10 +492,14 @@ test('all 6 review queue views render direct quickApprove and openReview buttons
             ->test($componentClass)
             ->html();
 
-        expect($html)
-            ->toContain('wire:click="quickApprove('.$itemId.')"')
-            ->toContain('wire:click="openReview('.$itemId.')"')
-            ->not->toContain('data-flux-menu-item');
+        $quickApprovePos = strpos($html, 'wire:click="quickApprove('.$itemId.')"');
+        $menuPos = strpos($html, 'data-flux-menu');
+
+        expect($quickApprovePos)->not->toBeFalse()
+            ->and($menuPos)->not->toBeFalse()
+            ->and($quickApprovePos)->toBeLessThan($menuPos)
+            ->and($html)->toContain('wire:click="openReview('.$itemId.')"')
+            ->and($html)->toContain('data-flux-menu-item');
     }
 
     // User without approve permission should not see quickApprove button on UpdatingApprovalQueue

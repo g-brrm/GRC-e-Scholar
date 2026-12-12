@@ -70,7 +70,7 @@
                                 {{ $item->created_at?->format('M d, Y · h:i A') ?? '—' }}
                             </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
-                                <div class="flex items-center justify-end gap-1.5">
+                                <div class="inline-flex items-center justify-end gap-1.5">
                                     @if ($this->canApprove())
                                         <flux:button
                                             type="button"
@@ -87,6 +87,12 @@
                                         variant="outline"
                                         wire:click="openReview({{ $item->id }})"
                                     >Review</flux:button>
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
+                                        </flux:menu>
+                                    </flux:dropdown>
                                 </div>
                             </flux:table.cell>
                         </flux:table.row>

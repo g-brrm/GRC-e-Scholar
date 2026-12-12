@@ -122,8 +122,8 @@
                                     <span class="text-xs text-zinc-400 dark:text-zinc-500">—</span>
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions" class="w-40 whitespace-nowrap text-right">
-                                <div class="flex items-center justify-end gap-1.5">
+                            <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
+                                <div class="inline-flex items-center justify-end gap-1.5">
                                     @if ($this->canApprove() && $item->status === 'pending')
                                         <flux:button
                                             type="button"
@@ -150,6 +150,18 @@
                                             title="Download File"
                                         />
                                     @endif
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
+                                            @if ($this->canApprove() && $item->status === 'pending')
+                                                <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                            @endif
+                                            @if ($item->file_path)
+                                                <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $item->id])" target="_blank" icon="arrow-down-tray">Download File</flux:menu.item>
+                                            @endif
+                                        </flux:menu>
+                                    </flux:dropdown>
                                 </div>
                             </flux:table.cell>
                         </flux:table.row>
