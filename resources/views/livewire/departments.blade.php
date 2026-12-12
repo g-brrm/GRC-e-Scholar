@@ -207,16 +207,32 @@
                                             wire:click="openEditModal({{ $department->id }})"
                                             icon="pencil-square"
                                         >Edit</flux:button>
-                                        <flux:button
-                                            type="button"
-                                            size="xs"
-                                            variant="outline"
-                                            class="border-rose-500/40 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
-                                            x-on:click="showDeleteDepartmentModal = true"
-                                            wire:click="confirmDeleteDepartment({{ $department->id }})"
-                                            icon="trash"
-                                        >Delete</flux:button>
                                     @endcan
+                                    <flux:dropdown position="bottom">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            @can('attendance.terminal.assign.department')
+                                                <flux:menu.item
+                                                    :href="route('attendance-terminals', ['department' => $department->id])"
+                                                    wire:navigate
+                                                    icon="key"
+                                                >Manage Terminal Access</flux:menu.item>
+                                            @endcan
+                                            @can('departments.manage')
+                                                <flux:menu.item
+                                                    x-on:click="showDepartmentModal = true"
+                                                    wire:click="openEditModal({{ $department->id }})"
+                                                    icon="pencil-square"
+                                                >Edit</flux:menu.item>
+                                                <flux:menu.item
+                                                    x-on:click="showDeleteDepartmentModal = true"
+                                                    wire:click="confirmDeleteDepartment({{ $department->id }})"
+                                                    icon="trash"
+                                                    variant="danger"
+                                                >Delete</flux:menu.item>
+                                            @endcan
+                                        </flux:menu>
+                                    </flux:dropdown>
                                 </div>
                             </flux:table.cell>
                         </flux:table.row>

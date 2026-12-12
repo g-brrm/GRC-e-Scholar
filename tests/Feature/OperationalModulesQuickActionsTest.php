@@ -33,7 +33,7 @@ function quickActionSuperadmin(): User
     return $user->fresh();
 }
 
-test('scholarship vouchers surfaces direct copy and renewal row actions outside flux menu', function (): void {
+test('scholarship vouchers keeps copy button before flux menu and restores action dropdown', function (): void {
     $admin = quickActionSuperadmin();
     $student = User::factory()->create(['name' => 'Voucher Scholar']);
     $termId = AcademicTerm::activeId();
@@ -58,19 +58,23 @@ test('scholarship vouchers surfaces direct copy and renewal row actions outside 
 
     $component = Livewire::actingAs($admin)->test(ScholarshipVouchers::class);
     $html = $component->html();
+    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $html, 2) + ['', ''];
 
-    expect($html)
+    expect($beforeMenu)
         ->toContain('Copy')
-        ->toContain('Renewal')
-        ->toContain(route('admin.queues.renewal-approvals'))
-        ->not->toContain('data-flux-menu-item')
         ->not->toContain('Copy Code')
         ->not->toContain('Open Renewal Queue');
+
+    expect($afterMenuStart)
+        ->toContain('data-flux-menu-item')
+        ->toContain('Copy Code')
+        ->toContain('Open Renewal Queue')
+        ->toContain(route('admin.queues.renewal-approvals'));
 
     expect($voucher->code)->not->toBeEmpty();
 });
 
-test('departments surfaces direct terminal access, edit, and delete row actions outside flux menu', function (): void {
+test('departments keeps terminal access and edit buttons before flux menu and restores action dropdown', function (): void {
     $admin = quickActionSuperadmin();
 
     $department = Department::query()->create([
@@ -81,19 +85,23 @@ test('departments surfaces direct terminal access, edit, and delete row actions 
 
     $component = Livewire::actingAs($admin)->test(Departments::class);
     $html = $component->html();
+    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $html, 2) + ['', ''];
 
-    expect($html)
+    expect($beforeMenu)
         ->toContain('Terminal Access')
         ->toContain(route('attendance-terminals', ['department' => $department->id]))
         ->toContain('Edit')
-        ->toContain("openEditModal({$department->id})")
+        ->toContain("openEditModal({$department->id})");
+
+    expect($afterMenuStart)
+        ->toContain('data-flux-menu-item')
+        ->toContain('Manage Terminal Access')
+        ->toContain('Edit')
         ->toContain('Delete')
-        ->toContain("confirmDeleteDepartment({$department->id})")
-        ->not->toContain('data-flux-menu-item')
-        ->not->toContain('Manage Terminal Access');
+        ->toContain("confirmDeleteDepartment({$department->id})");
 });
 
-test('fellowship caregroup surfaces direct edit and wire-confirmed delete row actions outside flux menu', function (): void {
+test('fellowship caregroup keeps manage people and edit buttons before flux menu and restores action dropdown', function (): void {
     $admin = quickActionSuperadmin();
 
     $schedule = FellowshipSchedule::query()->create([
@@ -115,14 +123,18 @@ test('fellowship caregroup surfaces direct edit and wire-confirmed delete row ac
         ->call('openDetailsPanel', $schedule->id);
 
     $html = $component->html();
+    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $html, 2) + ['', ''];
 
-    expect($html)
+    expect($beforeMenu)
         ->toContain('Manage people')
         ->toContain('Edit')
         ->toContain("openEditCaregroup({$caregroup->id})")
+        ->toContain('Caregroup actions');
+
+    expect($afterMenuStart)
+        ->toContain('data-flux-menu-item')
+        ->toContain('Edit name')
         ->toContain('Delete')
         ->toContain("deleteCaregroup({$caregroup->id})")
-        ->toContain('wire:confirm')
-        ->not->toContain('Caregroup actions')
-        ->not->toContain('data-flux-menu-item');
+        ->toContain('wire:confirm');
 });

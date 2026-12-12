@@ -127,16 +127,15 @@
                                     >
                                         <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
                                     </flux:button>
-                                    @can('renewal.requests.review')
-                                        <flux:button
-                                            size="xs"
-                                            variant="outline"
-                                            icon="document-check"
-                                            class="neu-btn-outline"
-                                            :href="route('admin.queues.renewal-approvals')"
-                                            wire:navigate
-                                        >Renewal</flux:button>
-                                    @endcan
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }})" icon="clipboard-document">Copy Code</flux:menu.item>
+                                            @can('renewal.requests.review')
+                                                <flux:menu.item :href="route('admin.queues.renewal-approvals')" wire:navigate icon="document-check">Open Renewal Queue</flux:menu.item>
+                                            @endcan
+                                        </flux:menu>
+                                    </flux:dropdown>
                                 </div>
                             </flux:table.cell>
                         </flux:table.row>
