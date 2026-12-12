@@ -104,15 +104,10 @@
                                             @endif
                                         </div>
                                         @can('fellowship.structure.manage')
-                                            <div class="flex items-center gap-2">
+                                            <div class="flex flex-wrap items-center gap-1.5">
                                                 <flux:button type="button" size="xs" variant="outline" wire:click="openPeopleModal({{ $caregroup->id }})">Manage people</flux:button>
-                                                <flux:dropdown position="bottom">
-                                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" aria-label="Caregroup actions" />
-                                                    <flux:menu>
-                                                        <flux:menu.item wire:click="openEditCaregroup({{ $caregroup->id }})" icon="pencil-square">Edit name</flux:menu.item>
-                                                        <flux:menu.item wire:click="deleteCaregroup({{ $caregroup->id }})" wire:confirm="Delete this caregroup and its assignments?" icon="trash" variant="danger">Delete</flux:menu.item>
-                                                    </flux:menu>
-                                                </flux:dropdown>
+                                                <flux:button type="button" size="xs" variant="outline" wire:click="openEditCaregroup({{ $caregroup->id }})" icon="pencil-square">Edit</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" class="border-rose-500/40 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400" wire:click="deleteCaregroup({{ $caregroup->id }})" wire:confirm="Delete this caregroup and its assignments?" icon="trash">Delete</flux:button>
                                             </div>
                                         @endcan
                                     </li>
