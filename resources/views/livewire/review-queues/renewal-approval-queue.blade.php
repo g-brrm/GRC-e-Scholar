@@ -155,11 +155,8 @@
         <div class="w-full overflow-x-auto scrollbar-hide">
             <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
-                    <flux:table.column>Student Name</flux:table.column>
-                    <flux:table.column>Code</flux:table.column>
-                    <flux:table.column>Term</flux:table.column>
-                    <flux:table.column>Submitted Date</flux:table.column>
-                    <flux:table.column>Preferred Renewal Date</flux:table.column>
+                    <flux:table.column>Student</flux:table.column>
+                    <flux:table.column>Term &amp; Dates</flux:table.column>
                     <flux:table.column align="center">Status</flux:table.column>
                     <flux:table.column>Readiness</flux:table.column>
                     <flux:table.column class="text-right">Actions</flux:table.column>
@@ -184,40 +181,42 @@
                                 default => 'amber',
                             };
                         @endphp
-                        <flux:table.row wire:key="raq-row-{{ $item->id }}">
-                            <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
-                                <div class="flex items-start gap-2">
+                        <flux:table.row wire:key="raq-row-{{ $item->id }}" class="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/35">
+                            <flux:table.cell>
+                                <div class="flex items-start gap-2.5">
                                     <input
                                         type="checkbox"
                                         value="{{ $item->id }}"
                                         wire:model.live="selectedItemIds"
                                         @disabled(! $this->canBulkApprove() || $bulkApprovalInProgress)
                                         aria-label="Select {{ $item->user?->name ?? 'Renewal application' }}"
-                                        class="mt-1 size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
+                                        class="mt-1 size-4 shrink-0 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
                                     >
-                                    <span>{{ $item->user?->name ?? '—' }}</span>
+                                    <div class="min-w-0">
+                                        <p class="truncate font-semibold text-zinc-900 dark:text-zinc-100">{{ $item->user?->name ?? '—' }}</p>
+                                        <p class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ $item->user?->user_code ?? '—' }}</p>
+                                    </div>
                                 </div>
                             </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $item->user?->user_code ?? '—' }}
+                            <flux:table.cell class="whitespace-nowrap">
+                                <p class="font-medium text-zinc-800 dark:text-zinc-200">{{ $item->academicTerm?->label ?? '—' }}</p>
+                                <p class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                                    Submitted {{ $item->created_at?->format('M d, Y') ?? '—' }}
+                                    @if ($item->selected_renewal_date)
+                                        · Renewal {{ $item->selected_renewal_date->format('M d, Y') }}
+                                    @endif
+                                </p>
                             </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $item->academicTerm?->label ?? '—' }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $item->created_at?->format('M d, Y') ?? '—' }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $item->selected_renewal_date?->format('M d, Y') ?? '—' }}
-                            </flux:table.cell>
-                            <flux:table.cell align="center">
+                            <flux:table.cell align="center" class="whitespace-nowrap">
                                 <flux:badge size="sm" :color="$statusColor">{{ $item->statusLabel() }}</flux:badge>
                             </flux:table.cell>
                             <flux:table.cell>
-                                <flux:badge size="sm" :color="$readinessColor">{{ $readiness['label'] }}</flux:badge>
-                                @if (! empty($readiness['blocking_reasons']))
-                                    <span class="ml-2 inline-block max-w-[18rem] truncate align-middle text-xs text-zinc-500 dark:text-zinc-400" title="{{ $readiness['blocking_reasons'][0] }}">{{ $readiness['blocking_reasons'][0] }}</span>
-                                @endif
+                                <div class="flex flex-col items-start gap-1">
+                                    <flux:badge size="sm" :color="$readinessColor">{{ $readiness['label'] }}</flux:badge>
+                                    @if (! empty($readiness['blocking_reasons']))
+                                        <p class="max-w-[20rem] truncate text-xs text-zinc-500 dark:text-zinc-400" title="{{ $readiness['blocking_reasons'][0] }}">{{ $readiness['blocking_reasons'][0] }}</p>
+                                    @endif
+                                </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
                                 @php
@@ -245,7 +244,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="8" class="py-0">
+                            <flux:table.cell colspan="5" class="py-0">
                                 <x-attendance-empty-state
                                     icon="arrow-path"
                                     title="No pending renewal requests."
@@ -588,27 +587,12 @@
                                         loading
                                         wire:click="approve"
                                         wire:loading.attr="data-flux-loading"
-                                        wire:target="approve,approveAndNext"
+                                        wire:target="approve"
                                         :disabled="! $canApproveItem"
                                     >
                                         <span wire:loading.remove wire:target="approve">Approve</span>
                                         <span wire:loading wire:target="approve">Approving…</span>
                                     </flux:button>
-                                    @if ($viewMode !== 'history')
-                                        <flux:button
-                                            variant="filled"
-                                            size="sm"
-                                            type="button"
-                                            loading
-                                            wire:click="approveAndNext"
-                                            wire:loading.attr="data-flux-loading"
-                                            wire:target="approve,approveAndNext"
-                                            :disabled="! $canApproveItem"
-                                        >
-                                            <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
-                                            <span wire:loading wire:target="approveAndNext">Approving…</span>
-                                        </flux:button>
-                                    @endif
                                 @endif
                             </div>
                         </div>
