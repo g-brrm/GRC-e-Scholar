@@ -212,8 +212,12 @@ test('verifyAllAndApprove verifies all pending documents and approves the renewa
         ->test(RenewalApprovalQueue::class)
         ->call('openReview', $request->id)
         ->assertDontSee('showConfirmVerifyDocModal', false)
-        ->assertSee('wire:click="verifyDocument('.$oldCor->id.')"', false)
-        ->assertSee('Verify All & Approve')
+        ->assertDontSee('showConfirmApproveModal', false)
+        ->assertDontSee('wire:click="verifyDocument(', false)
+        ->assertDontSee('Verify All & Approve')
+        ->assertSee('wire:click="approve"', false)
+        ->assertSee('wire:click="approveAndNext"', false)
+        ->assertSee('previewUrl', false)
         ->call('verifyAllAndApprove')
         ->assertHasNoErrors()
         ->assertSet('showReviewModal', false);
@@ -415,4 +419,71 @@ test('bulk selection and bulkApprove auto-verify awaiting_verification renewals 
         ->and($reqIncomplete->fresh()->status)->toBe('pending_review')
         ->and($docC1->fresh()->status)->toBe('pending')
         ->and($docC2->fresh()->status)->toBe('pending');
+});
+
+test('approve auto-verifies pending documents and approves the renewal in one click', function (): void {
+    $head = quickRenewalUser('scholarship_head', 'QUICK-HEAD-7');
+    $student = quickRenewalUser('student', 'QUICK-STU-7');
+    $rules = quickRenewalRules($head);
+    $window = quickRenewalWindow();
+    $request = createQuickRenewalRequest($student, $rules, $window);
+    seedCompleteRenewalCompliance($student, $head);
+    [$oldCor, $gradeslip] = attachPendingRenewalDocs($request, $student);
+
+    Livewire::actingAs($head)
+        ->test(RenewalApprovalQueue::class)
+        ->call('openReview', $request->id)
+        ->assertSee('wire:click="approve"', false)
+        ->assertDontSee('Verify All & Approve')
+        ->assertDontSee('showConfirmApproveModal', false)
+        ->call('approve')
+        ->assertHasNoErrors()
+        ->assertSet('showReviewModal', false);
+
+    expect($oldCor->fresh()->status)->toBe('verified')
+        ->and($gradeslip->fresh()->status)->toBe('verified')
+        ->and($request->fresh()->status)->toBe('approved')
+        ->and($request->fresh()->scholarshipVoucher)->not->toBeNull();
+});
+
+test('approveAndNext approves current request, advances to next pending request, and closes when none remain', function (): void {
+    $head = quickRenewalUser('scholarship_head', 'QUICK-HEAD-8');
+    $rules = quickRenewalRules($head);
+    $window = quickRenewalWindow();
+
+    $student1 = quickRenewalUser('student', 'QUICK-STU-8A');
+    $request1 = createQuickRenewalRequest($student1, $rules, $window);
+    seedCompleteRenewalCompliance($student1, $head);
+    [$doc1A, $doc1B] = attachPendingRenewalDocs($request1, $student1);
+
+    $student2 = quickRenewalUser('student', 'QUICK-STU-8B');
+    $request2 = createQuickRenewalRequest($student2, $rules, $window);
+    seedCompleteRenewalCompliance($student2, $head);
+    [$doc2A, $doc2B] = attachPendingRenewalDocs($request2, $student2);
+
+    $component = Livewire::actingAs($head)
+        ->test(RenewalApprovalQueue::class)
+        ->call('openReview', $request1->id)
+        ->assertSee('wire:click="approveAndNext"', false)
+        ->call('approveAndNext')
+        ->assertHasNoErrors()
+        ->assertSet('showReviewModal', true)
+        ->assertSet('reviewingItem.id', $request2->id)
+        ->assertDispatched('toast', message: 'Renewal approved. Loaded next pending request.', type: 'success');
+
+    expect($request1->fresh()->status)->toBe('approved')
+        ->and($doc1A->fresh()->status)->toBe('verified')
+        ->and($doc1B->fresh()->status)->toBe('verified')
+        ->and($request2->fresh()->status)->toBe('pending_review');
+
+    $component
+        ->call('approveAndNext')
+        ->assertHasNoErrors()
+        ->assertSet('showReviewModal', false)
+        ->assertSet('reviewingItem', null)
+        ->assertDispatched('toast', message: 'Renewal approved. No more pending requests in this view.', type: 'success');
+
+    expect($request2->fresh()->status)->toBe('approved')
+        ->and($doc2A->fresh()->status)->toBe('verified')
+        ->and($doc2B->fresh()->status)->toBe('verified');
 });

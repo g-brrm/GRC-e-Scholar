@@ -144,15 +144,48 @@ class RenewalApprovalQueue extends ReviewQueue
     public function approve(): void
     {
         $this->ensureAnyPermissionAccess($this->approvePermissions());
-        $item = $this->reviewingItemForAction();
 
-        app(ScholarshipReviewService::class)->approveRenewal(
-            $item,
-            auth()->user(),
-        );
+        if ($this->viewMode === 'history') {
+            throw ValidationException::withMessages([
+                'application' => 'Cannot approve a renewal request from history view.',
+            ]);
+        }
+
+        $item = $this->reviewingItemForAction();
+        $this->approveRenewalWithDocumentAutoVerify($item);
 
         $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
         $this->closeReview();
+    }
+
+    public function approveAndNext(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if ($this->viewMode === 'history') {
+            throw ValidationException::withMessages([
+                'application' => 'Cannot approve a renewal request from history view.',
+            ]);
+        }
+
+        $item = $this->reviewingItemForAction();
+        $this->approveRenewalWithDocumentAutoVerify($item);
+
+        $nextId = $this->filteredPendingQuery($this->resolveTermId())
+            ->whereKeyNot($item->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->value('id');
+
+        if ($nextId !== null) {
+            $this->openReview((int) $nextId);
+            $this->dispatch('toast', message: 'Renewal approved. Loaded next pending request.', type: 'success');
+
+            return;
+        }
+
+        $this->closeReview();
+        $this->dispatch('toast', message: 'Renewal approved. No more pending requests in this view.', type: 'success');
     }
 
     public function quickApprove(int $id): void
@@ -175,19 +208,7 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function verifyAllAndApprove(): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
-
-        if ($this->viewMode === 'history') {
-            throw ValidationException::withMessages([
-                'application' => 'Cannot approve a renewal request from history view.',
-            ]);
-        }
-
-        $item = $this->reviewingItemForAction();
-        $this->approveRenewalWithDocumentAutoVerify($item);
-
-        $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
-        $this->closeReview();
+        $this->approve();
     }
 
     protected function canAutoVerifyDocuments(): bool
@@ -242,7 +263,7 @@ class RenewalApprovalQueue extends ReviewQueue
             : ['all', 'ready'];
     }
 
-    protected function isItemBulkReady(Model $item, array $readiness): bool
+    public function isItemBulkReady(Model $item, array $readiness): bool
     {
         if (($readiness['state'] ?? null) === 'ready') {
             return true;

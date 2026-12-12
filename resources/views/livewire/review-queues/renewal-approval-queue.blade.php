@@ -1,7 +1,6 @@
 <div
     x-data="{
         showBulkApprovalModal: $wire.entangle('showBulkApprovalModal'),
-        showConfirmApproveModal: false,
     }"
     class="admin-page min-w-0"
 >
@@ -306,7 +305,7 @@
     <div
         x-show="$wire.showReviewModal"
         x-cloak
-        x-on:keydown.escape.window="if (showConfirmApproveModal) { showConfirmApproveModal = false; } else if ($wire.showReviewModal) { $wire.closeReview(); }"
+        x-on:keydown.escape.window="if ($wire.showReviewModal) { $wire.closeReview(); }"
         class="grc-modal-backdrop z-[60]"
         role="dialog"
         aria-modal="true"
@@ -425,25 +424,70 @@
                     </section>
 
                     <div class="flex flex-col gap-2.5">
-                        <div class="rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-950/30">
+                        @php
+                            $firstDocument = $reviewingItem->renewalDocuments->first();
+                            $initialPreviewUrl = $firstDocument
+                                ? route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $firstDocument->id])
+                                : '';
+                            $initialPreviewLabel = $firstDocument
+                                ? ($firstDocument->type === 'old_cor' ? 'Old COR' : 'Gradeslip')
+                                : '';
+                            $initialPreviewIsImage = $firstDocument
+                                ? str_starts_with((string) $firstDocument->mime_type, 'image/')
+                                : false;
+                        @endphp
+                        <div
+                            wire:key="renewal-docs-preview-{{ $reviewingItem->id }}"
+                            x-data="{
+                                previewUrl: @js($initialPreviewUrl),
+                                previewLabel: @js($initialPreviewLabel),
+                                previewIsImage: @js($initialPreviewIsImage),
+                            }"
+                            class="rounded-xl border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-950/30"
+                        >
                             <p class="text-xs font-semibold uppercase tracking-wide text-zinc-900 dark:text-zinc-100">Renewal documents</p>
                             @error('document')
                                 <p role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
                             @enderror
                             <div class="mt-2 space-y-1.5">
                                 @forelse ($reviewingItem->renewalDocuments as $document)
+                                    @php
+                                        $docUrl = route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $document->id]);
+                                        $docLabel = $document->type === 'old_cor' ? 'Old COR' : 'Gradeslip';
+                                        $docIsImage = str_starts_with((string) $document->mime_type, 'image/');
+                                        $docStatusColor = match ($document->status) {
+                                            'verified' => 'text-emerald-600 dark:text-emerald-400',
+                                            'rejected' => 'text-rose-600 dark:text-rose-400',
+                                            default => 'text-amber-600 dark:text-amber-400',
+                                        };
+                                    @endphp
                                     <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900/60">
-                                        <a href="{{ route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $document->id]) }}" target="_blank" rel="noopener" class="truncate font-medium text-sky-600 hover:underline dark:text-sky-400">Open protected document: {{ $document->type === 'old_cor' ? 'Old COR' : 'Gradeslip' }}</a>
-                                        <div class="flex shrink-0 items-center gap-1.5">
-                                            <span class="text-[11px] font-semibold uppercase {{ $document->status === 'verified' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}">{{ $document->status }}</span>
-                                            @if ($document->status === 'pending' && $canReviewDocuments)
-                                                <flux:button type="button" size="xs" variant="outline" wire:click="verifyDocument({{ $document->id }})" wire:loading.attr="disabled" wire:target="verifyDocument,verifyAllAndApprove">Verify</flux:button>
-                                            @endif
-                                        </div>
+                                        <button
+                                            type="button"
+                                            x-on:click="previewUrl = @js($docUrl); previewLabel = @js($docLabel); previewIsImage = @js($docIsImage)"
+                                            class="truncate text-left font-medium text-sky-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-400"
+                                            :class="previewUrl === @js($docUrl) ? 'underline' : ''"
+                                        >
+                                            Open protected document: {{ $docLabel }}
+                                        </button>
+                                        <span class="shrink-0 text-[11px] font-semibold uppercase {{ $docStatusColor }}">{{ $document->status }}</span>
                                     </div>
                                 @empty
                                     <p class="text-xs text-zinc-500">No Renewal documents uploaded.</p>
                                 @endforelse
+                            </div>
+
+                            <div x-show="previewUrl" x-cloak class="mt-3 space-y-2 rounded-lg border border-zinc-200 bg-white p-2.5 dark:border-zinc-700 dark:bg-zinc-900/60">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100" x-text="previewLabel"></span>
+                                    <a :href="previewUrl" target="_blank" rel="noopener" class="shrink-0 text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400">Open in new tab</a>
+                                </div>
+                                <template x-if="previewIsImage">
+                                    <img :src="previewUrl" :alt="previewLabel" class="max-h-72 w-full rounded-md border border-zinc-200 bg-zinc-50 object-contain dark:border-zinc-700 dark:bg-zinc-950" />
+                                </template>
+                                <template x-if="! previewIsImage">
+                                    <iframe :src="previewUrl" :title="previewLabel" class="h-72 w-full rounded-md border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950"></iframe>
+                                </template>
                             </div>
                         </div>
 
@@ -511,33 +555,38 @@
                                         {{ $this->action === 'reject' ? 'Confirm Rejection' : 'Reject' }}
                                     </flux:button>
                                 @endif
-                                @if ($canApprove && $canReviewDocuments && $hasPendingDocuments)
-                                    <flux:button
-                                        variant="primary"
-                                        size="sm"
-                                        type="button"
-                                        wire:click="verifyAllAndApprove"
-                                        wire:loading.attr="disabled"
-                                        wire:target="verifyAllAndApprove"
-                                    >
-                                        <span wire:loading.remove wire:target="verifyAllAndApprove">Verify All &amp; Approve</span>
-                                        <span wire:loading wire:target="verifyAllAndApprove">Approving…</span>
-                                    </flux:button>
-                                @endif
                                 @if ($canApprove)
+                                    @php
+                                        $canApproveItem = $this->isItemBulkReady($reviewingItem, $readiness);
+                                    @endphp
                                     <flux:button
                                         variant="primary"
                                         size="sm"
                                         type="button"
                                         loading
-                                        x-on:click.prevent="showConfirmApproveModal = true"
+                                        wire:click="approve"
                                         wire:loading.attr="data-flux-loading"
-                                        wire:target="approve"
-                                        :disabled="! ($readiness['is_ready'] ?? false)"
+                                        wire:target="approve,approveAndNext"
+                                        :disabled="! $canApproveItem"
                                     >
                                         <span wire:loading.remove wire:target="approve">Approve</span>
                                         <span wire:loading wire:target="approve">Approving…</span>
                                     </flux:button>
+                                    @if ($viewMode !== 'history')
+                                        <flux:button
+                                            variant="filled"
+                                            size="sm"
+                                            type="button"
+                                            loading
+                                            wire:click="approveAndNext"
+                                            wire:loading.attr="data-flux-loading"
+                                            wire:target="approve,approveAndNext"
+                                            :disabled="! $canApproveItem"
+                                        >
+                                            <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
+                                            <span wire:loading wire:target="approveAndNext">Approving…</span>
+                                        </flux:button>
+                                    @endif
                                 @endif
                             </div>
                         </div>
@@ -569,25 +618,6 @@
                 </section>
             </div>
         @endif
-
-        <div
-            x-show="showConfirmApproveModal"
-            x-cloak
-            x-on:click="showConfirmApproveModal = false"
-            class="grc-modal-backdrop z-[90]"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Approve renewal request"
-        >
-            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Approve Renewal Request</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Approve this Renewal request and issue its voucher?</p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" x-on:click="showConfirmApproveModal = false">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" x-on:click="showConfirmApproveModal = false; $wire.approve();">Confirm Approval</flux:button>
-                </div>
-            </div>
-        </div>
         </div>
     </div>
 </div>
