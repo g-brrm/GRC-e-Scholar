@@ -328,7 +328,7 @@ test('quickApprove returns 403 when user lacks approvePermissions', function ():
         ->and($application->fresh()->status)->toBe('pending_review');
 });
 
-test('all 6 review queue views render direct quickApprove and openReview buttons on pending rows for authorized users', function (): void {
+test('all 6 review queue views render quickApprove and openReview inside action dropdown menu on pending rows for authorized users', function (): void {
     $staff = quickApproveUser('scholarship_head', 'QA-VIEW-STAFF');
     $student = quickApproveUser('student', 'QA-VIEW-STUDENT');
     $term = AcademicTerm::active();
@@ -493,13 +493,35 @@ test('all 6 review queue views render direct quickApprove and openReview buttons
             ->html();
 
         $quickApprovePos = strpos($html, 'wire:click="quickApprove('.$itemId.')"');
+        $openReviewPos = strpos($html, 'wire:click="openReview('.$itemId.')"');
         $menuPos = strpos($html, 'data-flux-menu');
 
-        expect($quickApprovePos)->not->toBeFalse()
-            ->and($menuPos)->not->toBeFalse()
-            ->and($quickApprovePos)->toBeLessThan($menuPos)
-            ->and($html)->toContain('wire:click="openReview('.$itemId.')"')
+        expect($menuPos)->not->toBeFalse()
+            ->and($quickApprovePos)->not->toBeFalse()
+            ->and($openReviewPos)->not->toBeFalse()
+            ->and($quickApprovePos)->toBeGreaterThan($menuPos)
+            ->and($openReviewPos)->toBeGreaterThan($menuPos)
             ->and($html)->toContain('data-flux-menu-item');
+
+        preg_match('/<td[^>]*data-col="actions"[^>]*>(.*?)<\/td>/s', $html, $actionsCellMatch);
+        expect($actionsCellMatch)->not->toBeEmpty();
+        $actionsCellHtml = $actionsCellMatch[1];
+
+        $dropdownStartPos = strpos($actionsCellHtml, '<ui-dropdown');
+        $dropdownEndPos = strrpos($actionsCellHtml, '</ui-dropdown>');
+
+        expect($dropdownStartPos)->not->toBeFalse()
+            ->and($dropdownEndPos)->not->toBeFalse();
+
+        $beforeDropdown = substr($actionsCellHtml, 0, $dropdownStartPos);
+        $afterDropdown = substr($actionsCellHtml, $dropdownEndPos + strlen('</ui-dropdown>'));
+
+        expect($beforeDropdown)->not->toContain('<button')
+            ->and($beforeDropdown)->not->toContain('data-flux-button')
+            ->and($afterDropdown)->not->toContain('<button')
+            ->and($afterDropdown)->not->toContain('data-flux-button')
+            ->and($actionsCellHtml)->toContain('data-flux-dropdown')
+            ->and($actionsCellHtml)->toContain('data-flux-menu');
     }
 
     // User without approve permission should not see quickApprove button on UpdatingApprovalQueue

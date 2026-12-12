@@ -227,40 +227,21 @@
                                     $canRowApprove = (auth()->user()->isSuperAdmin() || auth()->user()->isScholarshipHead())
                                         && (auth()->user()->isSuperAdmin() || auth()->user()->hasEffectivePermission('renewal.requests.approve'));
                                 @endphp
-                                <div class="inline-flex items-center justify-end gap-1.5">
-                                    @if ($viewMode !== 'history')
-                                        @if ($canRowApprove)
-                                            <flux:button
-                                                type="button"
-                                                size="xs"
-                                                variant="primary"
-                                                wire:click="quickApprove({{ $item->id }})"
-                                                wire:loading.attr="disabled"
-                                                wire:target="quickApprove({{ $item->id }})"
-                                            >Approve</flux:button>
+                                <flux:dropdown position="bottom" align="end">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
+                                        @if ($viewMode !== 'history' && $canRowApprove)
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
-                                        <flux:button
-                                            type="button"
-                                            size="xs"
-                                            variant="outline"
-                                            wire:click="openReview({{ $item->id }})"
-                                            wire:loading.attr="disabled"
-                                            wire:target="openReview({{ $item->id }})"
-                                        >Review</flux:button>
-                                    @endif
-                                    <flux:dropdown position="bottom" align="end">
-                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                        <flux:menu>
-                                            <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
-                                            @if ($gradeSlipDoc)
-                                                <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $gradeSlipDoc->id])" target="_blank" icon="document-text">View Grade Slip</flux:menu.item>
-                                            @endif
-                                            @if ($oldCorDoc)
-                                                <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCorDoc->id])" target="_blank" icon="document">View Old COR</flux:menu.item>
-                                            @endif
-                                        </flux:menu>
-                                    </flux:dropdown>
-                                </div>
+                                        @if ($gradeSlipDoc)
+                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $gradeSlipDoc->id])" target="_blank" icon="document-text">View Grade Slip</flux:menu.item>
+                                        @endif
+                                        @if ($oldCorDoc)
+                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCorDoc->id])" target="_blank" icon="document">View Old COR</flux:menu.item>
+                                        @endif
+                                    </flux:menu>
+                                </flux:dropdown>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty

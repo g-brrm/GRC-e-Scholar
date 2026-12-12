@@ -182,30 +182,15 @@
                                 </span>
                             </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
-                                <div class="inline-flex items-center justify-end gap-1.5">
-                                    @if ($this->canApprove() && $item->status === 'pending')
-                                        <flux:button
-                                            type="button"
-                                            size="xs"
-                                            variant="primary"
-                                            wire:click="quickApprove({{ $item->id }})"
-                                            wire:loading.attr="disabled"
-                                            wire:target="quickApprove({{ $item->id }})"
-                                        >Verify</flux:button>
-                                    @endif
-                                    <flux:button
-                                        type="button"
-                                        size="xs"
-                                        variant="outline"
-                                        wire:click="openReview({{ $item->id }})"
-                                    >Review</flux:button>
-                                    <flux:dropdown position="bottom" align="end">
-                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                        <flux:menu>
-                                            <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
-                                        </flux:menu>
-                                    </flux:dropdown>
-                                </div>
+                                <flux:dropdown position="bottom" align="end">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
+                                        @if ($this->canApprove() && $item->status === 'pending')
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                        @endif
+                                    </flux:menu>
+                                </flux:dropdown>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
