@@ -1,8 +1,6 @@
 <div
     x-data="{
         showBulkApprovalModal: $wire.entangle('showBulkApprovalModal'),
-        showConfirmVerifyDocModal: false,
-        pendingVerifyDocId: null,
         showConfirmApproveModal: false,
     }"
     class="admin-page min-w-0"
@@ -165,7 +163,7 @@
                     <flux:table.column>Preferred Renewal Date</flux:table.column>
                     <flux:table.column align="center">Status</flux:table.column>
                     <flux:table.column>Readiness</flux:table.column>
-                    <flux:table.column class="w-28 text-right">Actions</flux:table.column>
+                    <flux:table.column class="text-right">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($items as $item)
@@ -222,23 +220,47 @@
                                     <span class="ml-2 inline-block max-w-[18rem] truncate align-middle text-xs text-zinc-500 dark:text-zinc-400" title="{{ $readiness['blocking_reasons'][0] }}">{{ $readiness['blocking_reasons'][0] }}</span>
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions" class="w-28 whitespace-nowrap text-right">
+                            <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
                                 @php
                                     $gradeSlipDoc = $item->renewalDocuments->firstWhere('document_type', 'grade_slip');
                                     $oldCorDoc = $item->renewalDocuments->firstWhere('document_type', 'old_cor');
+                                    $canRowApprove = (auth()->user()->isSuperAdmin() || auth()->user()->isScholarshipHead())
+                                        && (auth()->user()->isSuperAdmin() || auth()->user()->hasEffectivePermission('renewal.requests.approve'));
                                 @endphp
-                                <flux:dropdown position="bottom" align="end">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
-                                        @if ($gradeSlipDoc)
-                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $gradeSlipDoc->id])" target="_blank" icon="document-text">View Grade Slip</flux:menu.item>
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    @if ($viewMode !== 'history')
+                                        @if ($canRowApprove)
+                                            <flux:button
+                                                type="button"
+                                                size="xs"
+                                                variant="primary"
+                                                wire:click="quickApprove({{ $item->id }})"
+                                                wire:loading.attr="disabled"
+                                                wire:target="quickApprove({{ $item->id }})"
+                                            >Approve</flux:button>
                                         @endif
-                                        @if ($oldCorDoc)
-                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCorDoc->id])" target="_blank" icon="document">View Old COR</flux:menu.item>
-                                        @endif
-                                    </flux:menu>
-                                </flux:dropdown>
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            wire:click="openReview({{ $item->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="openReview({{ $item->id }})"
+                                        >Review</flux:button>
+                                    @endif
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Review</flux:menu.item>
+                                            @if ($gradeSlipDoc)
+                                                <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $gradeSlipDoc->id])" target="_blank" icon="document-text">View Grade Slip</flux:menu.item>
+                                            @endif
+                                            @if ($oldCorDoc)
+                                                <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCorDoc->id])" target="_blank" icon="document">View Old COR</flux:menu.item>
+                                            @endif
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                </div>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
@@ -303,7 +325,7 @@
     <div
         x-show="$wire.showReviewModal"
         x-cloak
-        x-on:keydown.escape.window="if (showConfirmVerifyDocModal) { showConfirmVerifyDocModal = false; pendingVerifyDocId = null; } else if (showConfirmApproveModal) { showConfirmApproveModal = false; } else if ($wire.showReviewModal) { $wire.closeReview(); }"
+        x-on:keydown.escape.window="if (showConfirmApproveModal) { showConfirmApproveModal = false; } else if ($wire.showReviewModal) { $wire.closeReview(); }"
         class="grc-modal-backdrop z-[60]"
         role="dialog"
         aria-modal="true"
@@ -317,6 +339,8 @@
                     && (auth()->user()->isSuperAdmin() || auth()->user()->hasEffectivePermission('renewal.requests.approve'));
                 $canReject = auth()->user()->can('renewal.requests.review');
                 $canReviewDocuments = auth()->user()->hasEffectivePermission('scholarship.documents.review');
+                $hasPendingDocuments = $reviewingItem->renewalDocuments->contains(fn ($doc): bool => $doc->status === 'pending')
+                    && ! $reviewingItem->renewalDocuments->contains(fn ($doc): bool => $doc->status === 'rejected');
                 $applicationEvidence = $reviewEvidence['application'] ?? [];
                 $snapshotEvidence = $reviewEvidence['snapshot'] ?? [];
                 $currentRequirements = $reviewEvidence['current_requirements'] ?? [];
@@ -432,7 +456,7 @@
                                         <div class="flex shrink-0 items-center gap-1.5">
                                             <span class="text-[11px] font-semibold uppercase {{ $document->status === 'verified' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}">{{ $document->status }}</span>
                                             @if ($document->status === 'pending' && $canReviewDocuments)
-                                                <flux:button type="button" size="xs" variant="outline" x-on:click.prevent="pendingVerifyDocId = {{ $document->id }}; showConfirmVerifyDocModal = true" wire:loading.attr="disabled" wire:target="verifyDocument">Verify</flux:button>
+                                                <flux:button type="button" size="xs" variant="outline" wire:click="verifyDocument({{ $document->id }})" wire:loading.attr="disabled" wire:target="verifyDocument,verifyAllAndApprove">Verify</flux:button>
                                             @endif
                                         </div>
                                     </div>
@@ -506,6 +530,19 @@
                                         {{ $this->action === 'reject' ? 'Confirm Rejection' : 'Reject' }}
                                     </flux:button>
                                 @endif
+                                @if ($canApprove && $canReviewDocuments && $hasPendingDocuments)
+                                    <flux:button
+                                        variant="primary"
+                                        size="sm"
+                                        type="button"
+                                        wire:click="verifyAllAndApprove"
+                                        wire:loading.attr="disabled"
+                                        wire:target="verifyAllAndApprove"
+                                    >
+                                        <span wire:loading.remove wire:target="verifyAllAndApprove">Verify All &amp; Approve</span>
+                                        <span wire:loading wire:target="verifyAllAndApprove">Approving…</span>
+                                    </flux:button>
+                                @endif
                                 @if ($canApprove)
                                     <flux:button
                                         variant="primary"
@@ -551,25 +588,6 @@
                 </section>
             </div>
         @endif
-
-        <div
-            x-show="showConfirmVerifyDocModal"
-            x-cloak
-            x-on:click="showConfirmVerifyDocModal = false; pendingVerifyDocId = null"
-            class="grc-modal-backdrop z-[90]"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Verify renewal document"
-        >
-            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Verify Document</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Mark this renewal document as verified?</p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" x-on:click="showConfirmVerifyDocModal = false; pendingVerifyDocId = null">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" x-on:click="const id = pendingVerifyDocId; showConfirmVerifyDocModal = false; pendingVerifyDocId = null; if (id) $wire.verifyDocument(id);">Verify Document</flux:button>
-                </div>
-            </div>
-        </div>
 
         <div
             x-show="showConfirmApproveModal"

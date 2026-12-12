@@ -8,6 +8,8 @@ use App\Services\ScholarshipApplicationService;
 use App\Services\ScholarshipReviewService;
 use App\Services\StudentComplianceService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 
@@ -151,6 +153,204 @@ class RenewalApprovalQueue extends ReviewQueue
 
         $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
         $this->closeReview();
+    }
+
+    public function quickApprove(int $id): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if ($this->viewMode === 'history') {
+            throw ValidationException::withMessages([
+                'application' => 'Cannot approve a renewal request from history view.',
+            ]);
+        }
+
+        $item = $this->queryPendingItems($this->resolveTermId())
+            ->with($this->reviewWith())
+            ->findOrFail($id);
+
+        $this->approveRenewalWithDocumentAutoVerify($item);
+        $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
+    }
+
+    public function verifyAllAndApprove(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if ($this->viewMode === 'history') {
+            throw ValidationException::withMessages([
+                'application' => 'Cannot approve a renewal request from history view.',
+            ]);
+        }
+
+        $item = $this->reviewingItemForAction();
+        $this->approveRenewalWithDocumentAutoVerify($item);
+
+        $this->dispatch('toast', message: $this->approveToastMessage(), type: 'success');
+        $this->closeReview();
+    }
+
+    protected function canAutoVerifyDocuments(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && $user->hasEffectivePermission('renewal.requests.approve')
+            && $user->hasEffectivePermission('scholarship.documents.review');
+    }
+
+    protected function approveRenewalWithDocumentAutoVerify(RenewalRequest $item): void
+    {
+        $actor = auth()->user();
+        $item->loadMissing('renewalDocuments');
+
+        $hasRejectedDocument = $item->renewalDocuments
+            ->contains(fn ($document): bool => $document->status === 'rejected');
+
+        if ($hasRejectedDocument) {
+            throw ValidationException::withMessages([
+                'application' => 'This renewal request has a rejected document and cannot be auto-approved.',
+            ]);
+        }
+
+        $pendingDocuments = $item->renewalDocuments
+            ->filter(fn ($document): bool => $document->status === 'pending');
+
+        if ($pendingDocuments->isNotEmpty() && ! $actor?->hasEffectivePermission('scholarship.documents.review')) {
+            abort(403);
+        }
+
+        DB::transaction(function () use ($item, $actor, $pendingDocuments): void {
+            if ($pendingDocuments->isNotEmpty()) {
+                $applicationService = app(ScholarshipApplicationService::class);
+                foreach ($pendingDocuments as $document) {
+                    $applicationService->verifyRenewalDocument($document, $actor, 'verified');
+                }
+            }
+
+            app(ScholarshipReviewService::class)->approveRenewal(
+                $item->fresh(),
+                $actor,
+            );
+        });
+    }
+
+    protected function allowedBulkReadinessFilters(): array
+    {
+        return $this->canAutoVerifyDocuments()
+            ? ['all', 'ready', 'awaiting_verification']
+            : ['all', 'ready'];
+    }
+
+    protected function isItemBulkReady(Model $item, array $readiness): bool
+    {
+        if (($readiness['state'] ?? null) === 'ready') {
+            return true;
+        }
+
+        if (! $item instanceof RenewalRequest || ! $this->canAutoVerifyDocuments()) {
+            return false;
+        }
+
+        return $this->isAwaitingOnlyPendingDocuments($item, $readiness);
+    }
+
+    /**
+     * @param  array<string, mixed>  $readiness
+     */
+    private function isAwaitingOnlyPendingDocuments(RenewalRequest $item, array $readiness): bool
+    {
+        if (($readiness['state'] ?? null) !== 'awaiting_verification') {
+            return false;
+        }
+
+        if (($readiness['snapshot_integrity'] ?? null) !== 'valid') {
+            return false;
+        }
+
+        if (($readiness['current_snapshot']['policy_pending'] ?? true) === true) {
+            return false;
+        }
+
+        $item->loadMissing('renewalDocuments');
+
+        if ($item->renewalDocuments->contains(fn ($document): bool => $document->status === 'rejected')) {
+            return false;
+        }
+
+        foreach ($readiness['requirements'] ?? [] as $requirement) {
+            if ($requirement['isComplete'] ?? false) {
+                continue;
+            }
+
+            $key = $requirement['key'] ?? '';
+            if (! in_array($key, ['grade_slip', 'old_cor'], true)) {
+                return false;
+            }
+
+            $docType = $key === 'old_cor' ? 'old_cor' : 'gradeslip';
+            $hasPendingDoc = $item->renewalDocuments->contains(
+                fn ($document): bool => $document->type === $docType && $document->status === 'pending',
+            );
+
+            if (! $hasPendingDoc) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    protected function runBulkApprovalBatch(array $readyIds): array
+    {
+        if (! $this->canAutoVerifyDocuments()) {
+            return parent::runBulkApprovalBatch($readyIds);
+        }
+
+        $items = RenewalRequest::query()
+            ->with(['user', 'renewalDocuments'])
+            ->whereIn('id', $readyIds)
+            ->get()
+            ->keyBy('id');
+
+        $approved = [];
+        $skipped = [];
+
+        foreach ($readyIds as $id) {
+            $item = $items->get($id);
+            $student = $item?->user?->name ?? "Record #{$id}";
+
+            if ($item === null) {
+                $reason = 'The selected record no longer exists.';
+                $skipped[] = ['id' => $id, 'student' => $student, 'reason' => $reason];
+                $this->recordBulkSkipAudit(null, $id, $reason);
+
+                continue;
+            }
+
+            try {
+                $this->approveRenewalWithDocumentAutoVerify($item);
+                $approved[] = [
+                    'id' => (int) $item->getKey(),
+                    'student' => $student,
+                ];
+            } catch (ValidationException $exception) {
+                $reason = (string) (collect($exception->errors())->flatten()->first()
+                    ?? 'The record failed the final approval checks.');
+                $skipped[] = [
+                    'id' => $id,
+                    'student' => $student,
+                    'reason' => $reason,
+                ];
+                $this->recordBulkSkipAudit($item, $id, $reason);
+            }
+        }
+
+        return [
+            'requested' => count($readyIds),
+            'approved' => $approved,
+            'skipped' => $skipped,
+        ];
     }
 
     public function reject(): void

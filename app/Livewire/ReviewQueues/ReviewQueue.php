@@ -379,7 +379,7 @@ abstract class ReviewQueue extends Component
 
             $readiness = $readinessById[$id] ?? [];
 
-            if (($readiness['state'] ?? null) !== 'ready') {
+            if (! $this->isItemBulkReady($item, $readiness)) {
                 $reason = (string) ($readiness['blocking_reasons'][0] ?? 'The application is not ready for approval.');
                 $skipped[] = [
                     'id' => $id,
@@ -395,10 +395,7 @@ abstract class ReviewQueue extends Component
         }
 
         if ($readyIds !== []) {
-            $service = app(ScholarshipReviewService::class);
-            $result = $this->bulkApprovalType() === 'renewal'
-                ? $service->bulkApproveRenewal($readyIds, auth()->user())
-                : $service->bulkApproveUpdating($readyIds, auth()->user());
+            $result = $this->runBulkApprovalBatch($readyIds);
             $approved = $result['approved'];
             $skipped = [...$skipped, ...$result['skipped']];
         } else {
@@ -479,17 +476,14 @@ abstract class ReviewQueue extends Component
         $this->bulkSelectionCursor = (int) $items->last()->getKey();
         $readinessService = app(ScholarshipApplicationReadinessService::class);
         $readyIds = $items
-            ->filter(fn (Model $item): bool => $readinessService->evaluate($item)['state'] === 'ready')
+            ->filter(fn (Model $item): bool => $this->isItemBulkReady($item, $readinessService->evaluate($item)))
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
 
         if ($readyIds !== []) {
-            $service = app(ScholarshipReviewService::class);
-            $result = $this->bulkApprovalType() === 'renewal'
-                ? $service->bulkApproveRenewal($readyIds, auth()->user())
-                : $service->bulkApproveUpdating($readyIds, auth()->user());
+            $result = $this->runBulkApprovalBatch($readyIds);
 
             $this->bulkResult['approved'] = [
                 ...($this->bulkResult['approved'] ?? []),
@@ -945,6 +939,27 @@ abstract class ReviewQueue extends Component
     }
 
     /**
+     * @param  array<string, mixed>  $readiness
+     */
+    protected function isItemBulkReady(Model $item, array $readiness): bool
+    {
+        return $this->isRowBulkSelectable($readiness);
+    }
+
+    /**
+     * @param  array<int, int>  $readyIds
+     * @return array{requested: int, approved: array<int, array{id: int, student: string}>, skipped: array<int, array{id: int, student: string, reason: string}>}
+     */
+    protected function runBulkApprovalBatch(array $readyIds): array
+    {
+        $service = app(ScholarshipReviewService::class);
+
+        return $this->bulkApprovalType() === 'renewal'
+            ? $service->bulkApproveRenewal($readyIds, auth()->user())
+            : $service->bulkApproveUpdating($readyIds, auth()->user());
+    }
+
+    /**
      * @return array<int, int>
      */
     protected function readyIdsForCurrentPage(): array
@@ -953,14 +968,14 @@ abstract class ReviewQueue extends Component
 
         return $items
             ->forPage($this->getPage(), $this->perPage)
-            ->filter(fn (Model $item): bool => $this->isRowBulkSelectable($readinessById[$item->getKey()] ?? []))
+            ->filter(fn (Model $item): bool => $this->isItemBulkReady($item, $readinessById[$item->getKey()] ?? []))
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
     }
 
-    private function recordBulkSkipAudit(?Model $item, int $id, string $reason): void
+    protected function recordBulkSkipAudit(?Model $item, int $id, string $reason): void
     {
         app(SecurityAuditService::class)->recordRequired(
             'scholarship',
