@@ -3,11 +3,13 @@
 use App\Enums\ScholarshipApplicationPurpose;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
 use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
+use App\Livewire\ReviewQueues\DevotionNotebookQueue;
 use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
 use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
+use App\Models\DevotionNotebook;
 use App\Models\DevotionVerification;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
@@ -324,4 +326,196 @@ test('quickApprove returns 403 when user lacks approvePermissions', function ():
 
     expect($submission->fresh()->status)->toBe('pending')
         ->and($application->fresh()->status)->toBe('pending_review');
+});
+
+test('all 6 review queue views render direct quickApprove and openReview buttons on pending rows for authorized users', function (): void {
+    $staff = quickApproveUser('scholarship_head', 'QA-VIEW-STAFF');
+    $student = quickApproveUser('student', 'QA-VIEW-STUDENT');
+    $term = AcademicTerm::active();
+
+    $gradeSlip = GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'file_path' => 'grade-slips/view-test.pdf',
+        'status' => 'pending',
+        'gwa' => 1.75,
+    ]);
+
+    $devotion = DevotionNotebook::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'month_number' => 1,
+        'submission_date' => now()->toDateString(),
+        'status' => 'pending',
+    ]);
+
+    $schedule = FellowshipSchedule::query()->create([
+        'academic_term_id' => $term->id,
+        'title' => 'View Test Fellowship',
+        'scheduled_date' => now()->subDay()->toDateString(),
+    ]);
+
+    $fellowship = FellowshipAttendance::query()->create([
+        'user_id' => $student->id,
+        'fellowship_schedule_id' => $schedule->id,
+        'attended' => true,
+    ]);
+
+    $caregroup = CaregroupAttendance::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'meeting_date' => now()->subDay()->toDateString(),
+        'attended' => true,
+    ]);
+
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-VIEW-001',
+    ]);
+
+    $advanceDuty = GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $assignment->id,
+        'hours' => 10,
+        'duty_type' => $assignment->hourEntryType(),
+    ]);
+
+    $purpose = ScholarshipApplicationPurpose::UpdatingMidterm->value;
+    $rules = ScholarshipRuleSet::createPublished($term->id, $purpose, [
+        'gratis_required_hours' => 10,
+        'fellowship_required_count' => 1,
+        'caregroup_required_count' => 1,
+        'devotion_required_months' => 1,
+        'maximum_gwa' => 2.50,
+        'configuration' => ['approval_policy' => 'confirmed'],
+    ], $staff->id);
+
+    $readyStudent = quickApproveUser('student', 'QA-VIEW-READY-STUDENT');
+
+    $readyAssignment = StudentDutyAssignment::query()->create([
+        'student_id' => $readyStudent->id,
+        'academic_term_id' => $term->id,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-VIEW-READY-001',
+    ]);
+
+    GratisHour::query()->create([
+        'user_id' => $readyStudent->id,
+        'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $readyAssignment->id,
+        'hours' => 10,
+        'verified_by' => $staff->id,
+        'verified_at' => now(),
+        'duty_type' => $readyAssignment->hourEntryType(),
+    ]);
+
+    FellowshipAttendance::query()->create([
+        'user_id' => $readyStudent->id,
+        'fellowship_schedule_id' => $schedule->id,
+        'attended' => true,
+        'verified_by' => $staff->id,
+        'verified_at' => now(),
+    ]);
+
+    CaregroupAttendance::query()->create([
+        'user_id' => $readyStudent->id,
+        'academic_term_id' => $term->id,
+        'meeting_date' => now()->subDay()->toDateString(),
+        'attended' => true,
+        'verified_by' => $staff->id,
+        'verified_at' => now(),
+    ]);
+
+    DevotionVerification::query()->create([
+        'user_id' => $readyStudent->id,
+        'academic_term_id' => $term->id,
+        'month_number' => 1,
+        'status' => 'verified',
+        'verified_by' => $staff->id,
+        'verified_at' => now(),
+        'source' => 'cell_leader',
+    ]);
+
+    $verifiedGradeSlip = GradeSlipSubmission::query()->create([
+        'user_id' => $readyStudent->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'file_path' => 'grade-slips/view-ready.pdf',
+        'status' => 'verified',
+        'verified_by' => $staff->id,
+        'verified_at' => now(),
+        'gwa' => 1.75,
+    ]);
+
+    $cycle = ScholarshipCycle::query()->create([
+        'academic_term_id' => $term->id,
+        'purpose' => $purpose,
+        'opens_at' => now()->subDay(),
+        'closes_at' => now()->addDay(),
+        'is_active' => true,
+    ]);
+
+    $updating = UpdatingApplication::query()->create([
+        'user_id' => $readyStudent->id,
+        'academic_term_id' => $term->id,
+        'scholarship_cycle_id' => $cycle->id,
+        'scholarship_rule_set_id' => $rules->id,
+        'status' => 'pending_review',
+        'rule_snapshot' => $rules->snapshot(),
+        'evaluation_snapshot' => [
+            'purpose' => $purpose,
+            'term_id' => $term->id,
+            'rule_set' => $rules->snapshot(),
+            'evaluated_at' => now()->toIso8601String(),
+            'policy_pending' => false,
+            'requirements_complete' => true,
+            'requirements' => [],
+        ],
+        'submitted_at' => now(),
+    ]);
+
+    $expectations = [
+        [GradeSlipQueue::class, $gradeSlip->id],
+        [DevotionNotebookQueue::class, $devotion->id],
+        [FellowshipAttendanceQueue::class, $fellowship->id],
+        [CaregroupAttendanceQueue::class, $caregroup->id],
+        [AdvanceDutyQueue::class, $advanceDuty->id],
+        [UpdatingApprovalQueue::class, $updating->id],
+    ];
+
+    foreach ($expectations as [$componentClass, $itemId]) {
+        $html = Livewire::actingAs($staff)
+            ->test($componentClass)
+            ->html();
+
+        expect($html)
+            ->toContain('wire:click="quickApprove('.$itemId.')"')
+            ->toContain('wire:click="openReview('.$itemId.')"')
+            ->not->toContain('data-flux-menu-item');
+    }
+
+    // User without approve permission should not see quickApprove button on UpdatingApprovalQueue
+    $reviewOnly = quickApproveUser('employee', 'QA-VIEW-REVIEW-ONLY');
+    $reviewOnly->givePermissionTo('scholarship.applications.review');
+
+    $reviewOnlyHtml = Livewire::actingAs($reviewOnly)
+        ->test(UpdatingApprovalQueue::class)
+        ->html();
+
+    expect($reviewOnlyHtml)
+        ->not->toContain('wire:click="quickApprove(')
+        ->toContain('wire:click="openReview('.$updating->id.')"');
+
+    // Non-pending filter in GradeSlipQueue should not render quickApprove
+    $verifiedHtml = Livewire::actingAs($staff)
+        ->test(GradeSlipQueue::class)
+        ->set('statusFilter', 'verified')
+        ->html();
+
+    expect($verifiedHtml)
+        ->not->toContain('wire:click="quickApprove('.$verifiedGradeSlip->id.')"');
 });

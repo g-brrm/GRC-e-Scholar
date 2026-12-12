@@ -816,6 +816,11 @@ abstract class ReviewQueue extends Component
         return null;
     }
 
+    public function canApprove(): bool
+    {
+        return $this->canAccessAnyPermission($this->approvePermissions());
+    }
+
     public function canBulkApprove(): bool
     {
         if (! $this->supportsReadiness() || $this->bulkApprovalType() === null) {

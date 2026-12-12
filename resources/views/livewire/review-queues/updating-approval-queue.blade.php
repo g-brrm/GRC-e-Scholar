@@ -163,16 +163,26 @@
                                     <span class="ml-2 inline-block max-w-[18rem] truncate align-middle text-xs text-zinc-500 dark:text-zinc-400" title="{{ $readiness['blocking_reasons'][0] }}">{{ $readiness['blocking_reasons'][0] }}</span>
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions" class="w-28 whitespace-nowrap text-right">
-                                <flux:dropdown position="bottom" align="end">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item wire:click="openReview({{ $item->id }})" x-on:click="showReviewModal = true" icon="eye">Review</flux:menu.item>
-                                        @if (($readiness['is_ready'] ?? false) && auth()->user()?->can('scholarship.applications.approve'))
-                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
-                                        @endif
-                                    </flux:menu>
-                                </flux:dropdown>
+                            <flux:table.cell data-col="actions" class="w-36 whitespace-nowrap text-right">
+                                <div class="flex items-center justify-end gap-1.5">
+                                    @if (($readiness['is_ready'] ?? false) && $this->canApprove() && $item->status === 'pending_review')
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="primary"
+                                            wire:click="quickApprove({{ $item->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="quickApprove({{ $item->id }})"
+                                        >Approve</flux:button>
+                                    @endif
+                                    <flux:button
+                                        type="button"
+                                        size="xs"
+                                        variant="outline"
+                                        wire:click="openReview({{ $item->id }})"
+                                        x-on:click="showReviewModal = true"
+                                    >Review</flux:button>
+                                </div>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty

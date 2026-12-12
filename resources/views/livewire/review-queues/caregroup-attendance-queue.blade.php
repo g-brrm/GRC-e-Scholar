@@ -165,13 +165,25 @@
                                     <span class="grc-tag grc-status-inactive">Did not attend</span>
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell data-col="actions">
-                                <flux:dropdown position="bottom">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                    <flux:menu>
-                                        <flux:menu.item wire:click="openReview({{ $item->id }})" icon="check-circle">Verify</flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
+                            <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
+                                <div class="flex items-center justify-end gap-1.5">
+                                    @if ($this->canApprove())
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="primary"
+                                            wire:click="quickApprove({{ $item->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="quickApprove({{ $item->id }})"
+                                        >Verify</flux:button>
+                                    @endif
+                                    <flux:button
+                                        type="button"
+                                        size="xs"
+                                        variant="outline"
+                                        wire:click="openReview({{ $item->id }})"
+                                    >Review</flux:button>
+                                </div>
                             </flux:table.cell>
                         </flux:table.row>
                     @empty
