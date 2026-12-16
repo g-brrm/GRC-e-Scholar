@@ -109,10 +109,86 @@ class ScholarshipVouchers extends Component
         }, 'vouchers-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    public bool $showRedeemModal = false;
+
+    public function clearSelection(): void
+    {
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
+    }
+
+    public function selectedHasIssued(): bool
+    {
+        if ($this->selectedVoucherIds === []) {
+            return false;
+        }
+
+        return ScholarshipVoucher::query()
+            ->whereIn('id', $this->selectedVoucherIds)
+            ->where('status', 'issued')
+            ->exists();
+    }
+
+    public function confirmSingleVoid(int $voucherId): void
+    {
+        $this->selectedVoucherIds = [$voucherId];
+        $this->confirmBulkVoid();
+    }
+
+    public function confirmSingleRedeem(int $voucherId): void
+    {
+        $this->selectedVoucherIds = [$voucherId];
+        $this->confirmBulkRedeem();
+    }
+
+    public function confirmBulkRedeem(): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+
+        if ($this->selectedVoucherIds === []) {
+            $this->addError('bulk', 'Select at least one issued voucher to redeem.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->showRedeemModal = true;
+    }
+
+    public function cancelRedeem(): void
+    {
+        $this->showRedeemModal = false;
+    }
+
+    public function proceedRedeem(ScholarshipVoucherService $voucherService): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+
+        $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $vouchers = ScholarshipVoucher::query()
+            ->whereIn('id', $ids)
+            ->where('status', 'issued')
+            ->get();
+
+        $redeemed = 0;
+        foreach ($vouchers as $voucher) {
+            $voucherService->redeem((string) $voucher->code, $actor);
+            $redeemed++;
+        }
+
+        $this->showRedeemModal = false;
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
+        $this->dispatch('toast', message: "{$redeemed} issued voucher(s) marked redeemed.", type: 'success');
+    }
+
     public function confirmBulkVoid(): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && ($actor->isSuperAdmin() || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve'))), 403);
+        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         if ($this->selectedVoucherIds === []) {
             $this->addError('bulk', 'Select at least one issued voucher to void.');
@@ -135,7 +211,7 @@ class ScholarshipVouchers extends Component
     public function proceedBulkVoid(ScholarshipVoucherService $voucherService): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && ($actor->isSuperAdmin() || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve'))), 403);
+        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         $validated = $this->validate([
             'bulkVoidReason' => ['required', 'string', 'min:3', 'max:255'],
@@ -163,6 +239,8 @@ class ScholarshipVouchers extends Component
     {
         $this->search = '';
         $this->statusFilter = 'all';
+        $this->selectedVoucherIds = [];
+        $this->selectPage = false;
         $this->termFilter = 'current';
         $this->resetPage();
     }
@@ -195,12 +273,20 @@ class ScholarshipVouchers extends Component
         return ScholarshipVoucher::query()
             ->with(['renewalRequest.user:id,name,user_code', 'renewalRequest.academicTerm:id,academic_year_start,academic_year_end,semester'])
             ->when(
-                $this->search !== '',
-                fn (Builder $query): Builder => $query->whereHas('renewalRequest.user', function (Builder $userQuery): void {
-                    $userQuery
-                        ->where('name', 'like', '%'.$this->search.'%')
-                        ->orWhere('user_code', 'like', '%'.$this->search.'%');
-                })
+                trim($this->search) !== '',
+                function (Builder $query): void {
+                    $term = trim($this->search);
+                    $codeHash = hash('sha256', strtoupper($term));
+                    $query->where(function (Builder $searchQuery) use ($term, $codeHash): void {
+                        $searchQuery
+                            ->where('code_hash', $codeHash)
+                            ->orWhereHas('renewalRequest.user', function (Builder $userQuery) use ($term): void {
+                                $userQuery
+                                    ->where('name', 'like', '%'.$term.'%')
+                                    ->orWhere('user_code', 'like', '%'.$term.'%');
+                            });
+                    });
+                }
             )
             ->when(
                 $this->statusFilter !== 'all',

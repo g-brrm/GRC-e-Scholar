@@ -1,13 +1,16 @@
 <?php
 
+use App\Http\Middleware\EnsureOnboardingComplete;
 use App\Livewire\OnboardingFlow;
 use App\Mail\EmailOtp as EmailOtpMail;
 use App\Models\EmailOtp;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
+use Livewire\Mechanisms\HandleRequests\EndpointResolver;
 
 use function Pest\Laravel\actingAs;
 
@@ -38,6 +41,34 @@ test('user who needs onboarding sees the onboarding page', function () {
 
     $response->assertOk();
     $response->assertSee('Step 1: Password Decision');
+});
+
+test('incomplete users can send Livewire updates through the onboarding middleware', function () {
+    $user = User::factory()->needsOnboarding()->create();
+    $request = Request::create(EndpointResolver::updatePath(), 'POST');
+    $request->setUserResolver(fn () => $user);
+
+    $response = app(EnsureOnboardingComplete::class)->handle(
+        $request,
+        fn () => response('livewire request reached the application'),
+    );
+
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getContent())->toBe('livewire request reached the application');
+});
+
+test('incomplete users are still redirected from ordinary protected paths', function () {
+    $user = User::factory()->needsOnboarding()->create();
+    $request = Request::create('/dashboard', 'GET');
+    $request->setUserResolver(fn () => $user);
+
+    $response = app(EnsureOnboardingComplete::class)->handle(
+        $request,
+        fn () => response('protected page reached'),
+    );
+
+    expect($response->getStatusCode())->toBe(302)
+        ->and($response->headers->get('Location'))->toBe(route('onboarding'));
 });
 
 test('user with verified email and needs onboarding completes onboarding immediately', function () {

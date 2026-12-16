@@ -39,6 +39,10 @@ class DashboardRedirectController extends Controller
             return redirect()->route('admin.queues.renewal-approvals');
         }
 
+        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('fellowship.schedules.manage')) {
+            return redirect()->route('admin.queues.fellowship-attendance');
+        }
+
         abort(403, 'No dashboard access assigned to this account.');
     }
 }

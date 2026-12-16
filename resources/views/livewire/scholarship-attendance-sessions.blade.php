@@ -52,7 +52,7 @@
                     <flux:table.column>Scanners</flux:table.column>
                     <flux:table.column>Scans</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
-                    <flux:table.column />
+                    <flux:table.column data-col="actions">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($sessions as $session)
@@ -72,7 +72,7 @@
                             </flux:table.cell>
                             <flux:table.cell>{{ $session->attendances_count }}</flux:table.cell>
                             <flux:table.cell><flux:badge size="sm" :color="$session->status === 'open' ? 'green' : 'zinc'">{{ str($session->status)->title() }}</flux:badge></flux:table.cell>
-                            <flux:table.cell class="text-right">
+                            <flux:table.cell data-col="actions" class="text-right">
                                 <div class="flex justify-end gap-2">
                                     @if ($session->status === 'open')
                                         <flux:button type="button" size="xs" variant="outline" wire:click="openScannerModal({{ $session->id }})" x-on:click="showScannerModal = true">Assign scanner</flux:button>

@@ -49,13 +49,16 @@
                     <flux:table.column>Opens</flux:table.column>
                     <flux:table.column>Closes</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
+                    <flux:table.column align="end">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($cycles as $cycle)
                         @php
-                            $status = $cycle->isOpen(now('Asia/Manila'))
-                                ? 'Open'
-                                : (now('Asia/Manila')->lt($cycle->opens_at) ? 'Upcoming' : 'Closed');
+                            $status = ! $cycle->is_active
+                                ? 'Inactive'
+                                : ($cycle->isOpen(now('Asia/Manila'))
+                                    ? 'Open'
+                                    : (now('Asia/Manila')->lt($cycle->opens_at) ? 'Upcoming' : 'Closed'));
                         @endphp
                         <flux:table.row wire:key="scholarship-cycle-{{ $cycle->id }}">
                             <flux:table.cell>{{ $cycle->academicTerm?->label ?? '—' }}</flux:table.cell>
@@ -63,10 +66,21 @@
                             <flux:table.cell class="whitespace-nowrap">{{ $cycle->opens_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') ?? '—' }}</flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">{{ $cycle->closes_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') ?? '—' }}</flux:table.cell>
                             <flux:table.cell><flux:badge size="sm" :color="$status === 'Open' ? 'green' : ($status === 'Upcoming' ? 'blue' : 'zinc')">{{ $status }}</flux:badge></flux:table.cell>
+                            <flux:table.cell class="text-right">
+                                <flux:dropdown position="bottom" align="end">
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:menu>
+                                        <flux:menu.item wire:click="toggleCycleStatus({{ $cycle->id }})" :icon="$cycle->is_active ? 'pause-circle' : 'check-circle'">
+                                            {{ $cycle->is_active ? 'Deactivate' : 'Activate' }}
+                                        </flux:menu.item>
+                                        <flux:menu.item wire:click="confirmDeleteCycle({{ $cycle->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
+                                    </flux:menu>
+                                </flux:dropdown>
+                            </flux:table.cell>
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="5" class="py-0">
+                            <flux:table.cell colspan="6" class="py-0">
                                 <x-attendance-empty-state icon="calendar-days" title="No application periods configured." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -76,6 +90,17 @@
         </div>
         <x-attendance-pagination :paginator="$cycles" />
     </section>
+
+    <x-confirm-modal
+        show-entangle="showDeleteCycleModal"
+        title="Delete Application Period"
+        confirm-label="Delete"
+        confirm-action="proceedDeleteCycle"
+        cancel-action="cancelDeleteCycle"
+        variant="danger"
+    >
+        Are you sure you want to delete this application period?
+    </x-confirm-modal>
 
     <section class="admin-card admin-table-panel">
         <div class="admin-card-head">

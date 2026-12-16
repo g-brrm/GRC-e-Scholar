@@ -8,9 +8,13 @@ use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\ScholarshipScannerAssignment;
 use App\Services\DepartmentDirectory;
+use App\Services\SecurityAuditService;
+use App\Support\CsvSanitizer;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -52,6 +56,171 @@ class AttendanceLogs extends Component
     public string $noticeType = 'info';
 
     public int $tablePollingIntervalSeconds = 10;
+
+    public bool $showEditLogModal = false;
+
+    public ?int $editingLogId = null;
+
+    public string $editingLogLabel = '';
+
+    public string $editTimeIn = '';
+
+    public string $editTimeOut = '';
+
+    public string $editStatus = '';
+
+    public string $editReason = '';
+
+    public bool $showVoidLogModal = false;
+
+    public ?int $voidingLogId = null;
+
+    public string $voidingLogLabel = '';
+
+    public string $voidReason = '';
+
+    public function openEditLogModal(int $logId): void
+    {
+        $this->ensurePermissionAccess('attendance_logs.manage');
+        $log = AttendanceLog::query()->with('user:id,name,user_code')->findOrFail($logId);
+        $tz = $this->displayTimezone();
+
+        $this->editingLogId = $log->id;
+        $this->editingLogLabel = ($log->user?->name ?? 'Unknown').' · '.($log->log_date?->format('M d, Y') ?? '');
+        $this->editTimeIn = $log->time_in?->copy()->setTimezone($tz)->format('H:i') ?? '';
+        $this->editTimeOut = $log->time_out?->copy()->setTimezone($tz)->format('H:i') ?? '';
+        $this->editStatus = (string) ($log->status ?? 'on_time');
+        $this->editReason = '';
+        $this->resetValidation(['editTimeIn', 'editTimeOut', 'editStatus', 'editReason']);
+        $this->showEditLogModal = true;
+    }
+
+    public function closeEditLogModal(): void
+    {
+        $this->showEditLogModal = false;
+        $this->editingLogId = null;
+        $this->editingLogLabel = '';
+        $this->editTimeIn = '';
+        $this->editTimeOut = '';
+        $this->editStatus = '';
+        $this->editReason = '';
+        $this->resetValidation(['editTimeIn', 'editTimeOut', 'editStatus', 'editReason']);
+    }
+
+    public function saveLogCorrection(): void
+    {
+        $this->ensurePermissionAccess('attendance_logs.manage');
+        abort_unless($this->editingLogId !== null, 404);
+
+        $validated = $this->validate([
+            'editTimeIn' => ['nullable', 'date_format:H:i'],
+            'editTimeOut' => ['nullable', 'date_format:H:i'],
+            'editStatus' => ['required', 'string', 'max:50'],
+            'editReason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        $tz = $this->displayTimezone();
+
+        DB::transaction(function () use ($validated, $tz): void {
+            $log = AttendanceLog::query()->lockForUpdate()->findOrFail($this->editingLogId);
+            $dateStr = $log->log_date?->toDateString() ?? now($tz)->toDateString();
+
+            $before = [
+                'time_in' => $log->time_in?->toIso8601String(),
+                'time_out' => $log->time_out?->toIso8601String(),
+                'status' => $log->status,
+            ];
+
+            $newTimeIn = filled($validated['editTimeIn'])
+                ? Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$validated['editTimeIn']}", $tz)->utc()
+                : null;
+            $newTimeOut = filled($validated['editTimeOut'])
+                ? Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$validated['editTimeOut']}", $tz)->utc()
+                : null;
+
+            $log->forceFill([
+                'time_in' => $newTimeIn,
+                'time_out' => $newTimeOut,
+                'status' => trim($validated['editStatus']),
+            ])->save();
+
+            app(SecurityAuditService::class)->recordRequired(
+                'attendance',
+                'attendance_log_corrected',
+                auth()->user(),
+                $log,
+                [
+                    'reason' => trim($validated['editReason']),
+                    'before' => $before,
+                    'after' => [
+                        'time_in' => $log->time_in?->toIso8601String(),
+                        'time_out' => $log->time_out?->toIso8601String(),
+                        'status' => $log->status,
+                    ],
+                ],
+            );
+        });
+
+        $this->closeEditLogModal();
+        $this->dispatch('toast', message: 'Attendance log corrected and audit-logged.', type: 'success');
+    }
+
+    public function confirmVoidLog(int $logId): void
+    {
+        $this->ensurePermissionAccess('attendance_logs.manage');
+        $log = AttendanceLog::query()->with('user:id,name')->findOrFail($logId);
+
+        $this->voidingLogId = $log->id;
+        $this->voidingLogLabel = ($log->user?->name ?? 'Unknown').' · '.($log->log_date?->format('M d, Y') ?? '');
+        $this->voidReason = '';
+        $this->resetValidation('voidReason');
+        $this->showVoidLogModal = true;
+    }
+
+    public function cancelVoidLog(): void
+    {
+        $this->showVoidLogModal = false;
+        $this->voidingLogId = null;
+        $this->voidingLogLabel = '';
+        $this->voidReason = '';
+        $this->resetValidation('voidReason');
+    }
+
+    public function proceedVoidLog(): void
+    {
+        $this->ensurePermissionAccess('attendance_logs.manage');
+        abort_unless($this->voidingLogId !== null, 404);
+
+        $validated = $this->validate([
+            'voidReason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        DB::transaction(function () use ($validated): void {
+            $log = AttendanceLog::query()->lockForUpdate()->findOrFail($this->voidingLogId);
+            $snapshot = [
+                'user_id' => $log->user_id,
+                'log_date' => $log->log_date?->toDateString(),
+                'time_in' => $log->time_in?->toIso8601String(),
+                'time_out' => $log->time_out?->toIso8601String(),
+                'status' => $log->status,
+                'reason' => trim($validated['voidReason']),
+            ];
+
+            app(SecurityAuditService::class)->recordRequired(
+                'attendance',
+                'attendance_log_voided',
+                auth()->user(),
+                $log,
+                $snapshot,
+            );
+
+            $log->delete();
+        });
+
+        $this->cancelVoidLog();
+        $this->resetPage();
+        $this->dispatch('toast', message: 'Attendance log voided and audit-logged.', type: 'success');
+    }
 
     public function mount(): void
     {
@@ -106,6 +275,7 @@ class AttendanceLogs extends Component
 
     public function updatedSelectPage(bool $value): void
     {
+        $this->selectPage = $value;
         $this->selectedLogIds = $value ? $this->currentLogIds() : [];
     }
 
@@ -127,6 +297,8 @@ class AttendanceLogs extends Component
         $this->toDate = '';
         $this->datePreset = '';
         $this->notice = null;
+        $this->selectedLogIds = [];
+        $this->selectPage = false;
         $this->resetPage();
     }
 
@@ -220,6 +392,14 @@ class AttendanceLogs extends Component
         $timezone = $this->displayTimezone();
         $fileName = 'attendance-logs-'.now()->format('Ymd_His').'.csv';
 
+        app(SecurityAuditService::class)->record(
+            'attendance',
+            'attendance_logs_exported',
+            auth()->user(),
+            null,
+            ['scope' => 'filtered', 'term_scope' => $this->termScope],
+        );
+
         return response()->streamDownload(function () use ($timezone): void {
             $stream = fopen('php://output', 'wb');
 
@@ -243,7 +423,7 @@ class AttendanceLogs extends Component
             ]);
 
             foreach ($this->filteredLogsQuery()->lazyById(500, 'attendance_logs.id') as $log) {
-                fputcsv($stream, [
+                fputcsv($stream, CsvSanitizer::row([
                     (string) ($log->user?->user_code ?? '-'),
                     (string) ($log->user?->name ?? '-'),
                     $log->scannerType(),
@@ -256,7 +436,7 @@ class AttendanceLogs extends Component
                     (string) Str::of((string) $log->method)->replace(['_', '-'], ' ')->headline(),
                     (string) ($log->recorder?->name ?? '-'),
                     (string) ($log->updated_at?->copy()->setTimezone($timezone)->format('Y-m-d h:i:s A') ?? '-'),
-                ]);
+                ]));
             }
 
             fclose($stream);
@@ -271,6 +451,14 @@ class AttendanceLogs extends Component
 
         $timezone = $this->displayTimezone();
         $fileName = 'attendance-logs-selected-'.now()->format('Ymd_His').'.csv';
+
+        app(SecurityAuditService::class)->record(
+            'attendance',
+            'attendance_logs_exported',
+            auth()->user(),
+            null,
+            ['scope' => 'selected', 'count' => count($this->selectedLogIds)],
+        );
 
         return response()->streamDownload(function () use ($timezone): void {
             $stream = fopen('php://output', 'wb');
@@ -295,7 +483,7 @@ class AttendanceLogs extends Component
             ]);
 
             foreach ($this->selectedLogsQuery()->lazyById(500, 'attendance_logs.id') as $log) {
-                fputcsv($stream, [
+                fputcsv($stream, CsvSanitizer::row([
                     (string) ($log->user?->user_code ?? '-'),
                     (string) ($log->user?->name ?? '-'),
                     $log->scannerType(),
@@ -308,7 +496,7 @@ class AttendanceLogs extends Component
                     (string) Str::of((string) $log->method)->replace(['_', '-'], ' ')->headline(),
                     (string) ($log->recorder?->name ?? '-'),
                     (string) ($log->updated_at?->copy()->setTimezone($timezone)->format('Y-m-d h:i:s A') ?? '-'),
-                ]);
+                ]));
             }
 
             fclose($stream);
@@ -615,7 +803,7 @@ class AttendanceLogs extends Component
     private function currentLogIds(): array
     {
         return $this->filteredLogsQuery()
-            ->limit($this->perPage)
+            ->forPage($this->getPage(), $this->perPage)
             ->pluck('id')
             ->map(static fn (mixed $value): int => (int) $value)
             ->all();

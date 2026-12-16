@@ -516,16 +516,25 @@ test('review renewal modal renders compact zero-scroll 2-column layout with coll
     $window = quickRenewalWindow();
     $request = createQuickRenewalRequest($student, $rules, $window);
     seedCompleteRenewalCompliance($student, $head);
-    attachPendingRenewalDocs($request, $student);
+    [$oldCor, $gradeslip] = attachPendingRenewalDocs($request, $student);
+    $documentService = app(ScholarshipApplicationService::class);
+    $documentService->verifyRenewalDocument($oldCor, $head, 'verified');
+    $documentService->verifyRenewalDocument($gradeslip, $head, 'verified');
 
     Livewire::actingAs($head)
         ->test(RenewalApprovalQueue::class)
         ->call('openReview', $request->id)
         ->assertSet('showReviewModal', true)
-        ->assertSee('max-h-[84vh] flex-col', false)
+        ->assertSee('h-full min-h-0 flex-col', false)
         ->assertSee('lg:grid-cols-12', false)
         ->assertSee('lg:col-span-5', false)
         ->assertSee('lg:col-span-7', false)
+        ->assertSee('data-renewal-review-modal', false)
+        ->assertSee('data-renewal-readiness', false)
+        ->assertSee('data-renewal-current-evidence', false)
+        ->assertSee('data-renewal-document-preview', false)
+        ->assertSee('data-renewal-decision', false)
+        ->assertSee('Ready for approval')
         ->assertSee('<details', false)
         ->assertSee('Submitted snapshot')
         ->assertSee('Current evidence')

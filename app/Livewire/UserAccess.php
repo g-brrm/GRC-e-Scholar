@@ -2,12 +2,15 @@
 
 namespace App\Livewire;
 
+use App\Enums\TeamRole;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\Department;
 use App\Models\EmailOtp;
+use App\Models\Team;
+use App\Models\TeamMembership;
 use App\Models\User;
 use App\Services\DepartmentDirectory;
 use App\Services\ImportTemplateService;
@@ -15,6 +18,7 @@ use App\Services\PrimaryRoleService;
 use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
+use App\Support\CsvSanitizer;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +35,7 @@ use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Title('User Access')]
 class UserAccess extends Component
@@ -181,6 +186,339 @@ class UserAccess extends Component
             ->map(static fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
+    }
+
+    public bool $showBulkDeactivateUsersModal = false;
+
+    public bool $showBulkDepartmentModal = false;
+
+    public string $bulkDepartmentId = '';
+
+    public bool $showBulkRoleModal = false;
+
+    public string $bulkRoleName = '';
+
+    public bool $showBulkTeamModal = false;
+
+    public string $bulkTeamId = '';
+
+    public function hasActiveFilters(): bool
+    {
+        return trim($this->search) !== ''
+            || $this->statusFilter !== 'all'
+            || $this->roleFilter !== 'all'
+            || ($this->departmentFilter ?? 'all') !== 'all';
+    }
+
+    public function exportSelectedUsers(): StreamedResponse
+    {
+        $this->ensureUserDirectoryAccess();
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->usersQuery()
+            ->when($ids !== [], fn ($q) => $q->whereIn('users.id', $ids))
+            ->with(['department:id,name', 'roles:id,name'])
+            ->get(['users.id', 'users.user_code', 'users.name', 'users.email', 'users.department_id', 'users.status']);
+
+        return response()->streamDownload(function () use ($users): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['User Code', 'Name', 'Email', 'Department', 'Role', 'Status']);
+
+            foreach ($users as $u) {
+                fputcsv($stream, CsvSanitizer::row([
+                    $u->user_code,
+                    $u->name,
+                    $u->email,
+                    $u->department?->name ?? '',
+                    $u->roles->pluck('name')->implode(', '),
+                    $u->status,
+                ]));
+            }
+
+            fclose($stream);
+        }, 'staff-employees-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function openBulkDepartmentModal(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+        $this->bulkDepartmentId = '';
+        $this->resetValidation(['bulk', 'bulkDepartmentId']);
+        $this->showBulkDepartmentModal = true;
+    }
+
+    public function cancelBulkDepartment(): void
+    {
+        $this->showBulkDepartmentModal = false;
+        $this->bulkDepartmentId = '';
+    }
+
+    public function confirmBulkDepartment(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $validated = $this->validate([
+            'bulkDepartmentId' => ['required', 'integer', 'exists:departments,id'],
+        ]);
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
+            ->get()
+            ->reject(fn (User $u): bool => $u->isProtectedSuperAdmin());
+
+        foreach ($users as $u) {
+            $u->update(['department_id' => (int) $validated['bulkDepartmentId']]);
+        }
+
+        $count = $users->count();
+        app(SecurityAuditService::class)->record(
+            'users',
+            'users_bulk_department_updated',
+            auth()->user(),
+            null,
+            ['count' => $count, 'department_id' => (int) $validated['bulkDepartmentId']],
+        );
+        $this->cancelBulkDepartment();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Department updated for {$count} user(s).", type: 'success');
+    }
+
+    public function openBulkRoleModal(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+        $this->bulkRoleName = '';
+        $this->resetValidation(['bulk', 'bulkRoleName']);
+        $this->showBulkRoleModal = true;
+    }
+
+    public function cancelBulkRole(): void
+    {
+        $this->showBulkRoleModal = false;
+        $this->bulkRoleName = '';
+    }
+
+    public function confirmBulkRole(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
+        $validated = $this->validate([
+            'bulkRoleName' => ['required', 'string', 'in:'.implode(',', $allowedRoles)],
+        ]);
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
+            ->get()
+            ->reject(fn (User $u): bool => $u->id === auth()->id() || $u->isProtectedSuperAdmin() || $u->hasRole('superadmin'));
+
+        $primaryRoleService = app(PrimaryRoleService::class);
+        $nextRole = $validated['bulkRoleName'];
+
+        foreach ($users as $u) {
+            $primaryRoleService->replace($u, $nextRole, 'bulkRoleName');
+            $cleanup = ['scholarship_position' => null];
+            if ($nextRole !== 'department_head') {
+                $cleanup['department_id'] = null;
+            }
+            if (! in_array($nextRole, ['pastor', 'cell_group_leader'], true)) {
+                $cleanup['church'] = null;
+            }
+            $u->forceFill($cleanup)->save();
+        }
+
+        $count = $users->count();
+        app(SecurityAuditService::class)->record(
+            'users',
+            'users_bulk_role_updated',
+            auth()->user(),
+            null,
+            ['count' => $count, 'role' => $nextRole],
+        );
+        $this->cancelBulkRole();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Role updated to {$validated['bulkRoleName']} for {$count} user(s).", type: 'success');
+    }
+
+    public function openBulkTeamModal(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+        $this->bulkTeamId = '';
+        $this->resetValidation(['bulk', 'bulkTeamId']);
+        $this->showBulkTeamModal = true;
+    }
+
+    public function cancelBulkTeam(): void
+    {
+        $this->showBulkTeamModal = false;
+        $this->bulkTeamId = '';
+    }
+
+    public function confirmBulkTeam(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $validated = $this->validate([
+            'bulkTeamId' => ['required', 'integer', 'exists:teams,id'],
+        ]);
+
+        $team = Team::query()->findOrFail((int) $validated['bulkTeamId']);
+        if (! auth()->user()?->isSuperAdmin() && $team->slug === 'super-admin-team') {
+            abort(403);
+        }
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
+            ->get();
+
+        foreach ($users as $u) {
+            TeamMembership::query()->firstOrCreate(
+                ['team_id' => $team->id, 'user_id' => $u->id],
+                ['role' => TeamRole::Member->value],
+            );
+            if ($u->current_team_id === null) {
+                $u->update(['current_team_id' => $team->id]);
+            }
+        }
+
+        $count = $users->count();
+        app(SecurityAuditService::class)->record(
+            'users',
+            'users_bulk_team_assigned',
+            auth()->user(),
+            $team,
+            ['count' => $count, 'team_name' => $team->name],
+        );
+        $this->cancelBulkTeam();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "{$count} user(s) assigned to {$team->name}.", type: 'success');
+    }
+
+    public bool $showRoleChangeConfirmModal = false;
+
+    public string $pendingRoleChangeType = '';
+
+    public ?int $pendingRoleChangeUserId = null;
+
+    public string $pendingRoleChangeUserName = '';
+
+    public function clearSelection(): void
+    {
+        $this->selectedUserIds = [];
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
+    }
+
+    public function selectedHasActive(): bool
+    {
+        if ($this->selectedUserIds === []) {
+            return false;
+        }
+
+        return User::query()->whereIn('id', $this->selectedUserIds)->where('status', 'active')->exists();
+    }
+
+    public function selectedHasInactive(): bool
+    {
+        if ($this->selectedUserIds === []) {
+            return false;
+        }
+
+        return User::query()->whereIn('id', $this->selectedUserIds)->where('status', '!=', 'active')->exists();
+    }
+
+    public function confirmBulkDeactivateUsers(): void
+    {
+        $this->ensureUserDirectoryAccess();
+
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $this->showBulkDeactivateUsersModal = true;
+    }
+
+    public function cancelBulkDeactivateUsers(): void
+    {
+        $this->showBulkDeactivateUsersModal = false;
+    }
+
+    public function proceedBulkDeactivateUsers(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $this->showBulkDeactivateUsersModal = false;
+        $this->bulkSetUserStatus('inactive');
+    }
+
+    public function toggleSingleUserStatus(int $userId): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $user = User::query()->visibleTo(auth()->user())->findOrFail($userId);
+        if ($user->isProtectedSuperAdmin() || $user->id === auth()->id()) {
+            return;
+        }
+
+        $next = $user->status === 'active' ? 'inactive' : 'active';
+        $this->selectedUserIds = [$user->id];
+        $this->bulkSetUserStatus($next);
+    }
+
+    public function confirmRoleChange(int $userId, string $type): void
+    {
+        $this->ensureUserDirectoryAccess();
+        if (in_array($type, ['promote', 'demote'], true)) {
+            $this->ensureSuperAdminAccess();
+        }
+        $user = User::query()->visibleTo(auth()->user())->findOrFail($userId);
+        $this->pendingRoleChangeUserId = $user->id;
+        $this->pendingRoleChangeUserName = (string) $user->name;
+        $this->pendingRoleChangeType = $type;
+        $this->showRoleChangeConfirmModal = true;
+    }
+
+    public function cancelRoleChange(): void
+    {
+        $this->showRoleChangeConfirmModal = false;
+        $this->pendingRoleChangeUserId = null;
+        $this->pendingRoleChangeUserName = '';
+        $this->pendingRoleChangeType = '';
+    }
+
+    public function proceedRoleChange(): void
+    {
+        if ($this->pendingRoleChangeUserId !== null) {
+            if ($this->pendingRoleChangeType === 'promote') {
+                $this->promoteToSuperAdmin($this->pendingRoleChangeUserId);
+            } elseif ($this->pendingRoleChangeType === 'demote') {
+                $this->demoteSuperAdmin($this->pendingRoleChangeUserId);
+            } elseif ($this->pendingRoleChangeType === 'deactivate') {
+                $this->toggleSingleUserStatus($this->pendingRoleChangeUserId);
+            }
+        }
+
+        $this->cancelRoleChange();
     }
 
     public function bulkSetUserStatus(string $status): void
@@ -899,6 +1237,9 @@ class UserAccess extends Component
                 ->toArray(),
             'roleFilterOptions' => $roles->pluck('name', 'name')->toArray(),
             'departmentOptions' => app(DepartmentDirectory::class)->options(),
+            'teamOptions' => $this->showBulkTeamModal
+                ? Team::query()->orderBy('name')->get(['id', 'name'])
+                : collect(),
             'superAdminCount' => $superAdminCount,
             'maxSuperAdmins' => User::MAX_SUPERADMINS,
             'canPromoteSuperAdmin' => $superAdminCount < User::MAX_SUPERADMINS,

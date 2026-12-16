@@ -16,7 +16,7 @@ function scholarBlueprintSuperAdmin(string $code): User
     return $user;
 }
 
-test('superadmin navigation exposes the seventeen flat blueprint modules', function (): void {
+test('superadmin navigation exposes the eighteen grouped blueprint modules', function (): void {
     $superAdmin = scholarBlueprintSuperAdmin('BLUEPRINT-NAV-1');
     $groups = app(NavigationService::class)->menuFor($superAdmin);
     $items = collect($groups)->flatMap(fn (array $group): array => $group['items']);
@@ -25,19 +25,21 @@ test('superadmin navigation exposes the seventeen flat blueprint modules', funct
         'Dashboard',
         'Scholars',
         'Teams',
-        'Departments',
-        'Gratis Duty',
-        'Fellowship',
+        'User Management',
+        'Roles & Permissions',
         'Attendance Terminals',
         'Attendance Logs',
+        'Gratis Duty',
+        'Fellowship',
         'Devotion',
         'Community Service',
         'Updating',
         'Renewal',
         'Vouchers',
+        'Departments',
         'Academic Year & Semester',
-        'User Management',
-        'Roles & Permissions',
+        'System Settings',
+        'Activity Logs',
     ])->and($items->every(fn (array $item): bool => filled($item['route'] ?? null)))
         ->toBeTrue()
         ->and($items->contains(fn (array $item): bool => isset($item['children'])))->toBeFalse();
@@ -51,7 +53,7 @@ test('superadmin can load every supported canonical management module', function
         ->assertOk()
         ->assertSee($heading);
 })->with([
-    ['dashboard.admin', 'System & Scholarship Dashboard'],
+    ['dashboard.admin', 'Admin Operations'],
     ['scholarship.scholars', 'Scholars'],
     ['teams', 'Teams'],
     ['departments', 'Departments'],
@@ -68,6 +70,7 @@ test('superadmin can load every supported canonical management module', function
     ['user-management', 'User Management'],
     ['roles-permissions', 'Roles & Permissions'],
     ['system-settings', 'System Settings'],
+    ['admin.activity-logs', 'Activity Logs'],
 ]);
 
 test('legacy role and permission urls redirect to the single combined page', function (string $route): void {

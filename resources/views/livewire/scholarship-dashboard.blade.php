@@ -17,7 +17,12 @@
         <div class="flex flex-wrap items-center justify-end gap-2">
             <span class="dash-freshness" aria-live="polite"><span class="dash-freshness-dot"></span>Live dashboard</span>
 
-            <details class="group relative w-56">
+            <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="refreshDashboard" wire:loading.attr="disabled" wire:target="refreshDashboard">
+                <span wire:loading.remove wire:target="refreshDashboard">Refresh</span>
+                <span wire:loading wire:target="refreshDashboard">Refreshing…</span>
+            </flux:button>
+
+            <details class="group relative z-40 w-56">
                 <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
                     <span class="truncate">{{ $selectedTermLabel }}</span>
                     <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
@@ -155,7 +160,7 @@
 
             @can('scholarship.scholars.view')
                 <a
-                    href="{{ route('scholarship.scholars') }}"
+                    href="{{ route('admin.reports', ['tab' => 'at_risk']) }}"
                     wire:navigate
                     data-action-card="compliance"
                     aria-label="Open incomplete compliance scholars"
@@ -343,7 +348,11 @@
             <section class="dash-card dash-pad scholarship-upcoming-card">
                 <div class="dash-card-head dash-card-head-compact">
                     <h2 class="dash-card-title">Upcoming Activities</h2>
-                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Next</span>
+                    @can('fellowship.schedules.manage')
+                        <a href="{{ route('admin.fellowship-caregroup') }}" wire:navigate class="text-xs font-medium text-[var(--admin-link)] hover:underline">Manage →</a>
+                    @else
+                        <span class="dash-freshness"><span class="dash-freshness-dot"></span>Next</span>
+                    @endcan
                 </div>
                 <p class="admin-user-meta" style="margin-top:0.2rem;">Scheduled fellowship activities · {{ $selectedTermLabel }}</p>
 
@@ -367,7 +376,11 @@
                 <flux:heading level="2" size="lg" class="dash-card-title">Recent Activities</flux:heading>
                 <flux:subheading size="sm" class="admin-user-meta">Latest scholarship records in the selected term scope</flux:subheading>
             </div>
-            <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+            @if (auth()->user()?->isSuperAdmin())
+                <flux:button size="xs" variant="ghost" icon="clipboard-document-list" :href="route('admin.activity-logs')" wire:navigate>Activity Logs</flux:button>
+            @else
+                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+            @endif
         </header>
 
         <div class="overflow-x-auto">

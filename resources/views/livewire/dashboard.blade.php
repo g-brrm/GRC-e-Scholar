@@ -91,7 +91,12 @@
         <div class="flex flex-wrap items-center justify-end gap-2">
             <span class="dash-freshness" aria-live="polite"><span class="dash-freshness-dot"></span>Live dashboard</span>
 
-            <details class="group relative w-56">
+            <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="refreshDashboardData" wire:loading.attr="disabled" wire:target="refreshDashboardData">
+                <span wire:loading.remove wire:target="refreshDashboardData">Refresh</span>
+                <span wire:loading wire:target="refreshDashboardData">Refreshing…</span>
+            </flux:button>
+
+            <details class="group relative z-40 w-56">
                 <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
                     <span class="truncate">{{ $selectedTermLabel }}</span>
                     <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
@@ -264,13 +269,23 @@
                 </div>
                 <p class="admin-user-meta mt-1">Frequently used administrator tasks</p>
                 <div class="dash-actions">
-                    <a href="{{ route('attendance-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review attendance</span></a>
-                    <a href="{{ route('academic-year-semester') }}" class="dash-action-btn" wire:navigate><flux:icon.calendar-days class="size-4" /><span>Manage terms</span></a>
+                    @canany(['attendance.logs.view.all', 'attendance.logs.view.department', 'attendance_logs.manage'])
+                        <a href="{{ route('attendance-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review attendance</span></a>
+                    @endcanany
+                    @can('academic_terms.manage')
+                        <a href="{{ route('academic-year-semester') }}" class="dash-action-btn" wire:navigate><flux:icon.calendar-days class="size-4" /><span>Manage terms</span></a>
+                    @endcan
+                    @if (auth()->user()?->isSuperAdmin())
+                        <a href="{{ route('user-management') }}" class="dash-action-btn" wire:navigate><flux:icon.users class="size-4" /><span>Staff &amp; employees</span></a>
+                        <a href="{{ route('roles-permissions') }}" class="dash-action-btn" wire:navigate><flux:icon.shield-check class="size-4" /><span>Roles &amp; permissions</span></a>
+                        <a href="{{ route('system-settings') }}" class="dash-action-btn" wire:navigate><flux:icon.cog-6-tooth class="size-4" /><span>System settings</span></a>
+                        <a href="{{ route('admin.activity-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.document-text class="size-4" /><span>Activity logs</span></a>
+                    @endif
                 </div>
             </section>
         </div>
 
-        <section class="dash-card dash-pad flex flex-col justify-between xl:col-span-7 xl:self-start">
+        <section class="dash-card dash-pad flex flex-col justify-between xl:col-span-7">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <div class="flex items-center gap-2.5">

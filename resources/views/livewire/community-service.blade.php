@@ -1,11 +1,22 @@
-<div class="flex w-full flex-1 flex-col gap-6">
-    <header>
-        <flux:heading size="xl">Community Service</flux:heading>
-        <flux:text class="mt-1 max-w-3xl">Community Service tracking is not configured in the current database schema.</flux:text>
-    </header>
+<div class="admin-page min-w-0">
+    <x-admin-module-header
+        section="Fellowship & Compliance"
+        title="Community Service"
+        icon="hand-raised"
+        description="Track community service penalty balances and verified completion hours."
+        management-title="Community Service Tracking"
+        management-description="Module status and configuration overview."
+    />
 
-    <section class="rounded-xl border border-amber-300/60 bg-amber-50 p-5 text-amber-950 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-100" role="status">
-        <flux:heading size="lg">Tracking is unavailable</flux:heading>
-        <flux:text class="mt-2">No community service penalty records or hour balances are available to display. No records have been inferred or created.</flux:text>
+    <section class="admin-card admin-card-pad mt-4" role="status">
+        <div class="flex items-start gap-3">
+            <div class="admin-stat-icon bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <flux:icon name="exclamation-triangle" class="size-5" />
+            </div>
+            <div>
+                <flux:heading size="lg">Tracking is unavailable</flux:heading>
+                <flux:text class="mt-1">No community service penalty records or hour balances are configured in the current database schema.</flux:text>
+            </div>
+        </div>
     </section>
 </div>

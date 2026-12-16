@@ -37,18 +37,6 @@
                 aria-label="Search departments"
             />
             <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
-            @if (! $terminalAccessOnly && $selectedDepartmentIds !== [])
-                <flux:button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    icon="trash"
-                    x-on:click="showDeleteSelectedDepartmentsModal = true"
-                    wire:click="confirmDeleteSelectedDepartments"
-                >
-                    Delete Selected ({{ count($selectedDepartmentIds) }})
-                </flux:button>
-            @endif
             @unless ($terminalAccessOnly)
                 <flux:button
                     type="button"
@@ -123,16 +111,41 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
-        <div class="overflow-x-auto scrollbar-hide">
+        @unless ($terminalAccessOnly)
+            <div class="reference-table-toolbar" data-table-selection-toolbar>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select departments on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedDepartmentIds) }} selected</span>
+                    @if ($selectedDepartmentIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedDepartmentIds)"
+                    selected-label="departments"
+                    single-selection-message="Select at least one more department to open bulk actions."
+                >
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
+                        x-on:click="showDeleteSelectedDepartmentsModal = true"
+                        wire:click="confirmDeleteSelectedDepartments"
+                    >
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
+        @endunless
+        <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Departments table" tabindex="0">
             <flux:table class="min-w-[600px] sm:min-w-0">
                 <flux:table.columns>
                     @unless ($terminalAccessOnly)
-                        <flux:table.column>
-                            <div class="flex items-center gap-2">
-                                <input type="checkbox" aria-label="Select all departments on this page" wire:model.live="selectPage" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700">
-                                <span>Code</span>
-                            </div>
-                        </flux:table.column>
+                        <flux:table.column>Code</flux:table.column>
                     @endunless
                     <flux:table.column>Department</flux:table.column>
                     @unless ($terminalAccessOnly)
@@ -278,30 +291,26 @@
             </div>
     </div>
 
-    <div x-show="showDeleteDepartmentModal" x-cloak class="grc-modal-backdrop z-[60]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Department</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this department?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeleteDepartmentModal = false" wire:click="cancelDeleteDepartment">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteDepartment">
-                    <span>Delete</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showDeleteDepartmentModal"
+        title="Delete Department"
+        confirm-label="Delete"
+        confirm-action="proceedDeleteDepartment"
+        cancel-action="cancelDeleteDepartment"
+        variant="danger"
+    >
+        Are you sure you want to delete this department?
+    </x-confirm-modal>
 
-    <div x-show="showDeleteSelectedDepartmentsModal" x-cloak class="grc-modal-backdrop z-[60]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Departments</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedDepartmentIds) }} selected department records?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedDepartmentsModal = false" wire:click="cancelDeleteSelectedDepartments">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedDepartments">
-                    <span>Delete Selected</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showDeleteSelectedDepartmentsModal"
+        title="Delete Selected Departments"
+        confirm-label="Delete Selected"
+        confirm-action="proceedDeleteSelectedDepartments"
+        cancel-action="cancelDeleteSelectedDepartments"
+        variant="danger"
+    >
+        Delete {{ count($selectedDepartmentIds) }} selected department records?
+    </x-confirm-modal>
 </div>
 

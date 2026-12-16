@@ -28,6 +28,7 @@ class RenewalApprovalQueue extends ReviewQueue
     {
         $this->viewMode = in_array($mode, ['pending', 'history'], true) ? $mode : 'pending';
         $this->clearBulkSelection();
+        $this->bulkResult = [];
         $this->resetPage();
     }
 
@@ -409,7 +410,7 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function verifyDocument(int $documentId): void
     {
-        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+        $this->ensureAnyPermissionAccess(['scholarship.documents.review', 'renewal.requests.review']);
         $item = $this->reviewingItemForAction();
         $document = $item->renewalDocuments()->whereKey($documentId)->first();
 
@@ -425,6 +426,33 @@ class RenewalApprovalQueue extends ReviewQueue
 
         $this->openReview($item->id);
         $this->dispatch('toast', message: 'Renewal document verified.', type: 'success');
+    }
+
+    public function rejectDocument(int $documentId, string $reason): void
+    {
+        $this->ensureAnyPermissionAccess(['scholarship.documents.review', 'renewal.requests.review']);
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 3) {
+            throw ValidationException::withMessages(['document' => 'Provide a short reason (at least 3 characters) to reject this document.']);
+        }
+
+        $item = $this->reviewingItemForAction();
+        $document = $item->renewalDocuments()->whereKey($documentId)->first();
+
+        if ($document === null) {
+            throw ValidationException::withMessages(['document' => 'This document is not attached to the selected Renewal request.']);
+        }
+
+        app(ScholarshipApplicationService::class)->verifyRenewalDocument(
+            $document,
+            auth()->user(),
+            'rejected',
+            $reason,
+        );
+
+        $this->openReview($item->id);
+        $this->dispatch('toast', message: 'Renewal document marked rejected.', type: 'warning');
     }
 
     protected function approveUpdateData($item): array

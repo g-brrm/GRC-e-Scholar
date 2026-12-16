@@ -19,7 +19,45 @@ class DevotionNotebookQueue extends ReviewQueue
 
     public bool $showBulkRejectModal = false;
 
+    public bool $showBulkApproveModal = false;
+
     public string $bulkRejectionReason = '';
+
+    public function approveSubmission(int $submissionId): void
+    {
+        $this->reviewingItemId = $submissionId;
+        $this->approve();
+    }
+
+    public function prepareRejectionForSubmission(int $submissionId): void
+    {
+        $this->reviewingItemId = $submissionId;
+        $this->prepareRejection();
+    }
+
+    public function openBulkApproveModal(): void
+    {
+        $this->ensurePermissionAccess('devotion.notebooks.review');
+
+        if ($this->selectedItemIds === []) {
+            $this->addError('bulk', 'Select at least one pending devotion submission.');
+
+            return;
+        }
+
+        $this->showBulkApproveModal = true;
+    }
+
+    public function cancelBulkApprove(): void
+    {
+        $this->showBulkApproveModal = false;
+    }
+
+    public function confirmBulkApprove(): void
+    {
+        $this->showBulkApproveModal = false;
+        $this->bulkApproveSelected();
+    }
 
     public function updatedSelectPage(bool $selected): void
     {
@@ -180,7 +218,11 @@ class DevotionNotebookQueue extends ReviewQueue
 
     protected function queryPendingItems($termId): Builder
     {
-        return app(ReviewQueueService::class)->pendingDevotionNotebooks(auth()->user(), $termId);
+        $status = in_array($this->statusFilter, ['pending', 'approved', 'rejected'], true)
+            ? $this->statusFilter
+            : null;
+
+        return app(ReviewQueueService::class)->pendingDevotionNotebooks(auth()->user(), $termId, $status);
     }
 
     protected function queryWith(): array

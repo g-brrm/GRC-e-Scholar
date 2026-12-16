@@ -9,16 +9,14 @@
 
     <section class="grid w-full grid-cols-1 gap-4 xl:grid-cols-2" aria-label="Attendance terminal choices">
         @canany(['attendance_terminal.manage', 'attendance.terminal.use'])
-            <article class="dash-card !p-0 flex h-full flex-col">
-                <header class="dash-card-head !items-start">
-                    <div class="flex min-w-0 items-start gap-3">
-                        <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"><flux:icon.qr-code class="size-4" /></span>
-                        <div class="min-w-0">
-                            <h2 class="dash-card-title">Gratis Attendance Terminal</h2>
-                            <p class="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">Use the existing Gratis QR attendance terminal.</p>
-                        </div>
+            <article class="admin-card flex h-full flex-col overflow-hidden">
+                <div class="flex min-w-0 items-start gap-3 border-b border-zinc-200 p-4 dark:border-[#2a2a32]">
+                    <span class="admin-stat-icon bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><flux:icon.qr-code class="size-5" /></span>
+                    <div class="min-w-0">
+                        <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis Attendance Terminal</h2>
+                        <p class="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">Use the existing Gratis QR attendance terminal.</p>
                     </div>
-                </header>
+                </div>
                 <div class="mt-auto p-4">
                     <flux:button size="sm" variant="primary" icon="qr-code" href="{{ route('attendance-terminal') }}" wire:navigate>Open Gratis Terminal</flux:button>
                 </div>
@@ -26,16 +24,14 @@
         @endcanany
 
         @can('scholarship.attendance.scan')
-            <article class="dash-card !p-0 flex h-full flex-col">
-                <header class="dash-card-head !items-start">
-                    <div class="flex min-w-0 items-start gap-3">
-                        <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-300"><flux:icon.user-group class="size-4" /></span>
-                        <div class="min-w-0">
-                            <h2 class="dash-card-title">Fellowship &amp; Caregroup Attendance Terminal</h2>
-                            <p class="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">Use the existing Fellowship and Caregroup scanning interface.</p>
-                        </div>
+            <article class="admin-card flex h-full flex-col overflow-hidden">
+                <div class="flex min-w-0 items-start gap-3 border-b border-zinc-200 p-4 dark:border-[#2a2a32]">
+                    <span class="admin-stat-icon bg-sky-500/15 text-sky-600 dark:text-sky-400"><flux:icon.user-group class="size-5" /></span>
+                    <div class="min-w-0">
+                        <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship &amp; Caregroup Attendance Terminal</h2>
+                        <p class="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">Use the existing Fellowship and Caregroup scanning interface.</p>
                     </div>
-                </header>
+                </div>
                 <div class="mt-auto p-4">
                     <flux:button size="sm" variant="primary" icon="user-group" href="{{ route('scholarship.attendance.terminal') }}" wire:navigate>Open Fellowship &amp; Caregroup Terminal</flux:button>
                 </div>
@@ -105,37 +101,57 @@
                                     <flux:badge class="grc-tag" size="sm" color="zinc">{{ str($staff->primaryRoleName() ?? 'staff')->headline() }}</flux:badge>
                                 </flux:table.cell>
                                 <flux:table.cell>
+                                    @php
+                                        $hasFellowshipScanner = $assignments->contains('area', 'Fellowship');
+                                        $hasCaregroupScanner = $assignments->contains('area', 'Caregroup');
+                                    @endphp
                                     <div class="flex flex-wrap items-center gap-1">
                                         @if ($hasGratis)
                                             <flux:badge class="grc-tag" size="sm" color="emerald">Gratis Terminal</flux:badge>
                                         @endif
-                                        @foreach ($assignments as $assignment)
-                                            <flux:badge class="grc-tag" size="sm" color="sky">Scanner: {{ $assignment->area }}</flux:badge>
-                                        @endforeach
-                                        @if (! $hasGratis && $assignments->isEmpty())
+                                        @if ($hasFellowshipScanner)
+                                            <flux:badge class="grc-tag" size="sm" color="sky">Fellowship Scanner</flux:badge>
+                                        @endif
+                                        @if ($hasCaregroupScanner)
+                                            <flux:badge class="grc-tag" size="sm" color="amber">Caregroup Scanner</flux:badge>
+                                        @endif
+                                        @if (! $hasGratis && ! $hasFellowshipScanner && ! $hasCaregroupScanner)
                                             <flux:badge class="grc-tag" size="sm" color="zinc">No Access</flux:badge>
                                         @endif
                                     </div>
                                 </flux:table.cell>
                                 <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
-                                    <flux:dropdown position="bottom" align="end">
-                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
-                                        <flux:menu>
-                                            @if ($canManageGratis)
-                                                @if ($hasGratis)
-                                                    <flux:menu.item wire:click="revokeGratisAccess({{ $staff->id }})" icon="no-symbol" variant="danger">Revoke Gratis Access</flux:menu.item>
-                                                @else
-                                                    <flux:menu.item wire:click="grantGratisAccess({{ $staff->id }})" icon="key">Grant Gratis Access</flux:menu.item>
+                                    @php
+                                        $hasRowActions = $canManageGratis || $canManageScanners;
+                                    @endphp
+                                    @if ($hasRowActions)
+                                        <flux:dropdown position="bottom" align="end">
+                                            <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                            <flux:menu>
+                                                @if ($canManageGratis)
+                                                    @if ($hasGratis)
+                                                        <flux:menu.item wire:click="confirmRevokeGratisAccess({{ $staff->id }}, {{ Js::from($staff->name) }})" icon="no-symbol" variant="danger">Revoke Gratis Access</flux:menu.item>
+                                                    @else
+                                                        <flux:menu.item wire:click="grantGratisAccess({{ $staff->id }})" icon="key">Grant Gratis Access</flux:menu.item>
+                                                    @endif
                                                 @endif
-                                            @endif
-                                            @if ($canManageScanners && $staff->hasRole('employee'))
-                                                <flux:menu.item wire:click="openAssignScannerModal({{ $staff->id }})" icon="qr-code">Assign Fellowship/Caregroup Scanner</flux:menu.item>
-                                                @foreach ($assignments as $assignment)
-                                                    <flux:menu.item wire:click="revokeScanner({{ $staff->id }}, {{ Js::from($assignment->area) }})" icon="trash" variant="danger">Revoke Scanner ({{ $assignment->area }})</flux:menu.item>
-                                                @endforeach
-                                            @endif
-                                        </flux:menu>
-                                    </flux:dropdown>
+                                                @if ($canManageScanners)
+                                                    @if ($hasFellowshipScanner)
+                                                        <flux:menu.item wire:click="confirmRevokeScanner({{ $staff->id }}, 'Fellowship', {{ Js::from($staff->name) }})" icon="no-symbol" variant="danger">Revoke Fellowship Scanner</flux:menu.item>
+                                                    @else
+                                                        <flux:menu.item wire:click="grantScannerArea({{ $staff->id }}, 'Fellowship')" icon="qr-code">Grant Fellowship Scanner</flux:menu.item>
+                                                    @endif
+                                                    @if ($hasCaregroupScanner)
+                                                        <flux:menu.item wire:click="confirmRevokeScanner({{ $staff->id }}, 'Caregroup', {{ Js::from($staff->name) }})" icon="no-symbol" variant="danger">Revoke Caregroup Scanner</flux:menu.item>
+                                                    @else
+                                                        <flux:menu.item wire:click="grantScannerArea({{ $staff->id }}, 'Caregroup')" icon="qr-code">Grant Caregroup Scanner</flux:menu.item>
+                                                    @endif
+                                                @endif
+                                            </flux:menu>
+                                        </flux:dropdown>
+                                    @else
+                                        <span class="text-xs text-zinc-400">—</span>
+                                    @endif
                                 </flux:table.cell>
                             </flux:table.row>
                         @empty
@@ -152,24 +168,18 @@
         </div>
     @endif
 
-    <div x-show="$wire.showAssignScannerModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Assign scanner area">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Assign Fellowship &amp; Caregroup Scanner</h3>
-            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Select the scanning area for this employee.</p>
-            <form wire:submit="assignScanner" class="mt-4 space-y-4">
-                <div>
-                    <flux:select wire:model="assignmentArea" label="Scanning Area" required>
-                        @foreach ($scannerAreas as $val => $label)
-                            <option value="{{ $val }}">{{ $label }}</option>
-                        @endforeach
-                    </flux:select>
-                    <flux:error name="assignmentArea" />
-                </div>
-                <div class="flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" wire:click="closeAssignScannerModal">Cancel</flux:button>
-                    <flux:button type="submit" variant="primary">Assign Scanner</flux:button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <x-confirm-modal
+        :show="$showRevokeModal"
+        :title="$pendingRevokeType === 'gratis' ? 'Revoke Gratis Terminal Access' : 'Revoke '.$pendingRevokeArea.' Scanner'"
+        confirm-label="Revoke"
+        confirm-action="proceedRevoke"
+        cancel-action="cancelRevoke"
+        variant="danger"
+    >
+        @if ($pendingRevokeType === 'gratis')
+            Revoke Gratis attendance terminal access for <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingRevokeName ?: 'this staff member' }}</strong>?
+        @else
+            Revoke <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingRevokeArea }}</strong> scanner access for <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingRevokeName ?: 'this staff member' }}</strong>?
+        @endif
+    </x-confirm-modal>
 </div>

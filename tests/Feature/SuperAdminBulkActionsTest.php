@@ -185,6 +185,24 @@ it('supports bulk status and delete in user access while protecting primary supe
         ->and(User::query()->find($u1->id))->toBeNull();
 });
 
+it('shows the shared bulk action dropdown only after two user accounts are selected', function (): void {
+    $superAdmin = createSuperAdminForBulk();
+
+    $component = Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class)
+        ->assertDontSee('Bulk action', false)
+        ->set('selectedUserIds', [101])
+        ->assertSee('Select at least one more user account to open bulk actions.', false)
+        ->assertDontSee('Bulk action', false)
+        ->set('selectedUserIds', [101, 102]);
+
+    $component
+        ->assertSee('Bulk action', false)
+        ->assertSee('Deselect all', false)
+        ->assertSee('Activate', false)
+        ->assertSee('Delete selected', false);
+});
+
 it('supports bulk status update and export in scholarship scholars', function (): void {
     $superAdmin = createSuperAdminForBulk();
     $s1 = User::factory()->create(['user_code' => '2025-01-00021', 'status' => 'active', 'onboarding_completed_at' => now()]);

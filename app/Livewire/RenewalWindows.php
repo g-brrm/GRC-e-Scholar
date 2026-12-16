@@ -7,6 +7,7 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
 use App\Models\RenewalWindow;
 use App\Services\ScholarshipApplicationService;
+use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
@@ -115,13 +116,39 @@ class RenewalWindows extends Component
             'is_active' => $validated['isActive'],
         ]);
 
+        $wasEditing = $this->isEditing;
         $window->save();
         app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window->fresh());
+
+        app(SecurityAuditService::class)->record(
+            'scholarship',
+            $wasEditing ? 'renewal_window_updated' : 'renewal_window_created',
+            auth()->user(),
+            $window,
+            ['academic_term_id' => $window->academic_term_id, 'is_active' => (bool) $window->is_active],
+        );
 
         $this->closeModal();
         $this->resetPage();
 
-        $this->dispatch('toast', message: $this->isEditing ? 'Renewal window updated successfully!' : 'Renewal window created successfully!', type: 'success');
+        $this->dispatch('toast', message: $wasEditing ? 'Renewal window updated successfully!' : 'Renewal window created successfully!', type: 'success');
+    }
+
+    public function toggleWindowStatus(int $id): void
+    {
+        $this->ensurePermissionAccess('renewal.window.manage');
+        $window = RenewalWindow::query()->findOrFail($id);
+        $window->update(['is_active' => ! (bool) $window->is_active]);
+
+        app(SecurityAuditService::class)->record(
+            'scholarship',
+            $window->is_active ? 'renewal_window_activated' : 'renewal_window_deactivated',
+            auth()->user(),
+            $window,
+            ['academic_term_id' => $window->academic_term_id],
+        );
+
+        $this->dispatch('toast', message: $window->is_active ? 'Renewal window activated.' : 'Renewal window deactivated.', type: 'success');
     }
 
     public function confirmDelete(int $id): void

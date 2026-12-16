@@ -23,24 +23,24 @@
         </div>
     @endunless
 
-    <div class="admin-page">
-        <div class="admin-header">
-            <div class="flex flex-wrap items-center gap-2 w-full">
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Search permission" size="sm" class="w-full sm:w-[150px]" />
-            @if ($selectedPermissionIds !== [])
+    <div class="admin-page min-w-0">
+        <section class="admin-card admin-card-pad min-w-0" aria-label="Permission filters">
+            <div class="flex items-center justify-between gap-2">
+                <div class="admin-filters-label">Filters</div>
+                @if (trim($search) !== '')
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="$set('search', '')">Clear Filters</flux:button>
+                @endif
+            </div>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search permission"
+                    aria-label="Search permission"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm sm:max-w-md dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
                 <flux:button
                     type="button"
-                    size="sm"
-                    variant="outline"
-                    icon="trash"
-                    x-on:click="showDeleteSelectedPermissionsModal = true"
-                    wire:click="confirmDeleteSelectedPermissions"
-                >
-                    Delete Selected ({{ count($selectedPermissionIds) }})
-                </flux:button>
-            @endif
-                <flux:button
-                type="button"
                     size="sm"
                     variant="primary"
                     icon="key"
@@ -50,18 +50,51 @@
                     New Permission
                 </flux:button>
             </div>
-        </div>
-
-        <flux:separator class="mb-6" />
+        </section>
 
         <section class="admin-card admin-table-panel mt-4" aria-label="Permission List">
+            <div class="reference-table-toolbar" data-table-selection-toolbar>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select permissions on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedPermissionIds) }} selected</span>
+                    @if ($selectedPermissionIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedPermissionIds)"
+                    selected-label="permissions"
+                    single-selection-message="Select at least one more permission to open bulk actions."
+                >
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="shield-check"
+                        class="w-full cursor-pointer"
+                        wire:click="openBulkAssignRoleModal"
+                    >
+                        Assign to role
+                    </flux:menu.item>
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
+                        x-on:click="showDeleteSelectedPermissionsModal = true"
+                        wire:click="confirmDeleteSelectedPermissions"
+                    >
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
             <span class="sr-only">Permission List</span>
-            <div class="overflow-x-auto scrollbar-hide">
+            <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Permissions table" tabindex="0">
                 <flux:table id="permissions-table" class="min-w-[650px] sm:min-w-0">
                 <flux:table.columns>
-                        <flux:table.column>
-                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                        </flux:table.column>
+                        <flux:table.column class="w-10"></flux:table.column>
                         <flux:table.column>Permission</flux:table.column>
                         <flux:table.column>Guard</flux:table.column>
                         <flux:table.column>Roles Using This</flux:table.column>
@@ -140,7 +173,7 @@
         </section>
     </div>
 
-    <div x-show="showPermissionModal" x-cloak class="grc-modal-backdrop z-50">
+    <div x-show="showPermissionModal" x-cloak class="grc-modal-backdrop z-[70]">
         <div class="grc-modal-shell max-w-xl">
             <div class="grc-modal-header">
                 <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">{{ $isEditing ? 'Edit Permission' : 'Create Permission' }}</h3>
@@ -158,8 +191,8 @@
                     @error('guardName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                 </div>
                 <div class="grc-modal-footer">
-                    <flux:button type="button" variant="ghost" x-on:click="showPermissionModal = false" wire:click="closePermissionModal">Cancel</flux:button>
-                    <flux:button type="submit" variant="primary">
+                    <flux:button type="button" variant="filled" x-on:click="showPermissionModal = false" wire:click="closePermissionModal">Cancel</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="savePermission">
                         <span>{{ $isEditing ? 'Update Permission' : 'Create Permission' }}</span>
                     </flux:button>
                 </div>
@@ -167,29 +200,51 @@
         </div>
     </div>
 
-    <div x-show="showDeletePermissionModal" x-cloak class="grc-modal-backdrop z-[60]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Permission</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this permission?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeletePermissionModal = false" wire:click="cancelDeletePermission">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeletePermission">
-                    <span>Delete</span>
-                </flux:button>
+    @if ($showBulkAssignRoleModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-assign-perm-role-title" x-on:keydown.escape.window="$wire.cancelBulkAssignRole()" x-on:click.self="$wire.cancelBulkAssignRole()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-assign-perm-role-title">Assign Permissions to Role ({{ count($selectedPermissionIds) }})</h3>
+                <form wire:submit="confirmBulkAssignRole" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkTargetRoleId" label="Target role" required>
+                            <option value="">Select role</option>
+                            @foreach ($assignableRoles as $roleOpt)
+                                <option value="{{ $roleOpt->id }}">{{ $roleOpt->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkTargetRoleId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkAssignRole">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkAssignRole">Assign to Role</flux:button>
+                    </div>
+                </form>
             </div>
         </div>
-    </div>
+    @endif
 
-    <div x-show="showDeleteSelectedPermissionsModal" x-cloak class="grc-modal-backdrop z-[60]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Permissions</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedPermissionIds) }} selected permissions?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedPermissionsModal = false" wire:click="cancelDeleteSelectedPermissions">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedPermissions">
-                    <span>Delete Selected</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        :show="$showDeletePermissionModal"
+        title="Delete Permission"
+        confirm-label="Delete Permission"
+        confirm-action="proceedDeletePermission"
+        cancel-action="cancelDeletePermission"
+        variant="danger"
+    >
+        Delete permission <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingDeletePermissionName }}</strong>?
+        @if ($pendingDeletePermissionRolesCount > 0)
+            Currently attached to <strong class="font-semibold text-amber-500">{{ $pendingDeletePermissionRolesCount }}</strong> role(s).
+        @endif
+    </x-confirm-modal>
+
+    <x-confirm-modal
+        :show="$showDeleteSelectedPermissionsModal"
+        title="Delete Selected Permissions"
+        confirm-label="Delete Selected"
+        confirm-action="proceedDeleteSelectedPermissions"
+        cancel-action="cancelDeleteSelectedPermissions"
+        variant="danger"
+    >
+        Delete <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedPermissionIds) }}</strong> selected permission(s)?
+    </x-confirm-modal>
 </div>

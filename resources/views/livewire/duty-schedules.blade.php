@@ -38,7 +38,12 @@
     @endif
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Gratis duty filters">
-        <div class="admin-filters-label">Filters</div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="admin-filters-label">Filters</div>
+            @if (trim($search) !== '' || $statusFilter !== 'all')
+                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            @endif
+        </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="sr-only" for="gratis-duty-search">Search scholars by name or ID</label>
             <input
@@ -218,7 +223,7 @@
                                         @if ($firstPendingAdvance && $canReviewAdvanceDuty)
                                             <flux:menu.separator />
                                             <flux:menu.item wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})" icon="check-circle">Approve advance duty</flux:menu.item>
-                                            <flux:menu.item wire:click="rejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmRejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
                                         @endif
                                         @if ($firstPendingRegular && $canVerifyGratisHours)
                                             <flux:menu.item wire:click="verifyGratisHour({{ $firstPendingRegular->id }})" icon="check">Verify hours</flux:menu.item>
@@ -230,7 +235,7 @@
                                                 <flux:menu.item wire:click="openEditModal({{ $primaryShift->id }})" icon="pencil-square">Edit shift</flux:menu.item>
                                             @endif
                                             @if ($primaryShift->status === 'scheduled')
-                                                <flux:menu.item wire:click="cancelSchedule({{ $primaryShift->id }})" icon="x-mark" variant="danger">Cancel shift</flux:menu.item>
+                                                <flux:menu.item wire:click="confirmCancelSchedule({{ $primaryShift->id }})" icon="x-mark" variant="danger">Cancel shift</flux:menu.item>
                                             @endif
                                         @endif
                                     </flux:menu>
@@ -397,8 +402,10 @@
                                         </div>
                                         <div class="flex shrink-0 items-center gap-1">
                                             <flux:badge size="sm" :color="$shift->status === 'scheduled' ? 'blue' : 'zinc'">{{ str($shift->status)->title() }}</flux:badge>
+                                            <flux:button type="button" size="xs" variant="ghost" wire:click="openViewModal({{ $shift->id }})">View</flux:button>
                                             @if ($shift->status === 'scheduled' && $canEditSchedules)
                                                 <flux:button type="button" size="xs" variant="ghost" wire:click="openEditModal({{ $shift->id }})">Edit</flux:button>
+                                                <flux:button type="button" size="xs" variant="ghost" class="text-rose-600 dark:text-rose-400" wire:click="confirmCancelSchedule({{ $shift->id }})">Cancel</flux:button>
                                             @endif
                                         </div>
                                     </div>
@@ -435,6 +442,7 @@
                                         <div class="flex shrink-0 items-center gap-1">
                                             @if (! $entry->verified_at && $entry->duty_type === 'advance_duty' && $canReviewAdvanceDuty)
                                                 <flux:button type="button" size="xs" variant="primary" wire:click="approveAdvanceDuty({{ $entry->id }})">Approve</flux:button>
+                                                <flux:button type="button" size="xs" variant="ghost" class="text-rose-600 dark:text-rose-400" wire:click="confirmRejectAdvanceDuty({{ $entry->id }})">Reject</flux:button>
                                             @elseif (! $entry->verified_at && $canVerifyGratisHours)
                                                 <flux:button type="button" size="xs" variant="primary" wire:click="verifyGratisHour({{ $entry->id }})">Verify</flux:button>
                                             @endif
@@ -595,4 +603,19 @@
             </form>
         </div>
     </div>
+
+    <x-confirm-modal
+        :show="$showConfirmDutyActionModal"
+        :title="$pendingDutyActionType === 'reject_advance' ? 'Reject Advance Duty Request' : 'Cancel Duty Shift'"
+        :confirm-label="$pendingDutyActionType === 'reject_advance' ? 'Reject Request' : 'Cancel Shift'"
+        confirm-action="proceedPendingDutyAction"
+        cancel-action="cancelPendingDutyAction"
+        variant="danger"
+    >
+        @if ($pendingDutyActionType === 'reject_advance')
+            Reject and remove this pending advance duty request? This action cannot be undone.
+        @else
+            Cancel this scheduled duty shift? The scholar will no longer be scheduled for this slot.
+        @endif
+    </x-confirm-modal>
 </div>

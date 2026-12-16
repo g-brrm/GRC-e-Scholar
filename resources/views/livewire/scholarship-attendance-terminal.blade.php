@@ -500,7 +500,6 @@
                             <input
                                 id="scholarship-attendance-student-id"
                                 wire:model="qrPayload"
-                                wire:keydown.enter="scan"
                                 type="text"
                                 inputmode="text"
                                 required

@@ -44,12 +44,38 @@
 </section>
 
 <div class="admin-card admin-table-panel mt-4">
-    <div class="w-full overflow-x-auto scrollbar-hide">
+    <div class="reference-table-toolbar" data-table-selection-toolbar>
+        <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select {{ strtolower($moduleTitle) }} on this page">
+                Select page
+            </label>
+            <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedUserIds) }} selected</span>
+            @if ($selectedUserIds !== [])
+                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+            @endif
+        </div>
+        <x-bulk-action-menu
+            :selected-count="count($selectedUserIds)"
+            selected-label="{{ strtolower($moduleTitle) }}"
+            single-selection-message="Select at least one more {{ strtolower($moduleTitle) }} to open bulk actions."
+        >
+            <flux:menu.item
+                as="button"
+                type="button"
+                icon="trash"
+                class="w-full cursor-pointer text-rose-600"
+                x-on:click="showDeleteSelectedUsersModal = true"
+                wire:click="confirmDeleteSelectedUsers"
+            >
+                Delete selected
+            </flux:menu.item>
+        </x-bulk-action-menu>
+    </div>
+    <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="{{ $moduleTitle }} table" tabindex="0">
         <flux:table class="w-full min-w-full text-sm">
             <flux:table.columns>
-                <flux:table.column>
-                    <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                </flux:table.column>
+                <flux:table.column class="w-10"></flux:table.column>
                 <flux:table.column>Name</flux:table.column>
                 <flux:table.column>Email</flux:table.column>
                 <flux:table.column>{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</flux:table.column>

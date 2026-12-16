@@ -11,8 +11,6 @@ use App\Support\SystemSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -94,35 +92,99 @@ class AttendanceTerminals extends Component
             return;
         }
 
-        $limit = max(1, (int) SystemSettings::get('attendance_department_delegate_limit', self::DEFAULT_DEPARTMENT_DELEGATE_LIMIT));
-        $delegatesCount = $this->currentDepartmentDelegateCount((int) $record->department_id);
+        $limit = max(1, SystemSettings::integer('app.department_terminal_delegate_limit', self::DEFAULT_DEPARTMENT_DELEGATE_LIMIT));
+        $limitReached = false;
 
-        if ($delegatesCount >= $limit) {
+        DB::transaction(function () use ($record, $limit, &$limitReached): void {
+            $delegatesCount = $this->currentDepartmentDelegateCount((int) $record->department_id);
+
+            if ($delegatesCount >= $limit) {
+                $limitReached = true;
+
+                return;
+            }
+
+            $record->givePermissionTo('attendance.terminal.use');
+
+            app(SecurityAuditService::class)->record(
+                'attendance',
+                'department_terminal_access_granted',
+                auth()->user(),
+                $record,
+            );
+        });
+
+        if ($limitReached) {
             $this->addError('terminalAccess', "Department limit reached. Maximum {$limit} delegates per department.");
 
             return;
         }
 
-        $record->givePermissionTo('attendance.terminal.use');
-
-        app(SecurityAuditService::class)->record(
-            'attendance',
-            'department_terminal_access_granted',
-            auth()->user(),
-            $record,
-        );
-
         $this->dispatch('toast', message: "Gratis terminal access granted to {$record->name}.", type: 'success');
+    }
+
+    public bool $showRevokeModal = false;
+
+    public string $pendingRevokeType = '';
+
+    public ?int $pendingRevokeUserId = null;
+
+    public string $pendingRevokeArea = '';
+
+    public string $pendingRevokeName = '';
+
+    public function confirmRevokeGratisAccess(int $userId, string $name = ''): void
+    {
+        $this->ensurePermissionAccess('attendance.terminal.assign.department');
+        $this->pendingRevokeType = 'gratis';
+        $this->pendingRevokeUserId = $userId;
+        $this->pendingRevokeArea = '';
+        $this->pendingRevokeName = $name;
+        $this->showRevokeModal = true;
+    }
+
+    public function confirmRevokeScanner(int $userId, string $area, string $name = ''): void
+    {
+        $this->ensurePermissionAccess('scholarship.scanners.manage');
+        $this->pendingRevokeType = 'scanner';
+        $this->pendingRevokeUserId = $userId;
+        $this->pendingRevokeArea = $area;
+        $this->pendingRevokeName = $name;
+        $this->showRevokeModal = true;
+    }
+
+    public function cancelRevoke(): void
+    {
+        $this->showRevokeModal = false;
+        $this->pendingRevokeType = '';
+        $this->pendingRevokeUserId = null;
+        $this->pendingRevokeArea = '';
+        $this->pendingRevokeName = '';
+    }
+
+    public function proceedRevoke(): void
+    {
+        if ($this->pendingRevokeUserId !== null) {
+            if ($this->pendingRevokeType === 'gratis') {
+                $this->revokeGratisAccess($this->pendingRevokeUserId);
+            } elseif ($this->pendingRevokeType === 'scanner' && $this->pendingRevokeArea !== '') {
+                $this->revokeScannerArea($this->pendingRevokeUserId, $this->pendingRevokeArea);
+            }
+        }
+
+        $this->cancelRevoke();
     }
 
     public function revokeGratisAccess(int $userId): void
     {
         $this->ensurePermissionAccess('attendance.terminal.assign.department');
 
-        $record = $this->resolveEmployee($userId);
-        if ($record === null) {
-            return;
-        }
+        $record = User::query()
+            ->visibleTo(auth()->user())
+            ->whereKey($userId)
+            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', self::ELIGIBLE_ROLES))
+            ->with(['permissions:id,name'])
+            ->firstOrFail();
 
         if (! $record->hasDirectPermission('attendance.terminal.use')) {
             return;
@@ -140,6 +202,87 @@ class AttendanceTerminals extends Component
         $this->dispatch('toast', message: "Gratis terminal access revoked for {$record->name}.", type: 'success');
     }
 
+    /** @var array<int, string> */
+    private const ELIGIBLE_ROLES = ['employee', 'department_head', 'cell_group_leader', 'pastor'];
+
+    /** @var array<int, string> */
+    private const SCANNER_AREAS = ['Fellowship', 'Caregroup'];
+
+    public function grantScannerArea(int $userId, string $area): void
+    {
+        $this->ensurePermissionAccess('scholarship.scanners.manage');
+        abort_unless(in_array($area, self::SCANNER_AREAS, true), 422);
+
+        $record = User::query()
+            ->visibleTo(auth()->user())
+            ->whereKey($userId)
+            ->where('status', 'active')
+            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', self::ELIGIBLE_ROLES))
+            ->first();
+
+        if ($record === null) {
+            $this->addError('terminalAccess', 'Only active staff, department heads, cell group leaders, and pastors can receive scanner access.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($record, $area): void {
+            ScholarshipScannerAssignment::query()->firstOrCreate(
+                ['user_id' => $record->id, 'area' => $area],
+                [
+                    'assigned_by' => auth()->id(),
+                    'permission_granted_by_assignment' => false,
+                ],
+            );
+
+            if (! $record->hasPermissionTo('scholarship.attendance.scan')) {
+                $record->givePermissionTo('scholarship.attendance.scan');
+            }
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'scanner_assigned',
+                auth()->user(),
+                $record,
+                ['area' => $area],
+            );
+        });
+
+        $this->dispatch('toast', message: "{$area} scanner access granted to {$record->name}.", type: 'success');
+    }
+
+    public function revokeScannerArea(int $userId, string $area): void
+    {
+        $this->ensurePermissionAccess('scholarship.scanners.manage');
+
+        DB::transaction(function () use ($userId, $area): void {
+            $record = User::query()->visibleTo(auth()->user())->whereKey($userId)->firstOrFail();
+
+            ScholarshipScannerAssignment::query()
+                ->where('user_id', $record->id)
+                ->where('area', $area)
+                ->delete();
+
+            $stillHasAnyScanner = ScholarshipScannerAssignment::query()
+                ->where('user_id', $record->id)
+                ->exists();
+
+            if (! $stillHasAnyScanner && $record->hasDirectPermission('scholarship.attendance.scan')) {
+                $record->revokePermissionTo('scholarship.attendance.scan');
+            }
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'scanner_revoked',
+                auth()->user(),
+                $record,
+                ['area' => $area],
+            );
+        });
+
+        $this->dispatch('toast', message: "{$area} scanner access revoked.", type: 'success');
+    }
+
     public function openAssignScannerModal(int $userId): void
     {
         $this->ensurePermissionAccess('scholarship.scanners.manage');
@@ -154,101 +297,6 @@ class AttendanceTerminals extends Component
         $this->showAssignScannerModal = false;
         $this->assigningUserId = null;
         $this->resetValidation();
-    }
-
-    public function assignScanner(): void
-    {
-        $this->ensurePermissionAccess('scholarship.scanners.manage');
-        abort_unless($this->assigningUserId !== null, 404);
-
-        $validated = $this->validate([
-            'assignmentArea' => ['required', Rule::in(array_keys(ScholarshipScannerAssignments::AREAS))],
-        ]);
-
-        $userId = $this->assigningUserId;
-        $area = $validated['assignmentArea'];
-
-        DB::transaction(function () use ($userId, $area): void {
-            $employee = User::query()
-                ->visibleTo(auth()->user())
-                ->whereKey($userId)
-                ->where('status', 'active')
-                ->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'employee'))
-                ->lockForUpdate()
-                ->first();
-
-            if ($employee === null) {
-                throw ValidationException::withMessages([
-                    'assignmentArea' => 'Only active employee accounts can be assigned as scanners.',
-                ]);
-            }
-
-            if (ScholarshipScannerAssignment::query()->where('user_id', $employee->id)->where('area', $area)->lockForUpdate()->exists()) {
-                throw ValidationException::withMessages([
-                    'assignmentArea' => 'This employee is already assigned to that scanning area.',
-                ]);
-            }
-
-            $employee->load('permissions');
-            $alreadyHasTerminalAccess = $employee->hasDirectPermission('attendance.terminal.use');
-
-            ScholarshipScannerAssignment::query()->create([
-                'user_id' => $employee->id,
-                'area' => $area,
-                'assigned_by' => auth()->id(),
-                'permission_granted_by_assignment' => ! $alreadyHasTerminalAccess,
-            ]);
-
-            if (! $alreadyHasTerminalAccess) {
-                $employee->givePermissionTo('attendance.terminal.use');
-            }
-
-            app(SecurityAuditService::class)->recordRequired(
-                'scholarship',
-                'scanner_assigned',
-                auth()->user(),
-                $employee,
-                ['area' => $area],
-            );
-        });
-
-        $this->closeAssignScannerModal();
-        $this->dispatch('toast', message: "Scanner assigned ({$area}).", type: 'success');
-    }
-
-    public function revokeScanner(int $userId, string $area): void
-    {
-        $this->ensurePermissionAccess('scholarship.scanners.manage');
-
-        DB::transaction(function () use ($userId, $area): void {
-            $employee = User::query()->visibleTo(auth()->user())->whereKey($userId)->firstOrFail();
-            $assignment = ScholarshipScannerAssignment::query()
-                ->where('user_id', $employee->id)
-                ->where('area', $area)
-                ->lockForUpdate()
-                ->first();
-
-            if ($assignment === null) {
-                return;
-            }
-
-            $wasGrantedByAssignment = (bool) $assignment->permission_granted_by_assignment;
-            $assignment->delete();
-
-            if ($wasGrantedByAssignment && ! ScholarshipScannerAssignment::query()->where('user_id', $employee->id)->exists()) {
-                $employee->revokePermissionTo('attendance.terminal.use');
-            }
-
-            app(SecurityAuditService::class)->recordRequired(
-                'scholarship',
-                'scanner_revoked',
-                auth()->user(),
-                $employee,
-                ['area' => $area],
-            );
-        });
-
-        $this->dispatch('toast', message: "Scanner access revoked ({$area}).", type: 'success');
     }
 
     public function render(): View
@@ -273,7 +321,8 @@ class AttendanceTerminals extends Component
 
         return User::query()
             ->visibleTo(auth()->user())
-            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', ['employee', 'department_head']))
+            ->where('status', 'active')
+            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', self::ELIGIBLE_ROLES))
             ->with(['department:id,name', 'roles:id,name', 'permissions:id,name', 'scholarshipScannerAssignments:id,user_id,area'])
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $inner) use ($search): void {
@@ -309,7 +358,7 @@ class AttendanceTerminals extends Component
         $record = User::query()
             ->visibleTo(auth()->user())
             ->whereKey($userId)
-            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', ['employee', 'department_head']))
+            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', self::ELIGIBLE_ROLES))
             ->with(['permissions:id,name'])
             ->firstOrFail();
 
@@ -335,7 +384,7 @@ class AttendanceTerminals extends Component
         return User::query()
             ->whereIn('department_id', $departmentIds)
             ->where('status', 'active')
-            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', ['employee', 'department_head']))
+            ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', self::ELIGIBLE_ROLES))
             ->whereHas('permissions', fn (Builder $q): Builder => $q->where('name', 'attendance.terminal.use'))
             ->count();
     }

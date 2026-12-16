@@ -108,25 +108,25 @@ abstract class ReviewQueue extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
-        $this->clearBulkSelection();
+        $this->resetBulkScopeAfterFilterChange();
     }
 
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
-        $this->clearBulkSelection();
+        $this->resetBulkScopeAfterFilterChange();
     }
 
     public function updatedReadinessFilter(): void
     {
         $this->resetPage();
-        $this->clearBulkSelection();
+        $this->resetBulkScopeAfterFilterChange();
     }
 
     public function updatedTermFilter(): void
     {
         $this->resetPage();
-        $this->clearBulkSelection();
+        $this->resetBulkScopeAfterFilterChange();
     }
 
     public function updatedSelectPage(bool $selected): void
@@ -155,6 +155,15 @@ abstract class ReviewQueue extends Component
         $this->bulkSelectionTotal = 0;
     }
 
+    private function filteredBulkSelectionCount(): int
+    {
+        if ($this->readinessFilter === 'all') {
+            return $this->filteredPendingQuery($this->resolveTermId())->count();
+        }
+
+        return $this->scopedReadiness()[0]->count();
+    }
+
     public function selectAllFiltered(): void
     {
         if (! $this->canBulkApprove()) {
@@ -170,7 +179,7 @@ abstract class ReviewQueue extends Component
             ]);
         }
 
-        $total = $this->filteredPendingQuery($this->resolveTermId())->count();
+        $total = $this->filteredBulkSelectionCount();
 
         if ($total === 0) {
             $this->selectedItemIds = [];
@@ -316,6 +325,12 @@ abstract class ReviewQueue extends Component
         $this->bulkSelectionTotal = 0;
     }
 
+    private function resetBulkScopeAfterFilterChange(): void
+    {
+        $this->clearBulkSelection();
+        $this->bulkResult = [];
+    }
+
     public function bulkApprove(): void
     {
         if (! $this->canBulkApprove()) {
@@ -453,19 +468,29 @@ abstract class ReviewQueue extends Component
             $this->bulkApprovalInProgress = true;
         }
 
-        $items = $this->filteredPendingQuery($this->resolveTermId())
-            ->when(
-                $this->bulkSelectionCursor !== null,
-                fn (Builder $query): Builder => $query->where(
-                    $table.'.id',
-                    '>',
-                    $this->bulkSelectionCursor,
-                ),
-            )
-            ->with($this->queryWith())
-            ->reorder($table.'.id')
-            ->limit(self::BULK_APPROVAL_CHUNK_SIZE)
-            ->get();
+        if ($this->readinessFilter === 'all') {
+            $items = $this->filteredPendingQuery($this->resolveTermId())
+                ->when(
+                    $this->bulkSelectionCursor !== null,
+                    fn (Builder $query): Builder => $query->where(
+                        $table.'.id',
+                        '>',
+                        $this->bulkSelectionCursor,
+                    ),
+                )
+                ->with($this->queryWith())
+                ->reorder($table.'.id')
+                ->limit(self::BULK_APPROVAL_CHUNK_SIZE)
+                ->get();
+        } else {
+            [$filteredItems] = $this->scopedReadiness();
+            $items = $filteredItems
+                ->filter(fn (Model $item): bool => $this->bulkSelectionCursor === null
+                    || (int) $item->getKey() > $this->bulkSelectionCursor)
+                ->sortBy(fn (Model $item): int => (int) $item->getKey())
+                ->take(self::BULK_APPROVAL_CHUNK_SIZE)
+                ->values();
+        }
 
         if ($items->isEmpty()) {
             $this->finishFilteredBulkApproval();
@@ -496,13 +521,17 @@ abstract class ReviewQueue extends Component
         }
 
         $this->bulkResult['processed'] = (int) ($this->bulkResult['processed'] ?? 0) + $items->count();
-        $remaining = $this->filteredPendingQuery($this->resolveTermId())
-            ->where(
-                $table.'.id',
-                '>',
-                $this->bulkSelectionCursor,
-            )
-            ->count();
+        $remaining = $this->readinessFilter === 'all'
+            ? $this->filteredPendingQuery($this->resolveTermId())
+                ->where(
+                    $table.'.id',
+                    '>',
+                    $this->bulkSelectionCursor,
+                )
+                ->count()
+            : $this->scopedReadiness()[0]
+                ->filter(fn (Model $item): bool => (int) $item->getKey() > (int) $this->bulkSelectionCursor)
+                ->count();
         $this->bulkResult['pending'] = $remaining;
 
         if ($remaining > 0) {
@@ -827,12 +856,11 @@ abstract class ReviewQueue extends Component
             return false;
         }
 
-        if (! $this->canAccessAnyPermission($this->approvePermissions()) && ! ($this->bulkApprovalType() === 'renewal' && auth()->user()?->isSuperAdmin() === true)) {
+        if (! $this->canAccessAnyPermission($this->approvePermissions())) {
             return false;
         }
 
         return $this->bulkApprovalType() !== 'renewal'
-            || auth()->user()?->isSuperAdmin() === true
             || auth()->user()?->isScholarshipHead() === true;
     }
 

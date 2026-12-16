@@ -6,49 +6,37 @@ use App\Http\Controllers\ScholarshipDocumentController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
 use App\Livewire\ActivityLogs;
-use App\Livewire\AdminCaregroupAttendance;
-use App\Livewire\AdminDevotionNotebooks;
-use App\Livewire\AdminGradeSlips;
-use App\Livewire\AdminGratisHours;
 use App\Livewire\Administrators;
 use App\Livewire\AttendanceLogs;
-use App\Livewire\AttendanceTerminals;
 use App\Livewire\AttendanceTerminal;
+use App\Livewire\AttendanceTerminals;
 use App\Livewire\CellGroupLeaders;
 use App\Livewire\CommunityService;
 use App\Livewire\Dashboard;
 use App\Livewire\Departments;
-use App\Livewire\DepartmentTerminalAccess;
 use App\Livewire\DutySchedules;
 use App\Livewire\EmployeeAttendance;
 use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
 use App\Livewire\FellowshipCaregroup;
-use App\Livewire\FellowshipSchedules;
 use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
-use App\Livewire\RenewalRequests;
-use App\Livewire\RenewalWindows;
-use App\Livewire\ReviewQueues\AdvanceDutyQueue;
-use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
+use App\Livewire\Reports;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
-use App\Livewire\ReviewQueues\FellowshipAttendanceQueue;
-use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
 use App\Livewire\RolesPermissions;
-use App\Livewire\ScholarshipAttendanceSessions;
 use App\Livewire\ScholarshipAttendanceTerminal;
 use App\Livewire\ScholarshipDashboard;
-use App\Livewire\ScholarshipPeriods;
-use App\Livewire\ScholarshipScannerAssignments;
 use App\Livewire\ScholarshipScholars;
 use App\Livewire\ScholarshipVouchers;
+use App\Livewire\StudentApplicationsHub;
 use App\Livewire\StudentAttendance;
+use App\Livewire\StudentAttendanceQrHub;
 use App\Livewire\StudentCaregroup;
+use App\Livewire\StudentComplianceHub;
 use App\Livewire\StudentDashboard;
 use App\Livewire\StudentDevotionNotebook;
-use App\Livewire\StudentDutyAssignments;
 use App\Livewire\StudentFellowships;
 use App\Livewire\StudentGradeSlip;
 use App\Livewire\StudentGratisHours;
@@ -87,6 +75,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('admin/activity-logs', ActivityLogs::class)
         ->middleware('permission:audit.logs.view')
         ->name('admin.activity-logs');
+    Route::livewire('reports', Reports::class)
+        ->middleware('permission:attendance.reports.view|scholarship.scholars.view|attendance.logs.view.department')
+        ->name('admin.reports');
     Route::group([], function (): void {
         Route::livewire('scholarship-dashboard', ScholarshipDashboard::class)
             ->middleware('permission:scholarship.dashboard.access')
@@ -244,6 +235,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('student/dashboard', StudentDashboard::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.dashboard');
+    Route::livewire('student/compliance', StudentComplianceHub::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.compliance');
+    Route::livewire('student/applications', StudentApplicationsHub::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.applications');
+    Route::livewire('student/attendance-qr', StudentAttendanceQrHub::class)
+        ->middleware(['role:student', 'permission:portal.student.access'])
+        ->name('student.attendance-qr');
     Route::livewire('student/qr-code', StudentQrCode::class)
         ->middleware(['role:student', 'permission:portal.student.access'])
         ->name('student.qr-code');

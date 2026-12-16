@@ -125,18 +125,6 @@
                     <flux:button type="button" size="sm" variant="filled" icon="x-mark" :loading="false" wire:click="clearFilters">Clear Filters</flux:button>
                 @endunless
 
-                @if (! $actionsOnly && $selectedAdministratorIds !== [])
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        icon="trash"
-                        x-on:click="showDeleteSelectedAdministratorsModal = true"
-                        wire:click="confirmDeleteSelectedAdministrators"
-                    >
-                        Delete Selected ({{ count($selectedAdministratorIds) }})
-                    </flux:button>
-                @endif
                 <flux:button
                     type="button"
                     size="sm"
@@ -194,15 +182,38 @@
         </section>
 
         <div class="admin-card admin-table-panel mt-4">
-            <div class="w-full overflow-x-auto scrollbar-hide">
+            <div class="reference-table-toolbar" data-table-selection-toolbar>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select administrators on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedAdministratorIds) }} selected</span>
+                    @if ($selectedAdministratorIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedAdministratorIds)"
+                    selected-label="administrators"
+                    single-selection-message="Select at least one more administrator to open bulk actions."
+                >
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
+                        x-on:click="showDeleteSelectedAdministratorsModal = true"
+                        wire:click="confirmDeleteSelectedAdministrators"
+                    >
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
+            <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Administrators table" tabindex="0">
                 <flux:table id="administrators-table" class="w-full min-w-full text-sm">
                 <flux:table.columns>
-                    <flux:table.column wire:click="sortBy('name')" class="cursor-pointer">
-                        <div class="flex items-center gap-2">
-                            <input type="checkbox" wire:model.live="selectPage" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700" aria-label="Select all administrators on this page">
-                            <span>Name</span>
-                        </div>
-                    </flux:table.column>
+                    <flux:table.column wire:click="sortBy('name')" class="cursor-pointer">Name</flux:table.column>
                     <flux:table.column wire:click="sortBy('email')" class="cursor-pointer">Email</flux:table.column>
                     <flux:table.column>Employee ID</flux:table.column>
                     <flux:table.column>Role &amp; Scholarship Position</flux:table.column>

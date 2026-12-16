@@ -68,7 +68,7 @@
                     <flux:table.column>Department</flux:table.column>
                     <flux:table.column>Assigned duty</flux:table.column>
                     <flux:table.column>Schedule / reference</flux:table.column>
-                    <flux:table.column />
+                    <flux:table.column data-col="actions">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($students as $student)
@@ -101,7 +101,7 @@
                                     —
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell class="text-right">
+                            <flux:table.cell data-col="actions" class="text-right">
                                 @if ($assignment?->duty_type === 'beadle')
                                     <span class="text-xs text-zinc-500">Historical record</span>
                                 @else

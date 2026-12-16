@@ -537,6 +537,31 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
 
 .grc-modal-confirm-shell {
     padding: 1.5rem !important;
+    border-radius: 0.875rem !important;
+    box-shadow: 0 0 0 1px rgb(24 24 27 / 8%), 0 20px 35px -12px rgb(0 0 0 / 22%), 0 8px 16px -8px rgb(0 0 0 / 12%);
+    animation: grc-modal-enter 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark .grc-modal-confirm-shell {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 9%), 0 24px 48px -12px rgb(0 0 0 / 55%), 0 10px 20px -10px rgb(0 0 0 / 40%);
+}
+
+@keyframes grc-modal-enter {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .grc-modal-confirm-shell {
+        animation: none;
+    }
 }
 
 .grc-modal-confirm-shell > p {
@@ -1138,6 +1163,38 @@ textarea {
     max-width: 36rem !important;
 }
 
+.grc-modal-frame.grc-wide-modal-frame {
+    width: min(58rem, calc(100vw - 2rem));
+    max-width: min(58rem, calc(100vw - 2rem)) !important;
+}
+
+.grc-modal-frame.grc-wide-modal-frame > .grc-modal-shell {
+    width: 100%;
+    max-width: min(58rem, calc(100vw - 2rem)) !important;
+    overflow: visible !important;
+}
+
+.grc-modal-shell.grc-review-workspace-modal {
+    display: flex !important;
+    width: min(74rem, calc(100vw - 2rem));
+    max-width: min(74rem, calc(100vw - 2rem)) !important;
+    height: min(42rem, calc(100dvh - 2rem));
+    max-height: calc(100dvh - 2rem) !important;
+    flex-direction: column;
+    overflow: hidden !important;
+    padding: 1.25rem 1.5rem !important;
+}
+
+@media (max-width: 40rem) {
+    .grc-modal-shell.grc-review-workspace-modal {
+        width: calc(100vw - 1rem);
+        max-width: calc(100vw - 1rem) !important;
+        height: calc(100dvh - 1rem);
+        max-height: calc(100dvh - 1rem) !important;
+        padding: 1rem !important;
+    }
+}
+
 .grc-modal-shell.grc-scholar-edit-modal {
     width: min(80rem, calc(100vw - 2rem));
     max-width: min(80rem, calc(100vw - 2rem)) !important;
@@ -1392,4 +1449,409 @@ textarea {
 .light [data-flux-button].h-6,
 [data-flux-button].h-6 {
     border-radius: 4px !important;
+}
+
+/* Reference table surface contract */
+:where(.admin-table-panel, [data-responsive-table]:not(:has(.terminal-activity-table))) {
+    --reference-table-header: var(--admin-surface-muted, #232323);
+    --reference-table-row: var(--admin-surface, #171717);
+    --reference-table-row-hover: var(--admin-row-hover, #232323);
+    --reference-table-border: var(--admin-border, #3f3f46);
+    --reference-table-border-subtle: var(--admin-border-subtle, #3f3f46);
+    --reference-table-heading: var(--admin-text-subtle, #a1a1aa);
+    --reference-table-text: var(--admin-text-muted, #c4c4c8);
+}
+
+.dark :where(.admin-table-panel, [data-responsive-table]:not(:has(.terminal-activity-table))) {
+    --reference-table-header: #232323;
+    --reference-table-row: #171717;
+    --reference-table-row-hover: #2b2b2f;
+    --reference-table-border: #4a4a52;
+    --reference-table-border-subtle: #3c3c44;
+    --reference-table-heading: #b4b4bc;
+    --reference-table-text: #d0d0d5;
+}
+
+.light :where(.admin-table-panel, [data-responsive-table]:not(:has(.terminal-activity-table))) {
+    --reference-table-header: #f4f4f5;
+    --reference-table-row: #ffffff;
+    --reference-table-row-hover: #fafafa;
+    --reference-table-border: #d4d4d8;
+    --reference-table-border-subtle: #e4e4e7;
+    --reference-table-heading: #52525b;
+    --reference-table-text: #3f3f46;
+}
+
+.admin-table-panel,
+[data-responsive-table]:not(:has(.terminal-activity-table)) {
+    color: var(--reference-table-text);
+}
+
+.admin-table-panel {
+    background: var(--reference-table-row) !important;
+    border: 1px solid var(--reference-table-border) !important;
+    border-radius: 0.75rem !important;
+}
+
+.admin-table-panel :is([data-flux-table], table),
+[data-responsive-table]:not(:has(.terminal-activity-table)) :is([data-flux-table], table) {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--reference-table-row) !important;
+}
+
+.admin-table-panel :is([data-flux-columns], thead) th,
+[data-responsive-table]:not(:has(.terminal-activity-table)) thead th {
+    border-bottom: 1px solid var(--reference-table-border) !important;
+    background: var(--reference-table-header) !important;
+    color: var(--reference-table-heading) !important;
+    padding-block: 0.78rem !important;
+    padding-inline: 0.95rem !important;
+    font-size: 0.68rem !important;
+    font-weight: 600 !important;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.admin-table-panel :is([data-flux-cell], tbody > tr > td),
+[data-responsive-table]:not(:has(.terminal-activity-table)) tbody > tr > td {
+    border-bottom: 1px solid var(--reference-table-border-subtle) !important;
+    background: var(--reference-table-row) !important;
+    color: var(--reference-table-text) !important;
+    padding-block: 0.78rem !important;
+    padding-inline: 0.95rem !important;
+    vertical-align: middle;
+}
+
+.admin-table-panel :is([data-flux-row], tbody > tr):hover :is([data-flux-cell], td),
+[data-responsive-table]:not(:has(.terminal-activity-table)) tbody > tr:hover > td {
+    background: var(--reference-table-row-hover) !important;
+}
+
+.admin-table-panel :is([data-flux-columns], thead) th[data-col='actions'],
+.admin-table-panel :is([data-flux-row], tbody > tr) :is([data-flux-cell], td)[data-col='actions'],
+[data-responsive-table]:not(:has(.terminal-activity-table)) :is(th, td)[data-col='actions'] {
+    text-align: left !important;
+    white-space: nowrap;
+}
+
+.admin-table-panel :is([data-flux-columns], thead) th[data-col='actions'] > div,
+.admin-table-panel :is([data-flux-row], tbody > tr) :is([data-flux-cell], td)[data-col='actions'] > :is(div, [data-flux-dropdown]) {
+    justify-content: flex-start !important;
+    text-align: left !important;
+}
+
+.admin-table-panel :is([data-flux-cell], tbody > tr > td) > [data-flux-dropdown] {
+    display: inline-flex !important;
+    align-items: center;
+    vertical-align: middle;
+}
+
+.admin-table-panel > :has([data-bulk-action-surface]) {
+    border-bottom-color: var(--reference-table-border) !important;
+    background: var(--reference-table-header) !important;
+}
+
+[data-bulk-action-surface] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+}
+
+[data-bulk-action-surface] > [role='status'] {
+    color: var(--color-accent-content) !important;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+[data-bulk-action-surface] [data-flux-button] {
+    min-height: 2.25rem;
+    border: 1px solid var(--reference-table-border) !important;
+    background: var(--reference-table-header) !important;
+    color: var(--admin-text) !important;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+[data-bulk-action-surface] [data-flux-button]:hover {
+    background: var(--reference-table-row-hover) !important;
+}
+
+.admin-table-panel[data-table-scroll-y] {
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+}
+
+.admin-table-panel [role='region']:focus-visible,
+[data-responsive-table]:not(:has(.terminal-activity-table)):focus-visible {
+    outline: 2px solid var(--color-accent) !important;
+    outline-offset: -2px !important;
+}
+
+@media (pointer: coarse) {
+    [data-bulk-action-surface] [data-flux-button],
+    .admin-table-panel :is([data-flux-dropdown], [data-flux-button]) {
+        min-height: 2.75rem;
+    }
+}
+
+/* Normalize legacy selection toolbars into the reference table surface. */
+.reference-table-toolbar,
+[data-table-selection-toolbar] {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--reference-table-border) !important;
+    background: var(--reference-table-header) !important;
+    color: var(--reference-table-text);
+    padding: 0.75rem 1rem;
+}
+
+.reference-table-toolbar > :first-child,
+[data-table-selection-toolbar] > :first-child {
+    min-width: 0;
+}
+
+.reference-table-toolbar [data-bulk-action-surface],
+[data-table-selection-toolbar] [data-bulk-action-surface] {
+    margin-inline-start: auto;
+}
+
+.reference-table-toolbar label,
+[data-table-selection-toolbar] label {
+    min-height: 2.25rem;
+}
+
+.reference-table-toolbar [data-flux-button],
+[data-table-selection-toolbar] [data-flux-button] {
+    min-height: 2.25rem;
+}
+
+@media (max-width: 639px) {
+    .reference-table-toolbar,
+    [data-table-selection-toolbar] {
+        align-items: flex-start;
+    }
+
+    .reference-table-toolbar [data-bulk-action-surface],
+    [data-table-selection-toolbar] [data-bulk-action-surface] {
+        margin-inline-start: 0;
+        max-width: 100%;
+    }
+}
+
+/* ==========================================================================
+   Unified Scholars Content Design Override (All Modules)
+   Enforces the exact card surface, stat strip, filter bar, and table rhythm
+   across every .admin-page module in dark and light modes.
+   ========================================================================== */
+.dark .admin-page .admin-stat,
+.dark .admin-page .admin-card,
+.dark .admin-page .admin-table-panel {
+    background: #141417 !important;
+    border: 1px solid #32323a !important;
+    border-radius: 0.75rem !important;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%) !important;
+}
+
+.dark .admin-page .admin-stat {
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.dark .admin-page .admin-stat:hover {
+    border-color: #35353e !important;
+    background: #17171b !important;
+}
+
+.light .admin-page .admin-stat,
+.light .admin-page .admin-card,
+.light .admin-page .admin-table-panel {
+    background: #ffffff !important;
+    border: 1px solid #e4e4e7 !important;
+    border-radius: 0.75rem !important;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 4%) !important;
+}
+
+.admin-page .admin-header {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.875rem !important;
+    margin-top: 1.25rem !important;
+    margin-bottom: 1.25rem !important;
+}
+
+.admin-page .admin-header > :first-child {
+    align-self: flex-start !important;
+    text-align: left !important;
+}
+
+.admin-page .admin-header > :last-child:not(:first-child) {
+    align-self: flex-end !important;
+}
+
+.admin-page .admin-stat {
+    padding: 0.95rem 1.25rem !important;
+}
+
+.admin-page .admin-stat-inline {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.875rem !important;
+}
+
+.admin-page .admin-stat-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 2.375rem !important;
+    height: 2.375rem !important;
+    border-radius: 0.625rem !important;
+    flex-shrink: 0 !important;
+}
+
+.admin-page .admin-stat-value {
+    font-size: 1.5625rem !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    letter-spacing: -0.025em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.admin-page .admin-stat-label {
+    margin-top: 0.125rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 500 !important;
+    color: #9ca3af !important;
+}
+
+.light .admin-page .admin-stat-label {
+    color: #71717a !important;
+}
+
+.admin-page .admin-card-pad {
+    padding: 0.95rem 1.25rem 1.15rem !important;
+}
+
+.admin-page .admin-filters-label {
+    margin-bottom: 0.625rem !important;
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.04em !important;
+    text-transform: uppercase !important;
+    color: #8e8e98 !important;
+}
+
+.dark .admin-page .admin-card-pad :is(input[type='text'], input[type='search'], input[type='date'], select) {
+    background-color: #0e0e11 !important;
+    border-color: #2a2a31 !important;
+    color: #f4f4f5 !important;
+    min-height: 2.5rem !important;
+    border-radius: 0.5rem !important;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.dark .admin-page .admin-card-pad :is(input[type='text'], input[type='search'], input[type='date'], select):hover {
+    border-color: #3f3f48 !important;
+}
+
+.dark .admin-page .admin-card-pad select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2.25rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%238e8e98' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+    background-repeat: no-repeat;
+    background-size: 1.1rem 1.1rem;
+}
+
+.dark .admin-page .admin-card-pad :is(input[type='text'], input[type='search'], input[type='date'], select):focus {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 2px rgb(239 68 68 / 20%) !important;
+    outline: none !important;
+}
+
+.dark .admin-page .admin-table-panel > div:first-child:has(input[type='checkbox']) {
+    background: #101013 !important;
+    border-bottom: 1px solid #34343e !important;
+    border-top-left-radius: 0.75rem;
+    border-top-right-radius: 0.75rem;
+}
+
+.dark :is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-table], table),
+.dark :is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-cell], tbody > tr > td) {
+    background: #141417 !important;
+    transition: background-color 120ms ease;
+}
+
+.dark :is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-columns], thead) th {
+    background: #101013 !important;
+    border-bottom: 1px solid #34343e !important;
+    color: #9ca3af !important;
+    font-size: 0.6875rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.045em !important;
+    text-transform: uppercase !important;
+    padding-block: 0.75rem !important;
+}
+
+.light :is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-columns], thead) th {
+    background: #f9fafb !important;
+    border-bottom: 1px solid #e4e4e7 !important;
+    color: #52525b !important;
+    font-size: 0.6875rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.045em !important;
+    text-transform: uppercase !important;
+}
+
+:is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-columns], thead) th,
+:is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-cell], tbody > tr > td) {
+    padding-inline: 1rem !important;
+}
+
+:is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-columns], thead) th:last-child,
+:is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-cell], tbody > tr > td):last-child {
+    text-align: right !important;
+}
+
+:is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-columns], thead) th:last-child > div {
+    justify-content: flex-end !important;
+}
+
+:is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-cell], tbody > tr > td):last-child > :is(ui-dropdown, [data-flux-dropdown]) {
+    display: inline-flex !important;
+    margin-inline-start: auto !important;
+}
+
+.dark :is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-cell], tbody > tr > td) {
+    border-bottom: 1px solid #2a2a32 !important;
+    padding-block: 0.825rem !important;
+}
+
+.dark :is(.admin-page, .grc-modal-shell) .admin-table-panel :is([data-flux-row], tbody > tr):hover :is([data-flux-cell], td) {
+    background: #1b1b20 !important;
+}
+
+.dark :is(.admin-page, .grc-modal-shell) .admin-table-panel [data-flux-badge].grc-tag {
+    border-radius: 9999px !important;
+    padding-inline: 0.6rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em;
+}
+
+.admin-page .neu-content-icon {
+    background: rgb(255 255 255 / 5%) !important;
+    border: 1px solid #26262c !important;
+}
+
+.light .admin-page .neu-content-icon {
+    background: #f4f4f5 !important;
+    border: 1px solid #e4e4e7 !important;
 }

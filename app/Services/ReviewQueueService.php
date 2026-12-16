@@ -42,9 +42,13 @@ class ReviewQueueService
         return $query->latest('meeting_date');
     }
 
-    public function pendingDevotionNotebooks(?User $actor, ?int $termId): Builder
+    public function pendingDevotionNotebooks(?User $actor, ?int $termId, ?string $status = 'pending'): Builder
     {
-        $query = DevotionNotebook::query()->where('status', 'pending');
+        $query = DevotionNotebook::query();
+
+        if ($status !== null && $status !== '' && $status !== 'all') {
+            $query->where('status', $status);
+        }
 
         $this->applyGroupScope($query, $actor);
 

@@ -2,11 +2,14 @@
 
 namespace App\Livewire;
 
+use App\Enums\TeamRole;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
+use App\Models\Team;
+use App\Models\TeamMembership;
 use App\Models\User;
 use App\Services\AttendanceOverrideService;
 use App\Services\DepartmentDirectory;
@@ -56,6 +59,28 @@ class ScholarshipScholars extends Component
     public bool $showAttendanceOverrideModal = false;
 
     public bool $showResetScholarPasswordModal = false;
+
+    public bool $showBulkDeactivateModal = false;
+
+    public bool $showBulkUpdateModal = false;
+
+    public bool $showBulkTeamModal = false;
+
+    public string $bulkTeamId = '';
+
+    public bool $showBulkEnrollModal = false;
+
+    public string $bulkYearLevel = '';
+
+    public string $bulkDepartmentId = '';
+
+    public string $bulkScholarshipType = '';
+
+    public string $bulkScholarshipValue = '';
+
+    public string $bulkDutyType = '';
+
+    public string $bulkFaction = '';
 
     public ?int $pendingResetScholarPasswordId = null;
 
@@ -116,27 +141,97 @@ class ScholarshipScholars extends Component
 
     public function updatedSearch(): void
     {
+        $this->selectPage = false;
         $this->resetPage();
     }
 
     public function updatedYearLevelFilter(): void
     {
+        $this->selectPage = false;
         $this->resetPage();
     }
 
     public function updatedFactionFilter(): void
     {
+        $this->selectPage = false;
         $this->resetPage();
     }
 
     public function updatedDepartmentFilter(): void
     {
+        $this->selectPage = false;
         $this->resetPage();
     }
 
     public function updatedStatusFilter(): void
     {
+        $this->selectPage = false;
         $this->resetPage();
+    }
+
+    public function clearSelection(): void
+    {
+        $this->selectedScholarIds = [];
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
+    }
+
+    public function selectedHasActive(): bool
+    {
+        if ($this->selectedScholarIds === []) {
+            return false;
+        }
+
+        return $this->studentQuery()
+            ->whereIn('id', $this->selectedScholarIds)
+            ->where('status', 'active')
+            ->exists();
+    }
+
+    public function selectedHasInactive(): bool
+    {
+        if ($this->selectedScholarIds === []) {
+            return false;
+        }
+
+        return $this->studentQuery()
+            ->whereIn('id', $this->selectedScholarIds)
+            ->where('status', '!=', 'active')
+            ->exists();
+    }
+
+    public function hasActiveFilters(): bool
+    {
+        return trim($this->search) !== ''
+            || $this->yearLevelFilter !== 'all'
+            || $this->factionFilter !== 'all'
+            || $this->departmentFilter !== 'all'
+            || $this->statusFilter !== 'all';
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset(['search', 'yearLevelFilter', 'factionFilter', 'departmentFilter', 'statusFilter']);
+        $this->resetPage();
+    }
+
+    public function toggleScholarStatus(int $scholarId): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        $scholar = $this->studentQuery()->findOrFail($scholarId);
+        $nextStatus = $scholar->status === 'active' ? 'inactive' : 'active';
+
+        $scholar->update(['status' => $nextStatus]);
+        app(SecurityAuditService::class)->record(
+            'scholarship',
+            'scholar_status_toggled',
+            auth()->user(),
+            $scholar,
+            ['status' => $nextStatus],
+        );
+
+        $this->dispatch('toast', message: "Scholar marked {$nextStatus}.", type: 'success');
     }
 
     public function updatedSelectPage(bool $selected): void
@@ -155,6 +250,222 @@ class ScholarshipScholars extends Component
             ->map(static fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
+    }
+
+    public function openBulkDeactivateModal(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        if ($this->selectedScholarIds === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+
+        $this->showOnlyModal('showBulkDeactivateModal');
+    }
+
+    public function cancelBulkDeactivate(): void
+    {
+        $this->showBulkDeactivateModal = false;
+    }
+
+    public function confirmDeactivateScholar(int $scholarId): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+        $this->selectedScholarIds = [$scholarId];
+        $this->confirmBulkDeactivate();
+    }
+
+    public function confirmBulkDeactivate(): void
+    {
+        $this->showBulkDeactivateModal = false;
+        $this->bulkSetStatus('inactive');
+    }
+
+    public function openBulkTeamModal(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+        if ($this->selectedScholarIds === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+        $this->bulkTeamId = '';
+        $this->resetValidation(['bulk', 'bulkTeamId']);
+        $this->showOnlyModal('showBulkTeamModal');
+    }
+
+    public function cancelBulkTeam(): void
+    {
+        $this->showBulkTeamModal = false;
+        $this->bulkTeamId = '';
+    }
+
+    public function confirmBulkTeam(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+        $validated = $this->validate([
+            'bulkTeamId' => ['required', 'integer', 'exists:teams,id'],
+        ]);
+
+        $team = Team::query()->findOrFail((int) $validated['bulkTeamId']);
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $scholars = $this->studentQuery()->whereIn('id', $ids)->get();
+
+        foreach ($scholars as $scholar) {
+            TeamMembership::query()->firstOrCreate(
+                ['team_id' => $team->id, 'user_id' => $scholar->id],
+                ['role' => TeamRole::Member->value],
+            );
+            $scholar->update(['current_team_id' => $team->id]);
+        }
+
+        $count = $scholars->count();
+        app(SecurityAuditService::class)->record(
+            'scholarship',
+            'scholars_bulk_team_assigned',
+            auth()->user(),
+            $team,
+            ['count' => $count, 'team_name' => $team->name],
+        );
+
+        $this->cancelBulkTeam();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "{$count} scholar(s) assigned to {$team->name}.", type: 'success');
+    }
+
+    public function openBulkEnrollModal(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+        if ($this->selectedScholarIds === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+        if (! AcademicTerm::query()->where('is_active', true)->exists()) {
+            $this->addError('bulk', 'No active academic term is configured.');
+
+            return;
+        }
+        $this->resetValidation('bulk');
+        $this->showOnlyModal('showBulkEnrollModal');
+    }
+
+    public function cancelBulkEnroll(): void
+    {
+        $this->showBulkEnrollModal = false;
+    }
+
+    public function confirmBulkEnroll(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+        $activeTerm = AcademicTerm::query()->where('is_active', true)->first();
+        if ($activeTerm === null) {
+            $this->addError('bulk', 'No active academic term is configured.');
+            $this->showBulkEnrollModal = false;
+
+            return;
+        }
+
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $scholars = $this->studentQuery()->whereIn('id', $ids)->get();
+
+        foreach ($scholars as $scholar) {
+            $scholar->academicTerms()->syncWithoutDetaching([$activeTerm->id]);
+            if ($scholar->added_academic_term_id === null) {
+                $scholar->update(['added_academic_term_id' => $activeTerm->id]);
+            }
+        }
+
+        $count = $scholars->count();
+        app(SecurityAuditService::class)->record(
+            'scholarship',
+            'scholars_bulk_enrolled_term',
+            auth()->user(),
+            $activeTerm,
+            ['count' => $count, 'academic_term_id' => $activeTerm->id],
+        );
+
+        $this->showBulkEnrollModal = false;
+        $this->clearSelection();
+        $this->dispatch('toast', message: "{$count} scholar(s) enrolled in {$activeTerm->label}.", type: 'success');
+    }
+
+    public function openBulkUpdateModal(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        if ($this->selectedScholarIds === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+
+        $this->reset(['bulkYearLevel', 'bulkDepartmentId', 'bulkScholarshipType', 'bulkScholarshipValue', 'bulkDutyType', 'bulkFaction']);
+        $this->resetValidation('bulkUpdate');
+        $this->showOnlyModal('showBulkUpdateModal');
+    }
+
+    public function cancelBulkUpdate(): void
+    {
+        $this->showBulkUpdateModal = false;
+        $this->resetValidation('bulkUpdate');
+    }
+
+    public function confirmBulkUpdate(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        $ids = collect($this->selectedScholarIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulkUpdate', 'Select at least one scholar.');
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'bulkYearLevel' => ['nullable', 'string', 'max:50'],
+            'bulkDepartmentId' => ['nullable', 'integer', 'exists:departments,id'],
+            'bulkScholarshipType' => ['nullable', 'string', 'max:100'],
+            'bulkScholarshipValue' => ['nullable', 'string', 'max:100'],
+            'bulkDutyType' => ['nullable', 'string', 'max:50'],
+            'bulkFaction' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $updates = array_filter([
+            'year_level' => trim((string) ($validated['bulkYearLevel'] ?? '')),
+            'department_id' => filled($validated['bulkDepartmentId'] ?? null) ? (int) $validated['bulkDepartmentId'] : null,
+            'scholarship_type' => trim((string) ($validated['bulkScholarshipType'] ?? '')),
+            'scholarship_value' => trim((string) ($validated['bulkScholarshipValue'] ?? '')),
+            'duty_type' => trim((string) ($validated['bulkDutyType'] ?? '')),
+            'faction' => trim((string) ($validated['bulkFaction'] ?? '')),
+        ], static fn (mixed $value): bool => $value !== null && $value !== '');
+
+        if ($updates === []) {
+            $this->addError('bulkUpdate', 'Choose at least one field to update.');
+
+            return;
+        }
+
+        $scholars = $this->studentQuery()->whereIn('id', $ids)->get();
+        foreach ($scholars as $scholar) {
+            $scholar->update($updates);
+            app(SecurityAuditService::class)->record(
+                'scholarship',
+                'scholar_bulk_fields_updated',
+                auth()->user(),
+                $scholar,
+                $updates,
+            );
+        }
+
+        $count = $scholars->count();
+        $this->showBulkUpdateModal = false;
+        $this->selectedScholarIds = [];
+        $this->selectPage = false;
+        $this->resetValidation(['bulk', 'bulkUpdate']);
+        $this->dispatch('toast', message: "Updated {$count} scholar(s).", type: 'success');
     }
 
     public function bulkSetStatus(string $status): void
@@ -567,6 +878,10 @@ class ScholarshipScholars extends Component
             'dutyTypeOptions' => $scholarEditOptions['dutyType'],
             'churchOptions' => $scholarEditOptions['church'],
             'departmentOptions' => $departmentOptions,
+            'teamOptions' => $this->showBulkTeamModal
+                ? Team::query()->where('slug', '!=', Team::SUPER_ADMIN_TEAM_SLUG)->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'activeTermLabel' => AcademicTerm::query()->where('is_active', true)->first()?->label ?? 'Current Active Term',
             'viewingScholar' => $this->viewingScholarId === null
                 ? null
                 : $this->studentQuery()

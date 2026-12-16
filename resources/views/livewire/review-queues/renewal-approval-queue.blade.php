@@ -1,6 +1,16 @@
 <div
     x-data="{
         showBulkApprovalModal: $wire.entangle('showBulkApprovalModal'),
+        documentPreviewOpen: false,
+        documentPreviewUrl: '',
+        documentPreviewLabel: '',
+        documentPreviewIsImage: false,
+        openDocumentPreview(url, label, isImage) {
+            this.documentPreviewUrl = url;
+            this.documentPreviewLabel = label;
+            this.documentPreviewIsImage = isImage;
+            this.documentPreviewOpen = true;
+        },
     }"
     class="admin-page min-w-0"
 >
@@ -56,6 +66,7 @@
             @can('renewal.window.manage')
                 <flux:button href="{{ route('academic-year-semester', ['tab' => 'renewal-windows']) }}" wire:navigate size="sm" variant="filled" icon="calendar-days">Manage Periods</flux:button>
             @endcan
+            <flux:button href="{{ route('scholarship.vouchers') }}" wire:navigate size="sm" variant="filled" icon="ticket">Vouchers</flux:button>
         </x-slot:actions>
     </x-admin-module-header>
 
@@ -87,8 +98,13 @@
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
                 <option value="all">All statuses</option>
-                <option value="submitted">Pending</option>
-                <option value="pending_review">Pending review</option>
+                @if ($viewMode === 'history')
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                @else
+                    <option value="submitted">Pending</option>
+                    <option value="pending_review">Pending review</option>
+                @endif
             </select>
             <select
                 wire:model.live="readinessFilter"
@@ -103,21 +119,26 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
-        @if ($this->canBulkApprove())
-            <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+        @php
+            $canBulkReject = auth()->user()?->hasEffectivePermission('renewal.requests.review') ?? false;
+            $canUseBulkBar = $viewMode !== 'history' && ($this->canBulkApprove() || $canBulkReject);
+        @endphp
+        @if ($canUseBulkBar)
+            @php
+                $bulkSelectedCount = $bulkSelectionMode === 'filtered' ? $bulkSelectionTotal : count($selectedItemIds);
+            @endphp
+            <div data-bulk-selection-scope class="border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex flex-wrap items-center gap-2">
                         <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
                             <input type="checkbox" wire:model.live="selectPage" @disabled($bulkApprovalInProgress) class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select ready Renewals on this page">
                             Select ready on page
                         </label>
-                        <flux:button type="button" size="xs" variant="filled" wire:click="selectAllFiltered" :disabled="$bulkApprovalInProgress">Select all ready in filters</flux:button>
-                        <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                        <span data-bulk-selected-count class="text-xs text-zinc-500 dark:text-zinc-400">
                             @if ($bulkApprovalInProgress)
                                 {{ $bulkResult['pending'] ?? 0 }} remaining
-                            @elseif ($bulkSelectionMode === 'filtered')
-                                {{ $bulkSelectionTotal }} matching records queued; checked in batches of 25
                             @else
-                                {{ count($selectedItemIds) }} selected
+                                {{ $bulkSelectedCount }} selected
                             @endif
                         </span>
                     </div>
@@ -127,18 +148,53 @@
                                 <span wire:loading.remove wire:target="bulkApprove">Continue approval</span>
                                 <span wire:loading wire:target="bulkApprove">Processing…</span>
                             </flux:button>
-                        @else
-                            <flux:button type="button" size="xs" variant="primary" icon="check-circle" wire:click="prepareBulkApproval" :disabled="$selectedItemIds === [] && $bulkSelectionMode !== 'filtered'">Approve selected</flux:button>
-                            <flux:button type="button" size="xs" variant="danger" icon="x-circle" wire:click="confirmBulkReject" :disabled="$selectedItemIds === []">Reject selected</flux:button>
+                        @elseif ($bulkSelectedCount > 1)
+                            <flux:dropdown position="bottom" align="start" data-bulk-action-dropdown>
+                                <flux:button type="button" icon="bars-3-bottom-left">Bulk action</flux:button>
+                                <flux:menu>
+                                    <flux:menu.item as="button" type="button" icon="x-mark" class="w-full cursor-pointer" wire:click="clearBulkSelection">Deselect all</flux:menu.item>
+                                    <flux:menu.separator />
+                                    @if ($this->canBulkApprove())
+                                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="prepareBulkApproval" wire:loading.attr="disabled" wire:target="prepareBulkApproval">Approve selected</flux:menu.item>
+                                    @endif
+                                    @if ($bulkSelectionMode !== 'filtered' && $canBulkReject)
+                                        <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject" wire:loading.attr="disabled" wire:target="confirmBulkReject">Reject selected</flux:menu.item>
+                                    @endif
+                                </flux:menu>
+                            </flux:dropdown>
                         @endif
                     </div>
                 </div>
-            @endif
+
+                @if ($bulkSelectionMode === 'filtered' && $bulkSelectedCount > 1)
+                    <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/20 dark:text-emerald-200" role="status">
+                        All {{ $bulkSelectionTotal }} matching pending Renewals are selected.
+                        <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" wire:click="clearBulkSelection">Deselect</button>
+                    </div>
+                @elseif ($bulkSelectedCount === 1)
+                    <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200" role="status">
+                        Select at least one more review item to open bulk actions.
+                        <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600" wire:click="clearBulkSelection">Deselect</button>
+                    </div>
+                @elseif ($selectPage && $bulkSelectedCount > 0)
+                    <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/20 dark:text-sky-200" role="status">
+                        All {{ $bulkSelectedCount }} ready Renewals on this page are selected.
+                        <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="selectAllFiltered" wire:loading.attr="disabled" wire:target="selectAllFiltered">Select all matching</button>
+                        <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="clearBulkSelection">Deselect</button>
+                    </div>
+                @elseif ($bulkSelectedCount > 1)
+                    <div class="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                        Selections stay active until you clear them or change a filter.
+                        <button type="button" class="ml-1 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="clearBulkSelection">Deselect</button>
+                    </div>
+                @endif
+            </div>
+        @endif
             @error('bulk')
                 <p role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
             @enderror
             @if ($bulkResult !== [])
-                <div class="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-950/30" role="status">
+                <div data-bulk-result class="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-950/30" role="status" aria-live="polite">
                         <p class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($bulkResult['approved'] ?? []) }} approved; {{ count($bulkResult['skipped'] ?? []) }} skipped. @if (($bulkResult['pending'] ?? 0) > 0) {{ $bulkResult['pending'] }} remaining in bounded batches.@endif</p>
                         @if (($bulkResult['pending'] ?? 0) > 0)
                             <button type="button" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove" class="mt-2 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-sky-300 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50 dark:border-sky-800 dark:text-sky-300 dark:hover:bg-sky-950/30"><span wire:loading wire:target="bulkApprove" class="inline-flex"><flux:icon.loading class="size-4 animate-spin" /></span>Continue processing</button>
@@ -184,14 +240,16 @@
                         <flux:table.row wire:key="raq-row-{{ $item->id }}" class="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/35">
                             <flux:table.cell>
                                 <div class="flex items-start gap-2.5">
-                                    <input
-                                        type="checkbox"
-                                        value="{{ $item->id }}"
-                                        wire:model.live="selectedItemIds"
-                                        @disabled(! $this->canBulkApprove() || $bulkApprovalInProgress)
-                                        aria-label="Select {{ $item->user?->name ?? 'Renewal application' }}"
-                                        class="mt-1 size-4 shrink-0 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
-                                    >
+                                    @if ($canUseBulkBar)
+                                        <input
+                                            type="checkbox"
+                                            value="{{ $item->id }}"
+                                            wire:model.live="selectedItemIds"
+                                            @disabled($bulkApprovalInProgress)
+                                            aria-label="Select {{ $item->user?->name ?? 'Renewal application' }}"
+                                            class="mt-1 size-4 shrink-0 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
+                                        >
+                                    @endif
                                     <div class="min-w-0">
                                         <p class="truncate font-semibold text-zinc-900 dark:text-zinc-100">{{ $item->user?->name ?? '—' }}</p>
                                         <p class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ $item->user?->user_code ?? '—' }}</p>
@@ -220,10 +278,17 @@
                             </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
                                 @php
-                                    $gradeSlipDoc = $item->renewalDocuments->firstWhere('document_type', 'grade_slip');
-                                    $oldCorDoc = $item->renewalDocuments->firstWhere('document_type', 'old_cor');
-                                    $canRowApprove = (auth()->user()->isSuperAdmin() || auth()->user()->isScholarshipHead())
-                                        && (auth()->user()->isSuperAdmin() || auth()->user()->hasEffectivePermission('renewal.requests.approve'));
+                                    $gradeSlipDoc = $item->renewalDocuments->firstWhere('type', 'gradeslip');
+                                    $oldCorDoc = $item->renewalDocuments->firstWhere('type', 'old_cor');
+                                    $canRowApprove = auth()->user()->hasEffectivePermission('renewal.requests.approve');
+                                    $gradeSlipUrl = $gradeSlipDoc
+                                        ? route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $gradeSlipDoc->id])
+                                        : '';
+                                    $oldCorUrl = $oldCorDoc
+                                        ? route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCorDoc->id])
+                                        : '';
+                                    $gradeSlipIsImage = $gradeSlipDoc && str_starts_with((string) $gradeSlipDoc->mime_type, 'image/');
+                                    $oldCorIsImage = $oldCorDoc && str_starts_with((string) $oldCorDoc->mime_type, 'image/');
                                 @endphp
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
@@ -233,10 +298,26 @@
                                             <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
                                         @if ($gradeSlipDoc)
-                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $gradeSlipDoc->id])" target="_blank" icon="document-text">View Grade Slip</flux:menu.item>
+                                            <flux:menu.item
+                                                as="button"
+                                                type="button"
+                                                data-document-preview-url="{{ $gradeSlipUrl }}"
+                                                data-document-preview-label="Grade Slip"
+                                                data-document-preview-is-image="{{ $gradeSlipIsImage ? 'true' : 'false' }}"
+                                                x-on:click.prevent="openDocumentPreview($el.dataset.documentPreviewUrl, $el.dataset.documentPreviewLabel, $el.dataset.documentPreviewIsImage === 'true')"
+                                                icon="document-text"
+                                            >View Grade Slip</flux:menu.item>
                                         @endif
                                         @if ($oldCorDoc)
-                                            <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $oldCorDoc->id])" target="_blank" icon="document">View Old COR</flux:menu.item>
+                                            <flux:menu.item
+                                                as="button"
+                                                type="button"
+                                                data-document-preview-url="{{ $oldCorUrl }}"
+                                                data-document-preview-label="Old COR"
+                                                data-document-preview-is-image="{{ $oldCorIsImage ? 'true' : 'false' }}"
+                                                x-on:click.prevent="openDocumentPreview($el.dataset.documentPreviewUrl, $el.dataset.documentPreviewLabel, $el.dataset.documentPreviewIsImage === 'true')"
+                                                icon="document"
+                                            >View Old COR</flux:menu.item>
                                         @endif
                                     </flux:menu>
                                 </flux:dropdown>
@@ -264,21 +345,74 @@
         />
     </div>
 
+    {{-- Protected document preview stays on the queue page. --}}
+    <div
+        x-show="documentPreviewOpen"
+        x-cloak
+        x-on:click.self="documentPreviewOpen = false"
+        x-on:keydown.escape.window="if (documentPreviewOpen) documentPreviewOpen = false"
+        class="grc-modal-backdrop z-[70]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="renewal-document-preview-title"
+    >
+        <div
+            data-renewal-document-preview-modal
+            class="grc-modal-shell flex max-h-[calc(100dvh-2rem)] w-full max-w-[min(64rem,calc(100vw-2rem))] flex-col overflow-hidden"
+            x-on:click.stop
+            x-trap.noscroll="documentPreviewOpen"
+            tabindex="-1"
+        >
+            <div class="grc-modal-header">
+                <div class="min-w-0">
+                    <h2 id="renewal-document-preview-title" x-text="documentPreviewLabel || 'Document preview'"></h2>
+                    <p class="grc-modal-subtitle mt-1">Protected Renewal document</p>
+                </div>
+                <button
+                    type="button"
+                    x-on:click="documentPreviewOpen = false"
+                    aria-label="Close document preview"
+                    class="shrink-0 rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                >
+                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+
+            <div class="mt-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/60">
+                <template x-if="documentPreviewUrl && documentPreviewIsImage">
+                    <div class="flex min-h-[20rem] items-center justify-center overflow-auto p-4">
+                        <img :src="documentPreviewUrl" :alt="documentPreviewLabel" class="max-h-[calc(100dvh-8rem)] max-w-full object-contain" />
+                    </div>
+                </template>
+                <template x-if="documentPreviewUrl && ! documentPreviewIsImage">
+                    <iframe :src="documentPreviewUrl" :title="documentPreviewLabel" class="h-[min(70vh,calc(100dvh-8rem))] min-h-[20rem] w-full border-0"></iframe>
+                </template>
+                <template x-if="! documentPreviewUrl">
+                    <div class="flex min-h-[20rem] items-center justify-center p-6 text-sm text-zinc-500 dark:text-zinc-400">No document is available for preview.</div>
+                </template>
+            </div>
+        </div>
+    </div>
+
     <div
         x-show="showBulkApprovalModal"
         x-cloak
+        x-on:click.self="showBulkApprovalModal = false; $wire.cancelBulkApproval()"
         x-on:keydown.escape.window="showBulkApprovalModal = false; $wire.cancelBulkApproval()"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-4"
+        class="grc-modal-backdrop z-[70]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="renewal-bulk-approval-title"
     >
-        <div class="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 sm:p-6" x-on:click.stop x-trap.noscroll="showBulkApprovalModal" tabindex="-1">
-            <h2 id="renewal-bulk-approval-title" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Approve selected Renewals?</h2>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Each request will be rechecked against its immutable rule version and current verified evidence before one voucher is issued. Records selected by filters are processed in batches of 25 and ineligible requests remain pending.</p>
-            <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <button type="button" x-on:click="showBulkApprovalModal = false; $wire.cancelBulkApproval()" class="min-h-10 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Cancel</button>
-                <button type="button" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-50"><span wire:loading wire:target="bulkApprove" class="inline-flex"></span><span wire:loading.remove wire:target="bulkApprove">Confirm approval</span><span wire:loading wire:target="bulkApprove">Approving…</span></button>
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop x-trap.noscroll="showBulkApprovalModal" tabindex="-1">
+            <h3 id="renewal-bulk-approval-title">Approve selected Renewals?</h3>
+            <p class="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">Each request will be rechecked against its immutable rule version and current verified evidence before one voucher is issued. Records selected by filters are processed in batches of 25 and ineligible requests remain pending.</p>
+            <div class="grc-modal-footer">
+                <flux:button type="button" variant="filled" x-on:click="showBulkApprovalModal = false; $wire.cancelBulkApproval()">Cancel</flux:button>
+                <flux:button type="button" variant="primary" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove">
+                    <span wire:loading.remove wire:target="bulkApprove">Confirm approval</span>
+                    <span wire:loading wire:target="bulkApprove">Approving…</span>
+                </flux:button>
             </div>
         </div>
     </div>
@@ -310,12 +444,12 @@
         aria-modal="true"
         aria-label="Review Renewal Request"
     >
-        <div class="grc-modal-shell max-h-[calc(100dvh-2rem)] w-full overflow-hidden" style="width: min(74rem, calc(100vw - 2rem)); max-width: min(74rem, calc(100vw - 2rem));" x-on:click.stop>
+        <div data-renewal-review-modal class="grc-modal-shell grc-review-workspace-modal grc-renewal-review-modal w-full overflow-hidden" x-on:click.stop>
         @if ($reviewingItem)
             @php
                 $alreadyReviewed = in_array($reviewingItem->status, ['approved', 'rejected']);
-                $canApprove = (auth()->user()->isSuperAdmin() || auth()->user()->isScholarshipHead())
-                    && (auth()->user()->isSuperAdmin() || auth()->user()->hasEffectivePermission('renewal.requests.approve'));
+                $canApprove = auth()->user()->isScholarshipHead()
+                    && auth()->user()->hasEffectivePermission('renewal.requests.approve');
                 $canReject = auth()->user()->can('renewal.requests.review');
                 $applicationEvidence = $reviewEvidence['application'] ?? [];
                 $snapshotEvidence = $reviewEvidence['snapshot'] ?? [];
@@ -337,8 +471,8 @@
                     : false;
             @endphp
 
-            <div class="flex max-h-[84vh] flex-col gap-4">
-                {{-- Clean Header --}}
+            <div class="flex h-full min-h-0 flex-col gap-3">
+                {{-- Compact application identity --}}
                 <section aria-labelledby="renewal-application-summary" class="shrink-0 flex items-start justify-between gap-4 border-b border-zinc-200 pb-3 dark:border-zinc-800">
                     <h3 id="renewal-application-summary" class="sr-only">Application summary</h3>
                     <div class="min-w-0 space-y-1">
@@ -368,30 +502,56 @@
                     </button>
                 </section>
 
-                {{-- 2-Column Body --}}
-                <div class="grid flex-1 min-h-0 gap-4 lg:grid-cols-12">
-                    {{-- Left Column: Blockers + Flat Compliance List + Collapsible Snapshot --}}
-                    <div class="lg:col-span-5 flex flex-col gap-3 overflow-y-auto pr-1">
-                        @if (! empty($readiness['blocking_reasons']))
-                            <div class="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2.5 dark:border-amber-900/50 dark:bg-amber-950/20">
-                                <p class="text-xs font-semibold text-amber-800 dark:text-amber-300">Action needed before approval</p>
-                                <ul class="mt-1 space-y-0.5 text-xs text-amber-900/90 dark:text-amber-200/90">
-                                    @foreach ($readiness['blocking_reasons'] as $reason)
+                {{-- Review workspace --}}
+                <div class="grid min-h-0 flex-1 gap-3 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
+                    {{-- Evidence stays scannable; secondary submission details stay collapsed. --}}
+                    <div class="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1 lg:col-span-5" data-renewal-review-evidence>
+                        @if ($readinessIsReady)
+                            <div data-renewal-readiness class="flex shrink-0 items-center gap-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/8 px-3 py-2.5 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/8 dark:text-emerald-300">
+                                <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15" aria-hidden="true">
+                                    <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-semibold">Ready for approval</p>
+                                    <p class="mt-0.5 text-[11px] text-emerald-700/80 dark:text-emerald-300/80">All current requirements are complete.</p>
+                                </div>
+                            </div>
+                        @else
+                            <details data-renewal-readiness class="group shrink-0 rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2.5 text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/8 dark:text-amber-200">
+                                <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
+                                    <span class="flex min-w-0 items-center gap-2.5">
+                                        <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300" aria-hidden="true">
+                                            <span class="size-1.5 rounded-full bg-current"></span>
+                                        </span>
+                                        <span class="min-w-0">
+                                            <span class="block text-xs font-semibold">Approval blocked</span>
+                                            <span class="mt-0.5 block truncate text-[11px] text-amber-800/80 dark:text-amber-200/80">{{ count($readiness['blocking_reasons'] ?? []) }} {{ count($readiness['blocking_reasons'] ?? []) === 1 ? 'item needs' : 'items need' }} attention</span>
+                                        </span>
+                                    </span>
+                                    <span class="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                        Details
+                                        <svg class="size-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                                    </span>
+                                </summary>
+                                <ul class="mt-2 space-y-1 border-t border-amber-500/20 pt-2 text-[11px] text-amber-900/90 dark:border-amber-400/15 dark:text-amber-100/90">
+                                    @forelse ($readiness['blocking_reasons'] ?? [] as $reason)
                                         <li class="flex items-start gap-1.5">
                                             <span class="mt-1.5 size-1 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
                                             <span>{{ $reason }}</span>
                                         </li>
-                                    @endforeach
+                                    @empty
+                                        <li>Current evidence does not meet every approval requirement.</li>
+                                    @endforelse
                                 </ul>
-                            </div>
+                            </details>
                         @endif
 
-                        <section aria-labelledby="renewal-current-evidence" class="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/40">
-                            <div class="flex items-center justify-between border-b border-zinc-200 bg-zinc-50/70 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/80">
+                        <section data-renewal-current-evidence aria-labelledby="renewal-current-evidence" class="shrink-0 overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/35">
+                            <div class="flex items-center justify-between border-b border-zinc-200/80 px-3.5 py-2.5 dark:border-zinc-800">
                                 <h3 id="renewal-current-evidence" class="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Current evidence</h3>
-                                <span class="text-[11px] text-zinc-500 dark:text-zinc-400">Live compliance</span>
+                                <span class="text-[11px] text-zinc-500 dark:text-zinc-400">Live</span>
                             </div>
-                            <div class="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                            <div class="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
                                 @forelse ($currentRequirements as $key => $requirement)
                                     @php
                                         $completed = $requirement['completed'] ?? null;
@@ -400,7 +560,7 @@
                                         $completedLabel = $completed === null ? '—' : number_format((float) $completed, $key === 'gratis_hours' ? 2 : 0);
                                         $requiredLabel = $required === null ? '—' : number_format((float) $required, $key === 'academic' ? 2 : ($key === 'gratis_hours' ? 2 : 0));
                                     @endphp
-                                    <div class="flex items-center justify-between gap-3 px-3.5 py-2">
+                                    <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
                                         <div class="flex min-w-0 items-center gap-2.5">
                                             <span class="inline-flex size-4 shrink-0 items-center justify-center rounded-full {{ $isComplete ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400' }}" aria-hidden="true">
                                                 @if ($isComplete)
@@ -421,7 +581,7 @@
                             </div>
                         </section>
 
-                        <details class="group rounded-xl border border-zinc-200 bg-zinc-50/40 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/30">
+                        <details data-renewal-snapshot class="group shrink-0 rounded-lg border border-zinc-200/80 bg-transparent px-3.5 py-2.5 dark:border-zinc-800">
                             <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
                                 <span>Submitted snapshot</span>
                                 <span class="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -446,18 +606,23 @@
                         </details>
                     </div>
 
-                    {{-- Right Column: Unified Document Preview Panel --}}
+                    {{-- Document preview gets the strongest visual weight. --}}
                     <div
+                        data-renewal-document-preview
                         wire:key="renewal-docs-preview-{{ $reviewingItem->id }}"
                         x-data="{
+                            previewDocId: @js($firstDocument?->id),
+                            previewDocStatus: @js($firstDocument?->status ?? ''),
                             previewUrl: @js($initialPreviewUrl),
                             previewLabel: @js($initialPreviewLabel),
                             previewIsImage: @js($initialPreviewIsImage),
+                            showDocRejectInput: false,
+                            docRejectReason: '',
                         }"
-                        class="lg:col-span-7 flex flex-col min-h-[300px] overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/40"
+                        class="flex min-h-[18rem] min-w-0 flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/40 lg:col-span-7"
                     >
                         <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/80">
-                            <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Renewal documents">
                                 @forelse ($reviewingItem->renewalDocuments as $document)
                                     @php
                                         $docUrl = route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $document->id]);
@@ -471,8 +636,9 @@
                                     @endphp
                                     <button
                                         type="button"
-                                        x-on:click="previewUrl = @js($docUrl); previewLabel = @js($docLabel); previewIsImage = @js($docIsImage)"
-                                        class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                        x-on:click="previewDocId = @js($document->id); previewDocStatus = @js($document->status); previewUrl = @js($docUrl); previewLabel = @js($docLabel); previewIsImage = @js($docIsImage); showDocRejectInput = false; docRejectReason = ''"
+                                        :aria-pressed="previewUrl === @js($docUrl)"
+                                        class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                                         :class="previewUrl === @js($docUrl)
                                             ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                                             : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'"
@@ -486,20 +652,72 @@
                                     <span class="text-xs text-zinc-500">No Renewal documents uploaded.</span>
                                 @endforelse
                             </div>
-                            <template x-if="previewUrl">
-                                <a :href="previewUrl" target="_blank" rel="noopener" class="shrink-0 text-xs font-medium text-sky-600 hover:underline dark:text-sky-400">Open in new tab ↗</a>
-                            </template>
+                            <div class="flex shrink-0 items-center gap-2">
+                                @if (! $alreadyReviewed && $canReject)
+                                    <template x-if="previewDocId && previewDocStatus !== 'verified'">
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="filled"
+                                            icon="check"
+                                            x-on:click="$wire.verifyDocument(previewDocId)"
+                                            wire:loading.attr="disabled"
+                                            wire:target="verifyDocument,rejectDocument"
+                                        >
+                                            Verify Doc
+                                        </flux:button>
+                                    </template>
+                                    <template x-if="previewDocId && previewDocStatus !== 'rejected'">
+                                        <flux:button
+                                            type="button"
+                                            size="xs"
+                                            variant="ghost"
+                                            icon="x-mark"
+                                            class="text-rose-600 dark:text-rose-400"
+                                            x-on:click="showDocRejectInput = !showDocRejectInput"
+                                        >
+                                            Reject Doc
+                                        </flux:button>
+                                    </template>
+                                @endif
+                                <template x-if="previewUrl">
+                                    <a :href="previewUrl" target="_blank" rel="noopener" class="shrink-0 text-[11px] font-medium text-sky-600 underline-offset-2 hover:underline dark:text-sky-400">Open in new tab ↗</a>
+                                </template>
+                            </div>
                         </div>
+
+                        <template x-if="showDocRejectInput && previewDocId">
+                            <div class="flex flex-wrap items-center gap-2 border-b border-rose-200 bg-rose-50/70 px-3 py-2 dark:border-rose-900/50 dark:bg-rose-950/30">
+                                <input
+                                    type="text"
+                                    x-model="docRejectReason"
+                                    placeholder="Reason for rejecting this document..."
+                                    aria-label="Document rejection reason"
+                                    class="min-h-8 flex-1 rounded-md border border-rose-300 bg-white px-2.5 text-xs text-zinc-900 dark:border-rose-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                >
+                                <flux:button
+                                    type="button"
+                                    size="xs"
+                                    variant="danger"
+                                    x-on:click="$wire.rejectDocument(previewDocId, docRejectReason); if (docRejectReason.trim().length >= 3) { showDocRejectInput = false; docRejectReason = ''; }"
+                                    wire:loading.attr="disabled"
+                                    wire:target="rejectDocument"
+                                >
+                                    Confirm Reject
+                                </flux:button>
+                                <flux:button type="button" size="xs" variant="ghost" x-on:click="showDocRejectInput = false; docRejectReason = ''">Cancel</flux:button>
+                            </div>
+                        </template>
 
                         @error('document')
                             <p role="alert" class="m-2.5 shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
                         @enderror
 
-                        <div class="flex flex-1 min-h-0 flex-col bg-zinc-50/50 dark:bg-zinc-950/60">
+                        <div class="flex min-h-0 flex-1 flex-col bg-zinc-50/70 dark:bg-zinc-950/60">
                             <template x-if="previewUrl">
                                 <div class="flex h-full flex-1 flex-col min-h-0">
                                     <template x-if="previewIsImage">
-                                        <img :src="previewUrl" :alt="previewLabel" class="h-full max-h-[420px] w-full object-contain p-3" />
+                                        <img :src="previewUrl" :alt="previewLabel" class="h-full max-h-[420px] w-full object-contain p-4" />
                                     </template>
                                     <template x-if="! previewIsImage">
                                         <iframe :src="previewUrl" :title="previewLabel" class="h-full w-full min-h-[290px]"></iframe>
@@ -515,8 +733,8 @@
                     </div>
                 </div>
 
-                {{-- Sticky Footer --}}
-                <section aria-labelledby="renewal-review-decision" class="shrink-0 space-y-2 border-t border-zinc-200 pt-2.5 dark:border-zinc-800">
+                {{-- One focused decision area --}}
+                <section data-renewal-decision aria-labelledby="renewal-review-decision" class="shrink-0 space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                     <h3 id="renewal-review-decision" class="sr-only">Decision</h3>
                     @error('application')
                         <p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
@@ -571,14 +789,20 @@
                             @enderror
                         </div>
 
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <p class="text-xs text-sky-700 dark:text-sky-300">Approval issues one unique voucher automatically.</p>
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">A unique voucher is created automatically after approval.</p>
                             <div class="flex flex-wrap items-center justify-end gap-2">
                                 <flux:button variant="outline" size="sm" type="button" wire:click="closeReview">Return to queue</flux:button>
                                 @if ($canReject)
-                                    <flux:button variant="danger" size="sm" type="button" wire:click="{{ $this->action === 'reject' ? 'reject' : 'prepareRejection' }}">
-                                        {{ $this->action === 'reject' ? 'Confirm Rejection' : 'Reject' }}
-                                    </flux:button>
+                                    @if ($this->action === 'reject')
+                                        <flux:button variant="filled" size="sm" type="button" wire:click="cancelAction">Cancel</flux:button>
+                                        <flux:button variant="danger" size="sm" type="button" wire:click="reject" wire:loading.attr="disabled" wire:target="reject">
+                                            <span wire:loading.remove wire:target="reject">Confirm Rejection</span>
+                                            <span wire:loading wire:target="reject">Rejecting…</span>
+                                        </flux:button>
+                                    @else
+                                        <flux:button variant="danger" size="sm" type="button" wire:click="prepareRejection">Reject</flux:button>
+                                    @endif
                                 @endif
                                 @if ($canApprove)
                                     @php

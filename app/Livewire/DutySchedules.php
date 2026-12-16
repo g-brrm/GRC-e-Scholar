@@ -11,11 +11,13 @@ use App\Models\ScholarshipRuleSet;
 use App\Models\StudentDutyBatch;
 use App\Models\User;
 use App\Services\DutyScheduleService;
+use App\Services\SecurityAuditService;
 use App\Services\StudentDutyAssignmentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -305,6 +307,55 @@ class DutySchedules extends Component
         $this->dispatch('toast', message: $wasEditing ? 'Duty schedule updated.' : 'Duty schedule created.', type: 'success');
     }
 
+    public bool $showConfirmDutyActionModal = false;
+
+    public string $pendingDutyActionType = '';
+
+    public ?int $pendingDutyActionId = null;
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->statusFilter = 'all';
+        $this->resetPage();
+    }
+
+    public function confirmCancelSchedule(int $scheduleId): void
+    {
+        abort_unless($this->canEditSchedules(), 403);
+        $this->pendingDutyActionType = 'cancel_shift';
+        $this->pendingDutyActionId = $scheduleId;
+        $this->showConfirmDutyActionModal = true;
+    }
+
+    public function confirmRejectAdvanceDuty(int $gratisHourId): void
+    {
+        abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
+        $this->pendingDutyActionType = 'reject_advance';
+        $this->pendingDutyActionId = $gratisHourId;
+        $this->showConfirmDutyActionModal = true;
+    }
+
+    public function cancelPendingDutyAction(): void
+    {
+        $this->showConfirmDutyActionModal = false;
+        $this->pendingDutyActionType = '';
+        $this->pendingDutyActionId = null;
+    }
+
+    public function proceedPendingDutyAction(): void
+    {
+        if ($this->pendingDutyActionId !== null) {
+            if ($this->pendingDutyActionType === 'cancel_shift') {
+                $this->cancelSchedule($this->pendingDutyActionId);
+            } elseif ($this->pendingDutyActionType === 'reject_advance') {
+                $this->rejectAdvanceDuty($this->pendingDutyActionId);
+            }
+        }
+
+        $this->cancelPendingDutyAction();
+    }
+
     public function cancelSchedule(int $scheduleId): void
     {
         abort_unless($this->canUseDutySchedules(), 403);
@@ -319,15 +370,26 @@ class DutySchedules extends Component
     {
         abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
 
-        $entry = GratisHour::query()
-            ->where('duty_type', 'advance_duty')
-            ->whereNull('verified_at')
-            ->findOrFail($gratisHourId);
+        DB::transaction(function () use ($gratisHourId): void {
+            $entry = GratisHour::query()
+                ->where('duty_type', 'advance_duty')
+                ->whereNull('verified_at')
+                ->lockForUpdate()
+                ->findOrFail($gratisHourId);
 
-        $entry->update([
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-        ]);
+            $entry->update([
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'advance_duty_approved',
+                auth()->user(),
+                $entry,
+                ['user_id' => $entry->user_id, 'hours' => (float) $entry->hours],
+            );
+        });
 
         $this->dispatch('toast', message: 'Advance duty approved.', type: 'success');
     }
@@ -336,12 +398,27 @@ class DutySchedules extends Component
     {
         abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
 
-        $entry = GratisHour::query()
-            ->where('duty_type', 'advance_duty')
-            ->whereNull('verified_at')
-            ->findOrFail($gratisHourId);
+        DB::transaction(function () use ($gratisHourId): void {
+            $entry = GratisHour::query()
+                ->where('duty_type', 'advance_duty')
+                ->whereNull('verified_at')
+                ->lockForUpdate()
+                ->findOrFail($gratisHourId);
 
-        $entry->delete();
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'advance_duty_rejected',
+                auth()->user(),
+                $entry,
+                [
+                    'user_id' => $entry->user_id,
+                    'duty_date' => $entry->duty_date?->toDateString(),
+                    'hours' => (float) $entry->hours,
+                ],
+            );
+
+            $entry->delete();
+        });
 
         $this->dispatch('toast', message: 'Advance duty request rejected.', type: 'warning');
     }
@@ -355,14 +432,25 @@ class DutySchedules extends Component
             403
         );
 
-        $entry = GratisHour::query()
-            ->whereNull('verified_at')
-            ->findOrFail($gratisHourId);
+        DB::transaction(function () use ($gratisHourId): void {
+            $entry = GratisHour::query()
+                ->whereNull('verified_at')
+                ->lockForUpdate()
+                ->findOrFail($gratisHourId);
 
-        $entry->update([
-            'verified_by' => auth()->id(),
-            'verified_at' => now(),
-        ]);
+            $entry->update([
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'gratis_hours_verified',
+                auth()->user(),
+                $entry,
+                ['user_id' => $entry->user_id, 'hours' => (float) $entry->hours],
+            );
+        });
 
         $this->dispatch('toast', message: 'Gratis hours verified.', type: 'success');
     }

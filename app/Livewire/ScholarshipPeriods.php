@@ -56,6 +56,60 @@ class ScholarshipPeriods extends Component
 
     public bool $embedded = false;
 
+    public bool $showDeleteCycleModal = false;
+
+    public ?int $pendingDeleteCycleId = null;
+
+    public function toggleCycleStatus(int $cycleId): void
+    {
+        $this->ensurePermissionAccess('renewal.window.manage');
+        $cycle = ScholarshipCycle::query()->findOrFail($cycleId);
+        $cycle->update(['is_active' => ! (bool) $cycle->is_active]);
+
+        app(SecurityAuditService::class)->record(
+            'scholarship',
+            $cycle->is_active ? 'scholarship_cycle_activated' : 'scholarship_cycle_deactivated',
+            auth()->user(),
+            $cycle,
+            ['purpose' => $cycle->purpose, 'academic_term_id' => $cycle->academic_term_id],
+        );
+
+        $this->dispatch('toast', message: $cycle->is_active ? 'Application period activated.' : 'Application period deactivated.', type: 'success');
+    }
+
+    public function confirmDeleteCycle(int $cycleId): void
+    {
+        $this->ensurePermissionAccess('renewal.window.manage');
+        $this->pendingDeleteCycleId = $cycleId;
+        $this->showDeleteCycleModal = true;
+    }
+
+    public function cancelDeleteCycle(): void
+    {
+        $this->showDeleteCycleModal = false;
+        $this->pendingDeleteCycleId = null;
+    }
+
+    public function proceedDeleteCycle(): void
+    {
+        $this->ensurePermissionAccess('renewal.window.manage');
+        if ($this->pendingDeleteCycleId !== null) {
+            $cycle = ScholarshipCycle::query()->findOrFail($this->pendingDeleteCycleId);
+            app(SecurityAuditService::class)->record(
+                'scholarship',
+                'scholarship_cycle_deleted',
+                auth()->user(),
+                $cycle,
+                ['purpose' => $cycle->purpose, 'academic_term_id' => $cycle->academic_term_id],
+            );
+            $cycle->delete();
+            $this->dispatch('toast', message: 'Application period deleted.', type: 'success');
+        }
+
+        $this->cancelDeleteCycle();
+        $this->resetPage('cyclesPage');
+    }
+
     public function mount(bool $embedded = false): void
     {
         $this->embedded = $embedded;

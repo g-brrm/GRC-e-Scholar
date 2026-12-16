@@ -71,55 +71,84 @@
         </div>
     @endunless
 
-    <div class="admin-page">
-        <div class="admin-header">
-            <div class="flex flex-wrap items-center gap-2 w-full">
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Search by role or guard" size="sm" class="w-full sm:w-[150px]" />
+    <div class="admin-page min-w-0">
+        @error('role')
+            <div class="mb-4 rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
+        @enderror
 
-                @if ($selectedRoleIds !== [])
-                    <flux:button
+        <section class="admin-card admin-card-pad min-w-0" aria-label="Role filters">
+            <div class="flex items-center justify-between gap-2">
+                <div class="admin-filters-label">Filters</div>
+                @if ($this->hasActiveFilters())
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                @endif
+            </div>
+            <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search by role or guard"
+                    aria-label="Search by role or guard"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                <select wire:model.live="typeFilter" aria-label="Filter by role type" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    <option value="all">All role types</option>
+                    <option value="primary">Primary roles</option>
+                    <option value="custom">Custom roles</option>
+                    <option value="retired">Retired roles</option>
+                </select>
+                <select wire:model.live="assignmentFilter" aria-label="Filter by user assignment" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    <option value="all">All assignments</option>
+                    <option value="assigned">With assigned users</option>
+                    <option value="unassigned">No assigned users</option>
+                </select>
+                <select wire:model.live="permissionFilter" aria-label="Filter by permissions" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    <option value="all">All permissions</option>
+                    <option value="with">With permissions</option>
+                    <option value="without">No permissions</option>
+                </select>
+            </div>
+        </section>
+
+        <section class="admin-card admin-table-panel mt-4" aria-label="Role List">
+            <div class="reference-table-toolbar" data-table-selection-toolbar>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select roles on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedRoleIds) }} selected</span>
+                    @if ($selectedRoleIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedRoleIds)"
+                    selected-label="roles"
+                    single-selection-message="Select at least one more role to open bulk actions."
+                >
+                    <flux:menu.item
+                        as="button"
                         type="button"
-                        size="sm"
-                        variant="outline"
                         icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
                         x-on:click="showDeleteSelectedRolesModal = true"
                         wire:click="confirmDeleteSelectedRoles"
                     >
-                        Delete Selected ({{ count($selectedRoleIds) }})
-                    </flux:button>
-                @endif
-                <flux:button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    icon="plus"
-                    x-on:click="showRoleModal = true"
-                    wire:click="openCreateModal"
-                >
-                    New Role
-                </flux:button>
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
             </div>
-        </div>
-
-        <flux:separator class="mb-6" />
-
-        @error('role')
-            <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
-        @enderror
-
-        <section class="admin-card admin-table-panel mt-4" aria-label="Role List">
             <span class="sr-only">Role List</span>
-            <div class="overflow-x-auto scrollbar-hide">
-                <flux:table class="min-w-full text-sm">
+            <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Roles table" tabindex="0">
+                <flux:table class="min-w-full !table-fixed text-sm" data-role-table>
                 <flux:table.columns>
-                        <flux:table.column>
-                            <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                        </flux:table.column>
-                        <flux:table.column>Role</flux:table.column>
-                        <flux:table.column>Guard</flux:table.column>
-                        <flux:table.column>Permissions</flux:table.column>
-                        <flux:table.column>Assigned Users</flux:table.column>
-                        <flux:table.column>Actions</flux:table.column>
+                        <flux:table.column data-col="select" class="w-10 [&>div]:!justify-start"></flux:table.column>
+                        <flux:table.column data-col="role" class="w-64 [&>div]:!justify-start">Role</flux:table.column>
+                        <flux:table.column data-col="guard" class="w-24 [&>div]:!justify-start">Guard</flux:table.column>
+                        <flux:table.column data-col="permissions" class="w-[24rem] [&>div]:!justify-start">Permissions</flux:table.column>
+                        <flux:table.column data-col="assigned-users" class="w-[24rem] [&>div]:!justify-start">Assigned Users</flux:table.column>
+                        <flux:table.column data-col="actions" class="w-36 [&>div]:!justify-start">Actions</flux:table.column>
                     </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($roles as $role)
@@ -135,10 +164,21 @@
                             };
                         @endphp
                         <flux:table.row wire:key="role-row-{{ $role->id }}">
-                            <flux:table.cell>
-                                <input type="checkbox" value="{{ $role->id }}" wire:model.live="selectedRoleIds" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
+                            @php
+                                $isCorePrimaryRole = in_array($role->name, \App\Services\PrimaryRoleService::PRIMARY_ROLES, true);
+                                $isProtectedRole = $isCorePrimaryRole || in_array($role->name, ['scholarship_head', 'scholarship_assistant'], true);
+                            @endphp
+                            <flux:table.cell data-col="select">
+                                <input
+                                    type="checkbox"
+                                    value="{{ $role->id }}"
+                                    wire:model.live="selectedRoleIds"
+                                    @disabled($isProtectedRole)
+                                    aria-label="Select {{ $role->name }}"
+                                    class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500 disabled:opacity-40"
+                                >
                             </flux:table.cell>
-                            <flux:table.cell>
+                            <flux:table.cell data-col="role">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="grc-tag {{ trim('grc-role-scope-badge '.$roleScopeClass) }}">{{ $role->name }}</span>
                                     @if (in_array($role->name, ['scholarship_head', 'scholarship_assistant'], true))
@@ -146,10 +186,10 @@
                                     @endif
                                 </div>
                             </flux:table.cell>
-                            <flux:table.cell>
+                            <flux:table.cell data-col="guard">
                                 <span class="grc-tag grc-guard-badge">{{ $role->guard_name }}</span>
                             </flux:table.cell>
-                            <flux:table.cell>
+                            <flux:table.cell data-col="permissions">
                                 <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $role->permissions->pluck('name')->implode(', ') ?: 'No direct permission' }}">
                                     @forelse ($role->permissions as $permission)
                                         <span class="grc-tag grc-permission-badge shrink-0">{{ $permission->name }}</span>
@@ -158,7 +198,7 @@
                                     @endforelse
                                 </div>
                             </flux:table.cell>
-                            <flux:table.cell>
+                            <flux:table.cell data-col="assigned-users">
                                 <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $role->users->pluck('name')->implode(', ') ?: 'No user assigned' }}">
                                     @forelse ($role->users as $user)
                                         <span class="grc-tag shrink-0 rounded bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{{ $user->name }}</span>
@@ -170,6 +210,8 @@
                             <flux:table.cell data-col="actions">
                                 @if (in_array($role->name, ['scholarship_head', 'scholarship_assistant'], true))
                                     <span class="text-xs text-zinc-500 dark:text-zinc-400">Retired role</span>
+                                @elseif ($role->name === 'superadmin')
+                                    <span class="text-xs text-zinc-500 dark:text-zinc-400">Protected</span>
                                 @else
                                     <flux:dropdown position="bottom">
                                         <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
@@ -179,7 +221,7 @@
                                                 wire:click="openEditModal({{ $role->id }})"
                                                 icon="pencil-square"
                                             >Edit</flux:menu.item>
-                                            @if ($role->name !== 'superadmin')
+                                            @if (! $isCorePrimaryRole)
                                             <flux:menu.item
                                                 x-on:click="showDeleteRoleModal = true"
                                                 wire:click="confirmDeleteRole({{ $role->id }})"
@@ -239,16 +281,26 @@
                         </div>
                     </div>
 
-                    <div>
-                        <div class="flex items-center justify-between gap-3">
+                    <div x-data="{ permSearch: '' }">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Permissions</p>
                                 <p class="text-xs text-zinc-500 dark:text-zinc-400">Select permission bundles per module or apply everything at once.</p>
                             </div>
                             <div class="flex items-center gap-2">
-                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAll(true)" wire:click="selectAllPermissions">Select All</flux:button>
-                    <flux:button type="button" size="xs" variant="outline" x-on:click="setAll(false)" wire:click="unselectAllPermissions">Unselect All</flux:button>
+                                <flux:button type="button" size="xs" variant="outline" x-on:click="setAll(true)">Select All</flux:button>
+                                <flux:button type="button" size="xs" variant="outline" x-on:click="setAll(false)">Unselect All</flux:button>
                             </div>
+                        </div>
+
+                        <div class="mt-3">
+                            <input
+                                type="search"
+                                x-model="permSearch"
+                                placeholder="Filter permissions by name..."
+                                aria-label="Filter permissions by name"
+                                class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            >
                         </div>
 
                         <div class="mt-3 space-y-3">
@@ -262,13 +314,16 @@
                                             </p>
                                         </div>
                                         <div class="flex items-center gap-2">
-                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', true)" wire:click="selectPermissionGroup('{{ $group['key'] }}')">Select All</flux:button>
-                                                <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', false)" wire:click="unselectPermissionGroup('{{ $group['key'] }}')">Unselect All</flux:button>
+                                            <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', true)">Select All</flux:button>
+                                            <flux:button type="button" size="xs" variant="outline" x-on:click="setGroup('{{ $group['key'] }}', false)">Unselect All</flux:button>
                                         </div>
                                     </div>
                                     <div class="grid gap-2 px-4 py-4 md:grid-cols-2">
                                         @foreach ($group['permissions'] as $permission)
-                                            <label class="grc-permission-option">
+                                            <label
+                                                class="grc-permission-option"
+                                                x-show="permSearch.trim() === '' || {{ Js::from(strtolower($permission['name'])) }}.includes(permSearch.trim().toLowerCase())"
+                                            >
                                                 <input
                                                     type="checkbox"
                                                     value="{{ $permission['id'] }}"
@@ -300,31 +355,30 @@
             </div>
     </div>
 
-    <div x-show="showDeleteRoleModal" x-cloak class="grc-modal-backdrop z-[60]">
-            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Role</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this role?</p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" x-on:click="showDeleteRoleModal = false" wire:click="cancelDeleteRole">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteRole">
-                    <span>Delete</span>
-                </flux:button>
-                </div>
-            </div>
-    </div>
+    <x-confirm-modal
+        :show="$showDeleteRoleModal"
+        title="Delete Role"
+        confirm-label="Delete Role"
+        confirm-action="proceedDeleteRole"
+        cancel-action="cancelDeleteRole"
+        variant="danger"
+    >
+        Delete role <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingDeleteRoleName }}</strong>?
+        @if ($pendingDeleteRoleUsersCount > 0)
+            Currently assigned to <strong class="font-semibold text-amber-500">{{ $pendingDeleteRoleUsersCount }}</strong> user(s).
+        @endif
+    </x-confirm-modal>
 
-    <div x-show="showDeleteSelectedRolesModal" x-cloak class="grc-modal-backdrop z-[60]">
-            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Roles</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedRoleIds) }} selected roles? The `superadmin` role will be preserved automatically.</p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedRolesModal = false" wire:click="cancelDeleteSelectedRoles">Cancel</flux:button>
-                    <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedRoles">
-                        <span>Delete Selected</span>
-                    </flux:button>
-                </div>
-            </div>
-    </div>
+    <x-confirm-modal
+        :show="$showDeleteSelectedRolesModal"
+        title="Delete Selected Roles"
+        confirm-label="Delete Selected"
+        confirm-action="proceedDeleteSelectedRoles"
+        cancel-action="cancelDeleteSelectedRoles"
+        variant="danger"
+    >
+        Delete <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedRoleIds) }}</strong> selected role(s)? Protected and retired system roles are preserved automatically.
+    </x-confirm-modal>
 </div>
 
 

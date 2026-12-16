@@ -8,7 +8,7 @@ use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('User Management')]
+#[Title('Staff & Employees')]
 class UserManagement extends Component
 {
     use EnsuresSuperAdminAccess;

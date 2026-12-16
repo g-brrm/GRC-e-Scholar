@@ -75,10 +75,15 @@
                 </label>
                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <flux:button type="button" size="xs" variant="primary" icon="check-circle" wire:click="bulkApproveSelected" :disabled="$selectedItemIds === []">Approve Selected</flux:button>
-                <flux:button type="button" size="xs" variant="danger" icon="x-circle" wire:click="confirmBulkReject" :disabled="$selectedItemIds === []">Reject Selected</flux:button>
-            </div>
+            <x-bulk-action-menu
+                :selected-count="count($selectedItemIds)"
+                selected-label="devotion submissions"
+                deselect-action="clearBulkSelection"
+                single-selection-message="Select at least one more devotion submission to open bulk actions."
+            >
+                <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openBulkApproveModal">Approve selected</flux:menu.item>
+                <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject">Reject selected</flux:menu.item>
+            </x-bulk-action-menu>
         </div>
         @error('bulk')
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
@@ -294,7 +299,9 @@
                                             size="xs"
                                             variant="primary"
                                             type="button"
-                                            wire:click="approve"
+                                            wire:click="approveSubmission({{ $submission->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="approveSubmission"
                                         >
 
                                             <span>Approve</span>
@@ -303,7 +310,9 @@
                                             size="xs"
                                             variant="danger"
                                             type="button"
-                                            wire:click="prepareRejection"
+                                            wire:click="prepareRejectionForSubmission({{ $submission->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="prepareRejectionForSubmission"
                                         >
 
                                             <span>Reject</span>
@@ -338,6 +347,17 @@
             </div>
         @endif
     </flux:modal>
+
+    <x-confirm-modal
+        :show="$showBulkApproveModal"
+        title="Approve Selected Submissions"
+        confirm-label="Approve Selected"
+        confirm-action="confirmBulkApprove"
+        cancel-action="cancelBulkApprove"
+        variant="primary"
+    >
+        Approve <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedItemIds) }}</strong> selected pending devotion notebook submission(s)?
+    </x-confirm-modal>
 
     <div x-show="$wire.showBulkRejectModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Reject selected devotion submissions">
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>

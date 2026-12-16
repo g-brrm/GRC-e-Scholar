@@ -5,16 +5,21 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Services\BulkPermissionService;
+use App\Services\PrimaryRoleService;
+use App\Services\SecurityAuditService;
+use App\Support\CsvSanitizer;
 use App\Support\PermissionMatrix;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Title('Roles')]
 class Roles extends Component
@@ -29,6 +34,60 @@ class Roles extends Component
     public bool $embedded = false;
 
     public string $search = '';
+
+    public string $typeFilter = 'all';
+
+    public string $assignmentFilter = 'all';
+
+    public string $permissionFilter = 'all';
+
+    public function hasActiveFilters(): bool
+    {
+        return trim($this->search) !== ''
+            || $this->typeFilter !== 'all'
+            || $this->assignmentFilter !== 'all'
+            || $this->permissionFilter !== 'all';
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->typeFilter = 'all';
+        $this->assignmentFilter = 'all';
+        $this->permissionFilter = 'all';
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
+    public function updatedTypeFilter(): void
+    {
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
+    public function updatedAssignmentFilter(): void
+    {
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
+    public function updatedPermissionFilter(): void
+    {
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
+    #[On('open-create-role-modal')]
+    public function handleOpenCreateRoleEvent(): void
+    {
+        $this->openCreateModal();
+    }
+
+    #[On('export-rbac-matrix')]
+    public function handleExportRbacMatrixEvent(): StreamedResponse
+    {
+        return $this->exportRbacMatrix();
+    }
 
     public int $perPage = 10;
 
@@ -181,6 +240,12 @@ class Roles extends Component
             ]);
         }
 
+        if ($this->editingRoleId !== null && $role->name === 'superadmin') {
+            throw ValidationException::withMessages([
+                'role' => 'The superadmin role is protected and cannot be renamed or modified.',
+            ]);
+        }
+
         $role->name = $validated['name'];
         $role->guard_name = $validated['guardName'];
         $role->save();
@@ -188,6 +253,14 @@ class Roles extends Component
         app(BulkPermissionService::class)->syncRolePermissions(
             (int) $role->id,
             $validated['selectedPermissions'],
+        );
+
+        app(SecurityAuditService::class)->record(
+            'rbac',
+            $this->editingRoleId !== null ? 'role_updated' : 'role_created',
+            auth()->user(),
+            $role,
+            ['name' => $role->name, 'permissions_count' => count($validated['selectedPermissions'])],
         );
 
         $this->closeRoleModal();
@@ -230,21 +303,77 @@ class Roles extends Component
             ]);
         }
 
+        if (in_array($role->name, PrimaryRoleService::PRIMARY_ROLES, true)) {
+            throw ValidationException::withMessages([
+                'role' => "Core system role '{$role->name}' cannot be deleted.",
+            ]);
+        }
+
         if ($this->isRetiredLegacyRole($role->name)) {
             throw ValidationException::withMessages([
                 'role' => 'Legacy scholarship roles are retained without assignments or permissions.',
             ]);
         }
 
+        if ($role->users()->exists()) {
+            throw ValidationException::withMessages([
+                'role' => "Role '{$role->name}' cannot be deleted while users are still assigned to it.",
+            ]);
+        }
+
+        $roleName = $role->name;
         $role->delete();
+        app(SecurityAuditService::class)->record(
+            'rbac',
+            'role_deleted',
+            auth()->user(),
+            $role,
+            ['name' => $roleName],
+        );
         $this->clearSelection();
         $this->resetPage();
+        $this->dispatch('toast', message: "Role '{$role->name}' deleted.", type: 'success');
+    }
+
+    public string $pendingDeleteRoleName = '';
+
+    public int $pendingDeleteRoleUsersCount = 0;
+
+    public function exportRbacMatrix(): StreamedResponse
+    {
+        $this->ensureSuperAdminAccess();
+
+        $roles = Role::query()
+            ->with('permissions:id,name')
+            ->withCount('users')
+            ->orderBy('name')
+            ->get();
+
+        return response()->streamDownload(function () use ($roles): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Role', 'Guard', 'Assigned Users', 'Permissions Count', 'Permissions']);
+
+            foreach ($roles as $role) {
+                fputcsv($stream, CsvSanitizer::row([
+                    $role->name,
+                    $role->guard_name,
+                    $role->users_count,
+                    $role->permissions->count(),
+                    $role->permissions->pluck('name')->sort()->implode(', '),
+                ]));
+            }
+
+            fclose($stream);
+        }, 'rbac-roles-matrix.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function confirmDeleteRole(int $roleId): void
     {
         $this->ensureSuperAdminAccess();
-        $this->pendingDeleteRoleId = $roleId;
+        $role = Role::query()->withCount('users')->findOrFail($roleId);
+        $this->pendingDeleteRoleId = $role->id;
+        $this->pendingDeleteRoleName = (string) $role->name;
+        $this->pendingDeleteRoleUsersCount = (int) $role->users_count;
         $this->showOnlyModal('showDeleteRoleModal');
     }
 
@@ -263,6 +392,8 @@ class Roles extends Component
     {
         $this->showDeleteRoleModal = false;
         $this->pendingDeleteRoleId = null;
+        $this->pendingDeleteRoleName = '';
+        $this->pendingDeleteRoleUsersCount = 0;
     }
 
     public function cancelDeleteSelectedRoles(): void
@@ -291,14 +422,16 @@ class Roles extends Component
             return;
         }
 
-        Role::query()
+        $deleted = Role::query()
             ->whereKey($this->selectedRoleIds)
-            ->whereNotIn('name', ['superadmin', ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES])
+            ->whereNotIn('name', [...PrimaryRoleService::PRIMARY_ROLES, ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES])
+            ->whereDoesntHave('users')
             ->delete();
 
         $this->cancelDeleteSelectedRoles();
         $this->clearSelection();
         $this->resetPage();
+        $this->dispatch('toast', message: "{$deleted} role(s) deleted.", type: 'success');
     }
 
     public function render(): View
@@ -326,6 +459,13 @@ class Roles extends Component
                         ->orWhere('guard_name', 'like', '%'.$this->search.'%');
                 })
             )
+            ->when($this->typeFilter === 'primary', fn (Builder $q): Builder => $q->whereIn('name', PrimaryRoleService::PRIMARY_ROLES))
+            ->when($this->typeFilter === 'retired', fn (Builder $q): Builder => $q->whereIn('name', self::LEGACY_SCHOLARSHIP_ROLE_NAMES))
+            ->when($this->typeFilter === 'custom', fn (Builder $q): Builder => $q->whereNotIn('name', [...PrimaryRoleService::PRIMARY_ROLES, ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES]))
+            ->when($this->assignmentFilter === 'assigned', fn (Builder $q): Builder => $q->has('users'))
+            ->when($this->assignmentFilter === 'unassigned', fn (Builder $q): Builder => $q->doesntHave('users'))
+            ->when($this->permissionFilter === 'with', fn (Builder $q): Builder => $q->has('permissions'))
+            ->when($this->permissionFilter === 'without', fn (Builder $q): Builder => $q->doesntHave('permissions'))
             ->orderBy('name');
     }
 
@@ -376,12 +516,14 @@ class Roles extends Component
         return $this->rolesQuery()
             ->simplePaginate($this->perPage)
             ->getCollection()
+            ->reject(fn (Role $role): bool => in_array($role->name, ['superadmin', ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES], true))
             ->pluck('id')
             ->map(static fn (mixed $value): int => (int) $value)
+            ->values()
             ->all();
     }
 
-    private function clearSelection(): void
+    public function clearSelection(): void
     {
         $this->selectPage = false;
         $this->selectedRoleIds = [];

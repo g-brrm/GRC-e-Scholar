@@ -155,6 +155,53 @@ test('tables keep the desktop table contract on phones', function (): void {
         ->toContain('data-responsive-table="scroll"');
 });
 
+test('all table families expose the reference surface contract', function (): void {
+    $css = file_get_contents(resource_path('css/app.css'));
+
+    expect($css)
+        ->toContain('/* Reference table surface contract */')
+        ->toContain('--reference-table-header')
+        ->toContain('[data-bulk-action-surface]')
+        ->toContain('[data-table-scroll-y]')
+        ->toContain(':focus-visible');
+
+    foreach ([
+        'livewire/teams.blade.php',
+        'livewire/attendance-review-table.blade.php',
+        'portal/partials/attendance-log-table.blade.php',
+        'pages/super-admin/academic-year-semester.blade.php',
+        'pages/super-admin/placeholder.blade.php',
+    ] as $view) {
+        expect(file_get_contents(resource_path("views/{$view}")))
+            ->toContain('data-responsive-table="scroll"');
+    }
+});
+
+test('selection-enabled table toolbars render inside the shared table panel', function (): void {
+    $css = file_get_contents(resource_path('css/app.css'));
+
+    expect($css)
+        ->toContain('data-table-selection-toolbar')
+        ->toContain('.reference-table-toolbar');
+
+    foreach ([
+        'livewire/roles.blade.php',
+        'livewire/permissions.blade.php',
+        'livewire/departments.blade.php',
+        'livewire/administrators.blade.php',
+        'livewire/attendance-logs.blade.php',
+        'livewire/user-management/managed-role-users-list.blade.php',
+    ] as $view) {
+        $html = file_get_contents(resource_path("views/{$view}"));
+
+        expect($html)
+            ->toContain('data-table-selection-toolbar')
+            ->toContain('data-responsive-table="scroll"')
+            ->toContain('role="region"')
+            ->toMatch('/admin-table-panel[\s\S]*data-table-selection-toolbar/');
+    }
+});
+
 test('admin tables use the shared full-width desktop contract and scroll container', function (): void {
     $css = file_get_contents(resource_path('css/queueing-reference.css'));
 
@@ -173,7 +220,7 @@ test('admin tables use the shared full-width desktop contract and scroll contain
         'livewire/user-access.blade.php',
     ] as $view) {
         expect(file_get_contents(resource_path("views/{$view}")))
-            ->toMatch('/class="[^"]*admin-table-panel[^"]*"[\s\S]*?<div class="overflow-x-auto scrollbar-hide">\s*<flux:table/s');
+            ->toMatch('/class="[^"]*admin-table-panel[^"]*"[\s\S]*?<div class="[^"]*overflow-x-auto scrollbar-hide[^"]*"[^>]*>\s*<flux:table/s');
     }
 });
 

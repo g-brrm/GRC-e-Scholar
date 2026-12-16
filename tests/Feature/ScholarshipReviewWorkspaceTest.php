@@ -109,6 +109,21 @@ test('updating review exposes immutable snapshot context and current compliance 
         ->assertSet('reviewEvidence.current_requirements.fellowship.required', 4)
         ->assertSet('reviewEvidence.current_requirements.caregroup.required', 8)
         ->assertSet('reviewEvidence.current_requirements.devotion.required', 4)
+        ->assertSee('data-updating-review-modal', false)
+        ->assertSee('grc-review-workspace-modal', false)
+        ->assertSee('lg:grid-cols-12', false)
+        ->assertSee('lg:col-span-5', false)
+        ->assertSee('lg:col-span-7', false)
+        ->assertSee('data-updating-readiness', false)
+        ->assertSee('data-updating-current-evidence', false)
+        ->assertSee('data-updating-snapshot', false)
+        ->assertSee('data-updating-application-context', false)
+        ->assertSee('data-updating-decision', false)
+        ->assertSee('<details', false)
+        ->assertSee('wire:click="prepareRejection"', false)
+        ->assertSee('wire:target="prepareRejection"', false)
+        ->assertSee('wire:target="approve"', false)
+        ->assertSee('wire:click="closeReview"', false)
         ->assertSee('Application summary')
         ->assertSee('Submitted snapshot')
         ->assertSee('Current evidence')
@@ -286,7 +301,7 @@ test('renewal review exposes protected document statuses in the shared evidence 
         'gwa' => 1.75,
     ]);
 
-    Livewire::actingAs($head)
+    $component = Livewire::actingAs($head)
         ->test(RenewalApprovalQueue::class)
         ->call('openReview', $request->id)
         ->assertSet('showReviewModal', true)
@@ -300,6 +315,24 @@ test('renewal review exposes protected document statuses in the shared evidence 
         ->assertSee('Current evidence')
         ->assertSee('Open protected document')
         ->assertSee('Return to queue');
+
+    $html = $component->html();
+    $document = new DOMDocument;
+    $previousErrorHandling = libxml_use_internal_errors(true);
+    $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_use_internal_errors($previousErrorHandling);
+    $xpath = new DOMXPath($document);
+
+    expect($xpath->query('//div[@data-renewal-document-preview-modal]')?->length)
+        ->toBe(1)
+        ->and($xpath->query('//button[contains(normalize-space(.), "View Grade Slip")]')?->length)
+        ->toBe(1)
+        ->and($xpath->query('//button[contains(normalize-space(.), "View Old COR")]')?->length)
+        ->toBe(1)
+        ->and($xpath->query('//a[contains(normalize-space(.), "View Grade Slip")]')?->length)
+        ->toBe(0)
+        ->and($xpath->query('//a[contains(normalize-space(.), "View Old COR")]')?->length)
+        ->toBe(0);
 });
 
 test('review queues apply status filters through the shared filter control', function (): void {

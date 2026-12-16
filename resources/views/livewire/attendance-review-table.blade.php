@@ -27,7 +27,12 @@
     />
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance records filters">
-        <div class="admin-filters-label">Filters</div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="admin-filters-label">Filters</div>
+            @if (trim($search) !== '' || $academicTermFilter !== '' || $locationFilter !== 'all' || $dateFrom !== '' || $dateTo !== '')
+                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            @endif
+        </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <label class="sr-only" for="attendance-review-search">Search attendance records</label>
             <input
@@ -388,7 +393,14 @@
                 >
             </div>
             @error('scheduleAttendance') <flux:error name="scheduleAttendance" class="mt-3" /> @enderror
-            <div class="mt-4 max-h-[60vh] overflow-y-auto">
+            <div
+                class="admin-table-panel mt-4 max-h-[60vh] overflow-y-auto"
+                data-responsive-table="scroll"
+                data-table-scroll-y
+                role="region"
+                aria-label="Activity attendance table"
+                tabindex="0"
+            >
                 <flux:table class="min-w-full text-sm">
                     <flux:table.columns>
                         <flux:table.column>Student ID</flux:table.column>

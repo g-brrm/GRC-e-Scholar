@@ -40,7 +40,14 @@ test('the admin menu exposes operational modules without technical settings', fu
     $menu = collect(app(NavigationService::class)->menuFor($admin));
 
     expect($menu->pluck('heading')->all())
-        ->toContain('Overview', 'Scholarship Operations', 'System Management');
+        ->toContain(
+            'Overview',
+            'People & Access',
+            'Attendance & Duty',
+            'Fellowship & Compliance',
+            'Scholarship Workflow',
+            'System Setup & Audit',
+        );
 
     expect($menu->flatMap(fn (array $group): array => $group['items'])
         ->pluck('label')->all())
@@ -61,7 +68,7 @@ test('the admin menu exposes operational modules without technical settings', fu
             'Academic Year & Semester',
             'User Management',
         )
-        ->not->toContain('System Settings', 'Roles & Permissions', 'User Access', 'Roles', 'Permissions');
+        ->not->toContain('System Settings', 'Activity Logs', 'Roles & Permissions', 'User Access', 'Roles', 'Permissions');
 
     $this->actingAs($admin)
         ->get(route('teams'))

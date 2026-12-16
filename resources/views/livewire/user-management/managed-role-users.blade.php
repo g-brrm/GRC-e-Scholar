@@ -25,18 +25,6 @@ x-data="{
         @endunless
         <div class="{{ $actionsOnly ? 'contents' : 'w-full sm:w-auto' }}">
             <div class="{{ $actionsOnly ? 'contents' : 'flex w-full flex-nowrap items-center justify-start gap-2 overflow-x-auto pb-1 sm:w-auto sm:justify-end' }}">
-                @if (! $actionsOnly && $selectedUserIds !== [])
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        icon="trash"
-                        x-on:click="showDeleteSelectedUsersModal = true"
-                        wire:click="confirmDeleteSelectedUsers"
-                    >
-                        <span>Delete Selected ({{ count($selectedUserIds) }})</span>
-                    </flux:button>
-                @endif
                 @unless ($hideAddButton)
                 <flux:button
                     type="button"

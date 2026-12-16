@@ -273,8 +273,7 @@ class ScholarshipReviewService
     private function ensureRenewalApprovalAccess(User $actor): void
     {
         abort_unless(
-            $actor->isSuperAdmin()
-            || ($actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve')),
+            $actor->isScholarshipHead() && $actor->hasEffectivePermission('renewal.requests.approve'),
             403,
         );
     }

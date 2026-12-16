@@ -58,6 +58,11 @@ class Dashboard extends Component
     public function mount(): void
     {
         $this->authorizeDashboardAccess();
+
+        if (auth()->user()?->isSuperAdmin()) {
+            return;
+        }
+
         $this->refreshDashboardData();
     }
 
@@ -78,6 +83,10 @@ class Dashboard extends Component
 
     public function render()
     {
+        if (auth()->user()?->isSuperAdmin()) {
+            return view('livewire.dashboard-superadmin');
+        }
+
         return view('livewire.dashboard');
     }
 

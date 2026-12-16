@@ -293,7 +293,7 @@ class AttendanceReviewTable extends Component
             }
 
             if ($this->locationFilter !== 'all') {
-                $schedules->where('s.church', $this->locationFilter);
+                $fellowship->where('s.church', $this->locationFilter);
             }
 
             if ($dateFrom !== null) {
@@ -319,10 +319,6 @@ class AttendanceReviewTable extends Component
 
             if ($termFilter !== null) {
                 $caregroup->where('a.academic_term_id', $termFilter);
-            }
-
-            if ($this->locationFilter !== 'all') {
-                $schedules->where('s.church', $this->locationFilter);
             }
 
             if ($dateFrom !== null) {
@@ -355,10 +351,6 @@ class AttendanceReviewTable extends Component
                 $sessions->where('s.academic_term_id', $termFilter);
             }
 
-            if ($this->locationFilter !== 'all') {
-                $schedules->where('s.church', $this->locationFilter);
-            }
-
             if ($dateFrom !== null) {
                 $sessions->whereRaw('COALESCE(s.meeting_date, s.opens_at) >= ?', [$dateFrom]);
             }
@@ -373,15 +365,11 @@ class AttendanceReviewTable extends Component
         if ($this->canManageScanners() && $this->context === 'all' && $termFilter === null) {
             $scanners = DB::table('scholarship_scanner_assignments as sa')
                 ->join('users as u', 'u.id', '=', 'sa.user_id')
-                ->selectRaw("'scanner' as kind, sa.id as record_id, 'scanner' as context")
+                ->selectRaw("'scanner' as kind, sa.user_id as record_id, 'scanner' as context")
                 ->selectRaw('u.name as primary_label, u.user_code as secondary_label')
                 ->selectRaw("'Employee scanner' as detail")
                 ->selectRaw('sa.created_at as record_date')
                 ->selectRaw("'assigned' as state, 0 as flag, sa.area as extra");
-
-            if ($this->locationFilter !== 'all') {
-                $schedules->where('s.church', $this->locationFilter);
-            }
 
             if ($dateFrom !== null) {
                 $scanners->whereDate('sa.created_at', '>=', $dateFrom);
@@ -441,13 +429,19 @@ class AttendanceReviewTable extends Component
         );
 
         DB::transaction(function () use ($model, $recordId, $approved): void {
+            $payload = [
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+            ];
+
+            if (! $approved) {
+                $payload['attended'] = false;
+            }
+
             $updated = $model::query()
                 ->whereKey($recordId)
                 ->whereNull('verified_at')
-                ->update([
-                    'verified_by' => auth()->id(),
-                    'verified_at' => now(),
-                ]);
+                ->update($payload);
 
             if ($updated !== 1) {
                 throw ValidationException::withMessages([
@@ -492,6 +486,7 @@ class AttendanceReviewTable extends Component
     public function clearFilters(): void
     {
         $this->academicTermFilter = '';
+        $this->locationFilter = 'all';
         $this->dateFrom = '';
         $this->dateTo = '';
         $this->search = '';

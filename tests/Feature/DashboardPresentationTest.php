@@ -41,7 +41,8 @@ test('admin dashboard uses the shared queueing presentation shell', function ():
         ->assertSee('data-flux-heading', false)
         ->assertSee('data-flux-card', false)
         ->assertSee('data-flux-separator', false)
-        ->assertSee('Attendance Overview');
+        ->assertSee('Attendance Overview')
+        ->assertDontSee('data-dashboard-shell="scholarship"', false);
 });
 
 test('admin dashboard exposes the agreed operations workspaces', function (): void {
@@ -92,15 +93,16 @@ test('attendance station workspace follows its scanner use permission', function
         ->assertSee(route('scholarship.attendance.station'));
 });
 
-test('superadmins see the same admin operations hub', function (): void {
+test('superadmins see the reference scholarship dashboard composition', function (): void {
     $this->actingAs(dashboardPresentationUser('superadmin', 'DASH-SUPERADMIN-WORKSPACES'))
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Admin Operations')
-        ->assertSee('Student Records')
-        ->assertSee('Attendance Station')
-        ->assertSee('Fellowship')
-        ->assertSee('Scholarship review center');
+        ->assertSee('data-dashboard-shell="scholarship"', false)
+        ->assertSee('Scholarship Overview')
+        ->assertSee('Scholarship Activity')
+        ->assertSee('Quick Actions')
+        ->assertSee('Upcoming Activities')
+        ->assertDontSee('Attendance Trend');
 });
 
 test('employee dashboard uses the shared queueing presentation shell', function (): void {

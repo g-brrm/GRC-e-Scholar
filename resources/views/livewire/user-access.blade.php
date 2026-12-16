@@ -38,7 +38,12 @@
 
         <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Access assignment filters">
             <span class="sr-only">Access Assignment Matrix</span>
-            <div class="admin-filters-label">Filters</div>
+            <div class="flex items-center justify-between gap-2">
+                <div class="admin-filters-label">Filters</div>
+                @if ($this->hasActiveFilters())
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                @endif
+            </div>
             <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label class="sr-only" for="user-access-search">Search users by name, code, or email</label>
                 <input
@@ -79,12 +84,28 @@
                         Select page
                     </label>
                     <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedUserIds) }} selected</span>
+                    @if ($selectedUserIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
+                    @endif
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <flux:button type="button" size="xs" variant="filled" icon="check-circle" wire:click="bulkSetUserStatus('active')" :disabled="$selectedUserIds === []">Activate</flux:button>
-                    <flux:button type="button" size="xs" variant="filled" icon="pause-circle" wire:click="bulkSetUserStatus('inactive')" :disabled="$selectedUserIds === []">Deactivate</flux:button>
-                    <flux:button type="button" size="xs" variant="danger" icon="trash" wire:click="confirmDeleteSelectedUsers" :disabled="$selectedUserIds === []">Delete Selected</flux:button>
-                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedUserIds)"
+                    selected-label="user accounts"
+                    single-selection-message="Select at least one more user account to open bulk actions."
+                >
+                    @if ($this->selectedHasInactive())
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')">Activate</flux:menu.item>
+                    @endif
+                    @if ($this->selectedHasActive())
+                        <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateUsers">Deactivate</flux:menu.item>
+                    @endif
+                    <flux:menu.item as="button" type="button" icon="building-office-2" class="w-full cursor-pointer" wire:click="openBulkDepartmentModal">Assign department</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="shield-check" class="w-full cursor-pointer" wire:click="openBulkRoleModal">Assign role</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="user-group" class="w-full cursor-pointer" wire:click="openBulkTeamModal">Assign to team</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedUsers" wire:loading.attr="disabled" wire:target="exportSelectedUsers">Export selected</flux:menu.item>
+                    <flux:menu.separator />
+                    <flux:menu.item as="button" type="button" icon="trash" class="w-full cursor-pointer text-rose-600" wire:click="confirmDeleteSelectedUsers">Delete selected</flux:menu.item>
+                </x-bulk-action-menu>
             </div>
             @error('bulk')
                 <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
@@ -168,15 +189,28 @@
                                             wire:click="confirmResetUserEmail({{ $user->id }})"
                                             icon="envelope"
                                         >Reset Email</flux:menu.item>
-                                        @if (! $user->hasRole('superadmin') && $canPromoteSuperAdmin)
+                                        @if ($user->id !== auth()->id())
+                                            @if ($user->status === 'active')
+                                                <flux:menu.item
+                                                    wire:click="confirmRoleChange({{ $user->id }}, 'deactivate')"
+                                                    icon="pause-circle"
+                                                >Deactivate Account</flux:menu.item>
+                                            @else
+                                                <flux:menu.item
+                                                    wire:click="toggleSingleUserStatus({{ $user->id }})"
+                                                    icon="check-circle"
+                                                >Activate Account</flux:menu.item>
+                                            @endif
+                                        @endif
+                                        @if (auth()->user()?->hasRole('superadmin') && ! $user->hasRole('superadmin') && $canPromoteSuperAdmin)
                                             <flux:menu.item
-                                                wire:click="promoteToSuperAdmin({{ $user->id }})"
+                                                wire:click="confirmRoleChange({{ $user->id }}, 'promote')"
                                                 icon="shield-check"
                                             >Promote to Superadmin</flux:menu.item>
                                         @endif
-                                        @if ($user->hasRole('superadmin') && ! $user->isProtectedSuperAdmin() && $user->id !== auth()->id())
+                                        @if (auth()->user()?->hasRole('superadmin') && $user->hasRole('superadmin') && ! $user->isProtectedSuperAdmin() && $user->id !== auth()->id())
                                             <flux:menu.item
-                                                wire:click="demoteSuperAdmin({{ $user->id }})"
+                                                wire:click="confirmRoleChange({{ $user->id }}, 'demote')"
                                                 icon="arrow-down-circle"
                                             >Demote to Admin</flux:menu.item>
                                         @endif
@@ -211,18 +245,16 @@
         </div>
     </div>
 
-    <div x-show="showResetUserPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
-            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-                <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset User Password</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" x-on:click="showResetUserPasswordModal = false" wire:click="cancelResetUserPassword">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword">
-                        <span>Reset Password</span>
-                    </flux:button>
-                </div>
-            </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showResetUserPasswordModal"
+        title="Reset User Password"
+        confirm-label="Reset Password"
+        confirm-action="proceedResetUserPassword"
+        cancel-action="cancelResetUserPassword"
+        variant="primary"
+    >
+        The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?
+    </x-confirm-modal>
 
     <div x-show="$wire.showAccountModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Edit user account">
         <div class="grc-modal-shell w-full max-w-2xl" x-on:click.stop>
@@ -311,27 +343,27 @@
         </div>
     </div>
 
-    <div x-show="$wire.showDeleteUserModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Delete user account">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete User Account</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this account? This action cannot be undone.</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" wire:click="cancelDeleteUser">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteUser">Delete</flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showDeleteUserModal"
+        title="Delete User Account"
+        confirm-label="Delete"
+        confirm-action="proceedDeleteUser"
+        cancel-action="cancelDeleteUser"
+        variant="danger"
+    >
+        Are you sure you want to delete this account? This action cannot be undone.
+    </x-confirm-modal>
 
-    <div x-show="$wire.showResetUserEmailModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Reset user email">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset User Email</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">This will clear the user&apos;s verified email and require them to set and verify a new email address on their next login. Continue?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" wire:click="cancelResetUserEmail">Cancel</flux:button>
-                <flux:button type="button" variant="primary" wire:click="proceedResetUserEmail">Reset Email</flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showResetUserEmailModal"
+        title="Reset User Email"
+        confirm-label="Reset Email"
+        confirm-action="proceedResetUserEmail"
+        cancel-action="cancelResetUserEmail"
+        variant="primary"
+    >
+        This will clear the user&apos;s verified email and require them to set and verify a new email address on their next login. Continue?
+    </x-confirm-modal>
 
     <div x-show="$wire.showCreateUserModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Add user">
         <div class="grc-modal-shell w-full max-w-2xl" x-on:click.stop>
@@ -472,16 +504,114 @@
         </div>
     </div>
 
-    <div x-show="$wire.showDeleteSelectedUsersModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Delete selected user accounts">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected User Accounts</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedUserIds) }} selected user account(s)? Protected superadmin and your own account are never deleted.</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" wire:click="cancelDeleteSelectedUsers">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedUsers">Delete Selected</flux:button>
+    @if ($showBulkDepartmentModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-dept-title" x-on:keydown.escape.window="$wire.cancelBulkDepartment()" x-on:click.self="$wire.cancelBulkDepartment()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-dept-title">Assign Department ({{ count($selectedUserIds) }})</h3>
+                <form wire:submit="confirmBulkDepartment" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkDepartmentId" label="Department" required>
+                            <option value="">Select department</option>
+                            @foreach ($departmentOptions as $deptId => $deptName)
+                                <option value="{{ $deptId }}">{{ $deptName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkDepartmentId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkDepartment">Assign Department</flux:button>
+                    </div>
+                </form>
             </div>
         </div>
-    </div>
+    @endif
+
+    @if ($showBulkRoleModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-role-title" x-on:keydown.escape.window="$wire.cancelBulkRole()" x-on:click.self="$wire.cancelBulkRole()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-role-title">Assign Role ({{ count($selectedUserIds) }})</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Superadmin accounts and your own account are skipped automatically.</p>
+                <form wire:submit="confirmBulkRole" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkRoleName" label="Primary role" required>
+                            <option value="">Select role</option>
+                            @foreach ($accountRoleOptions as $roleVal => $roleLabel)
+                                <option value="{{ $roleVal }}">{{ str($roleLabel)->replace('_', ' ')->title() }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkRoleName" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkRole">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkRole">Assign Role</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showBulkTeamModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-team-title" x-on:keydown.escape.window="$wire.cancelBulkTeam()" x-on:click.self="$wire.cancelBulkTeam()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-team-title">Assign to Team ({{ count($selectedUserIds) }})</h3>
+                <form wire:submit="confirmBulkTeam" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkTeamId" label="Team" required>
+                            <option value="">Select team</option>
+                            @foreach ($teamOptions as $teamOpt)
+                                <option value="{{ $teamOpt->id }}">{{ $teamOpt->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkTeamId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkTeam">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkTeam">Assign to Team</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    <x-confirm-modal
+        :show="$showBulkDeactivateUsersModal"
+        title="Deactivate Selected User Accounts"
+        confirm-label="Deactivate"
+        confirm-action="proceedBulkDeactivateUsers"
+        cancel-action="cancelBulkDeactivateUsers"
+        variant="danger"
+    >
+        Deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedUserIds) }}</strong> selected user account(s)? They will not be able to sign in until reactivated.
+    </x-confirm-modal>
+
+    <x-confirm-modal
+        :show="$showRoleChangeConfirmModal"
+        :title="$pendingRoleChangeType === 'promote' ? 'Promote to Superadmin' : ($pendingRoleChangeType === 'demote' ? 'Demote to Admin' : 'Deactivate User Account')"
+        :confirm-label="$pendingRoleChangeType === 'promote' ? 'Promote' : ($pendingRoleChangeType === 'demote' ? 'Demote' : 'Deactivate')"
+        confirm-action="proceedRoleChange"
+        cancel-action="cancelRoleChange"
+        :variant="$pendingRoleChangeType === 'promote' ? 'primary' : 'danger'"
+    >
+        @if ($pendingRoleChangeType === 'promote')
+            Grant full Superadmin privileges to <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingRoleChangeUserName }}</strong>?
+        @elseif ($pendingRoleChangeType === 'demote')
+            Demote <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingRoleChangeUserName }}</strong> from Superadmin to Admin?
+        @else
+            Deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingRoleChangeUserName }}</strong>? They will lose access until reactivated.
+        @endif
+    </x-confirm-modal>
+
+    <x-confirm-modal
+        show-entangle="showDeleteSelectedUsersModal"
+        title="Delete Selected User Accounts"
+        confirm-label="Delete Selected"
+        confirm-action="proceedDeleteSelectedUsers"
+        cancel-action="cancelDeleteSelectedUsers"
+        variant="danger"
+    >
+        Delete {{ count($selectedUserIds) }} selected user account(s)? Protected superadmin and your own account are never deleted.
+    </x-confirm-modal>
 
     <x-temp-password-modal :password="$generatedPassword" />
 </div>

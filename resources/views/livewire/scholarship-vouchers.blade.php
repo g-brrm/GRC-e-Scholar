@@ -8,6 +8,10 @@
     >
         <x-slot:actions>
             <flux:button type="button" wire:click="clearFilters" size="sm" variant="filled" icon="x-mark">Clear Filters</flux:button>
+            <flux:button type="button" wire:click="exportSelected" size="sm" variant="filled" icon="arrow-down-tray" wire:loading.attr="disabled" wire:target="exportSelected">
+                <span wire:loading.remove wire:target="exportSelected">Export CSV</span>
+                <span wire:loading wire:target="exportSelected">Exporting…</span>
+            </flux:button>
         </x-slot:actions>
     </x-admin-module-header>
 
@@ -64,13 +68,22 @@
                     Select page
                 </label>
                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedVoucherIds) }} selected</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <flux:button type="button" size="xs" variant="filled" icon="arrow-down-tray" wire:click="exportSelected" :disabled="$selectedVoucherIds === []">Export Selected</flux:button>
-                @if (auth()->user()?->isSuperAdmin() || auth()->user()?->isScholarshipHead())
-                    <flux:button type="button" size="xs" variant="danger" icon="no-symbol" wire:click="confirmBulkVoid" :disabled="$selectedVoucherIds === []">Void Selected</flux:button>
+                @if ($selectedVoucherIds !== [])
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
                 @endif
             </div>
+            <x-bulk-action-menu
+                :selected-count="count($selectedVoucherIds)"
+                selected-label="vouchers"
+                deselect-action="clearSelection"
+                single-selection-message="Select at least one more voucher to open bulk actions."
+            >
+                <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelected" wire:loading.attr="disabled" wire:target="exportSelected">Export selected</flux:menu.item>
+                @if (auth()->user()?->isScholarshipHead() && auth()->user()?->hasEffectivePermission('vouchers.manage') && $this->selectedHasIssued())
+                    <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="confirmBulkRedeem">Mark as redeemed</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="no-symbol" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkVoid">Void selected</flux:menu.item>
+                @endif
+            </x-bulk-action-menu>
         </div>
         @error('bulk')
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
@@ -118,7 +131,11 @@
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
-                                        <flux:menu.item x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }})" icon="clipboard-document">Copy Code</flux:menu.item>
+                                        <flux:menu.item x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }}); $dispatch('toast', { message: 'Voucher code copied.', type: 'success' })" icon="clipboard-document">Copy Code</flux:menu.item>
+                                        @if ($voucher->status === 'issued' && auth()->user()?->isScholarshipHead() && auth()->user()?->hasEffectivePermission('vouchers.manage'))
+                                            <flux:menu.item wire:click="confirmSingleRedeem({{ $voucher->id }})" icon="check-circle">Mark Redeemed</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmSingleVoid({{ $voucher->id }})" icon="no-symbol" variant="danger">Void Voucher</flux:menu.item>
+                                        @endif
                                         @can('renewal.requests.review')
                                             <flux:menu.item :href="route('admin.queues.renewal-approvals')" wire:navigate icon="document-check">Open Renewal Queue</flux:menu.item>
                                         @endcan
@@ -151,9 +168,20 @@
                 </div>
                 <div class="flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="cancelBulkVoid">Cancel</flux:button>
-                    <flux:button type="submit" variant="danger">Void Selected</flux:button>
+                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkVoid">Void Selected</flux:button>
                 </div>
             </form>
         </div>
     </div>
+
+    <x-confirm-modal
+        :show="$showRedeemModal"
+        title="Mark Voucher(s) as Redeemed"
+        confirm-label="Mark Redeemed"
+        confirm-action="proceedRedeem"
+        cancel-action="cancelRedeem"
+        variant="primary"
+    >
+        Mark <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedVoucherIds) }}</strong> selected issued voucher(s) as redeemed?
+    </x-confirm-modal>
 </div>

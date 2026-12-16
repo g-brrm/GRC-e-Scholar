@@ -11,29 +11,6 @@
         management-description="Filter by term, status, department, or date range and export CSV or PDF reports."
     >
         <x-slot:actions>
-            @if ($selectedLogIds !== [])
-                <flux:button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    icon="arrow-down-tray"
-                    wire:click="exportSelectedCsv"
-                    wire:loading.attr="disabled"
-                    wire:target="exportSelectedCsv"
-                >
-                    Export Selected CSV ({{ count($selectedLogIds) }})
-                </flux:button>
-                <flux:button
-                    :href="$selectedPrintExportUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    size="sm"
-                    variant="filled"
-                    icon="printer"
-                >
-                    Print Selected / PDF
-                </flux:button>
-            @endif
             <flux:button
                 type="button"
                 size="sm"
@@ -127,14 +104,32 @@
         </div>
     </section>
 
-    <div class="admin-card admin-table-panel mt-4" data-responsive-table="scroll">
+    <div class="admin-card admin-table-panel mt-4">
+        <div class="reference-table-toolbar" data-table-selection-toolbar>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select attendance logs on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedLogIds) }} selected</span>
+                @if ($selectedLogIds !== [])
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                @endif
+            </div>
+            <x-bulk-action-menu
+                :selected-count="count($selectedLogIds)"
+                selected-label="attendance logs"
+                single-selection-message="Select at least one more attendance log to open bulk actions."
+            >
+                <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedCsv" wire:loading.attr="disabled" wire:target="exportSelectedCsv">Export selected CSV</flux:menu.item>
+                <flux:menu.item :href="$selectedPrintExportUrl" target="_blank" rel="noopener noreferrer" icon="printer">Print selected / PDF</flux:menu.item>
+            </x-bulk-action-menu>
+        </div>
         <span class="sr-only">Attendance Log Entries</span>
-        <div class="w-full overflow-x-auto scrollbar-hide">
+        <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Attendance logs table" tabindex="0">
             <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
-                    <flux:table.column class="w-10">
-                        <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                    </flux:table.column>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Student ID</flux:table.column>
                     <flux:table.column>Type</flux:table.column>
                     <flux:table.column>Department</flux:table.column>
@@ -142,6 +137,9 @@
                     <flux:table.column>Time In / Out</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
                     <flux:table.column>Recorded</flux:table.column>
+                    @can('attendance_logs.manage')
+                        <flux:table.column align="end">Actions</flux:table.column>
+                    @endcan
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($logs as $log)
@@ -183,10 +181,21 @@
                                 <div>{{ \Illuminate\Support\Str::of((string) $log->method)->replace(['_', '-'], ' ')->headline() }}</div>
                                 <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $log->recorder?->name ?? '-' }}</div>
                             </flux:table.cell>
+                            @can('attendance_logs.manage')
+                                <flux:table.cell class="text-right">
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                        <flux:menu>
+                                            <flux:menu.item wire:click="openEditLogModal({{ $log->id }})" icon="pencil-square">Edit / Correct</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmVoidLog({{ $log->id }})" icon="trash" variant="danger">Void Log</flux:menu.item>
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                </flux:table.cell>
+                            @endcan
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="8" class="py-0">
+                            <flux:table.cell colspan="9" class="py-0">
                                 <x-attendance-empty-state icon="clipboard-document-list" title="No attendance logs found for the selected filters." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -199,6 +208,62 @@
             :paginator="$logs"
             class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
         />
+    </div>
+
+    <div x-show="$wire.showEditLogModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Edit attendance log">
+        <div class="grc-modal-shell max-w-md" x-on:click.stop>
+            <div class="grc-modal-header">
+                <h3>Edit / Correct Attendance Log</h3>
+            </div>
+            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $editingLogLabel }}</p>
+            <form wire:submit="saveLogCorrection" class="mt-4 space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <flux:input type="time" wire:model="editTimeIn" label="Time In" />
+                        <flux:error name="editTimeIn" />
+                    </div>
+                    <div>
+                        <flux:input type="time" wire:model="editTimeOut" label="Time Out" />
+                        <flux:error name="editTimeOut" />
+                    </div>
+                </div>
+                <div>
+                    <flux:select wire:model="editStatus" label="Status" required>
+                        <option value="on_time">On Time</option>
+                        <option value="late">Late</option>
+                        <option value="undertime">Undertime</option>
+                        <option value="completed">Completed</option>
+                        <option value="absent">Absent</option>
+                    </flux:select>
+                    <flux:error name="editStatus" />
+                </div>
+                <div>
+                    <flux:textarea wire:model="editReason" label="Reason for correction" rows="2" placeholder="e.g. Scanner offline during time-out" required />
+                    <flux:error name="editReason" />
+                </div>
+                <div class="grc-modal-footer">
+                    <flux:button type="button" variant="filled" wire:click="closeEditLogModal">Cancel</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveLogCorrection">Save Correction</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div x-show="$wire.showVoidLogModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Void attendance log">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Void Attendance Log</h3>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-300">Permanently remove the log for <strong class="font-semibold">{{ $voidingLogLabel }}</strong>? This action is recorded in Activity Logs.</p>
+            <form wire:submit="proceedVoidLog" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="voidReason" label="Reason for voiding" rows="2" placeholder="e.g. Duplicate scan entry" required />
+                    <flux:error name="voidReason" />
+                </div>
+                <div class="grc-modal-footer">
+                    <flux:button type="button" variant="filled" wire:click="cancelVoidLog">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedVoidLog">Void Log</flux:button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 

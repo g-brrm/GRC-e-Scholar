@@ -71,6 +71,18 @@ class DutyScheduleService
                 throw ValidationException::withMessages(['starts_at' => 'This employee already has an overlapping duty schedule.']);
             }
 
+            $studentOverlap = EmployeeDutySchedule::query()
+                ->where('student_id', $lockedStudent->id)
+                ->where('status', 'scheduled')
+                ->where('starts_at', '<', $endsAtUtc)
+                ->where('ends_at', '>', $startsAtUtc)
+                ->lockForUpdate()
+                ->exists();
+
+            if ($studentOverlap) {
+                throw ValidationException::withMessages(['starts_at' => 'This scholar already has an overlapping duty schedule.']);
+            }
+
             $record = EmployeeDutySchedule::query()->create([
                 'employee_id' => $lockedEmployee->id,
                 'student_id' => $lockedStudent->id,
@@ -183,6 +195,19 @@ class DutyScheduleService
 
             if ($overlap) {
                 throw ValidationException::withMessages(['starts_at' => 'This employee already has an overlapping duty schedule.']);
+            }
+
+            $studentOverlap = EmployeeDutySchedule::query()
+                ->whereKeyNot($lockedSchedule->id)
+                ->where('student_id', $lockedStudent->id)
+                ->where('status', 'scheduled')
+                ->where('starts_at', '<', $endsAtUtc)
+                ->where('ends_at', '>', $startsAtUtc)
+                ->lockForUpdate()
+                ->exists();
+
+            if ($studentOverlap) {
+                throw ValidationException::withMessages(['starts_at' => 'This scholar already has an overlapping duty schedule.']);
             }
 
             $lockedSchedule->update([

@@ -18,7 +18,7 @@ The audit is source- and test-verified. A live browser click-through was not ava
 
 ## Executive result
 
-- The current Superadmin sidebar has **16 canonical links**, not 17. Several test descriptions still say “seventeen,” but the asserted list and `NavigationService` both contain 16 items (`app/Services/NavigationService.php:324-347` and `tests/Feature/ScholarshipOperationsNavigationTest.php:102-135`).
+- The current Superadmin sidebar now has **18 canonical links**, organized into six task-based groups: Overview, People & Access, Attendance & Duty, Fellowship & Compliance, Scholarship Workflow, and System Setup & Audit.
 - Active canonical views have matching Livewire handlers for the direct `wire:click` and `wire:submit` actions inspected. Alpine-only controls such as sidebar branches, modal toggles, and clipboard copy are intentional client-side actions.
 - The highest-risk issue is an authorization contradiction: individual Renewal approval is blocked for Superadmin, while the Renewal bulk path and the service layer allow it. Voucher issuance/voiding has the same policy inconsistency.
 - Several old routes redirect with `?panel=...` or a URL hash that the target component does not render or consume. Those links land on a page, but not on the requested module/state.
@@ -37,8 +37,9 @@ Status terms:
 - **P0:** Renewal approval authorization is inconsistent between individual approval, bulk approval, and the service layer.
 - **P1:** Legacy `panel`/hash redirects, full Fellowship/Caregroup review access, Community Service, Attendance-to-Gratis handoff, and caregroup membership validation still need correction.
 - **Verified:** Focused Superadmin suite passed with **34 tests and 253 assertions**.
+- **Verified:** The grouped-navigation verification passed with **60 tests and 477 assertions**; Blade cache, PHP syntax, and the diff check also passed.
 - **Verified:** No unresolved direct Livewire handler was found in the active Superadmin views.
-- **Scope note:** No application code was changed during this audit update; only this markdown report was updated.
+- **Scope note:** The navigation taxonomy was updated after this audit: canonical links are now grouped by task, and Superadmin-only System Settings and Activity Logs are visible in the final sidebar group. Module connection/status findings below are unchanged.
 - **Verification limit:** Browser click-through remains unverified because no connected Chrome tab was available.
 
 ## Canonical Superadmin navigation
@@ -46,23 +47,25 @@ Status terms:
 | Group | Sidebar link | Canonical route |
 | --- | --- | --- |
 | Overview | Dashboard | `dashboard.admin` |
-| Scholarship Operations | Scholars | `scholarship.scholars` |
-| Scholarship Operations | Teams | `teams` |
-| Scholarship Operations | Departments | `departments` |
-| Scholarship Operations | Gratis Duty | `duty-schedules` |
-| Scholarship Operations | Fellowship | `admin.fellowship-caregroup` |
-| Scholarship Operations | Attendance Terminals | `attendance-terminals` |
-| Scholarship Operations | Attendance Logs | `attendance-logs` |
-| Scholarship Operations | Devotion | `admin.queues.devotion-notebooks` |
-| Scholarship Operations | Community Service | `community-service` |
-| Scholarship Operations | Updating | `admin.queues.updating-approvals` |
-| Scholarship Operations | Renewal | `admin.queues.renewal-approvals` |
-| Scholarship Operations | Vouchers | `scholarship.vouchers` |
-| System Management | Academic Year & Semester | `academic-year-semester` |
-| System Management | User Management | `user-management` |
-| System Management | Roles & Permissions | `roles-permissions` |
+| People & Access | Scholars | `scholarship.scholars` |
+| People & Access | Teams | `teams` |
+| People & Access | User Management | `user-management` |
+| People & Access | Roles & Permissions | `roles-permissions` |
+| Attendance & Duty | Attendance Terminals | `attendance-terminals` |
+| Attendance & Duty | Attendance Logs | `attendance-logs` |
+| Attendance & Duty | Gratis Duty | `duty-schedules` |
+| Fellowship & Compliance | Fellowship | `admin.fellowship-caregroup` |
+| Fellowship & Compliance | Devotion | `admin.queues.devotion-notebooks` |
+| Fellowship & Compliance | Community Service | `community-service` |
+| Scholarship Workflow | Updating | `admin.queues.updating-approvals` |
+| Scholarship Workflow | Renewal | `admin.queues.renewal-approvals` |
+| Scholarship Workflow | Vouchers | `scholarship.vouchers` |
+| System Setup & Audit | Departments | `departments` |
+| System Setup & Audit | Academic Year & Semester | `academic-year-semester` |
+| System Setup & Audit | System Settings | `system-settings` |
+| System Setup & Audit | Activity Logs | `admin.activity-logs` |
 
-`System Settings` and `Activity Logs` are direct Superadmin routes but are intentionally not sidebar links. They remain reachable through `system-settings` and `admin.activity-logs`.
+`System Settings` and `Activity Logs` are Superadmin-only sidebar links. Scholarship-position admins retain their existing rules-only direct access to `system-settings`, but do not receive the technical links in their menu.
 
 ## Per-module audit
 
@@ -140,7 +143,7 @@ Both session and direct caregroup scans validate active student status, term enr
 - **Dashboard freshness label:** `Dashboard::refreshDashboardData()` is called on mount and term changes, but the admin dashboard has no `wire:poll` or visible refresh action. “Live dashboard” / “Live” labels in `resources/views/livewire/dashboard.blade.php:92` are presentation labels, not a live connection indicator.
 - **Loading guards are uneven:** queue approvals, imports, exports, and attendance-session forms use `wire:loading` guards; examples of mutation actions without an explicit loading/disabled guard include department delete controls (`resources/views/livewire/departments.blade.php:286-300`), Fellowship assignment saves (`resources/views/livewire/fellowship-caregroup.blade.php:153-224`), and System Settings Save/Reset (`resources/views/livewire/system-settings.blade.php:13-17`). Under latency, these can be double-submitted.
 - **Gratis-hour precision is lost in the student display:** the compliance service returns floats, but the student page casts totals and entries to integers (`app/Livewire/StudentGratisHours.php:43-52`, `resources/views/livewire/student-gratis-hours.blade.php:70`, `:104`). This is downstream of the Superadmin duty workflow but can make recorded decimal hours appear inaccurate.
-- **Direct technical pages are not sidebar-visible:** Activity Logs and System Settings are functional direct routes. Their absence from the Superadmin sidebar is a navigation decision, not a missing route.
+- **Technical pages are Superadmin-sidebar-visible:** Activity Logs and System Settings remain functional direct routes and are now grouped under System Setup & Audit. They remain hidden from scholarship-position admin menus by role filtering.
 - **No unresolved direct handler was found in the active Superadmin views:** inherited `ReviewQueue` methods and Livewire built-ins (`$refresh`, pagination methods, `$set`, `$wire.set`) were accounted for. This is a static check, not browser verification.
 
 ## Legacy/orphaned Superadmin implementations

@@ -1,11 +1,11 @@
 <div class="admin-page min-w-0">
     <x-admin-module-header
-        section="System Management"
-        title="User Management"
+        section="People & Access"
+        title="Staff & Employees"
         icon="users"
-        description="Manage administrator, pastor, and cell group leader accounts, roles, and access in one table."
-        management-title="Staff & Access Directory"
-        management-description="Create or import cell group leaders and pastors, manage account details, and keep role presets centralized."
+        description="Manage administrator, employee, department head, pastor, and cell group leader accounts, roles, and access in one table."
+        management-title="Staff & Employees Directory"
+        management-description="Create or import staff accounts, manage roles and departments, and perform bulk account actions."
     >
         <x-slot:actions>
             <flux:button
