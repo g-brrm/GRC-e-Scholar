@@ -38,8 +38,24 @@
                 </div>
 
                 <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/60">
-                    <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Unique voucher code</p>
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Unique voucher code</p>
+                        <flux:button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            icon="clipboard-document"
+                            x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }}); $dispatch('toast', { message: 'Voucher code copied.', type: 'success' })"
+                        >
+                            Copy Code
+                        </flux:button>
+                    </div>
                     <code class="mt-2 block break-all font-mono text-lg font-semibold tracking-wide text-zinc-900 dark:text-white">{{ $voucher->code }}</code>
+                    @if ($status === 'issued')
+                        <p class="mt-2 text-xs text-emerald-700 dark:text-emerald-300">Present this code at the Scholarship / Accounting Office before it expires.</p>
+                    @elseif ($status === 'void' && $voucher->void_reason)
+                        <p class="mt-2 text-xs text-rose-600 dark:text-rose-400">Voided: {{ $voucher->void_reason }}</p>
+                    @endif
                 </div>
 
                 <dl class="grid gap-3 text-sm sm:grid-cols-2">

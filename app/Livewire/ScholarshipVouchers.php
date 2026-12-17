@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
 use App\Models\ScholarshipVoucher;
 use App\Services\ScholarshipVoucherService;
@@ -19,6 +20,7 @@ class ScholarshipVouchers extends Component
 {
     use EnsuresSuperAdminAccess;
     use HandlesFilterDropdowns;
+    use HasBulkSelection;
     use WithPagination;
 
     public string $statusFilter = 'all';
@@ -28,8 +30,6 @@ class ScholarshipVouchers extends Component
     public string $search = '';
 
     public int $perPage = 15;
-
-    public bool $selectPage = false;
 
     /** @var array<int, int> */
     public array $selectedVoucherIds = [];
@@ -45,27 +45,27 @@ class ScholarshipVouchers extends Component
 
     public function updatedSearch(): void
     {
-        $this->selectedVoucherIds = [];
-        $this->selectPage = false;
+        $this->clearSelection();
         $this->resetPage();
     }
 
     public function updatedStatusFilter(): void
     {
-        $this->selectedVoucherIds = [];
-        $this->selectPage = false;
+        $this->clearSelection();
         $this->resetPage();
     }
 
     public function updatedTermFilter(): void
     {
-        $this->selectedVoucherIds = [];
-        $this->selectPage = false;
+        $this->clearSelection();
         $this->resetPage();
     }
 
     public function updatedSelectPage(bool $selected): void
     {
+        $this->bulkSelectionMode = 'manual';
+        $this->bulkSelectionTotal = 0;
+
         if (! $selected) {
             $this->selectedVoucherIds = [];
 
@@ -79,6 +79,27 @@ class ScholarshipVouchers extends Component
             ->map(static fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
+    }
+
+    public function selectAllFiltered(): void
+    {
+        $ids = $this->filteredQuery()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            $this->addError('bulk', 'No vouchers match the current filters.');
+
+            return;
+        }
+
+        $this->selectedVoucherIds = $ids;
+        $this->bulkSelectionMode = 'filtered';
+        $this->bulkSelectionTotal = count($ids);
+        $this->selectPage = false;
+        $this->resetValidation('bulk');
     }
 
     public function exportSelected(): StreamedResponse
@@ -114,7 +135,7 @@ class ScholarshipVouchers extends Component
     public function clearSelection(): void
     {
         $this->selectedVoucherIds = [];
-        $this->selectPage = false;
+        $this->clearBulkSelection();
         $this->resetValidation('bulk');
     }
 

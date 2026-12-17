@@ -7,7 +7,7 @@
         management-description="Search by student name or voucher code and filter by status or term."
     >
         <x-slot:actions>
-            <flux:button type="button" wire:click="clearFilters" size="sm" variant="filled" icon="x-mark">Clear Filters</flux:button>
+            <flux:button type="button" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" size="sm" variant="filled" icon="x-mark">Clear Filters</flux:button>
             <flux:button type="button" wire:click="exportSelected" size="sm" variant="filled" icon="arrow-down-tray" wire:loading.attr="disabled" wire:target="exportSelected">
                 <span wire:loading.remove wire:target="exportSelected">Export CSV</span>
                 <span wire:loading wire:target="exportSelected">Exporting…</span>
@@ -68,8 +68,11 @@
                     Select page
                 </label>
                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedVoucherIds) }} selected</span>
+                @if ($selectPage && count($selectedVoucherIds) > 0 && $bulkSelectionMode !== 'filtered')
+                    <flux:button type="button" size="xs" variant="ghost" wire:click="selectAllFiltered" wire:loading.attr="disabled" wire:target="selectAllFiltered">Select all matching</flux:button>
+                @endif
                 @if ($selectedVoucherIds !== [])
-                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection" wire:loading.attr="disabled" wire:target="clearSelection">Clear Selection</flux:button>
                 @endif
             </div>
             <x-bulk-action-menu
@@ -126,7 +129,14 @@
                             <flux:table.cell>{{ $voucher->renewalRequest?->academicTerm?->label ?? '-' }}</flux:table.cell>
                             <flux:table.cell><code class="font-mono text-xs font-semibold">{{ $voucher->code }}</code></flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">{{ $voucher->issued_at?->format('M d, Y h:i A') ?? '-' }}</flux:table.cell>
-                            <flux:table.cell><flux:badge class="grc-tag" size="sm" :color="$statusColor">{{ str($voucher->status)->replace('_', ' ')->title() }}</flux:badge></flux:table.cell>
+                            <flux:table.cell>
+                                <div class="inline-flex flex-wrap items-center gap-1.5">
+                                    <flux:badge class="grc-tag" size="sm" :color="$statusColor">{{ str($voucher->status)->replace('_', ' ')->title() }}</flux:badge>
+                                    @if ($voucher->status === 'issued')
+                                        <x-review.days-waiting-badge :since="$voucher->issued_at" :threshold="14" />
+                                    @endif
+                                </div>
+                            </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
@@ -157,11 +167,24 @@
         <x-attendance-pagination :paginator="$vouchers" />
     </div>
 
-    <div x-show="$wire.showBulkVoidModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Void selected vouchers">
+    <div
+        x-show="$wire.showBulkVoidModal"
+        x-cloak
+        x-on:click.self="$wire.cancelBulkVoid()"
+        x-on:keydown.escape.window="if ($wire.showBulkVoidModal) { $wire.cancelBulkVoid(); }"
+        class="grc-modal-backdrop z-[60]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Void selected vouchers"
+    >
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
             <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Void Selected Issued Vouchers</h3>
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Only vouchers currently in <code class="font-mono">issued</code> status will be voided.</p>
             <form wire:submit="proceedBulkVoid" class="mt-4 space-y-4">
+                <x-review.reject-reason-presets
+                    :presets="\App\Support\ReviewPresets::forWorkflow('voucher')"
+                    model="bulkVoidReason"
+                />
                 <div>
                     <flux:textarea wire:model="bulkVoidReason" label="Reason" rows="3" maxlength="255" required />
                     <flux:error name="bulkVoidReason" />
