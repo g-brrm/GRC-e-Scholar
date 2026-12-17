@@ -71,6 +71,14 @@
                     </div>
                 </div>
 
+                @if ($existingSubmission->file_path)
+                    <div class="mt-3">
+                        <a href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $existingSubmission->id]) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-xs font-medium text-sky-600 hover:underline dark:text-sky-400">
+                            View uploaded file ↗
+                        </a>
+                    </div>
+                @endif
+
                 {{-- Rejection reason --}}
                 @if ($status === 'rejected')
                     <div class="mt-4 rounded-md bg-red-50 p-3 dark:bg-red-500/10">
@@ -85,18 +93,19 @@
     @endif
 
     {{-- Section C: Upload / Resubmit Form Card --}}
-    @if ($status === 'not_started' || $status === 'rejected')
+    @if ($status === 'not_started' || $existingSubmission?->status === 'rejected')
+        @php($isResubmitting = $existingSubmission?->status === 'rejected')
         <div class="mt-6">
             <flux:card class="p-6">
                 <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {{ $status === 'rejected' ? 'Resubmit Grade Slip' : 'Upload Grade Slip' }}
+                    {{ $isResubmitting ? 'Resubmit Grade Slip' : 'Upload Grade Slip' }}
                 </h3>
                 <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                     Upload your grade slip for verification. Required GWA: {{ number_format($maximumGwa, 2) }} or better. Accepted formats: PDF, JPG, PNG (max 10 MB).
                 </p>
 
                 <form
-                    wire:submit="{{ $status === 'rejected' ? 'reSubmitGradeSlip' : 'submitGradeSlip' }}"
+                    wire:submit="{{ $isResubmitting ? 'reSubmitGradeSlip' : 'submitGradeSlip' }}"
                     class="mt-4 space-y-4"
                 >
                     {{-- GWA input --}}
@@ -129,8 +138,9 @@
 
                     {{-- Submit button --}}
                     <div class="flex justify-end">
-                        <flux:button variant="primary" type="submit" wire:loading.attr="disabled" icon="document-arrow-up">
-                            {{ $status === 'rejected' ? 'Resubmit' : 'Submit' }}
+                        <flux:button variant="primary" type="submit" wire:loading.attr="disabled" wire:target="submitGradeSlip,reSubmitGradeSlip,file" icon="document-arrow-up">
+                            <span wire:loading.remove wire:target="submitGradeSlip,reSubmitGradeSlip">{{ $isResubmitting ? 'Resubmit' : 'Submit' }}</span>
+                            <span wire:loading wire:target="submitGradeSlip,reSubmitGradeSlip">Submitting…</span>
                         </flux:button>
                     </div>
                 </form>

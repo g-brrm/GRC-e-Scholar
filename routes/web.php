@@ -23,6 +23,7 @@ use App\Livewire\OnboardingFlow;
 use App\Livewire\Pastors;
 use App\Livewire\Reports;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
+use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
 use App\Livewire\RolesPermissions;
@@ -195,7 +196,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::redirect('admin/devotion-notebooks', '/admin/queues/devotion-notebooks')
             ->middleware('permission:devotion.notebooks.review')
             ->name('admin.devotion-notebooks');
-        Route::redirect('admin/grade-slips', '/admin/queues/renewal-approvals?panel=grade-slips')
+        Route::redirect('admin/grade-slips', '/admin/queues/grade-slips')
             ->middleware('permission:grade.slips.verify')
             ->name('admin.grade-slips');
         Route::redirect('admin/caregroup-attendance', '/admin/fellowship-caregroup#attendance-records')
@@ -212,7 +213,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('admin/queues/devotion-notebooks', DevotionNotebookQueue::class)
             ->middleware('permission:devotion.notebooks.review')
             ->name('admin.queues.devotion-notebooks');
-        Route::redirect('admin/queues/grade-slips', '/admin/queues/renewal-approvals?panel=grade-slips')
+        Route::livewire('admin/queues/grade-slips', GradeSlipQueue::class)
             ->middleware('permission:grade.slips.verify')
             ->name('admin.queues.grade-slips');
         Route::redirect('admin/queues/advance-duty', '/duty-schedules#advance-duty-requests')

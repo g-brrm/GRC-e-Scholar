@@ -49,6 +49,10 @@ class StudentGradeSlip extends StudentBaseComponent
                 ->forTerm($termId)
                 ->latest('submission_date')
                 ->first();
+
+            if ($this->gwa === '' && $this->existingSubmission?->status === 'rejected' && $this->existingSubmission->gwa !== null) {
+                $this->gwa = number_format((float) $this->existingSubmission->gwa, 2, '.', '');
+            }
         }
 
         return view('livewire.student-grade-slip');

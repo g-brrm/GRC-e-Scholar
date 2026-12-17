@@ -59,9 +59,13 @@ class ReviewQueueService
         return $query->latest('submission_date');
     }
 
-    public function pendingGradeSlipSubmissions(?int $termId): Builder
+    public function pendingGradeSlipSubmissions(?int $termId, ?string $status = 'pending'): Builder
     {
-        $query = GradeSlipSubmission::query()->where('status', 'pending');
+        $query = GradeSlipSubmission::query();
+
+        if ($status !== null && $status !== '' && $status !== 'all') {
+            $query->where('status', $status);
+        }
 
         if ($termId) {
             $query->where('academic_term_id', $termId);

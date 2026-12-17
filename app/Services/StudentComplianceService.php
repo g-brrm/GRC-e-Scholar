@@ -1025,7 +1025,7 @@ class StudentComplianceService
             ],
             'rejected' => [
                 'status' => 'rejected',
-                'description' => 'Submission was rejected.',
+                'description' => filled($latest->notes) ? (string) $latest->notes : 'Submission was rejected.',
             ],
             default => [
                 'status' => 'in_progress',
