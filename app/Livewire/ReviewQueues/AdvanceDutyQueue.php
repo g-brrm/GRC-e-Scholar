@@ -3,8 +3,11 @@
 namespace App\Livewire\ReviewQueues;
 
 use App\Models\GratisHour;
+use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
+use App\Services\SecurityAuditService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 
 #[Title('Advance Duty Approval Queue')]
@@ -59,15 +62,56 @@ class AdvanceDutyQueue extends ReviewQueue
         ];
     }
 
+    public function approve(): void
+    {
+        $item = $this->reviewingItem;
+        parent::approve();
+
+        if ($item instanceof GratisHour && $item->user !== null) {
+            $item->user->notify(new StudentPortalNotification(
+                'Advance Duty Approved',
+                'Your advance duty request has been approved.',
+                route('student.gratis-hours'),
+                'check-circle',
+            ));
+        }
+    }
+
     public function reject(): void
     {
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+        $item = $this->reviewingItemForAction();
+        $this->validate(['rejectionReason' => 'required|string|min:3|max:500']);
+        $reason = trim($this->rejectionReason);
+
+        $student = $item instanceof GratisHour ? $item->user : null;
+
+        DB::transaction(function () use ($item, $reason): void {
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'advance_duty_rejected',
+                auth()->user(),
+                $item,
+                ['reason' => $reason],
+            );
+
+            $item->delete();
+        });
+
+        $student?->notify(new StudentPortalNotification(
+            'Advance Duty Rejected',
+            "Your advance duty request was rejected: {$reason}",
+            route('student.gratis-hours'),
+            'exclamation-triangle',
+        ));
+
         $this->dispatch('toast', message: $this->rejectToastMessage(), type: 'warning');
         $this->closeReview();
     }
 
     protected function rejectReasonRequirement(): string
     {
-        return 'not_applicable';
+        return 'required';
     }
 
     protected function statusField(): ?string
@@ -78,6 +122,21 @@ class AdvanceDutyQueue extends ReviewQueue
     protected function hasStatusFilter(): bool
     {
         return false;
+    }
+
+    protected function supportsSimpleBulkActions(): bool
+    {
+        return true;
+    }
+
+    protected function simpleBulkAuditPrefix(): string
+    {
+        return 'advance_duty';
+    }
+
+    protected function simpleBulkItemLabel(): string
+    {
+        return 'advance duty request(s)';
     }
 
     protected function approveToastMessage(): string

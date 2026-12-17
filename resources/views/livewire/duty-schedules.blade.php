@@ -79,6 +79,21 @@
                 <option value="no_shift">No Shift</option>
             </select>
         </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">
+                <input type="checkbox" wire:model.live="overdueOnly" class="size-4 rounded border-zinc-300 text-rose-600 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-950">
+                <span>Overdue pending entries (3d+)</span>
+            </label>
+            @if ($canReviewAdvanceDuty || $canVerifyGratisHours)
+                <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
+                    <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
+                    <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
+                </flux:button>
+            @endif
+        </div>
+        @error('bulk')
+            <p role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
@@ -436,15 +451,18 @@
                                             <div class="flex items-center gap-1.5 font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
                                                 <span>{{ number_format((float) $entry->hours, 1) }} hrs</span>
                                                 <flux:badge size="sm" :color="$entry->verified_at ? 'emerald' : 'amber'">{{ $entry->verified_at ? 'Verified' : 'Pending' }}</flux:badge>
+                                                @if (! $entry->verified_at)
+                                                    <x-review.days-waiting-badge :since="$entry->created_at" />
+                                                @endif
                                             </div>
                                             <div class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $entry->dutyTypeLabel() }} · {{ $entry->created_at?->format('M d, Y') }}</div>
                                         </div>
                                         <div class="flex shrink-0 items-center gap-1">
                                             @if (! $entry->verified_at && $entry->duty_type === 'advance_duty' && $canReviewAdvanceDuty)
-                                                <flux:button type="button" size="xs" variant="primary" wire:click="approveAdvanceDuty({{ $entry->id }})">Approve</flux:button>
+                                                <flux:button type="button" size="xs" variant="primary" wire:click="approveAdvanceDuty({{ $entry->id }})" wire:loading.attr="disabled" wire:target="approveAdvanceDuty,verifyGratisHour">Approve</flux:button>
                                                 <flux:button type="button" size="xs" variant="ghost" class="text-rose-600 dark:text-rose-400" wire:click="confirmRejectAdvanceDuty({{ $entry->id }})">Reject</flux:button>
                                             @elseif (! $entry->verified_at && $canVerifyGratisHours)
-                                                <flux:button type="button" size="xs" variant="primary" wire:click="verifyGratisHour({{ $entry->id }})">Verify</flux:button>
+                                                <flux:button type="button" size="xs" variant="primary" wire:click="verifyGratisHour({{ $entry->id }})" wire:loading.attr="disabled" wire:target="approveAdvanceDuty,verifyGratisHour">Verify</flux:button>
                                             @endif
                                         </div>
                                     </div>
@@ -604,6 +622,14 @@
         </div>
     </div>
 
+    <x-review.approve-all-ready-modal
+        :show="$showApproveAllReadyModal"
+        :count="$approveAllReadyCount"
+        entity-label="pending duty entries"
+        confirm-action="approveAllReady"
+        cancel-action="cancelApproveAllReady"
+    />
+
     <x-confirm-modal
         :show="$showConfirmDutyActionModal"
         :title="$pendingDutyActionType === 'reject_advance' ? 'Reject Advance Duty Request' : 'Cancel Duty Shift'"
@@ -613,7 +639,15 @@
         variant="danger"
     >
         @if ($pendingDutyActionType === 'reject_advance')
-            Reject and remove this pending advance duty request? This action cannot be undone.
+            <div class="space-y-3">
+                <p>Reject and remove this pending advance duty request? A reason is required and the scholar will be notified.</p>
+                <x-review.reject-reason-presets
+                    :presets="\App\Support\ReviewPresets::forWorkflow('advance_duty')"
+                    model="rejectAdvanceReason"
+                />
+                <flux:textarea wire:model="rejectAdvanceReason" label="Rejection reason" rows="2" maxlength="500" required />
+                <flux:error name="rejectAdvanceReason" />
+            </div>
         @else
             Cancel this scheduled duty shift? The scholar will no longer be scheduled for this slot.
         @endif

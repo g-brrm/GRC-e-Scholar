@@ -4,15 +4,18 @@ namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
+use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
 use App\Models\EmployeeDutySchedule;
 use App\Models\GratisHour;
 use App\Models\ScholarshipRuleSet;
 use App\Models\StudentDutyBatch;
 use App\Models\User;
+use App\Notifications\StudentPortalNotification;
 use App\Services\DutyScheduleService;
 use App\Services\SecurityAuditService;
 use App\Services\StudentDutyAssignmentService;
+use App\Support\ReviewPresets;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,6 +31,7 @@ class DutySchedules extends Component
 {
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
+    use HasBulkSelection;
     use WithPagination;
 
     public string $search = '';
@@ -313,6 +317,16 @@ class DutySchedules extends Component
 
     public ?int $pendingDutyActionId = null;
 
+    public string $rejectAdvanceReason = '';
+
+    public bool $overdueOnly = false;
+
+    public function updatedOverdueOnly(): void
+    {
+        $this->resetPage();
+        $this->clearBulkSelection();
+    }
+
     public function clearFilters(): void
     {
         $this->search = '';
@@ -333,6 +347,8 @@ class DutySchedules extends Component
         abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
         $this->pendingDutyActionType = 'reject_advance';
         $this->pendingDutyActionId = $gratisHourId;
+        $this->rejectAdvanceReason = '';
+        $this->resetValidation('rejectAdvanceReason');
         $this->showConfirmDutyActionModal = true;
     }
 
@@ -341,6 +357,8 @@ class DutySchedules extends Component
         $this->showConfirmDutyActionModal = false;
         $this->pendingDutyActionType = '';
         $this->pendingDutyActionId = null;
+        $this->rejectAdvanceReason = '';
+        $this->resetValidation('rejectAdvanceReason');
     }
 
     public function proceedPendingDutyAction(): void
@@ -349,7 +367,10 @@ class DutySchedules extends Component
             if ($this->pendingDutyActionType === 'cancel_shift') {
                 $this->cancelSchedule($this->pendingDutyActionId);
             } elseif ($this->pendingDutyActionType === 'reject_advance') {
-                $this->rejectAdvanceDuty($this->pendingDutyActionId);
+                $this->validate([
+                    'rejectAdvanceReason' => ['required', 'string', 'min:3', 'max:500'],
+                ]);
+                $this->rejectAdvanceDuty($this->pendingDutyActionId, $this->rejectAdvanceReason);
             }
         }
 
@@ -370,8 +391,9 @@ class DutySchedules extends Component
     {
         abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
 
-        DB::transaction(function () use ($gratisHourId): void {
+        $entry = DB::transaction(function () use ($gratisHourId): GratisHour {
             $entry = GratisHour::query()
+                ->with('user')
                 ->where('duty_type', 'advance_duty')
                 ->whereNull('verified_at')
                 ->lockForUpdate()
@@ -389,21 +411,35 @@ class DutySchedules extends Component
                 $entry,
                 ['user_id' => $entry->user_id, 'hours' => (float) $entry->hours],
             );
+
+            return $entry;
         });
+
+        $entry->user?->notify(new StudentPortalNotification(
+            'Advance Duty Approved',
+            'Your advance duty request ('.number_format((float) $entry->hours, 1).' hrs) has been approved.',
+            route('student.gratis-hours'),
+            'check-circle',
+        ));
 
         $this->dispatch('toast', message: 'Advance duty approved.', type: 'success');
     }
 
-    public function rejectAdvanceDuty(int $gratisHourId): void
+    public function rejectAdvanceDuty(int $gratisHourId, string $reason = ''): void
     {
         abort_unless(auth()->user()?->hasEffectivePermission('duty.advance.approve') ?? false, 403);
 
-        DB::transaction(function () use ($gratisHourId): void {
+        $reason = trim($reason) !== '' ? trim($reason) : 'Rejected by Scholarship Office.';
+
+        $student = DB::transaction(function () use ($gratisHourId, $reason): ?User {
             $entry = GratisHour::query()
+                ->with('user')
                 ->where('duty_type', 'advance_duty')
                 ->whereNull('verified_at')
                 ->lockForUpdate()
                 ->findOrFail($gratisHourId);
+
+            $student = $entry->user;
 
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
@@ -414,11 +450,21 @@ class DutySchedules extends Component
                     'user_id' => $entry->user_id,
                     'duty_date' => $entry->duty_date?->toDateString(),
                     'hours' => (float) $entry->hours,
+                    'reason' => $reason,
                 ],
             );
 
             $entry->delete();
+
+            return $student;
         });
+
+        $student?->notify(new StudentPortalNotification(
+            'Advance Duty Rejected',
+            "Your advance duty request was rejected: {$reason}",
+            route('student.gratis-hours'),
+            'exclamation-triangle',
+        ));
 
         $this->dispatch('toast', message: 'Advance duty request rejected.', type: 'warning');
     }
@@ -432,8 +478,9 @@ class DutySchedules extends Component
             403
         );
 
-        DB::transaction(function () use ($gratisHourId): void {
+        $entry = DB::transaction(function () use ($gratisHourId): GratisHour {
             $entry = GratisHour::query()
+                ->with('user')
                 ->whereNull('verified_at')
                 ->lockForUpdate()
                 ->findOrFail($gratisHourId);
@@ -450,9 +497,121 @@ class DutySchedules extends Component
                 $entry,
                 ['user_id' => $entry->user_id, 'hours' => (float) $entry->hours],
             );
+
+            return $entry;
         });
 
+        $entry->user?->notify(new StudentPortalNotification(
+            'Gratis Hours Verified',
+            number_format((float) $entry->hours, 1).' gratis hour(s) have been verified.',
+            route('student.gratis-hours'),
+            'check-circle',
+        ));
+
         $this->dispatch('toast', message: 'Gratis hours verified.', type: 'success');
+    }
+
+    public function prepareApproveAllReady(): void
+    {
+        $actor = auth()->user();
+        abort_unless(
+            ($actor?->hasEffectivePermission('duty.advance.approve') ?? false)
+            || ($actor?->hasEffectivePermission('gratis.hours.verify') ?? false)
+            || ($actor?->hasEffectivePermission('gratis.hours.manage') ?? false),
+            403
+        );
+
+        $count = $this->pendingGratisQuery()->count();
+
+        if ($count === 0) {
+            $this->addError('bulk', 'No pending gratis or advance duty entries match the current filters.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->openApproveAllReadyModal($count);
+    }
+
+    public function approveAllReady(): void
+    {
+        $actor = auth()->user();
+        $canAdvance = $actor?->hasEffectivePermission('duty.advance.approve') ?? false;
+        $canGratis = ($actor?->hasEffectivePermission('gratis.hours.verify') ?? false)
+            || ($actor?->hasEffectivePermission('gratis.hours.manage') ?? false);
+        abort_unless($canAdvance || $canGratis, 403);
+
+        $ids = $this->pendingGratisQuery()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $this->cancelApproveAllReady();
+
+        if ($ids === []) {
+            $this->addError('bulk', 'No pending gratis or advance duty entries match the current filters.');
+
+            return;
+        }
+
+        $approved = 0;
+        foreach (array_chunk($ids, 25) as $chunk) {
+            $entries = GratisHour::query()->with('user')->whereIn('id', $chunk)->whereNull('verified_at')->get();
+            DB::transaction(function () use ($entries, $actor, $canAdvance, $canGratis, &$approved): void {
+                foreach ($entries as $entry) {
+                    if ($entry->duty_type === 'advance_duty' && ! $canAdvance) {
+                        continue;
+                    }
+                    if ($entry->duty_type !== 'advance_duty' && ! $canGratis) {
+                        continue;
+                    }
+
+                    $entry->update([
+                        'verified_by' => $actor->id,
+                        'verified_at' => now(),
+                    ]);
+
+                    app(SecurityAuditService::class)->recordRequired(
+                        'scholarship',
+                        $entry->duty_type === 'advance_duty' ? 'advance_duty_approved' : 'gratis_hours_verified',
+                        $actor,
+                        $entry,
+                        ['user_id' => $entry->user_id, 'hours' => (float) $entry->hours, 'bulk' => true],
+                    );
+
+                    $approved++;
+                }
+            });
+
+            foreach ($entries as $entry) {
+                if ($entry->verified_at !== null) {
+                    $entry->user?->notify(new StudentPortalNotification(
+                        $entry->duty_type === 'advance_duty' ? 'Advance Duty Approved' : 'Gratis Hours Verified',
+                        number_format((float) $entry->hours, 1).' duty hour(s) have been verified.',
+                        route('student.gratis-hours'),
+                        'check-circle',
+                    ));
+                }
+            }
+        }
+
+        $this->dispatch('toast', message: "{$approved} pending duty entry(ies) verified.", type: 'success');
+    }
+
+    private function pendingGratisQuery(): Builder
+    {
+        $termId = $this->resolvedFilterTermId();
+        $actor = auth()->user();
+        $canAdvance = $actor?->hasEffectivePermission('duty.advance.approve') ?? false;
+        $canGratis = ($actor?->hasEffectivePermission('gratis.hours.verify') ?? false)
+            || ($actor?->hasEffectivePermission('gratis.hours.manage') ?? false);
+
+        return GratisHour::query()
+            ->whereNull('verified_at')
+            ->when($termId !== null, fn (Builder $q): Builder => $q->where('academic_term_id', $termId))
+            ->when(! $canAdvance, fn (Builder $q): Builder => $q->where('duty_type', '!=', 'advance_duty'))
+            ->when(! $canGratis, fn (Builder $q): Builder => $q->where('duty_type', 'advance_duty'))
+            ->when($this->overdueOnly, fn (Builder $q): Builder => $q->where('created_at', '<=', now()->subDays(ReviewPresets::OVERDUE_DAYS_THRESHOLD)));
     }
 
     public function openTrackModal(int $studentId): void
