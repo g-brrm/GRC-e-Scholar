@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\AuthorizesStudentAccess;
+use App\Models\AcademicTerm;
+use App\Models\RenewalRequest;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -36,6 +38,34 @@ class StudentApplicationsHub extends Component
 
     public function render()
     {
-        return view('livewire.student-applications-hub');
+        $renewalProgress = null;
+        $termId = AcademicTerm::activeId();
+
+        if ($termId !== null) {
+            $request = RenewalRequest::query()
+                ->with(['renewalDocuments', 'scholarshipVoucher'])
+                ->where('user_id', auth()->id())
+                ->where('academic_term_id', $termId)
+                ->latest('id')
+                ->first();
+
+            if ($request !== null) {
+                $documents = $request->renewalDocuments->keyBy('type');
+                $voucherExists = $request->scholarshipVoucher !== null;
+                $requestSubmitted = $request->submitted_at !== null
+                    || in_array($request->status, ['submitted', 'pending_review', 'approved', 'rejected'], true);
+                $documentsVerified = collect(['old_cor', 'gradeslip'])
+                    ->every(fn (string $type): bool => $documents->get($type)?->status === 'verified');
+
+                $renewalProgress = [
+                    'submitted' => $requestSubmitted,
+                    'documents_verified' => $documentsVerified,
+                    'approved' => $request->status === 'approved',
+                    'voucher_issued' => $voucherExists,
+                ];
+            }
+        }
+
+        return view('livewire.student-applications-hub', compact('renewalProgress'));
     }
 }

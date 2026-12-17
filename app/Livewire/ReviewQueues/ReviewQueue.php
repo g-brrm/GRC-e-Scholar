@@ -2,6 +2,7 @@
 
 namespace App\Livewire\ReviewQueues;
 
+use App\Events\RenewalRejected;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
@@ -9,7 +10,6 @@ use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\StudentDutyAssignment;
 use App\Models\UpdatingApplication;
-use App\Notifications\StudentPortalNotification;
 use App\Services\ScholarshipApplicationReadinessService;
 use App\Services\ScholarshipReviewService;
 use App\Services\SecurityAuditService;
@@ -740,12 +740,7 @@ abstract class ReviewQueue extends Component
 
         if ($item instanceof RenewalRequest) {
             $item->loadMissing('user');
-            $item->user?->notify(new StudentPortalNotification(
-                title: 'Renewal request update',
-                message: 'Your renewal request was not approved. Review the reason and contact the Scholarship Office if you need help: '.$this->rejectionReason,
-                url: route('student.renewal'),
-                icon: 'document-text',
-            ));
+            event(new RenewalRejected($item, $item->user, $this->rejectionReason));
         }
 
         $this->dispatch('toast', message: $this->rejectToastMessage(), type: 'warning');

@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Events\StudentDutyAssigned as StudentDutyAssignedEvent;
 use App\Models\AcademicTerm;
 use App\Models\GratisHour;
 use App\Models\StudentDutyAssignment;
 use App\Models\StudentDutyBatch;
 use App\Models\User;
-use App\Notifications\StudentPortalNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -203,12 +203,7 @@ class StudentDutyAssignmentService
         });
 
         if ($notifyStudent) {
-            $student->notify(new StudentPortalNotification(
-                title: 'Duty assignment updated',
-                message: 'Your '.$assignment->label().' assignment is set for '.$term->label.'.',
-                url: route('student.gratis-hours'),
-                icon: 'clipboard-document-check',
-            ));
+            event(new StudentDutyAssignedEvent($assignment->loadMissing('academicTerm'), $student));
         }
 
         return $assignment;

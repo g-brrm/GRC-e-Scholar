@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Events\VoucherIssued;
+use App\Events\VoucherRedeemed;
+use App\Events\VoucherVoided;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipVoucher;
 use App\Models\User;
@@ -59,6 +62,8 @@ class ScholarshipVoucherService
                         ['renewal_request_id' => $lockedRequest->id],
                     );
 
+                    event(new VoucherIssued($voucher, $lockedRequest->user));
+
                     return $voucher;
                 } catch (QueryException $exception) {
                     if (! $this->isUniqueConstraintViolation($exception)) {
@@ -81,7 +86,8 @@ class ScholarshipVoucherService
         }
 
         $expired = false;
-        $voucher = DB::transaction(function () use ($normalizedCode, $actor, &$expired): ScholarshipVoucher {
+        $redeemed = false;
+        $voucher = DB::transaction(function () use ($normalizedCode, $actor, &$expired, &$redeemed): ScholarshipVoucher {
             $voucher = ScholarshipVoucher::query()
                 ->where('code_hash', hash('sha256', $normalizedCode))
                 ->lockForUpdate()
@@ -112,6 +118,8 @@ class ScholarshipVoucherService
                 'redeemed_by' => $actor->id,
             ])->save();
 
+            $redeemed = true;
+
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
                 'voucher_redeemed',
@@ -134,6 +142,13 @@ class ScholarshipVoucherService
             throw ValidationException::withMessages(['code' => 'This voucher has expired.']);
         }
 
+        if ($redeemed) {
+            $voucher->loadMissing('renewalRequest.user');
+            if ($voucher->renewalRequest?->user !== null) {
+                event(new VoucherRedeemed($voucher, $voucher->renewalRequest->user));
+            }
+        }
+
         return $voucher;
     }
 
@@ -146,7 +161,7 @@ class ScholarshipVoucherService
             throw ValidationException::withMessages(['reason' => 'A reason is required to void a voucher.']);
         }
 
-        return DB::transaction(function () use ($voucher, $actor, $reason): ScholarshipVoucher {
+        $voidedVoucher = DB::transaction(function () use ($voucher, $actor, $reason): ScholarshipVoucher {
             $locked = ScholarshipVoucher::query()->whereKey($voucher->getKey())->lockForUpdate()->first();
 
             if ($locked === null || $locked->status !== 'issued') {
@@ -166,8 +181,14 @@ class ScholarshipVoucherService
                 ['reason' => $reason, 'renewal_request_id' => $locked->renewal_request_id],
             );
 
-            return $locked->fresh();
+            return $locked->fresh(['renewalRequest.user']);
         });
+
+        if ($voidedVoucher->renewalRequest?->user !== null) {
+            event(new VoucherVoided($voidedVoucher, $voidedVoucher->renewalRequest->user, $reason));
+        }
+
+        return $voidedVoucher;
     }
 
     private function ensureIssuanceAccess(User $actor): void

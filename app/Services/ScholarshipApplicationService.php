@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\PrivateDocumentStorage;
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Events\RenewalDocumentRejected;
 use App\Models\AcademicTerm;
 use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
@@ -144,7 +145,7 @@ class ScholarshipApplicationService
             }
         }
 
-        return DB::transaction(function () use ($document, $actor, $status, $reviewNotes): RenewalDocument {
+        $reviewedDocument = DB::transaction(function () use ($document, $actor, $status, $reviewNotes): RenewalDocument {
             $locked = RenewalDocument::query()
                 ->with('renewalRequest')
                 ->whereKey($document->getKey())
@@ -172,8 +173,18 @@ class ScholarshipApplicationService
                 ['type' => $locked->type, 'reason' => $reviewNotes],
             );
 
-            return $locked->fresh();
+            return $locked->fresh(['renewalRequest.user']);
         });
+
+        if ($status === 'rejected' && $reviewedDocument->renewalRequest?->user !== null) {
+            event(new RenewalDocumentRejected(
+                $reviewedDocument,
+                $reviewedDocument->renewalRequest->user,
+                (string) $reviewNotes,
+            ));
+        }
+
+        return $reviewedDocument;
     }
 
     /**

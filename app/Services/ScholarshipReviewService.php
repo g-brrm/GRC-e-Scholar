@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Events\RenewalApproved;
+use App\Events\RenewalRejected;
+use App\Events\UpdatingApproved;
+use App\Events\UpdatingRejected;
 use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipRuleSet;
 use App\Models\UpdatingApplication;
 use App\Models\User;
-use App\Notifications\StudentPortalNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +25,7 @@ class ScholarshipReviewService
     ): UpdatingApplication {
         $this->ensureUpdatingApprovalAccess($actor);
 
-        return DB::transaction(function () use ($application, $actor): UpdatingApplication {
+        $approvedApplication = DB::transaction(function () use ($application, $actor): UpdatingApplication {
             $locked = UpdatingApplication::query()
                 ->with(['user', 'scholarshipRuleSet', 'scholarshipCycle'])
                 ->whereKey($application->getKey())
@@ -61,8 +64,12 @@ class ScholarshipReviewService
                 ],
             );
 
-            return $locked->fresh();
+            return $locked->fresh(['user']);
         });
+
+        event(new UpdatingApproved($approvedApplication, $approvedApplication->user));
+
+        return $approvedApplication;
     }
 
     public function approveRenewal(
@@ -109,7 +116,7 @@ class ScholarshipReviewService
             return $locked->fresh(['user']);
         });
 
-        $this->notifyRenewalDecision($approvedRequest, true);
+        event(new RenewalApproved($approvedRequest, $approvedRequest->user));
 
         return $approvedRequest;
     }
@@ -195,11 +202,13 @@ class ScholarshipReviewService
                 ['reason' => $reason],
             );
 
-            return $locked->fresh($locked instanceof RenewalRequest ? ['user'] : []);
+            return $locked->fresh(['user']);
         });
 
         if ($rejectedApplication instanceof RenewalRequest) {
-            $this->notifyRenewalDecision($rejectedApplication, false, $reason);
+            event(new RenewalRejected($rejectedApplication, $rejectedApplication->user, $reason));
+        } elseif ($rejectedApplication instanceof UpdatingApplication) {
+            event(new UpdatingRejected($rejectedApplication, $rejectedApplication->user, $reason));
         }
 
         return $rejectedApplication;
@@ -256,18 +265,6 @@ class ScholarshipReviewService
         }
 
         abort(403);
-    }
-
-    private function notifyRenewalDecision(RenewalRequest $request, bool $approved, ?string $reason = null): void
-    {
-        $request->user?->notify(new StudentPortalNotification(
-            title: $approved ? 'Renewal approved' : 'Renewal request update',
-            message: $approved
-                ? 'Your renewal request has been approved. Your voucher is ready to view.'
-                : 'Your renewal request was not approved. Review the reason and contact the Scholarship Office if you need help: '.(string) $reason,
-            url: $approved ? route('student.vouchers') : route('student.renewal'),
-            icon: $approved ? 'ticket' : 'document-text',
-        ));
     }
 
     private function ensureRenewalApprovalAccess(User $actor): void

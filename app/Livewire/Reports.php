@@ -11,6 +11,7 @@ use App\Models\ScholarshipVoucher;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\DepartmentDirectory;
+use App\Services\ScholarshipReviewMetrics;
 use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
@@ -644,29 +645,14 @@ class Reports extends Component
         }
 
         $overdueCutoff = now()->subDays(3);
-        $overdueRenewals = (clone $renewals)
-            ->whereIn('status', ['submitted', 'pending_review', 'pending'])
-            ->where(function (Builder $q) use ($overdueCutoff): void {
-                $q->where('submitted_at', '<=', $overdueCutoff)
-                    ->orWhere(function (Builder $fallback) use ($overdueCutoff): void {
-                        $fallback->whereNull('submitted_at')
-                            ->where('created_at', '<=', $overdueCutoff);
-                    });
-            })
-            ->count();
+        $reviewMetrics = app(ScholarshipReviewMetrics::class);
+        $overdueRenewals = $reviewMetrics->overdue(clone $renewals, $overdueCutoff)->count();
 
-        $overdueUpdating = UpdatingApplication::query()
+        $overdueUpdating = $reviewMetrics->overdue(UpdatingApplication::query()
             ->when($termId !== null, fn (Builder $q): Builder => $q->where('academic_term_id', $termId))
-            ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereHas('user', fn (Builder $u): Builder => $u->whereIn('department_id', $departmentIds)))
-            ->whereIn('status', ['submitted', 'pending_review', 'pending'])
-            ->where(function (Builder $q) use ($overdueCutoff): void {
-                $q->where('submitted_at', '<=', $overdueCutoff)
-                    ->orWhere(function (Builder $fallback) use ($overdueCutoff): void {
-                        $fallback->whereNull('submitted_at')
-                            ->where('created_at', '<=', $overdueCutoff);
-                    });
-            })
-            ->count();
+            ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereHas('user', fn (Builder $u): Builder => $u->whereIn('department_id', $departmentIds))),
+            $overdueCutoff,
+        )->count();
         $overdueTotal = $overdueRenewals + $overdueUpdating;
 
         $vouchersBase = ScholarshipVoucher::query()

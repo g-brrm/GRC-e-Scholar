@@ -1,6 +1,9 @@
 <?php
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Events\RenewalApproved;
+use App\Events\UpdatingApproved;
+use App\Events\VoucherIssued;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
 use App\Models\DevotionVerification;
@@ -20,6 +23,7 @@ use App\Models\User;
 use App\Services\ReviewQueueService;
 use App\Services\ScholarshipReviewService;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -177,6 +181,7 @@ test('Assistant can approve a complete Updating snapshot and stale approval cann
     DevotionVerification::query()->where('user_id', $student->id)->firstOrFail()->update([
         'status' => 'revoked',
     ]);
+    Event::fake([UpdatingApproved::class]);
 
     expect(fn (): UpdatingApplication => app(ScholarshipReviewService::class)->approveUpdating($application, $assistant))
         ->toThrow(ValidationException::class);
@@ -192,6 +197,8 @@ test('Assistant can approve a complete Updating snapshot and stale approval cann
         ->and($reviewed->evaluation_snapshot)->toBe($submittedSnapshot)
         ->and(fn (): UpdatingApplication => app(ScholarshipReviewService::class)->approveUpdating($application, $assistant))
         ->toThrow(ValidationException::class);
+
+    Event::assertDispatchedTimes(UpdatingApproved::class, 1);
 });
 
 test('unresolved policy stays pending and Renewal approval uses its submitted rule snapshot', function (): void {
@@ -246,12 +253,16 @@ test('unresolved policy stays pending and Renewal approval uses its submitted ru
     expect(fn (): RenewalRequest => app(ScholarshipReviewService::class)->approveRenewal($request, $assistant))
         ->toThrow(HttpException::class);
 
+    Event::fake([RenewalApproved::class, VoucherIssued::class]);
     $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $head);
 
     expect($approved->status)->toBe('approved')
         ->and($approved->scholarship_rule_set_id)->toBe($oldRules->id)
         ->and($approved->rule_snapshot['version'])->toBe($oldRules->version)
         ->and(ScholarshipVoucher::query()->where('renewal_request_id', $request->id)->count())->toBe(1);
+
+    Event::assertDispatchedTimes(RenewalApproved::class, 1);
+    Event::assertDispatchedTimes(VoucherIssued::class, 1);
 });
 
 test('Super Admin cannot finalize an eligible Renewal through the standard approval path', function (): void {

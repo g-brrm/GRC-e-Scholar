@@ -17,6 +17,48 @@
         </x-slot:actions>
     </x-admin-module-header>
 
+    @if ($tab === 'renewal' && $renewalProgress !== null)
+        @php
+            $renewalSteps = [
+                'submitted' => __('Submitted'),
+                'documents_verified' => __('Documents verified'),
+                'approved' => __('Approved'),
+                'voucher_issued' => __('Voucher issued'),
+            ];
+        @endphp
+        <section class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" aria-labelledby="renewal-progress-title">
+            <h2 id="renewal-progress-title" class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ __('Renewal progress') }}</h2>
+            <ol class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                @foreach ($renewalSteps as $key => $label)
+                    <li
+                        class="flex min-w-0 items-start gap-2 text-sm"
+                        aria-label="{{ $label }}: {{ $renewalProgress[$key] ? __('complete') : __('not yet complete') }}"
+                    >
+                        <span
+                            @class([
+                                'mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-xs',
+                                'border-emerald-600 bg-emerald-600 text-white' => $renewalProgress[$key],
+                                'border-zinc-300 text-zinc-500 dark:border-zinc-600 dark:text-zinc-400' => ! $renewalProgress[$key],
+                            ])
+                            aria-hidden="true"
+                        >
+                            @if ($renewalProgress[$key])
+                                <flux:icon.check class="size-3" />
+                            @else
+                                {{ $loop->iteration }}
+                            @endif
+                        </span>
+                        <span @class([
+                            'leading-5',
+                            'font-medium text-zinc-900 dark:text-zinc-100' => $renewalProgress[$key],
+                            'text-zinc-500 dark:text-zinc-400' => ! $renewalProgress[$key],
+                        ])>{{ $label }}</span>
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+    @endif
+
     <div class="flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-700" role="tablist" aria-label="{{ __('Application types') }}">
         <flux:button
             type="button"
