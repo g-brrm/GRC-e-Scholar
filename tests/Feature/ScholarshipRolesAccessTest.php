@@ -1,7 +1,6 @@
 <?php
 
 use App\Livewire\RenewalWindows;
-use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Models\User;
 use App\Services\NavigationService;
 use Database\Seeders\RoleAccountsSeeder;
@@ -80,7 +79,7 @@ test('Admin positions share scholarship operations while only Head receives fina
             ->and($user->can('scholarship.documents.review'))->toBeTrue()
             ->and($user->can('renewal.window.view'))->toBeTrue()
             ->and($user->can('renewal.requests.review'))->toBeTrue()
-            ->and($user->can('renewal.requests.approve'))->toBe($user->isScholarshipHead())
+            ->and($user->can('renewal.requests.approve'))->toBeTrue()
             ->and($user->can('users.employees.manage'))->toBeTrue()
             ->and($user->can('admin.panel.access'))->toBeTrue()
             ->and($user->can('roles.manage'))->toBeFalse()
@@ -218,17 +217,22 @@ test('superadmins see all eighteen grouped blueprint modules', function (): void
         ->and($labels)->toContain('Scholars', 'Renewal', 'Updating', 'Vouchers', 'Devotion');
 });
 
-test('superadmins cannot receive renewal approval or voucher issuance authority', function (): void {
+test('superadmins have renewal approval and voucher issuance authority while unpositioned admin remains blocked', function (): void {
     $superAdmin = createScholarshipRoleUser('superadmin', 'SCH-AUTH-SUPER-001');
-    expect($superAdmin->can('renewal.requests.approve'))->toBeFalse()
-        ->and($superAdmin->can('vouchers.manage'))->toBeFalse();
+    $plainAdmin = User::factory()->create([
+        'email' => 'plain-admin-auth@grc-attendance.local',
+        'user_code' => 'SCH-AUTH-PLAIN-001',
+        'scholarship_position' => null,
+        'status' => 'active',
+    ]);
+    $plainAdmin->syncRoles(['admin']);
+
+    expect($superAdmin->can('renewal.requests.approve'))->toBeTrue()
+        ->and($superAdmin->can('vouchers.manage'))->toBeTrue()
+        ->and($plainAdmin->can('renewal.requests.approve'))->toBeFalse()
+        ->and($plainAdmin->can('vouchers.manage'))->toBeFalse();
 
     $this->actingAs($superAdmin)->get(route('admin.queues.renewal-approvals'))->assertOk();
-
-    Livewire::actingAs($superAdmin)
-        ->test(RenewalApprovalQueue::class)
-        ->call('approve')
-        ->assertForbidden();
 });
 
 test('Admin Head receives the short flat scholarship navigation', function (): void {

@@ -448,8 +448,7 @@
         @if ($reviewingItem)
             @php
                 $alreadyReviewed = in_array($reviewingItem->status, ['approved', 'rejected']);
-                $canApprove = auth()->user()->isScholarshipHead()
-                    && auth()->user()->hasEffectivePermission('renewal.requests.approve');
+                $canApprove = auth()->user()->hasEffectivePermission('renewal.requests.approve');
                 $canReject = auth()->user()->can('renewal.requests.review');
                 $applicationEvidence = $reviewEvidence['application'] ?? [];
                 $snapshotEvidence = $reviewEvidence['snapshot'] ?? [];

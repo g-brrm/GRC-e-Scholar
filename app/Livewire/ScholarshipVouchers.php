@@ -145,7 +145,7 @@ class ScholarshipVouchers extends Component
     public function confirmBulkRedeem(): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         if ($this->selectedVoucherIds === []) {
             $this->addError('bulk', 'Select at least one issued voucher to redeem.');
@@ -165,7 +165,7 @@ class ScholarshipVouchers extends Component
     public function proceedRedeem(ScholarshipVoucherService $voucherService): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
         $vouchers = ScholarshipVoucher::query()
@@ -188,7 +188,7 @@ class ScholarshipVouchers extends Component
     public function confirmBulkVoid(): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         if ($this->selectedVoucherIds === []) {
             $this->addError('bulk', 'Select at least one issued voucher to void.');
@@ -211,7 +211,7 @@ class ScholarshipVouchers extends Component
     public function proceedBulkVoid(ScholarshipVoucherService $voucherService): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->isScholarshipHead() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         $validated = $this->validate([
             'bulkVoidReason' => ['required', 'string', 'min:3', 'max:255'],

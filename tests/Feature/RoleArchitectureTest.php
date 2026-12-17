@@ -43,17 +43,19 @@ test('admin position determines final authority while superadmins retain authori
         ->and($assistant->isScholarshipAssistant())->toBeTrue()
         ->and($plainAdmin->isScholarshipOperator())->toBeFalse()
         ->and($plainAdmin->can('renewal.requests.review'))->toBeFalse()
+        ->and($plainAdmin->can('renewal.requests.approve'))->toBeFalse()
+        ->and($plainAdmin->can('vouchers.manage'))->toBeFalse()
         ->and($head->can('renewal.requests.approve'))->toBeTrue()
         ->and($head->can('vouchers.manage'))->toBeTrue()
-        ->and($assistant->can('renewal.requests.approve'))->toBeFalse()
-        ->and($assistant->can('vouchers.manage'))->toBeFalse()
+        ->and($assistant->can('renewal.requests.approve'))->toBeTrue()
+        ->and($assistant->can('vouchers.manage'))->toBeTrue()
         ->and($superAdmin->isScholarshipHead())->toBeFalse()
         ->and($superAdmin->isScholarshipOperator())->toBeFalse()
         ->and($superAdmin->hasEffectivePermission('scholarship.dashboard.access'))->toBeTrue()
         ->and($superAdmin->hasEffectivePermission('scholarship.documents.review'))->toBeTrue()
         ->and($superAdmin->hasEffectivePermission('scholarship.applications.approve'))->toBeTrue()
-        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeFalse()
-        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeFalse()
+        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeTrue()
         ->and($superAdmin->hasEffectivePermission('system_settings.manage'))->toBeTrue();
 });
 
@@ -182,14 +184,20 @@ test('bulk role assignment rejects multiple or conflicting primary roles', funct
         ->and($student->fresh()->hasRole('student'))->toBeTrue();
 });
 
-test('only admin head has voucher issuance permission while assistant and superadmin are blocked', function (): void {
+test('superadmin and positioned admins have voucher issuance permission while unpositioned admin and other roles are blocked', function (): void {
     $head = architectureUser('admin', 'scholar_head');
     $assistant = architectureUser('admin', 'assistant');
     $superAdmin = architectureUser('superadmin');
+    $plainAdmin = architectureUser('admin');
+    $pastor = architectureUser('pastor');
+
     expect($head->hasEffectivePermission('vouchers.manage'))->toBeTrue()
-        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor(new RenewalRequest, $assistant))
+        ->and($assistant->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+        ->and($plainAdmin->hasEffectivePermission('vouchers.manage'))->toBeFalse()
+        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor(new RenewalRequest, $plainAdmin))
         ->toThrow(HttpException::class)
-        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor(new RenewalRequest, $superAdmin))
+        ->and(fn () => app(ScholarshipVoucherService::class)->issueFor(new RenewalRequest, $pastor))
         ->toThrow(HttpException::class);
 });
 

@@ -79,7 +79,7 @@
                 single-selection-message="Select at least one more voucher to open bulk actions."
             >
                 <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelected" wire:loading.attr="disabled" wire:target="exportSelected">Export selected</flux:menu.item>
-                @if (auth()->user()?->isScholarshipHead() && auth()->user()?->hasEffectivePermission('vouchers.manage') && $this->selectedHasIssued())
+                @if (auth()->user()?->hasEffectivePermission('vouchers.manage') && $this->selectedHasIssued())
                     <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="confirmBulkRedeem">Mark as redeemed</flux:menu.item>
                     <flux:menu.item as="button" type="button" icon="no-symbol" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkVoid">Void selected</flux:menu.item>
                 @endif
@@ -132,7 +132,7 @@
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
                                         <flux:menu.item x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }}); $dispatch('toast', { message: 'Voucher code copied.', type: 'success' })" icon="clipboard-document">Copy Code</flux:menu.item>
-                                        @if ($voucher->status === 'issued' && auth()->user()?->isScholarshipHead() && auth()->user()?->hasEffectivePermission('vouchers.manage'))
+                                        @if ($voucher->status === 'issued' && auth()->user()?->hasEffectivePermission('vouchers.manage'))
                                             <flux:menu.item wire:click="confirmSingleRedeem({{ $voucher->id }})" icon="check-circle">Mark Redeemed</flux:menu.item>
                                             <flux:menu.item wire:click="confirmSingleVoid({{ $voucher->id }})" icon="no-symbol" variant="danger">Void Voucher</flux:menu.item>
                                         @endif

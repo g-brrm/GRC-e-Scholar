@@ -33,10 +33,8 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public const MAX_SUPERADMINS = 3;
 
-    public const ADMIN_HEAD_ONLY_PERMISSIONS = [
-        'renewal.requests.approve',
-        'vouchers.manage',
-    ];
+    /** @var array<int, string> */
+    public const ADMIN_HEAD_ONLY_PERMISSIONS = [];
 
     /** @var array<int, string> */
     private const ADMIN_POSITION_REQUIRED_PERMISSION_PREFIXES = [
@@ -60,6 +58,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'users.students.manage',
         'users.cell_group_leaders.manage',
         'users.pastors.manage',
+        'vouchers.manage',
     ];
 
     protected $fillable = [
@@ -188,6 +187,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->primaryRoleName() === 'superadmin';
     }
 
+    public function canOverrideScholarshipDecisions(): bool
+    {
+        return $this->isSuperAdmin() || $this->isScholarshipOperator();
+    }
+
     public function isProtectedSuperAdmin(): bool
     {
         if (! $this->hasRole('superadmin')) {
@@ -248,11 +252,6 @@ class User extends Authenticatable implements MustVerifyEmailContract
         }
 
         $permissionName = $this->permissionName($permission);
-
-        if (in_array($permissionName, self::ADMIN_HEAD_ONLY_PERMISSIONS, true)
-            && ($primaryRole !== 'admin' || $this->scholarshipPosition() !== 'scholar_head')) {
-            return false;
-        }
 
         if ($primaryRole === 'admin'
             && $this->scholarshipPosition() === null

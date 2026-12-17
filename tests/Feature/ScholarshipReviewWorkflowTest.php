@@ -250,11 +250,19 @@ test('unresolved policy stays pending and Renewal approval uses its submitted ru
     ]);
     completeReviewEvidence($student, $term, $head, $request);
 
-    expect(fn (): RenewalRequest => app(ScholarshipReviewService::class)->approveRenewal($request, $assistant))
+    $unpositionedAdmin = User::factory()->create([
+        'email' => 'plain-admin-review@grc-attendance.local',
+        'user_code' => 'REV-PLAIN-001',
+        'scholarship_position' => null,
+        'status' => 'active',
+    ]);
+    $unpositionedAdmin->syncRoles(['admin']);
+
+    expect(fn (): RenewalRequest => app(ScholarshipReviewService::class)->approveRenewal($request, $unpositionedAdmin))
         ->toThrow(HttpException::class);
 
     Event::fake([RenewalApproved::class, VoucherIssued::class]);
-    $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $head);
+    $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $assistant);
 
     expect($approved->status)->toBe('approved')
         ->and($approved->scholarship_rule_set_id)->toBe($oldRules->id)
@@ -265,7 +273,7 @@ test('unresolved policy stays pending and Renewal approval uses its submitted ru
     Event::assertDispatchedTimes(VoucherIssued::class, 1);
 });
 
-test('Super Admin cannot finalize an eligible Renewal through the standard approval path', function (): void {
+test('Super Admin can finalize an eligible Renewal through the standard approval path', function (): void {
     $superAdmin = reviewUser('superadmin');
     $student = reviewUser('student');
     $term = AcademicTerm::active();
@@ -288,11 +296,10 @@ test('Super Admin cannot finalize an eligible Renewal through the standard appro
     ]);
     completeReviewEvidence($student, $term, $superAdmin, $request);
 
-    expect(fn (): RenewalRequest => app(ScholarshipReviewService::class)->approveRenewal($request, $superAdmin))
-        ->toThrow(HttpException::class);
+    $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $superAdmin);
 
-    expect($request->fresh()->status)->toBe('submitted')
-        ->and(ScholarshipVoucher::query()->where('renewal_request_id', $request->id)->count())->toBe(0);
+    expect($approved->status)->toBe('approved')
+        ->and(ScholarshipVoucher::query()->where('renewal_request_id', $request->id)->count())->toBe(1);
 });
 
 test('review rejection is centralized and requires a review-capable actor', function (): void {
