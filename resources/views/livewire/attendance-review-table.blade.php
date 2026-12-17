@@ -29,10 +29,21 @@
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance records filters">
         <div class="flex items-center justify-between gap-2">
             <div class="admin-filters-label">Filters</div>
-            @if (trim($search) !== '' || $academicTermFilter !== '' || $locationFilter !== 'all' || $dateFrom !== '' || $dateTo !== '')
-                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                @if (($canReviewFellowship || $canReviewCaregroup) && in_array($context, ['all', 'fellowship', 'caregroup'], true))
+                    <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
+                        <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
+                        <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
+                    </flux:button>
+                @endif
+                @if (trim($search) !== '' || $academicTermFilter !== '' || $locationFilter !== 'all' || $dateFrom !== '' || $dateTo !== '')
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                @endif
+            </div>
         </div>
+        @error('bulk')
+            <p role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <label class="sr-only" for="attendance-review-search">Search attendance records</label>
             <input
@@ -181,9 +192,14 @@
                                     {{ (int) $record->flag > 0 ? 'Recorded' : 'No records' }}
                                 </flux:badge>
                             @else
-                                <flux:badge size="sm" :color="$record->flag ? 'green' : 'zinc'">
-                                    {{ $record->flag ? 'Attended' : 'Absent' }}
-                                </flux:badge>
+                                <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                    <flux:badge size="sm" :color="$record->flag ? 'green' : 'zinc'">
+                                        {{ $record->flag ? 'Attended' : 'Absent' }}
+                                    </flux:badge>
+                                    @if ($record->record_date)
+                                        <x-review.days-waiting-badge :since="$record->record_date" />
+                                    @endif
+                                </div>
                             @endif
                         </flux:table.cell>
 
@@ -195,8 +211,8 @@
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline" aria-label="Record actions">Actions</flux:button>
                                     <flux:menu>
                                         @if ($record->kind === 'fellowship' || $record->kind === 'caregroup')
-                                            <flux:menu.item wire:click="verify('{{ $record->kind }}', {{ $record->record_id }})" icon="check-circle">Verify attendance</flux:menu.item>
-                                            <flux:menu.item wire:click="reject('{{ $record->kind }}', {{ $record->record_id }})" icon="flag" variant="danger">Flag for follow-up</flux:menu.item>
+                                            <flux:menu.item wire:click="verify('{{ $record->kind }}', {{ $record->record_id }})" wire:loading.attr="disabled" wire:target="verify" icon="check-circle">Verify attendance</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmRejectRecord('{{ $record->kind }}', {{ $record->record_id }})" icon="flag" variant="danger">Flag for follow-up</flux:menu.item>
                                         @elseif ($record->kind === 'session')
                                             <flux:menu.item wire:click="openSessionScannerModal({{ $record->record_id }})" icon="qr-code">Assign scanner</flux:menu.item>
                                             <flux:menu.item wire:click="closeAttendanceSession({{ $record->record_id }})" icon="lock-closed" variant="danger">Close session</flux:menu.item>
@@ -462,4 +478,31 @@
             </div>
         </div>
     </div>
+
+    <x-review.approve-all-ready-modal
+        :show="$showApproveAllReadyModal"
+        :count="$approveAllReadyCount"
+        entity-label="pending attendance records"
+        confirm-action="approveAllReady"
+        cancel-action="cancelApproveAllReady"
+    />
+
+    <x-confirm-modal
+        :show="$showRejectRecordModal"
+        title="Flag Attendance for Follow-up"
+        confirm-label="Flag Record"
+        confirm-action="proceedRejectRecord"
+        cancel-action="cancelRejectRecord"
+        variant="danger"
+    >
+        <div class="space-y-3">
+            <p>Provide a reason for flagging this attendance record. The scholar will be notified.</p>
+            <x-review.reject-reason-presets
+                :presets="\App\Support\ReviewPresets::forWorkflow('attendance')"
+                model="rejectReason"
+            />
+            <flux:textarea wire:model="rejectReason" label="Reason" rows="2" maxlength="500" required />
+            <flux:error name="rejectReason" />
+        </div>
+    </x-confirm-modal>
 </div>

@@ -133,9 +133,34 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
+        <div class="reference-table-toolbar" data-table-selection-toolbar>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select caregroup attendance records on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+                @if ($selectedItemIds !== [])
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearBulkSelection">Clear Selection</flux:button>
+                @endif
+            </div>
+            <x-bulk-action-menu
+                :selected-count="count($selectedItemIds)"
+                selected-label="caregroup records"
+                single-selection-message="Select at least one more caregroup record to open bulk actions."
+            >
+                @if ($this->canApprove())
+                    <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openSimpleBulkApproveModal">Verify selected</flux:menu.item>
+                @endif
+            </x-bulk-action-menu>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="overflow-x-auto scrollbar-hide">
             <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
+                        <flux:table.column class="w-10"></flux:table.column>
                         <flux:table.column>Student Name</flux:table.column>
                         <flux:table.column>Code</flux:table.column>
                         <flux:table.column>Department</flux:table.column>
@@ -146,6 +171,9 @@
                 <flux:table.rows>
                     @forelse ($items as $item)
                         <flux:table.row wire:key="cgaq-row-{{ $item->id }}">
+                            <flux:table.cell>
+                                <input type="checkbox" value="{{ $item->id }}" wire:model.live="selectedItemIds" aria-label="Select caregroup attendance for {{ $item->user?->name ?? 'student' }}" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950">
+                            </flux:table.cell>
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $item->user?->name ?? '—' }}
                             </flux:table.cell>
@@ -179,7 +207,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="6" class="py-0">
+                            <flux:table.cell colspan="7" class="py-0">
                                 <x-attendance-empty-state
                                     icon="user-group"
                                     title="All caregroup attendance records are verified."
@@ -249,6 +277,10 @@
                         <label for="cgaqRejectionReason" class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
                             Rejection Reason
                         </label>
+                        <x-review.reject-reason-presets
+                            :presets="\App\Support\ReviewPresets::forWorkflow('attendance')"
+                            model="rejectionReason"
+                        />
                         <textarea
                             id="cgaqRejectionReason"
                             wire:model="rejectionReason"
@@ -263,27 +295,36 @@
                     </div>
 
                     {{-- Action Buttons --}}
-                    <div class="flex items-center gap-2 pt-1">
-                        <flux:button
-                            size="sm"
-                            variant="primary"
-                            type="button"
-                            wire:click="approve"
-                        >
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        @if ($action === 'reject')
+                            <flux:button size="sm" variant="filled" type="button" wire:click="cancelAction">Cancel</flux:button>
+                            <flux:button size="sm" variant="danger" type="button" wire:click="reject" wire:loading.attr="disabled" wire:target="reject">
+                                <span wire:loading.remove wire:target="reject">Confirm Skip</span>
+                                <span wire:loading wire:target="reject">Saving…</span>
+                            </flux:button>
+                        @else
+                            <flux:button
+                                size="sm"
+                                variant="primary"
+                                type="button"
+                                wire:click="approve"
+                                wire:loading.attr="disabled"
+                                wire:target="approve"
+                            >
+                                <span wire:loading.remove wire:target="approve">Mark as Verified</span>
+                                <span wire:loading wire:target="approve">Verifying…</span>
+                            </flux:button>
 
-                            <span>Mark as Verified</span>
-                        </flux:button>
-
-                        {{-- Skip / Reject --}}
-                        <flux:button
-                            size="sm"
-                            variant="outline"
-                            type="button"
-                            wire:click="reject"
-                        >
-
-                            <span>Skip</span>
-                        </flux:button>
+                            {{-- Skip / Reject --}}
+                            <flux:button
+                                size="sm"
+                                variant="outline"
+                                type="button"
+                                wire:click="prepareRejection"
+                            >
+                                <span>Skip</span>
+                            </flux:button>
+                        @endif
                     </div>
                 @endif
             </div>
@@ -297,4 +338,15 @@
             </div>
         @endif
     </flux:modal>
+
+    <x-confirm-modal
+        :show="$showSimpleBulkApproveModal"
+        title="Verify Selected Caregroup Attendance"
+        confirm-label="Verify Selected"
+        confirm-action="confirmSimpleBulkApprove"
+        cancel-action="cancelSimpleBulkApprove"
+        variant="primary"
+    >
+        Verify <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedItemIds) }}</strong> selected caregroup attendance record(s)?
+    </x-confirm-modal>
 </div>

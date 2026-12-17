@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
 use App\Models\FellowshipAttendance;
@@ -10,6 +11,7 @@ use App\Models\FellowshipSchedule;
 use App\Models\ScholarshipAttendanceSession;
 use App\Models\ScholarshipScannerAssignment;
 use App\Models\User;
+use App\Notifications\StudentPortalNotification;
 use App\Services\ScholarshipAttendanceService;
 use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
@@ -36,7 +38,16 @@ use Livewire\WithPagination;
 class AttendanceReviewTable extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HasBulkSelection;
     use WithPagination;
+
+    public bool $showRejectRecordModal = false;
+
+    public string $pendingRejectKind = '';
+
+    public ?int $pendingRejectId = null;
+
+    public string $rejectReason = '';
 
     public const SCANNER_AREAS = [
         'SA' => 'SA',
@@ -202,9 +213,147 @@ class AttendanceReviewTable extends Component
         $this->decide($kind, $recordId, true);
     }
 
-    public function reject(string $kind, int $recordId): void
+    public function reject(string $kind, int $recordId, string $reason = ''): void
     {
-        $this->decide($kind, $recordId, false);
+        $this->decide($kind, $recordId, false, $reason);
+    }
+
+    public function confirmRejectRecord(string $kind, int $recordId): void
+    {
+        $this->pendingRejectKind = $kind;
+        $this->pendingRejectId = $recordId;
+        $this->rejectReason = '';
+        $this->resetValidation('rejectReason');
+        $this->showRejectRecordModal = true;
+    }
+
+    public function cancelRejectRecord(): void
+    {
+        $this->showRejectRecordModal = false;
+        $this->pendingRejectKind = '';
+        $this->pendingRejectId = null;
+        $this->rejectReason = '';
+        $this->resetValidation('rejectReason');
+    }
+
+    public function proceedRejectRecord(): void
+    {
+        $this->validate([
+            'rejectReason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        if ($this->pendingRejectKind !== '' && $this->pendingRejectId !== null) {
+            $this->decide($this->pendingRejectKind, $this->pendingRejectId, false, $this->rejectReason);
+        }
+
+        $this->cancelRejectRecord();
+    }
+
+    public function prepareApproveAllReady(): void
+    {
+        abort_unless($this->canReviewFellowship() || $this->canReviewCaregroup(), 403);
+
+        $count = $this->pendingAttendanceCount();
+
+        if ($count === 0) {
+            $this->addError('bulk', 'No pending fellowship or caregroup attendance records match.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->openApproveAllReadyModal($count);
+    }
+
+    public function approveAllReady(): void
+    {
+        abort_unless($this->canReviewFellowship() || $this->canReviewCaregroup(), 403);
+        $this->cancelApproveAllReady();
+
+        $approved = 0;
+
+        if ($this->canReviewFellowship() && in_array($this->context, ['all', 'fellowship'], true)) {
+            FellowshipAttendance::query()
+                ->with('user')
+                ->whereNull('verified_at')
+                ->orderBy('id')
+                ->chunkById(25, function ($items) use (&$approved): void {
+                    DB::transaction(function () use ($items, &$approved): void {
+                        foreach ($items as $item) {
+                            $item->update([
+                                'verified_by' => auth()->id(),
+                                'verified_at' => now(),
+                            ]);
+                            app(SecurityAuditService::class)->recordRequired(
+                                'scholarship',
+                                'requirement_approved',
+                                auth()->user(),
+                                $item,
+                                ['bulk' => true],
+                            );
+                            $approved++;
+                        }
+                    });
+                    foreach ($items as $item) {
+                        $item->user?->notify(new StudentPortalNotification(
+                            'Fellowship Attendance Verified',
+                            'Your fellowship attendance record has been verified.',
+                            route('student.fellowships'),
+                            'check-circle',
+                        ));
+                    }
+                });
+        }
+
+        if ($this->canReviewCaregroup() && in_array($this->context, ['all', 'caregroup'], true)) {
+            CaregroupAttendance::query()
+                ->with('user')
+                ->whereNull('verified_at')
+                ->orderBy('id')
+                ->chunkById(25, function ($items) use (&$approved): void {
+                    DB::transaction(function () use ($items, &$approved): void {
+                        foreach ($items as $item) {
+                            $item->update([
+                                'verified_by' => auth()->id(),
+                                'verified_at' => now(),
+                            ]);
+                            app(SecurityAuditService::class)->recordRequired(
+                                'scholarship',
+                                'requirement_approved',
+                                auth()->user(),
+                                $item,
+                                ['bulk' => true],
+                            );
+                            $approved++;
+                        }
+                    });
+                    foreach ($items as $item) {
+                        $item->user?->notify(new StudentPortalNotification(
+                            'Caregroup Attendance Verified',
+                            'Your caregroup attendance record has been verified.',
+                            route('student.caregroup'),
+                            'check-circle',
+                        ));
+                    }
+                });
+        }
+
+        $this->dispatch('toast', message: "{$approved} pending attendance record(s) verified.", type: 'success');
+    }
+
+    private function pendingAttendanceCount(): int
+    {
+        $total = 0;
+
+        if ($this->canReviewFellowship() && in_array($this->context, ['all', 'fellowship'], true)) {
+            $total += FellowshipAttendance::query()->whereNull('verified_at')->count();
+        }
+
+        if ($this->canReviewCaregroup() && in_array($this->context, ['all', 'caregroup'], true)) {
+            $total += CaregroupAttendance::query()->whereNull('verified_at')->count();
+        }
+
+        return $total;
     }
 
     public function render(): View
@@ -411,7 +560,7 @@ class AttendanceReviewTable extends Component
 
     // ------------------------------------------------------- attendance
 
-    private function decide(string $kind, int $recordId, bool $approved): void
+    private function decide(string $kind, int $recordId, bool $approved, string $reason = ''): void
     {
         /** @var class-string<Model>|null $model */
         $model = match ($kind) {
@@ -428,7 +577,7 @@ class AttendanceReviewTable extends Component
             $kind === 'fellowship' ? self::FELLOWSHIP_PERMISSIONS : self::CAREGROUP_PERMISSIONS,
         );
 
-        DB::transaction(function () use ($model, $recordId, $approved): void {
+        $record = DB::transaction(function () use ($model, $recordId, $approved, $reason): ?Model {
             $payload = [
                 'verified_by' => auth()->id(),
                 'verified_at' => now(),
@@ -449,13 +598,31 @@ class AttendanceReviewTable extends Component
                 ]);
             }
 
+            $record = $model::query()->with('user')->find($recordId);
+
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
                 $approved ? 'requirement_approved' : 'requirement_rejected',
                 auth()->user(),
-                $model::query()->find($recordId),
+                $record,
+                $approved ? [] : array_filter(['reason' => trim($reason)]),
             );
+
+            return $record;
         });
+
+        if ($record !== null && $record->user !== null) {
+            $route = $kind === 'fellowship' ? route('student.fellowships') : route('student.caregroup');
+            $label = $kind === 'fellowship' ? 'Fellowship' : 'Caregroup';
+            $record->user->notify(new StudentPortalNotification(
+                $approved ? "{$label} Attendance Verified" : "{$label} Attendance Flagged",
+                $approved
+                    ? "Your {$kind} attendance record has been verified."
+                    : 'Your '.strtolower($label).' attendance record was flagged for follow-up'.(trim($reason) !== '' ? ': '.trim($reason) : '.'),
+                $route,
+                $approved ? 'check-circle' : 'exclamation-triangle',
+            ));
+        }
 
         $this->dispatch(
             'toast',
