@@ -1,5 +1,5 @@
 <div
-    x-data="{ showReviewModal: $wire.entangle('showReviewModal'), showBulkApprovalModal: $wire.entangle('showBulkApprovalModal'), showConfirmApproveModal: false }"
+    x-data="{ showReviewModal: $wire.entangle('showReviewModal'), showBulkApprovalModal: $wire.entangle('showBulkApprovalModal') }"
     class="admin-page min-w-0"
 >
     <x-admin-module-header
@@ -28,7 +28,7 @@
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Updating filters">
         <div class="admin-filters-label">Filters</div>
-        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <label class="sr-only" for="updating-search">Search Updating applications by student name or ID</label>
             <input
                 id="updating-search"
@@ -39,23 +39,44 @@
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
             >
             <select
-                wire:model.live="statusFilter"
-                aria-label="Filter Updating applications by status"
+                wire:model.live="applicationFilter"
+                aria-label="Filter Updating applications by review state"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
-                <option value="all">All statuses</option>
-                <option value="submitted">Submitted</option>
-                <option value="pending_review">Pending review</option>
+                <option value="pending">Pending review</option>
+                <option value="auto_approved">Auto-approved by system</option>
+                <option value="approved">All approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="reversed">Reversed</option>
             </select>
-            <select
-                wire:model.live="readinessFilter"
-                aria-label="Filter Updating applications by readiness"
-                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-            >
-                @foreach ($readinessOptions as $val => $label)
-                    <option value="{{ $val }}">{{ $label }}</option>
-                @endforeach
-            </select>
+            @if ($applicationFilter === 'pending')
+                <select
+                    wire:model.live="statusFilter"
+                    aria-label="Filter Updating applications by status"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    <option value="all">All statuses</option>
+                    <option value="submitted">Submitted</option>
+                    <option value="pending_review">Pending review</option>
+                </select>
+                <select
+                    wire:model.live="readinessFilter"
+                    aria-label="Filter Updating applications by readiness"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    @foreach ($readinessOptions as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+                <select
+                    wire:model.live="overdueFilter"
+                    aria-label="Filter Updating applications by waiting time"
+                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                    <option value="all">Any waiting time</option>
+                    <option value="overdue">Overdue · 3 days or more</option>
+                </select>
+            @endif
         </div>
     </section>
 
@@ -80,6 +101,12 @@
                         </span>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        @if (! $bulkApprovalInProgress)
+                            <flux:button type="button" size="xs" variant="primary" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
+                                <span wire:loading.remove wire:target="prepareApproveAllReady">Approve all ready</span>
+                                <span wire:loading wire:target="prepareApproveAllReady">Checking readiness…</span>
+                            </flux:button>
+                        @endif
                         @if ($bulkApprovalInProgress)
                             <flux:button type="button" size="xs" variant="primary" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove">
                                 <span wire:loading.remove wire:target="bulkApprove">Continue approval</span>
@@ -168,6 +195,7 @@
                                 'incomplete' => 'amber',
                                 default => 'rose',
                             };
+                            $waitingDays = $this->waitingDays($item);
                         @endphp
                         <flux:table.row wire:key="updating-row-{{ $item->id }}">
                             <flux:table.cell>
@@ -183,16 +211,28 @@
                                     <div>
                                         <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $item->user?->name ?? '—' }}</div>
                                         <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $item->user?->user_code ?? '—' }}</div>
+                                        <div class="text-xs text-zinc-500 dark:text-zinc-400">Attempt {{ $item->attempt_number ?? 1 }}</div>
                                     </div>
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell>{{ str($item->scholarshipCycle?->purpose ?? '')->replace('_', ' ')->title() }}</flux:table.cell>
-                            <flux:table.cell class="whitespace-nowrap">{{ $item->submitted_at?->format('M d, Y') ?? '—' }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap">
+                                <div>{{ $item->submitted_at?->format('M d, Y') ?? '—' }}</div>
+                                @if (in_array($item->status, ['submitted', 'pending_review'], true))
+                                    <flux:badge size="sm" :color="$waitingDays >= 3 ? 'rose' : 'zinc'">{{ $waitingDays }}d waiting</flux:badge>
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell>
-                                <flux:badge size="sm" color="amber">{{ str($item->status)->replace('_', ' ')->title() }}</flux:badge>
+                                <flux:badge size="sm" :color="$item->status === 'approved' ? 'green' : ($item->status === 'rejected' ? 'rose' : 'amber')">{{ str($item->status)->replace('_', ' ')->title() }}</flux:badge>
+                                @if ($item->approval_source === 'system_auto')
+                                    <div class="mt-1"><flux:badge size="sm" color="blue">Auto-approved by system</flux:badge></div>
+                                @endif
                             </flux:table.cell>
                             <flux:table.cell>
                                 <flux:badge size="sm" :color="$readinessColor">{{ $readiness['label'] }}</flux:badge>
+                                @if ($readiness['current_snapshot']['policy_pending'] ?? false)
+                                    <div role="alert" class="mt-1 max-w-[20rem] text-xs font-medium text-rose-700 dark:text-rose-300">Policy reference missing. Approval is blocked until a referenced policy is published.</div>
+                                @endif
                                 @if (! empty($readiness['blocking_reasons']))
                                     <span class="ml-2 inline-block max-w-[18rem] truncate align-middle text-xs text-zinc-500 dark:text-zinc-400" title="{{ $readiness['blocking_reasons'][0] }}">{{ $readiness['blocking_reasons'][0] }}</span>
                                 @endif
@@ -202,8 +242,14 @@
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
                                         <flux:menu.item wire:click="openReview({{ $item->id }})" x-on:click="showReviewModal = true" icon="eye">Review</flux:menu.item>
-                                        @if (($readiness['is_ready'] ?? false) && $this->canApprove() && $item->status === 'pending_review')
+                                        @if (($readiness['is_ready'] ?? false) && $this->canApprove() && in_array($item->status, ['submitted', 'pending_review'], true) && $applicationFilter === 'pending')
                                             <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                        @endif
+                                        @if ($this->canOverrideDecision() && $item->status === 'rejected')
+                                            <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reopen')" icon="arrow-uturn-left">Reopen with reason</flux:menu.item>
+                                        @endif
+                                        @if ($this->canOverrideDecision() && $item->status === 'approved')
+                                            <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reverse')" icon="x-circle" variant="danger">Reverse approval</flux:menu.item>
                                         @endif
                                     </flux:menu>
                                 </flux:dropdown>
@@ -214,7 +260,7 @@
                             <flux:table.cell colspan="6" class="py-0">
                                 <x-attendance-empty-state
                                     icon="document-text"
-                                    title="No Updating applications are waiting for review."
+                                    :title="$applicationFilter === 'pending' ? 'No Updating applications are waiting for review.' : 'No Updating applications match this filter.'"
                                 />
                             </flux:table.cell>
                         </flux:table.row>
@@ -226,28 +272,20 @@
         <x-attendance-pagination :paginator="$items" class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800" />
     </section>
 
-    <div
-        x-show="showBulkApprovalModal"
-        x-cloak
-        x-on:click.self="showBulkApprovalModal = false; $wire.cancelBulkApproval()"
-        x-on:keydown.escape.window="showBulkApprovalModal = false; $wire.cancelBulkApproval()"
-        class="grc-modal-backdrop z-[70]"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="updating-bulk-approval-title"
+    <x-confirm-modal
+        :show="$showBulkApprovalModal"
+        :title="$approveAllReadyCount > 0 ? 'Approve all '.$approveAllReadyCount.' ready Updating applications?' : 'Approve selected Updating applications?'"
+        :confirm-label="$approveAllReadyCount > 0 ? 'Approve all ready' : 'Confirm approval'"
+        confirm-action="bulkApprove"
+        cancel-action="cancelBulkApproval"
+        variant="primary"
     >
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop x-trap.noscroll="showBulkApprovalModal" tabindex="-1">
-            <h3 id="updating-bulk-approval-title">Approve selected Updating applications?</h3>
-            <p class="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">Each record will be rechecked against its immutable rule version and current verified evidence. Records that fail will remain pending and be reported individually; filtered selections are processed in batches of 25.</p>
-            <div class="grc-modal-footer">
-                <flux:button type="button" variant="filled" x-on:click="showBulkApprovalModal = false; $wire.cancelBulkApproval()">Cancel</flux:button>
-                <flux:button type="button" variant="primary" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove">
-                    <span wire:loading.remove wire:target="bulkApprove">Confirm approval</span>
-                    <span wire:loading wire:target="bulkApprove">Approving…</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
+        @if ($approveAllReadyCount > 0)
+            {{ $approveAllReadyCount }} ready application(s) match the current filters. Each is rechecked against current compliance before approval. Processing runs in batches of 25; records that are no longer ready stay pending.
+        @else
+            Each selected record will be rechecked against its immutable rule version and current verified evidence. Records that fail will remain pending and be reported individually.
+        @endif
+    </x-confirm-modal>
 
     <div x-show="$wire.showBulkRejectModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Reject selected Updating applications">
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
@@ -307,6 +345,10 @@
                             @endif
                             <span>{{ $applicationEvidence['term'] ?? $reviewingItem->academicTerm?->label ?? '—' }}</span>
                             <span class="tabular-nums">Submitted {{ $applicationEvidence['submitted_at'] ?? $reviewingItem->created_at?->format('M d, Y') ?? '—' }}</span>
+                            <span>Attempt {{ $reviewingItem->attempt_number ?? 1 }}</span>
+                            @if ($reviewingItem->approval_source === 'system_auto')
+                                <span class="font-medium text-blue-700 dark:text-blue-300">Auto-approved by system</span>
+                            @endif
                         </div>
                     </div>
                     <button type="button" wire:click="closeReview" aria-label="Close review modal" class="shrink-0 rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200">
@@ -425,6 +467,11 @@
 
                 <section data-updating-decision aria-labelledby="updating-review-decision" class="shrink-0 space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                     <h3 id="updating-review-decision" class="sr-only">Decision</h3>
+                    @if ($readiness['current_snapshot']['policy_pending'] ?? false)
+                        <p role="alert" class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200">
+                            Policy reference missing. This application is blocked from approval until the rule version has a published policy reference.
+                        </p>
+                    @endif
                     @error('application')
                         <p role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
                     @enderror
@@ -435,6 +482,11 @@
                     @if ($action === 'reject')
                         <div class="space-y-1 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/20">
                             <label for="updatingRejectionReason" class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Rejection reason <span class="text-rose-500">*</span></label>
+                            <div class="flex flex-wrap gap-1.5">
+                                <flux:button type="button" size="xs" variant="outline" wire:click="setRejectionReasonPreset('missing_requirements')">Missing requirements</flux:button>
+                                <flux:button type="button" size="xs" variant="outline" wire:click="setRejectionReasonPreset('incorrect_information')">Incorrect information</flux:button>
+                                <flux:button type="button" size="xs" variant="outline" wire:click="setRejectionReasonPreset('policy_review')">Policy review</flux:button>
+                            </div>
                             <textarea id="updatingRejectionReason" wire:model="rejectionReason" placeholder="Enter the reason for rejection..." rows="2" required maxlength="1000" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/30 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"></textarea>
                             @error('rejectionReason')
                                 <p role="alert" class="text-xs text-rose-500">{{ $message }}</p>
@@ -457,7 +509,14 @@
                                 @endif
                             @endif
                             @if ($canApprove)
-                                <flux:button variant="primary" size="sm" type="button" x-on:click.prevent="showConfirmApproveModal = true" wire:loading.attr="disabled" wire:target="approve" :disabled="! $readinessIsReady"><span wire:loading.remove wire:target="approve">Approve</span><span wire:loading wire:target="approve">Approving…</span></flux:button>
+                                <flux:button variant="outline" size="sm" type="button" wire:click="approve" wire:loading.attr="disabled" wire:target="approve,approveAndNext" :disabled="! $readinessIsReady">
+                                    <span wire:loading.remove wire:target="approve">Approve</span>
+                                    <span wire:loading wire:target="approve">Approving…</span>
+                                </flux:button>
+                                <flux:button variant="primary" size="sm" type="button" icon="forward" wire:click="approveAndNext" wire:loading.attr="disabled" wire:target="approve,approveAndNext" :disabled="! $readinessIsReady">
+                                    <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
+                                    <span wire:loading wire:target="approveAndNext">Approving…</span>
+                                </flux:button>
                             @endif
                         </div>
                     </div>
@@ -466,14 +525,19 @@
         @endif
         </div>
     </div>
-    <div x-show="showConfirmApproveModal" x-cloak x-on:click.self="showConfirmApproveModal = false" x-on:keydown.escape.window="showConfirmApproveModal = false" class="grc-modal-backdrop z-[80]" role="dialog" aria-modal="true" aria-label="Approve Updating application">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3>Approve Updating Application</h3>
-            <p class="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">Approve this Updating application?</p>
-            <div class="grc-modal-footer">
-                <flux:button type="button" variant="filled" x-on:click="showConfirmApproveModal = false">Cancel</flux:button>
-                <flux:button type="button" variant="primary" x-on:click="$wire.approve(); showConfirmApproveModal = false" wire:loading.attr="disabled" wire:target="approve">Confirm Approval</flux:button>
-            </div>
+
+    <x-confirm-modal
+        :show="$showOverrideModal"
+        :title="$pendingOverrideAction === 'reopen' ? 'Reopen rejected Updating application?' : 'Reverse Updating approval?'"
+        :confirm-label="$pendingOverrideAction === 'reopen' ? 'Reopen application' : 'Reverse approval'"
+        confirm-action="confirmUpdatingOverride"
+        cancel-action="cancelUpdatingOverride"
+        :variant="$pendingOverrideAction === 'reverse' ? 'danger' : 'primary'"
+    >
+        <p>{{ $pendingOverrideAction === 'reopen' ? 'Return this rejected application to manual review.' : 'Reverse this approval and retain the original decision in history.' }} A reason is required and will be written to the decision history and audit log.</p>
+        <div class="mt-3">
+            <flux:textarea wire:model="overrideReason" label="Reason" rows="3" maxlength="1000" required />
+            <flux:error name="overrideReason" />
         </div>
-    </div>
+    </x-confirm-modal>
 </div>
