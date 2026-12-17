@@ -12,6 +12,7 @@ use App\Models\RenewalWindow;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
 use App\Models\UpdatingApplication;
+use App\Models\UpdatingApplicationAttempt;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -188,7 +189,7 @@ class ScholarshipApplicationService
     }
 
     /**
-     * @param  array{academic_term_id: int, purpose: string, opens_at: mixed, closes_at: mixed, is_active?: bool}  $attributes
+     * @param  array{academic_term_id: int, purpose: string, opens_at: mixed, closes_at: mixed, is_active?: bool, auto_approve_updating?: bool}  $attributes
      */
     public function createCycle(array $attributes, User $actor): ScholarshipCycle
     {
@@ -230,6 +231,8 @@ class ScholarshipApplicationService
                 'opens_at' => $opensAt->utc(),
                 'closes_at' => $closesAt->utc(),
                 'is_active' => $attributes['is_active'] ?? true,
+                'auto_approve_updating' => $purpose !== ScholarshipApplicationPurpose::Renewal
+                    && (bool) ($attributes['auto_approve_updating'] ?? false),
                 'created_by' => $actor->id,
             ]);
 
@@ -323,32 +326,82 @@ class ScholarshipApplicationService
         }
 
         return DB::transaction(function () use ($student, $cycle): UpdatingApplication {
-            $this->assertCycleOpen($cycle);
-            $this->assertCycleTerm($student, $cycle);
-            $rules = $this->scopedRules($cycle);
-            $snapshot = $this->complianceService->evaluationSnapshot($student, $cycle->academic_term_id, $cycle->purpose, $rules);
+            $lockedCycle = ScholarshipCycle::query()->whereKey($cycle->getKey())->lockForUpdate()->firstOrFail();
+            $this->assertCycleOpen($lockedCycle);
+            $this->assertCycleTerm($student, $lockedCycle);
+            $rules = $this->scopedRules($lockedCycle);
+            $snapshot = $this->complianceService->evaluationSnapshot(
+                $student,
+                $lockedCycle->academic_term_id,
+                $lockedCycle->purpose,
+                $rules,
+            );
+            $existing = UpdatingApplication::query()
+                ->where('user_id', $student->id)
+                ->where('scholarship_cycle_id', $lockedCycle->id)
+                ->lockForUpdate()
+                ->first();
 
             try {
-                $application = UpdatingApplication::query()->create([
+                if ($existing !== null && $existing->status !== 'rejected') {
+                    throw ValidationException::withMessages([
+                        'application' => 'You already have an Updating application for this cycle.',
+                    ]);
+                }
+
+                $attemptNumber = ($existing?->attempt_number ?? 0) + 1;
+                $attributes = [
                     'user_id' => $student->id,
-                    'academic_term_id' => $cycle->academic_term_id,
-                    'scholarship_cycle_id' => $cycle->id,
+                    'academic_term_id' => $lockedCycle->academic_term_id,
+                    'scholarship_cycle_id' => $lockedCycle->id,
                     'scholarship_rule_set_id' => $rules->id,
                     'status' => $this->submissionStatus($snapshot),
                     'rule_snapshot' => $rules->snapshot(),
                     'evaluation_snapshot' => $snapshot,
                     'submitted_at' => now(),
+                    'attempt_number' => $attemptNumber,
+                    'approval_source' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                    'review_notes' => null,
+                ];
+
+                if ($existing === null) {
+                    $application = UpdatingApplication::query()->create($attributes);
+                } else {
+                    $existing->forceFill($attributes)->save();
+                    $application = $existing->fresh();
+                }
+
+                UpdatingApplicationAttempt::query()->create([
+                    'updating_application_id' => $application->id,
+                    'attempt_number' => $attemptNumber,
+                    'status' => $application->status,
+                    'submitted_at' => $application->submitted_at,
+                    'rule_snapshot' => $application->rule_snapshot,
+                    'compliance_snapshot' => $application->evaluation_snapshot,
                 ]);
 
                 app(SecurityAuditService::class)->recordRequired(
                     'scholarship',
-                    'updating_submitted',
+                    $attemptNumber === 1 ? 'updating_submitted' : 'updating_resubmitted',
                     $student,
                     $application,
-                    ['purpose' => $cycle->purpose, 'rule_version' => $rules->version],
+                    [
+                        'purpose' => $lockedCycle->purpose,
+                        'rule_version' => $rules->version,
+                        'attempt_number' => $attemptNumber,
+                        'resubmission' => $attemptNumber > 1,
+                    ],
                 );
 
-                return $application;
+                if ($lockedCycle->auto_approve_updating
+                    && ! ($snapshot['policy_pending'] ?? true)
+                    && ($snapshot['requirements_complete'] ?? false)) {
+                    return app(ScholarshipReviewService::class)->autoApproveUpdating($application);
+                }
+
+                return $application->fresh();
             } catch (QueryException $exception) {
                 if ($exception->getCode() !== '23000') {
                     throw $exception;

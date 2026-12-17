@@ -42,13 +42,14 @@
             </div>
         </div>
         <div class="overflow-x-auto">
-            <flux:table class="min-w-[760px]">
+            <flux:table class="min-w-[900px]">
                 <flux:table.columns>
                     <flux:table.column>Term</flux:table.column>
                     <flux:table.column>Purpose</flux:table.column>
                     <flux:table.column>Opens</flux:table.column>
                     <flux:table.column>Closes</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
+                    <flux:table.column>Auto approval</flux:table.column>
                     <flux:table.column align="end">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
@@ -66,6 +67,13 @@
                             <flux:table.cell class="whitespace-nowrap">{{ $cycle->opens_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') ?? '—' }}</flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">{{ $cycle->closes_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A') ?? '—' }}</flux:table.cell>
                             <flux:table.cell><flux:badge size="sm" :color="$status === 'Open' ? 'green' : ($status === 'Upcoming' ? 'blue' : 'zinc')">{{ $status }}</flux:badge></flux:table.cell>
+                            <flux:table.cell>
+                                @if ($cycle->isUpdating())
+                                    <flux:badge size="sm" :color="$cycle->auto_approve_updating ? 'amber' : 'zinc'">{{ $cycle->auto_approve_updating ? 'Enabled' : 'Off' }}</flux:badge>
+                                @else
+                                    <span class="text-zinc-500 dark:text-zinc-400">Manual only</span>
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell class="text-right">
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
@@ -73,6 +81,11 @@
                                         <flux:menu.item wire:click="toggleCycleStatus({{ $cycle->id }})" :icon="$cycle->is_active ? 'pause-circle' : 'check-circle'">
                                             {{ $cycle->is_active ? 'Deactivate' : 'Activate' }}
                                         </flux:menu.item>
+                                        @if ($cycle->isUpdating())
+                                            <flux:menu.item wire:click="toggleCycleAutoApproval({{ $cycle->id }})" icon="bolt">
+                                                {{ $cycle->auto_approve_updating ? 'Disable auto approval' : 'Enable auto approval' }}
+                                            </flux:menu.item>
+                                        @endif
                                         <flux:menu.item wire:click="confirmDeleteCycle({{ $cycle->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
                                     </flux:menu>
                                 </flux:dropdown>
@@ -187,6 +200,11 @@
                     <flux:input wire:model="approvalPolicyReference" label="Approval policy reference (optional)" maxlength="255" placeholder="Leave blank while office policy is pending" />
                     <flux:error name="approvalPolicyReference" />
                 </div>
+                @if (blank($approvalPolicyReference))
+                    <div role="alert" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                        No policy reference is set. Applications using this rule version cannot be approved, including by automatic approval.
+                    </div>
+                @endif
                 @error('ruleAcademicTermId') <flux:error name="ruleAcademicTermId" /> @enderror
                 @error('rulePurpose') <flux:error name="rulePurpose" /> @enderror
                 <div class="flex justify-end gap-2">
@@ -226,6 +244,12 @@
                     </div>
                 </div>
                 <flux:checkbox wire:model="cycleIsActive" label="Open this period for submissions" />
+                @if (str_starts_with($cyclePurpose, 'updating_'))
+                    <div class="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                        <flux:checkbox wire:model="cycleAutoApproveUpdating" label="Automatically approve fully compliant Updating submissions" />
+                        <p class="text-xs leading-5 text-zinc-500 dark:text-zinc-400">This cycle setting is off by default. Submissions with incomplete requirements or a missing policy reference stay in manual review.</p>
+                    </div>
+                @endif
                 @error('cycleAcademicTermId') <flux:error name="cycleAcademicTermId" /> @enderror
                 @error('cyclePurpose') <flux:error name="cyclePurpose" /> @enderror
                 <div class="flex justify-end gap-2">

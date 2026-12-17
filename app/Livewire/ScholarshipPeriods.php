@@ -12,6 +12,7 @@ use App\Services\ScholarshipApplicationService;
 use App\Services\SecurityAuditService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -37,6 +38,8 @@ class ScholarshipPeriods extends Component
     public string $cycleClosesAt = '';
 
     public bool $cycleIsActive = true;
+
+    public bool $cycleAutoApproveUpdating = false;
 
     public string $ruleAcademicTermId = '';
 
@@ -75,6 +78,40 @@ class ScholarshipPeriods extends Component
         );
 
         $this->dispatch('toast', message: $cycle->is_active ? 'Application period activated.' : 'Application period deactivated.', type: 'success');
+    }
+
+    public function toggleCycleAutoApproval(int $cycleId): void
+    {
+        $this->ensurePermissionAccess('renewal.window.manage');
+        $cycle = DB::transaction(function () use ($cycleId): ScholarshipCycle {
+            $cycle = ScholarshipCycle::query()->whereKey($cycleId)->lockForUpdate()->firstOrFail();
+
+            if (! $cycle->isUpdating()) {
+                abort(404);
+            }
+
+            $cycle->forceFill(['auto_approve_updating' => ! $cycle->auto_approve_updating])->save();
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                $cycle->auto_approve_updating
+                    ? 'scholarship_cycle_auto_approval_enabled'
+                    : 'scholarship_cycle_auto_approval_disabled',
+                auth()->user(),
+                $cycle,
+                ['purpose' => $cycle->purpose, 'academic_term_id' => $cycle->academic_term_id],
+            );
+
+            return $cycle;
+        });
+
+        $this->dispatch(
+            'toast',
+            message: $cycle->auto_approve_updating
+                ? 'Automatic Updating approval enabled for this cycle.'
+                : 'Automatic Updating approval disabled for this cycle.',
+            type: 'success',
+        );
     }
 
     public function confirmDeleteCycle(int $cycleId): void
@@ -226,6 +263,7 @@ class ScholarshipPeriods extends Component
             'cycleOpensAt' => ['required', 'date'],
             'cycleClosesAt' => ['required', 'date', 'after:cycleOpensAt'],
             'cycleIsActive' => ['boolean'],
+            'cycleAutoApproveUpdating' => ['boolean'],
         ]);
 
         $termId = (int) $validated['cycleAcademicTermId'];
@@ -252,26 +290,30 @@ class ScholarshipPeriods extends Component
             return;
         }
 
-        $cycle = app(ScholarshipApplicationService::class)->createCycle([
-            'academic_term_id' => $termId,
-            'purpose' => $purpose,
-            'opens_at' => $opensAt,
-            'closes_at' => $closesAt,
-            'is_active' => (bool) $validated['cycleIsActive'],
-        ], auth()->user());
+        DB::transaction(function () use ($termId, $purpose, $opensAt, $closesAt, $validated): void {
+            $cycle = app(ScholarshipApplicationService::class)->createCycle([
+                'academic_term_id' => $termId,
+                'purpose' => $purpose,
+                'opens_at' => $opensAt,
+                'closes_at' => $closesAt,
+                'is_active' => (bool) $validated['cycleIsActive'],
+                'auto_approve_updating' => (bool) $validated['cycleAutoApproveUpdating'],
+            ], auth()->user());
 
-        app(SecurityAuditService::class)->recordRequired(
-            'scholarship',
-            'scholarship_cycle_created',
-            auth()->user(),
-            $cycle,
-            [
-                'academic_term_id' => $cycle->academic_term_id,
-                'purpose' => $cycle->purpose,
-                'opens_at' => $cycle->opens_at?->toIso8601String(),
-                'closes_at' => $cycle->closes_at?->toIso8601String(),
-            ],
-        );
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'scholarship_cycle_created',
+                auth()->user(),
+                $cycle,
+                [
+                    'academic_term_id' => $cycle->academic_term_id,
+                    'purpose' => $cycle->purpose,
+                    'opens_at' => $cycle->opens_at?->toIso8601String(),
+                    'closes_at' => $cycle->closes_at?->toIso8601String(),
+                    'auto_approve_updating' => $cycle->auto_approve_updating,
+                ],
+            );
+        });
 
         $this->closeCycleModal();
         $this->resetPage('cyclesPage');
@@ -303,6 +345,7 @@ class ScholarshipPeriods extends Component
         $this->cycleOpensAt = '';
         $this->cycleClosesAt = '';
         $this->cycleIsActive = true;
+        $this->cycleAutoApproveUpdating = false;
     }
 
     private function resetRuleForm(): void

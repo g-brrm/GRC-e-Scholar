@@ -20,6 +20,7 @@ class ScholarshipCycle extends Model
         'opens_at',
         'closes_at',
         'is_active',
+        'auto_approve_updating',
         'created_by',
     ];
 
@@ -31,6 +32,7 @@ class ScholarshipCycle extends Model
             'opens_at' => 'datetime',
             'closes_at' => 'datetime',
             'is_active' => 'boolean',
+            'auto_approve_updating' => 'boolean',
         ];
     }
 
