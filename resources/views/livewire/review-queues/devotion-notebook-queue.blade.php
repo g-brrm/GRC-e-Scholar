@@ -43,7 +43,7 @@
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Devotion filters">
         <div class="admin-filters-label">Filters</div>
-        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="sr-only" for="devotion-search">Search devotion applications by scholar name or ID</label>
             <input
                 id="devotion-search"
@@ -63,6 +63,10 @@
                 <option value="approved">Approved</option>
                 <option value="rejected">Rejected</option>
             </select>
+            <label class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200">
+                <input type="checkbox" wire:model.live="overdueOnly" class="size-4 rounded border-zinc-300 text-rose-600 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-950">
+                <span>Overdue (3d+)</span>
+            </label>
         </div>
     </section>
 
@@ -74,16 +78,25 @@
                     Select pending on page
                 </label>
                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+                @if ($selectPage && count($selectedItemIds) > 0 && $bulkSelectionMode !== 'filtered')
+                    <flux:button type="button" size="xs" variant="ghost" wire:click="selectAllFiltered" wire:loading.attr="disabled" wire:target="selectAllFiltered">Select all matching</flux:button>
+                @endif
             </div>
-            <x-bulk-action-menu
-                :selected-count="count($selectedItemIds)"
-                selected-label="devotion submissions"
-                deselect-action="clearBulkSelection"
-                single-selection-message="Select at least one more devotion submission to open bulk actions."
-            >
-                <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openBulkApproveModal">Approve selected</flux:menu.item>
-                <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject">Reject selected</flux:menu.item>
-            </x-bulk-action-menu>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
+                    <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
+                    <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
+                </flux:button>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedItemIds)"
+                    selected-label="devotion submissions"
+                    deselect-action="clearBulkSelection"
+                    single-selection-message="Select at least one more devotion submission to open bulk actions."
+                >
+                    <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openBulkApproveModal">Approve selected</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject">Reject selected</flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
         </div>
         @error('bulk')
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
@@ -122,7 +135,10 @@
                             </flux:table.cell>
                             <flux:table.cell align="center">
                                 @if ($item->status === 'pending')
-                                    <flux:badge size="sm" color="amber">Month {{ $item->month_number }}</flux:badge>
+                                    <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                        <flux:badge size="sm" color="amber">Month {{ $item->month_number }}</flux:badge>
+                                        <x-review.days-waiting-badge :since="$item->submission_date ?? $item->created_at" />
+                                    </div>
                                 @else
                                     <span class="text-xs text-zinc-400 dark:text-zinc-500">—</span>
                                 @endif
@@ -229,19 +245,29 @@
                                 </div>
                             </div>
 
-                            {{-- File download link --}}
-                            @if ($submission && $submission->file_path)
-                                <div class="mt-3">
-                                    <a
-                                        href="{{ route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $submission->id]) }}"
-                                        target="_blank"
-                                        class="devotion-file-link"
-                                    >
-                                        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0-3-3m3 3 3-3m2 8H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
-                                        </svg>
-                                        <span>Download File</span>
-                                    </a>
+                            {{-- File inline preview --}}
+                            @if ($submission)
+                                @php
+                                    $subFilePath = (string) ($submission->file_path ?? '');
+                                    $subAvailable = $this->fileAvailable($subFilePath);
+                                    $subExt = strtolower(pathinfo($subFilePath, PATHINFO_EXTENSION));
+                                    $subIsImage = in_array($subExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+                                    $subUrl = $subFilePath !== '' ? route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $submission->id]) : '';
+                                @endphp
+                                <div class="mt-3 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
+                                    <x-review.document-preview
+                                        :url="$subUrl"
+                                        :label="'Month '.$monthData['month'].' Devotion'"
+                                        :is-image="$subIsImage"
+                                        :unavailable="! $subAvailable"
+                                        :unavailable-reason="$subFilePath !== '' ? 'The devotion file could not be found in storage.' : 'No file was attached to this submission.'"
+                                        :document-id="$submission->id"
+                                        :can-request-reupload="$status === 'pending'"
+                                        :request-reupload-action="'requestSubmissionReupload('.$submission->id.')'"
+                                        :can-override="$status === 'pending' && (auth()->user()?->canOverrideScholarshipDecisions() ?? false)"
+                                        override-action="overrideApproveSubmission"
+                                        min-height="min-h-[200px]"
+                                    />
                                 </div>
                             @endif
 
@@ -262,6 +288,10 @@
                                 {{-- Rejection form --}}
                                 @if ($action === 'reject' && $reviewingItemId === $submission->id)
                                     <div class="mt-4 w-full space-y-2">
+                                        <x-review.reject-reason-presets
+                                            :presets="\App\Support\ReviewPresets::forWorkflow('devotion')"
+                                            model="rejectionReason"
+                                        />
                                         <textarea
                                             wire:model="rejectionReason"
                                             placeholder="Enter rejection reason..."
@@ -279,9 +309,11 @@
                                                 variant="danger"
                                                 type="button"
                                                 wire:click="reject"
+                                                wire:loading.attr="disabled"
+                                                wire:target="reject"
                                             >
-
-                                                Confirm
+                                                <span wire:loading.remove wire:target="reject">Confirm</span>
+                                                <span wire:loading wire:target="reject">Rejecting…</span>
                                             </flux:button>
                                             <flux:button
                                                 size="xs"
@@ -338,7 +370,13 @@
                 @endif
             </div>
 
-            <div class="mt-6 flex justify-end">
+            <div class="mt-6 flex flex-wrap items-center justify-end gap-2">
+                @if ($reviewingItem->status === 'pending')
+                    <flux:button variant="primary" size="sm" type="button" icon="forward" wire:click="approveAndNext" wire:loading.attr="disabled" wire:target="approveAndNext">
+                        <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
+                        <span wire:loading wire:target="approveAndNext">Approving…</span>
+                    </flux:button>
+                @endif
                 <flux:modal.close>
                     <flux:button variant="filled" type="button" wire:click="closeReview">
                         Close
@@ -347,6 +385,14 @@
             </div>
         @endif
     </flux:modal>
+
+    <x-review.approve-all-ready-modal
+        :show="$showApproveAllReadyModal"
+        :count="$approveAllReadyCount"
+        entity-label="devotion submissions"
+        confirm-action="approveAllReady"
+        cancel-action="cancelApproveAllReady"
+    />
 
     <x-confirm-modal
         :show="$showBulkApproveModal"
@@ -364,13 +410,20 @@
             <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reject Selected Devotion Submissions</h3>
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Provide a rejection reason that will be recorded on all selected pending submissions.</p>
             <form wire:submit="proceedBulkReject" class="mt-4 space-y-4">
+                <x-review.reject-reason-presets
+                    :presets="\App\Support\ReviewPresets::forWorkflow('devotion')"
+                    model="bulkRejectionReason"
+                />
                 <div>
                     <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="500" required />
                     <flux:error name="bulkRejectionReason" />
                 </div>
                 <div class="flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
-                    <flux:button type="submit" variant="danger">Reject Selected</flux:button>
+                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkReject">
+                        <span wire:loading.remove wire:target="proceedBulkReject">Reject Selected</span>
+                        <span wire:loading wire:target="proceedBulkReject">Rejecting…</span>
+                    </flux:button>
                 </div>
             </form>
         </div>
