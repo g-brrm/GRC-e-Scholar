@@ -83,6 +83,11 @@ class RenewalRequest extends Model
         return $this->hasOne(ScholarshipVoucher::class);
     }
 
+    public function overrideDecisions(): HasMany
+    {
+        return $this->hasMany(ScholarshipOverrideDecision::class);
+    }
+
     public function isApproved(): bool
     {
         return $this->status === 'approved';

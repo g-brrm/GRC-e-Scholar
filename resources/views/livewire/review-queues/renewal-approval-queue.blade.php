@@ -82,7 +82,7 @@
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Renewal filters">
         <div class="admin-filters-label">Filters</div>
-        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label class="sr-only" for="renewal-search">Search Renewal applications by student name or ID</label>
             <input
                 id="renewal-search"
@@ -115,6 +115,12 @@
                     <option value="{{ $val }}">{{ $label }}</option>
                 @endforeach
             </select>
+            @if ($viewMode !== 'history')
+                <label class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200">
+                    <input type="checkbox" wire:model.live="overdueOnly" class="size-4 rounded border-zinc-300 text-rose-600 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-950">
+                    <span>Overdue (3d+)</span>
+                </label>
+            @endif
         </div>
     </section>
 
@@ -148,7 +154,14 @@
                                 <span wire:loading.remove wire:target="bulkApprove">Continue approval</span>
                                 <span wire:loading wire:target="bulkApprove">Processing…</span>
                             </flux:button>
-                        @elseif ($bulkSelectedCount > 1)
+                        @else
+                            @if ($this->canBulkApprove())
+                                <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
+                                    <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
+                                    <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
+                                </flux:button>
+                            @endif
+                            @if ($bulkSelectedCount > 1)
                             <flux:dropdown position="bottom" align="start" data-bulk-action-dropdown>
                                 <flux:button type="button" icon="bars-3-bottom-left">Bulk action</flux:button>
                                 <flux:menu>
@@ -162,6 +175,7 @@
                                     @endif
                                 </flux:menu>
                             </flux:dropdown>
+                            @endif
                         @endif
                     </div>
                 </div>
@@ -266,7 +280,22 @@
                                 </p>
                             </flux:table.cell>
                             <flux:table.cell align="center" class="whitespace-nowrap">
-                                <flux:badge size="sm" :color="$statusColor">{{ $item->statusLabel() }}</flux:badge>
+                                <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                    <flux:badge size="sm" :color="$statusColor">{{ $item->statusLabel() }}</flux:badge>
+                                    @if ($viewMode !== 'history')
+                                        <x-review.days-waiting-badge :since="$item->submitted_at ?? $item->created_at" />
+                                    @endif
+                                    @if ($item->overrideDecisions->isNotEmpty())
+                                        @php
+                                            $latestOverride = $item->overrideDecisions->sortByDesc('id')->first();
+                                        @endphp
+                                        <x-review.overridden-badge
+                                            :reason="$latestOverride?->reason"
+                                            :approver-name="$latestOverride?->approver?->name"
+                                            :created-at="$latestOverride?->created_at"
+                                        />
+                                    @endif
+                                </div>
                             </flux:table.cell>
                             <flux:table.cell>
                                 <div class="flex flex-col items-start gap-1">
@@ -434,6 +463,14 @@
         </div>
     </div>
 
+    <x-review.approve-all-ready-modal
+        :show="$showApproveAllReadyModal"
+        :count="$approveAllReadyCount"
+        entity-label="renewals"
+        confirm-action="approveAllReady"
+        cancel-action="cancelApproveAllReady"
+    />
+
     {{-- Review Modal --}}
     <div
         x-show="$wire.showReviewModal"
@@ -450,6 +487,7 @@
                 $alreadyReviewed = in_array($reviewingItem->status, ['approved', 'rejected']);
                 $canApprove = auth()->user()->hasEffectivePermission('renewal.requests.approve');
                 $canReject = auth()->user()->can('renewal.requests.review');
+                $canOverride = auth()->user()->canOverrideScholarshipDecisions();
                 $applicationEvidence = $reviewEvidence['application'] ?? [];
                 $snapshotEvidence = $reviewEvidence['snapshot'] ?? [];
                 $currentRequirements = $reviewEvidence['current_requirements'] ?? [];
@@ -458,16 +496,10 @@
                 $snapshotStatus = $applicationEvidence['snapshot_status'] ?? 'Snapshot unavailable';
                 $snapshotValid = ($applicationEvidence['snapshot_integrity'] ?? null) === 'valid';
 
-                $firstDocument = $reviewingItem->renewalDocuments->first();
-                $initialPreviewUrl = $firstDocument
-                    ? route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $firstDocument->id])
-                    : '';
-                $initialPreviewLabel = $firstDocument
-                    ? ($firstDocument->type === 'old_cor' ? 'Old COR' : 'Gradeslip')
-                    : '';
-                $initialPreviewIsImage = $firstDocument
-                    ? str_starts_with((string) $firstDocument->mime_type, 'image/')
-                    : false;
+                $activeDoc = collect($latestDocuments)->firstWhere('id', $activeDocumentId) ?? ($latestDocuments[0] ?? null);
+                $initialPreviewUrl = $activeDoc['url'] ?? '';
+                $initialPreviewLabel = $activeDoc['label'] ?? '';
+                $initialPreviewIsImage = (bool) ($activeDoc['is_image'] ?? false);
             @endphp
 
             <div class="flex h-full min-h-0 flex-col gap-3">
@@ -481,6 +513,19 @@
                                 <span class="size-1.5 rounded-full {{ $readinessIsReady ? 'bg-emerald-500' : 'bg-amber-500' }}" aria-hidden="true"></span>
                                 {{ $readiness['label'] ?? 'Needs review' }}
                             </span>
+                            @if (! $alreadyReviewed)
+                                <x-review.days-waiting-badge :since="$reviewingItem->submitted_at ?? $reviewingItem->created_at" />
+                            @endif
+                            @if ($reviewingItem->overrideDecisions->isNotEmpty())
+                                @php
+                                    $latestOverride = $reviewingItem->overrideDecisions->sortByDesc('id')->first();
+                                @endphp
+                                <x-review.overridden-badge
+                                    :reason="$latestOverride?->reason"
+                                    :approver-name="$latestOverride?->approver?->name"
+                                    :created-at="$latestOverride?->created_at"
+                                />
+                            @endif
                         </div>
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
                             <span class="font-medium tabular-nums text-zinc-700 dark:text-zinc-300">{{ $applicationEvidence['user_code'] ?? $reviewingItem->user?->user_code ?? '—' }}</span>
@@ -608,13 +653,8 @@
                     {{-- Document preview gets the strongest visual weight. --}}
                     <div
                         data-renewal-document-preview
-                        wire:key="renewal-docs-preview-{{ $reviewingItem->id }}"
+                        wire:key="renewal-docs-preview-{{ $reviewingItem->id }}-{{ $activeDoc['id'] ?? 'none' }}"
                         x-data="{
-                            previewDocId: @js($firstDocument?->id),
-                            previewDocStatus: @js($firstDocument?->status ?? ''),
-                            previewUrl: @js($initialPreviewUrl),
-                            previewLabel: @js($initialPreviewLabel),
-                            previewIsImage: @js($initialPreviewIsImage),
                             showDocRejectInput: false,
                             docRejectReason: '',
                         }"
@@ -622,12 +662,10 @@
                     >
                         <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/80">
                             <div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Renewal documents">
-                                @forelse ($reviewingItem->renewalDocuments as $document)
+                                @forelse ($latestDocuments as $document)
                                     @php
-                                        $docUrl = route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $document->id]);
-                                        $docLabel = $document->type === 'old_cor' ? 'Old COR' : 'Gradeslip';
-                                        $docIsImage = str_starts_with((string) $document->mime_type, 'image/');
-                                        $docDotColor = match ($document->status) {
+                                        $isActiveDoc = $activeDoc && $activeDoc['id'] === $document['id'];
+                                        $docDotColor = match ($document['status']) {
                                             'verified' => 'bg-emerald-500',
                                             'rejected' => 'bg-rose-500',
                                             default => 'bg-amber-500',
@@ -635,38 +673,36 @@
                                     @endphp
                                     <button
                                         type="button"
-                                        x-on:click="previewDocId = @js($document->id); previewDocStatus = @js($document->status); previewUrl = @js($docUrl); previewLabel = @js($docLabel); previewIsImage = @js($docIsImage); showDocRejectInput = false; docRejectReason = ''"
-                                        :aria-pressed="previewUrl === @js($docUrl)"
-                                        class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                                        :class="previewUrl === @js($docUrl)
-                                            ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                                            : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'"
+                                        wire:click="selectDocument({{ $document['id'] }})"
+                                        x-on:click="showDocRejectInput = false; docRejectReason = ''"
+                                        aria-pressed="{{ $isActiveDoc ? 'true' : 'false' }}"
+                                        class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 {{ $isActiveDoc ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800' }}"
                                     >
                                         <span class="size-1.5 rounded-full {{ $docDotColor }}" aria-hidden="true"></span>
                                         <span class="sr-only">Open protected document: </span>
-                                        <span>{{ $docLabel }}</span>
-                                        <span class="text-[10px] opacity-75">· {{ ucfirst($document->status) }}</span>
+                                        <span>{{ $document['label'] }}</span>
+                                        <span class="text-[10px] opacity-75">· {{ ucfirst($document['status']) }}</span>
                                     </button>
                                 @empty
                                     <span class="text-xs text-zinc-500">No Renewal documents uploaded.</span>
                                 @endforelse
                             </div>
                             <div class="flex shrink-0 items-center gap-2">
-                                @if (! $alreadyReviewed && $canReject)
-                                    <template x-if="previewDocId && previewDocStatus !== 'verified'">
+                                @if (! $alreadyReviewed && $canReject && $activeDoc)
+                                    @if ($activeDoc['status'] !== 'verified' && $activeDoc['available'])
                                         <flux:button
                                             type="button"
                                             size="xs"
                                             variant="filled"
                                             icon="check"
-                                            x-on:click="$wire.verifyDocument(previewDocId)"
+                                            wire:click="verifyDocument({{ $activeDoc['id'] }})"
                                             wire:loading.attr="disabled"
-                                            wire:target="verifyDocument,rejectDocument"
+                                            wire:target="verifyDocument,rejectDocument,requestDocumentReupload,overrideApproveDocument"
                                         >
                                             Verify Doc
                                         </flux:button>
-                                    </template>
-                                    <template x-if="previewDocId && previewDocStatus !== 'rejected'">
+                                    @endif
+                                    @if ($activeDoc['status'] !== 'rejected')
                                         <flux:button
                                             type="button"
                                             size="xs"
@@ -677,58 +713,75 @@
                                         >
                                             Reject Doc
                                         </flux:button>
-                                    </template>
+                                    @endif
                                 @endif
-                                <template x-if="previewUrl">
-                                    <a :href="previewUrl" target="_blank" rel="noopener" class="shrink-0 text-[11px] font-medium text-sky-600 underline-offset-2 hover:underline dark:text-sky-400">Open in new tab ↗</a>
-                                </template>
+                                @if ($activeDoc && $activeDoc['available'])
+                                    <a href="{{ $activeDoc['url'] }}" target="_blank" rel="noopener" class="shrink-0 text-[11px] font-medium text-sky-600 underline-offset-2 hover:underline dark:text-sky-400">Open in new tab ↗</a>
+                                @endif
                             </div>
                         </div>
 
-                        <template x-if="showDocRejectInput && previewDocId">
-                            <div class="flex flex-wrap items-center gap-2 border-b border-rose-200 bg-rose-50/70 px-3 py-2 dark:border-rose-900/50 dark:bg-rose-950/30">
-                                <input
-                                    type="text"
-                                    x-model="docRejectReason"
-                                    placeholder="Reason for rejecting this document..."
-                                    aria-label="Document rejection reason"
-                                    class="min-h-8 flex-1 rounded-md border border-rose-300 bg-white px-2.5 text-xs text-zinc-900 dark:border-rose-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                >
-                                <flux:button
-                                    type="button"
-                                    size="xs"
-                                    variant="danger"
-                                    x-on:click="$wire.rejectDocument(previewDocId, docRejectReason); if (docRejectReason.trim().length >= 3) { showDocRejectInput = false; docRejectReason = ''; }"
-                                    wire:loading.attr="disabled"
-                                    wire:target="rejectDocument"
-                                >
-                                    Confirm Reject
-                                </flux:button>
-                                <flux:button type="button" size="xs" variant="ghost" x-on:click="showDocRejectInput = false; docRejectReason = ''">Cancel</flux:button>
+                        @if ($activeDoc)
+                            <div x-show="showDocRejectInput" x-cloak class="space-y-2 border-b border-rose-200 bg-rose-50/70 px-3 py-2.5 dark:border-rose-900/50 dark:bg-rose-950/30">
+                                <x-review.reject-reason-presets
+                                    :presets="\App\Support\ReviewPresets::forWorkflow('renewal_document')"
+                                    alpine-target="docRejectReason"
+                                />
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <input
+                                        type="text"
+                                        x-model="docRejectReason"
+                                        placeholder="Reason for rejecting this document..."
+                                        aria-label="Document rejection reason"
+                                        class="min-h-8 flex-1 rounded-md border border-rose-300 bg-white px-2.5 text-xs text-zinc-900 dark:border-rose-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                    >
+                                    <flux:button
+                                        type="button"
+                                        size="xs"
+                                        variant="danger"
+                                        x-on:click="$wire.rejectDocument({{ $activeDoc['id'] }}, docRejectReason); if (docRejectReason.trim().length >= 3) { showDocRejectInput = false; docRejectReason = ''; }"
+                                        wire:loading.attr="disabled"
+                                        wire:target="rejectDocument"
+                                    >
+                                        Confirm Reject
+                                    </flux:button>
+                                    <flux:button type="button" size="xs" variant="ghost" x-on:click="showDocRejectInput = false; docRejectReason = ''">Cancel</flux:button>
+                                </div>
                             </div>
-                        </template>
+                        @endif
 
                         @error('document')
                             <p role="alert" class="m-2.5 shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
                         @enderror
 
-                        <div class="flex min-h-0 flex-1 flex-col bg-zinc-50/70 dark:bg-zinc-950/60">
-                            <template x-if="previewUrl">
-                                <div class="flex h-full flex-1 flex-col min-h-0">
-                                    <template x-if="previewIsImage">
-                                        <img :src="previewUrl" :alt="previewLabel" class="h-full max-h-[420px] w-full object-contain p-4" />
-                                    </template>
-                                    <template x-if="! previewIsImage">
-                                        <iframe :src="previewUrl" :title="previewLabel" class="h-full w-full min-h-[290px]"></iframe>
-                                    </template>
-                                </div>
-                            </template>
-                            <template x-if="! previewUrl">
-                                <div class="flex flex-1 items-center justify-center p-6 text-xs text-zinc-500 dark:text-zinc-400">
-                                    No document uploaded for preview.
-                                </div>
-                            </template>
-                        </div>
+                        <x-review.document-preview
+                            :url="$initialPreviewUrl"
+                            :label="$initialPreviewLabel ?: 'Document'"
+                            :is-image="$initialPreviewIsImage"
+                            :unavailable="$activeDoc !== null && ! $activeDoc['available']"
+                            :unavailable-reason="$activeDoc['unavailable_reason'] ?? 'The private document file is unavailable.'"
+                            :document-id="$activeDoc['id'] ?? null"
+                            :can-request-reupload="! $alreadyReviewed && $canReject && $activeDoc !== null && $activeDoc['status'] !== 'rejected'"
+                            :request-reupload-action="$activeDoc ? 'requestDocumentReupload('.$activeDoc['id'].')' : null"
+                            :can-override="! $alreadyReviewed && $canOverride && $activeDoc !== null && $activeDoc['status'] !== 'verified'"
+                            override-action="overrideApproveDocument"
+                        />
+
+                        @if (! empty($olderDocuments))
+                            <details class="shrink-0 border-t border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900/60">
+                                <summary class="cursor-pointer font-medium text-zinc-600 dark:text-zinc-300">
+                                    Document history ({{ count($olderDocuments) }} older)
+                                </summary>
+                                <ul class="mt-2 space-y-1">
+                                    @foreach ($olderDocuments as $oldDoc)
+                                        <li class="flex items-center justify-between gap-2 text-zinc-500 dark:text-zinc-400">
+                                            <span>{{ $oldDoc['label'] }} · {{ ucfirst($oldDoc['status']) }} · {{ $oldDoc['created_at'] ?? '—' }}</span>
+                                            <a href="{{ $oldDoc['url'] }}" target="_blank" rel="noopener" class="text-sky-600 hover:underline dark:text-sky-400">Open ↗</a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </details>
+                        @endif
                     </div>
                 </div>
 
@@ -769,11 +822,15 @@
                             x-transition:enter="transition ease-out duration-200"
                             x-transition:enter-start="opacity-0 translate-y-1"
                             x-transition:enter-end="opacity-100 translate-y-0"
-                            class="space-y-1 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/20"
+                            class="space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/20"
                         >
                             <label for="raqRejectionReason" class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                                 Rejection Reason <span class="text-rose-500">*</span>
                             </label>
+                            <x-review.reject-reason-presets
+                                :presets="\App\Support\ReviewPresets::forWorkflow('renewal')"
+                                model="rejectionReason"
+                            />
                             <textarea
                                 id="raqRejectionReason"
                                 wire:model="rejectionReason"
@@ -808,17 +865,29 @@
                                         $canApproveItem = $this->isItemBulkReady($reviewingItem, $readiness);
                                     @endphp
                                     <flux:button
-                                        variant="primary"
+                                        variant="outline"
                                         size="sm"
                                         type="button"
-                                        loading
                                         wire:click="approve"
-                                        wire:loading.attr="data-flux-loading"
-                                        wire:target="approve"
+                                        wire:loading.attr="disabled"
+                                        wire:target="approve,approveAndNext"
                                         :disabled="! $canApproveItem"
                                     >
                                         <span wire:loading.remove wire:target="approve">Approve</span>
                                         <span wire:loading wire:target="approve">Approving…</span>
+                                    </flux:button>
+                                    <flux:button
+                                        variant="primary"
+                                        size="sm"
+                                        type="button"
+                                        icon="forward"
+                                        wire:click="approveAndNext"
+                                        wire:loading.attr="disabled"
+                                        wire:target="approve,approveAndNext"
+                                        :disabled="! $canApproveItem"
+                                    >
+                                        <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
+                                        <span wire:loading wire:target="approveAndNext">Approving…</span>
                                     </flux:button>
                                 @endif
                             </div>

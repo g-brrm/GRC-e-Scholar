@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\ScholarshipApplicationPurpose;
 use App\Models\AcademicTerm;
+use App\Models\GradeSlipSubmission;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Services\ScholarshipApplicationService;
@@ -30,6 +31,8 @@ class StudentRenewal extends StudentBaseComponent
     public ?RenewalWindow $renewalScheduleWindow = null;
 
     public mixed $existingRequest = null;
+
+    public mixed $reusedVerifiedGradeSlip = null;
 
     public mixed $oldCorFile = null;
 
@@ -80,12 +83,41 @@ class StudentRenewal extends StudentBaseComponent
                 $user,
                 $termId,
                 $this->existingRequest?->scholarshipRuleSet,
+                $this->existingRequest,
             );
             $this->isAllComplete = collect($this->checklist)->every(fn (array $item): bool => $item['isComplete']);
+
+            $maxGwa = $service->maximumGwa($this->existingRequest?->scholarshipRuleSet);
+            $this->reusedVerifiedGradeSlip = GradeSlipSubmission::query()
+                ->where('user_id', $user->id)
+                ->where('academic_term_id', $termId)
+                ->where('status', 'verified')
+                ->where('gwa', '<=', $maxGwa)
+                ->latest('id')
+                ->first();
+        } else {
+            $this->reusedVerifiedGradeSlip = null;
+        }
+
+        $renewalProgress = null;
+        if ($this->existingRequest instanceof RenewalRequest) {
+            $documents = $this->existingRequest->renewalDocuments->keyBy('type');
+            $documentsVerified = ($documents->get('old_cor')?->status === 'verified')
+                && ($documents->get('gradeslip')?->status === 'verified' || $this->reusedVerifiedGradeSlip !== null);
+            $requestSubmitted = $this->existingRequest->submitted_at !== null
+                || in_array($this->existingRequest->status, ['submitted', 'pending_review', 'approved', 'rejected'], true);
+
+            $renewalProgress = [
+                'submitted' => $requestSubmitted,
+                'documents_verified' => $documentsVerified,
+                'approved' => $this->existingRequest->status === 'approved',
+                'voucher_issued' => $this->existingRequest->scholarshipVoucher !== null,
+            ];
         }
 
         return view('livewire.student-renewal', [
             'renewalScheduleWindow' => $this->renewalScheduleWindow,
+            'renewalProgress' => $renewalProgress,
         ]);
     }
 
@@ -113,22 +145,24 @@ class StudentRenewal extends StudentBaseComponent
         }
 
         $draft = RenewalRequest::query()
-            ->with('scholarshipRuleSet')
+            ->with(['scholarshipRuleSet', 'renewalDocuments'])
             ->where('user_id', $user->id)
             ->where('academic_term_id', $termId)
             ->where('status', 'draft')
             ->latest('id')
             ->first();
-        $rules = $draft?->scholarshipRuleSet
-            ?? app(StudentComplianceService::class)->ruleSetFor(
+
+        if ($draft === null) {
+            $rules = app(StudentComplianceService::class)->ruleSetFor(
                 $termId,
                 ScholarshipApplicationPurpose::Renewal->value,
             );
 
-        if (! app(StudentComplianceService::class)->isEligibleForRenewal($user, $termId, $rules)) {
-            $this->addError('eligibility', 'Complete all renewal requirements before applying.');
+            if (! app(StudentComplianceService::class)->isEligibleForRenewal($user, $termId, $rules)) {
+                $this->addError('eligibility', 'Complete all renewal requirements before applying.');
 
-            return;
+                return;
+            }
         }
 
         $cycle = app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window);

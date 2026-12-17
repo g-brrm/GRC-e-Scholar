@@ -2,11 +2,16 @@
 
 namespace App\Livewire\ReviewQueues;
 
+use App\Contracts\PrivateDocumentStorage;
+use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
 use App\Services\ReviewQueueService;
+use App\Services\ScholarshipApplicationReadinessService;
 use App\Services\ScholarshipApplicationService;
 use App\Services\ScholarshipReviewService;
 use App\Services\StudentComplianceService;
+use App\Support\ReviewPresets;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +28,27 @@ class RenewalApprovalQueue extends ReviewQueue
     public string $activeSupportingModule = '';
 
     public string $viewMode = 'pending';
+
+    public bool $overdueOnly = false;
+
+    public bool $showApproveAllReadyModal = false;
+
+    public int $approveAllReadyCount = 0;
+
+    /** @var array<int, array{id: int, type: string, label: string, status: string, url: string, is_image: bool, available: bool, unavailable_reason: ?string, review_notes: ?string, original_name: ?string}> */
+    public array $latestDocuments = [];
+
+    /** @var array<int, array{id: int, type: string, label: string, status: string, url: string, original_name: ?string, created_at: ?string}> */
+    public array $olderDocuments = [];
+
+    public ?int $activeDocumentId = null;
+
+    public function updatedOverdueOnly(): void
+    {
+        $this->resetPage();
+        $this->clearBulkSelection();
+        $this->bulkResult = [];
+    }
 
     public function setViewMode(string $mode): void
     {
@@ -115,14 +141,24 @@ class RenewalApprovalQueue extends ReviewQueue
 
     protected function queryPendingItems($termId): Builder
     {
-        if ($this->viewMode === 'history') {
-            return RenewalRequest::query()
+        $query = $this->viewMode === 'history'
+            ? RenewalRequest::query()
                 ->whereIn('status', ['approved', 'rejected'])
                 ->when($termId, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
-                ->latest('reviewed_at');
+                ->latest('reviewed_at')
+            : app(ReviewQueueService::class)->pendingRenewalRequests($termId);
+
+        if ($this->overdueOnly && $this->viewMode !== 'history') {
+            $cutoff = now()->subDays(ReviewPresets::OVERDUE_DAYS_THRESHOLD);
+            $query->where(function (Builder $q) use ($cutoff): void {
+                $q->where('submitted_at', '<=', $cutoff)
+                    ->orWhere(function (Builder $fallback) use ($cutoff): void {
+                        $fallback->whereNull('submitted_at')->where('created_at', '<=', $cutoff);
+                    });
+            });
         }
 
-        return app(ReviewQueueService::class)->pendingRenewalRequests($termId);
+        return $query;
     }
 
     protected function queryWith(): array
@@ -134,6 +170,7 @@ class RenewalApprovalQueue extends ReviewQueue
             'scholarshipRuleSet',
             'scholarshipVoucher',
             'renewalDocuments',
+            'overrideDecisions.approver:id,name',
         ];
     }
 
@@ -393,6 +430,9 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function closeReview(): void
     {
+        $this->latestDocuments = [];
+        $this->olderDocuments = [];
+        $this->activeDocumentId = null;
         parent::closeReview();
     }
 
@@ -405,7 +445,226 @@ class RenewalApprovalQueue extends ReviewQueue
                 $this->reviewingItem->user,
                 $this->reviewingItem->academic_term_id,
                 $this->reviewingItem->scholarshipRuleSet,
+                $this->reviewingItem,
             );
+
+        $this->buildDocumentTabs($this->reviewingItem);
+    }
+
+    public function selectDocument(int $documentId): void
+    {
+        if (collect($this->latestDocuments)->contains('id', $documentId)) {
+            $this->activeDocumentId = $documentId;
+        }
+    }
+
+    public function requestDocumentReupload(int $documentId): void
+    {
+        $this->ensureAnyPermissionAccess(['scholarship.documents.review', 'renewal.requests.review']);
+        $item = $this->reviewingItemForAction();
+        $document = $item->renewalDocuments()->whereKey($documentId)->first();
+
+        if ($document === null) {
+            throw ValidationException::withMessages(['document' => 'This document is not attached to the selected Renewal request.']);
+        }
+
+        app(ScholarshipApplicationService::class)->verifyRenewalDocument(
+            $document,
+            auth()->user(),
+            'rejected',
+            ReviewPresets::UNAVAILABLE_FILE_REUPLOAD_REASON,
+        );
+
+        $this->openReview($item->id);
+        $this->dispatch('toast', message: 'Re-upload requested and student notified.', type: 'warning');
+    }
+
+    public function overrideApproveDocument(int $documentId, string $reason): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions(), 403);
+
+        $item = $this->reviewingItemForAction();
+        $document = $item->renewalDocuments()->whereKey($documentId)->first();
+
+        if ($document === null) {
+            throw ValidationException::withMessages(['document' => 'This document is not attached to the selected Renewal request.']);
+        }
+
+        app(ScholarshipReviewService::class)->overrideRenewalDocument($document, $actor, $reason);
+
+        $this->openReview($item->id);
+        $this->dispatch('toast', message: 'Document verified via override.', type: 'success');
+    }
+
+    public function cancelApproveAllReady(): void
+    {
+        $this->showApproveAllReadyModal = false;
+        $this->approveAllReadyCount = 0;
+    }
+
+    public function prepareApproveAllReady(): void
+    {
+        if (! $this->canBulkApprove()) {
+            $this->ensureAnyPermissionAccess($this->approvePermissions());
+            throw ValidationException::withMessages([
+                'bulk' => 'Bulk approval is not available for this workflow or role.',
+            ]);
+        }
+
+        $readyIds = $this->allReadyFilteredIds();
+
+        if ($readyIds === []) {
+            $this->addError('bulk', 'No ready Renewal requests match the current filters.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->approveAllReadyCount = count($readyIds);
+        $this->showApproveAllReadyModal = $this->approveAllReadyCount > 0;
+    }
+
+    public function approveAllReady(): void
+    {
+        if (! $this->canBulkApprove()) {
+            $this->ensureAnyPermissionAccess($this->approvePermissions());
+            throw ValidationException::withMessages([
+                'bulk' => 'Bulk approval is not available for this workflow or role.',
+            ]);
+        }
+
+        $readyIds = $this->allReadyFilteredIds();
+
+        if ($readyIds === []) {
+            $this->cancelApproveAllReady();
+            $this->addError('bulk', 'No ready Renewal requests match the current filters.');
+
+            return;
+        }
+
+        $this->selectedItemIds = $readyIds;
+        $this->bulkSelectionMode = 'manual';
+        $this->showApproveAllReadyModal = false;
+        $this->bulkApprove();
+    }
+
+    /** @return array<int, int> */
+    private function allReadyFilteredIds(): array
+    {
+        $items = $this->filteredPendingQuery($this->resolveTermId())
+            ->with($this->queryWith())
+            ->get();
+
+        $readinessService = app(ScholarshipApplicationReadinessService::class);
+
+        return $items
+            ->filter(fn (RenewalRequest $item): bool => $this->isItemBulkReady($item, $readinessService->evaluate($item)))
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    private function buildDocumentTabs(RenewalRequest $item): void
+    {
+        $storage = null;
+        $storageError = null;
+
+        try {
+            $storage = app(PrivateDocumentStorage::class);
+        } catch (\Throwable $exception) {
+            $storageError = $exception->getMessage();
+        }
+
+        $grouped = $item->renewalDocuments
+            ->sortByDesc('id')
+            ->groupBy('type');
+
+        $latest = [];
+        $older = [];
+
+        foreach ($grouped as $type => $docs) {
+            $label = $this->documentTypeLabel((string) $type);
+            foreach ($docs->values() as $index => $doc) {
+                $url = route('scholarship.documents.file', ['type' => 'renewal-document', 'document' => $doc->id]);
+
+                if ($index === 0) {
+                    [$available, $unavailableReason] = $this->diagnoseDocumentFile($doc, $storage, $storageError);
+                    $latest[] = [
+                        'id' => (int) $doc->id,
+                        'type' => (string) $doc->type,
+                        'label' => $label,
+                        'status' => (string) $doc->status,
+                        'url' => $url,
+                        'is_image' => str_starts_with((string) $doc->mime_type, 'image/'),
+                        'available' => $available,
+                        'unavailable_reason' => $unavailableReason,
+                        'review_notes' => $doc->review_notes,
+                        'original_name' => $doc->original_name,
+                    ];
+                } else {
+                    $older[] = [
+                        'id' => (int) $doc->id,
+                        'type' => (string) $doc->type,
+                        'label' => $label,
+                        'status' => (string) $doc->status,
+                        'url' => $url,
+                        'original_name' => $doc->original_name,
+                        'created_at' => $doc->created_at?->setTimezone('Asia/Manila')->format('M d, Y h:i A'),
+                    ];
+                }
+            }
+        }
+
+        $this->latestDocuments = $latest;
+        $this->olderDocuments = $older;
+
+        $firstPending = collect($latest)->firstWhere('status', 'pending');
+        $this->activeDocumentId = $firstPending['id'] ?? ($latest[0]['id'] ?? null);
+    }
+
+    /**
+     * @return array{0: bool, 1: ?string}
+     */
+    private function diagnoseDocumentFile(
+        RenewalDocument $document,
+        ?PrivateDocumentStorage $storage,
+        ?string $storageError,
+    ): array {
+        try {
+            $providerKey = $document->provider_key;
+        } catch (DecryptException) {
+            return [false, 'Document preview unavailable (file key mismatch or corrupted record).'];
+        }
+
+        if (blank($providerKey)) {
+            return [false, 'No file key is recorded for this document.'];
+        }
+
+        if ($storage === null) {
+            return [false, $storageError ?: 'Private document storage is not configured.'];
+        }
+
+        try {
+            if (! $storage->exists((string) $providerKey)) {
+                return [false, 'The stored document file could not be found in private storage.'];
+            }
+        } catch (\Throwable $exception) {
+            return [false, 'Unable to verify private document: '.$exception->getMessage()];
+        }
+
+        return [true, null];
+    }
+
+    private function documentTypeLabel(string $type): string
+    {
+        return match ($type) {
+            'old_cor' => 'Old COR',
+            'gradeslip' => 'Gradeslip',
+            'id_photo' => 'ID Photo',
+            default => (string) str($type)->replace('_', ' ')->title(),
+        };
     }
 
     public function verifyDocument(int $documentId): void

@@ -85,53 +85,96 @@
                 'border-rose-500/30 bg-rose-500/5 dark:border-rose-400/20 dark:bg-rose-400/5' => $existingRequest->status === 'rejected',
                 'border-blue-500/30 bg-blue-500/5 dark:border-blue-400/20 dark:bg-blue-400/5' => $existingRequest->status !== 'rejected',
             ])>
-                <div class="flex items-center gap-3">
-                    @if ($existingRequest->status === 'rejected')
-                        <flux:icon.exclamation-triangle class="size-6 text-rose-600 dark:text-rose-400" />
-                    @else
-                        <flux:icon.document-text class="size-6 text-blue-600 dark:text-blue-400" />
-                    @endif
-                    <div>
-                        <h3 @class([
-                            'text-base font-bold',
-                            'text-rose-800 dark:text-rose-200' => $existingRequest->status === 'rejected',
-                            'text-blue-800 dark:text-blue-200' => $existingRequest->status !== 'rejected',
-                        ])>
-                            @if ($existingRequest->status === 'draft')
-                                Renewal Application Draft
-                            @elseif ($existingRequest->status === 'rejected')
-                                Renewal Request Rejected
-                            @else
-                                Renewal Request Submitted
-                            @endif
-                        </h3>
-                        <p @class([
-                            'mt-1 text-sm',
-                            'text-rose-700 dark:text-rose-300' => $existingRequest->status === 'rejected',
-                            'text-blue-700 dark:text-blue-300' => $existingRequest->status !== 'rejected',
-                        ])>
-                            @if ($existingRequest->status === 'draft')
-                                Your draft is saved. Upload both documents, then submit it for review.
-                            @elseif ($existingRequest->status === 'rejected')
-                                This request was rejected. Contact the Scholarship Office for the next step.
-                            @else
-                                Your request is currently {{ strtolower($existingRequest->statusLabel()) }}.
-                            @endif
-                            @if ($existingRequest->reviewed_at)
-                                Last reviewed {{ \Carbon\Carbon::parse($existingRequest->reviewed_at)->format('M d, Y') }}.
-                            @endif
-                        </p>
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        @if ($existingRequest->status === 'rejected')
+                            <flux:icon.exclamation-triangle class="size-6 text-rose-600 dark:text-rose-400" />
+                        @else
+                            <flux:icon.document-text class="size-6 text-blue-600 dark:text-blue-400" />
+                        @endif
+                        <div>
+                            <h3 @class([
+                                'text-base font-bold',
+                                'text-rose-800 dark:text-rose-200' => $existingRequest->status === 'rejected',
+                                'text-blue-800 dark:text-blue-200' => $existingRequest->status !== 'rejected',
+                            ])>
+                                @if ($existingRequest->status === 'draft')
+                                    Renewal Application Draft
+                                @elseif ($existingRequest->status === 'rejected')
+                                    Renewal Request Rejected
+                                @else
+                                    Renewal Request Submitted
+                                @endif
+                            </h3>
+                            <p @class([
+                                'mt-1 text-sm',
+                                'text-rose-700 dark:text-rose-300' => $existingRequest->status === 'rejected',
+                                'text-blue-700 dark:text-blue-300' => $existingRequest->status !== 'rejected',
+                            ])>
+                                @if ($existingRequest->status === 'draft')
+                                    Next step: upload any missing documents below, then click Submit for review.
+                                @elseif ($existingRequest->status === 'rejected')
+                                    This request was rejected. Coordinate with the Scholarship Office for reopening.
+                                @elseif ($existingRequest->renewalDocuments->contains('status', 'rejected'))
+                                    Action required: replace the rejected document highlighted below.
+                                @else
+                                    Your request is currently {{ strtolower($existingRequest->statusLabel()) }}.
+                                @endif
+                                @if ($existingRequest->reviewed_at)
+                                    Last reviewed {{ \Carbon\Carbon::parse($existingRequest->reviewed_at)->format('M d, Y') }}.
+                                @endif
+                            </p>
+                        </div>
                     </div>
                 </div>
             </flux:card>
+
+            @if (! empty($renewalProgress))
+                @php
+                    $renewalSteps = [
+                        'submitted' => 'Submitted',
+                        'documents_verified' => 'Documents Verified',
+                        'approved' => 'Approved',
+                        'voucher_issued' => 'Voucher Issued',
+                    ];
+                @endphp
+                <flux:card class="p-4">
+                    <h4 class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Status tracker</h4>
+                    <ol class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        @foreach ($renewalSteps as $stepKey => $stepLabel)
+                            <li class="flex items-center gap-2 text-sm">
+                                <span @class([
+                                    'inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-xs',
+                                    'border-emerald-600 bg-emerald-600 text-white' => $renewalProgress[$stepKey] ?? false,
+                                    'border-zinc-300 text-zinc-500 dark:border-zinc-600 dark:text-zinc-400' => ! ($renewalProgress[$stepKey] ?? false),
+                                ])>
+                                    @if ($renewalProgress[$stepKey] ?? false)
+                                        <flux:icon.check class="size-3" />
+                                    @else
+                                        {{ $loop->iteration }}
+                                    @endif
+                                </span>
+                                <span @class([
+                                    'text-xs font-medium',
+                                    'text-zinc-900 dark:text-zinc-100' => $renewalProgress[$stepKey] ?? false,
+                                    'text-zinc-500 dark:text-zinc-400' => ! ($renewalProgress[$stepKey] ?? false),
+                                ])>{{ $stepLabel }}</span>
+                            </li>
+                        @endforeach
+                    </ol>
+                </flux:card>
+            @endif
             <flux:card class="mt-4 p-6">
                 <div class="flex items-start justify-between gap-4">
                     <div>
                         <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Renewal documents</h3>
-                        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Upload Old COR and Gradeslip files. Staff verification is required before approval.</p>
+                        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Upload Old COR and Gradeslip files. Already-verified documents are reused automatically.</p>
                     </div>
                     @if ($existingRequest->status === 'draft')
-                        <flux:button variant="primary" wire:click="submitRenewal" icon="paper-airplane">Submit for review</flux:button>
+                        <flux:button variant="primary" wire:click="submitRenewal" wire:loading.attr="disabled" wire:target="submitRenewal" icon="paper-airplane">
+                            <span wire:loading.remove wire:target="submitRenewal">Submit for review</span>
+                            <span wire:loading wire:target="submitRenewal">Submitting…</span>
+                        </flux:button>
                     @endif
                 </div>
 
@@ -146,26 +189,57 @@
                         'old_cor' => ['label' => 'Old COR', 'property' => 'oldCorFile'],
                         'gradeslip' => ['label' => 'Gradeslip', 'property' => 'gradeslipFile'],
                     ] as $type => $document)
-                        @php($uploadedDocument = $existingRequest->renewalDocuments->firstWhere('type', $type))
-                        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
+                        @php
+                            $uploadedDocument = $existingRequest->renewalDocuments->firstWhere('type', $type);
+                            $isReusedGradeSlip = $type === 'gradeslip' && $uploadedDocument === null && $reusedVerifiedGradeSlip !== null;
+                            $isVerifiedDoc = $uploadedDocument?->status === 'verified' || $isReusedGradeSlip;
+                            $isRejectedDoc = $uploadedDocument?->status === 'rejected';
+                        @endphp
+                        <div @class([
+                            'rounded-xl border p-4',
+                            'border-emerald-500/40 bg-emerald-500/5 dark:border-emerald-500/30' => $isVerifiedDoc,
+                            'border-rose-500/40 bg-rose-500/5 dark:border-rose-500/30' => $isRejectedDoc,
+                            'border-zinc-200 dark:border-zinc-700' => ! $isVerifiedDoc && ! $isRejectedDoc,
+                        ])>
                             <div class="flex items-center justify-between gap-3">
                                 <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $document['label'] }}</span>
                                 <span @class([
                                     'text-xs font-semibold uppercase tracking-wide',
-                                    'text-emerald-600 dark:text-emerald-400' => $uploadedDocument?->status === 'verified',
-                                    'text-rose-600 dark:text-rose-400' => $uploadedDocument?->status === 'rejected',
+                                    'text-emerald-600 dark:text-emerald-400' => $isVerifiedDoc,
+                                    'text-rose-600 dark:text-rose-400' => $isRejectedDoc,
                                     'text-amber-600 dark:text-amber-400' => $uploadedDocument?->status === 'pending',
-                                    'text-zinc-500 dark:text-zinc-400' => $uploadedDocument === null,
-                                ])>{{ $uploadedDocument ? str($uploadedDocument->status)->replace('_', ' ')->title() : 'Missing' }}</span>
+                                    'text-zinc-500 dark:text-zinc-400' => $uploadedDocument === null && ! $isReusedGradeSlip,
+                                ])>
+                                    @if ($isReusedGradeSlip)
+                                        Verified (Reused)
+                                    @elseif ($uploadedDocument)
+                                        {{ str($uploadedDocument->status)->replace('_', ' ')->title() }}
+                                    @else
+                                        Missing
+                                    @endif
+                                </span>
                             </div>
-                            @if ($canManageDocuments)
+
+                            @if ($isVerifiedDoc)
+                                <p class="mt-3 text-xs text-emerald-700 dark:text-emerald-300">
+                                    @if ($isReusedGradeSlip)
+                                        Your verified Grade Slip (GWA {{ number_format((float) $reusedVerifiedGradeSlip->gwa, 2) }}) is reused automatically — no re-upload needed.
+                                    @else
+                                        Verified ({{ $uploadedDocument->original_name }}). No further upload needed.
+                                    @endif
+                                </p>
+                            @elseif ($canManageDocuments)
                                 <input type="file" wire:model="{{ $document['property'] }}" accept=".pdf,.jpg,.jpeg,.png,.webp" class="mt-3 block w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:text-xs file:font-semibold dark:text-zinc-300 dark:file:bg-zinc-800">
                                 @error($document['property']) <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
-                                <flux:button class="mt-3" size="sm" variant="outline" wire:click="uploadDocument('{{ $type }}')" wire:loading.attr="disabled">Upload {{ $document['label'] }}</flux:button>
+                                <flux:button class="mt-3" size="sm" :variant="$isRejectedDoc ? 'primary' : 'outline'" wire:click="uploadDocument('{{ $type }}')" wire:loading.attr="disabled" wire:target="uploadDocument,{{ $document['property'] }}">
+                                    <span wire:loading.remove wire:target="uploadDocument('{{ $type }}')">{{ $isRejectedDoc ? 'Replace & Resubmit '.$document['label'] : 'Upload '.$document['label'] }}</span>
+                                    <span wire:loading wire:target="uploadDocument('{{ $type }}')">Uploading…</span>
+                                </flux:button>
                             @elseif ($uploadedDocument)
                                 <p class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">{{ $uploadedDocument->original_name }}</p>
                             @endif
-                            @if ($uploadedDocument?->status === 'rejected' && $uploadedDocument->review_notes)
+
+                            @if ($isRejectedDoc && $uploadedDocument->review_notes)
                                 <p class="mt-2 text-sm text-rose-600 dark:text-rose-400">{{ $uploadedDocument->review_notes }}</p>
                             @endif
                         </div>

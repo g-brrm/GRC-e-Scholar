@@ -3,25 +3,26 @@
 use App\Enums\ScholarshipApplicationPurpose;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Models\AcademicTerm;
+use App\Models\AuditLog;
 use App\Models\CaregroupAttendance;
 use App\Models\DevotionVerification;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
-use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipRuleSet;
-use App\Models\AuditLog;
 use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use App\Services\ScholarshipApplicationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -213,11 +214,11 @@ test('verifyAllAndApprove verifies all pending documents and approves the renewa
         ->call('openReview', $request->id)
         ->assertDontSee('showConfirmVerifyDocModal', false)
         ->assertDontSee('showConfirmApproveModal', false)
-        ->assertDontSee('wire:click="verifyDocument(', false)
+        ->assertSee('wire:click="verifyDocument(', false)
         ->assertDontSee('Verify All & Approve')
         ->assertSee('wire:click="approve"', false)
-        ->assertDontSee('wire:click="approveAndNext"', false)
-        ->assertSee('previewUrl', false)
+        ->assertSee('wire:click="approveAndNext"', false)
+        ->assertSee('data-review-document-preview', false)
         ->call('verifyAllAndApprove')
         ->assertHasNoErrors()
         ->assertSet('showReviewModal', false);
@@ -240,10 +241,17 @@ test('quickApprove auto-verifies pending documents and approves in one click, an
     seedCompleteRenewalCompliance($student, $head);
     [$oldCor, $gradeslip] = attachPendingRenewalDocs($request, $student);
 
-    // Unauthorized assistant receives 403
-    Livewire::actingAs($assistant)
+    // Unauthorized unpositioned admin receives 403
+    $unpositionedAdmin = User::factory()->create([
+        'email' => 'unpositioned-quick@grc-attendance.local',
+        'user_code' => 'QUICK-UNPOS-1',
+        'scholarship_position' => null,
+        'status' => 'active',
+    ]);
+    $unpositionedAdmin->syncRoles(['admin']);
+
+    Livewire::actingAs($unpositionedAdmin)
         ->test(RenewalApprovalQueue::class)
-        ->call('quickApprove', $request->id)
         ->assertForbidden();
 
     expect($request->fresh()->status)->toBe('pending_review');
@@ -332,7 +340,7 @@ test('approver without scholarship.documents.review gets 403 on pending docs and
     // Give approver renewal.requests.approve + scholar_head position, WITHOUT scholarship.documents.review
     $adminRole = Role::findByName('admin', 'web');
     $adminRole->revokePermissionTo('scholarship.documents.review');
-    app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     $head = quickRenewalUser('scholarship_head', 'QUICK-HEAD-5');
     $verifier = quickRenewalUser('student', 'QUICK-VERIFIER-5');
@@ -434,7 +442,7 @@ test('approve auto-verifies pending documents and approves the renewal in one cl
         ->test(RenewalApprovalQueue::class)
         ->call('openReview', $request->id)
         ->assertSee('wire:click="approve"', false)
-        ->assertDontSee('Approve & Next')
+        ->assertSee('Approve &amp; Next', false)
         ->assertDontSee('Verify All & Approve')
         ->assertDontSee('showConfirmApproveModal', false)
         ->call('approve')
@@ -465,7 +473,7 @@ test('approveAndNext approves current request, advances to next pending request,
     $component = Livewire::actingAs($head)
         ->test(RenewalApprovalQueue::class)
         ->call('openReview', $request1->id)
-        ->assertDontSee('wire:click="approveAndNext"', false)
+        ->assertSee('wire:click="approveAndNext"', false)
         ->call('approveAndNext')
         ->assertHasNoErrors()
         ->assertSet('showReviewModal', true)
@@ -497,7 +505,7 @@ test('scholarship.documents.file returns clean 422 HTML instead of 500 when Rene
     $request = createQuickRenewalRequest($student, $rules, $window);
     [$oldCor] = attachPendingRenewalDocs($request, $student);
 
-    \Illuminate\Support\Facades\DB::table('renewal_documents')
+    DB::table('renewal_documents')
         ->where('id', $oldCor->id)
         ->update(['provider_key' => 'corrupted-unencrypted-or-wrong-app-key-payload']);
 

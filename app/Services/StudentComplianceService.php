@@ -8,6 +8,7 @@ use App\Models\DevotionNotebook;
 use App\Models\DevotionVerification;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
+use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
@@ -161,6 +162,32 @@ class StudentComplianceService
 
         foreach ($ids as $id) {
             if ((float) ($gratisHours->get($id)?->verified_hours ?? 0) < $requiredGratisHours) {
+                $incomplete[$id] = true;
+            }
+        }
+
+        $latestGradeSlips = GradeSlipSubmission::query()
+            ->whereIn('user_id', $ids)
+            ->where('academic_term_id', $termId)
+            ->whereRaw('grade_slip_submissions.id = (
+                SELECT latest_grade_slip.id
+                FROM grade_slip_submissions AS latest_grade_slip
+                WHERE latest_grade_slip.user_id = grade_slip_submissions.user_id
+                    AND latest_grade_slip.academic_term_id = grade_slip_submissions.academic_term_id
+                ORDER BY latest_grade_slip.submission_date DESC, latest_grade_slip.id DESC
+                LIMIT 1
+            )')
+            ->get(['user_id', 'status', 'gwa'])
+            ->keyBy('user_id');
+        $maximumGwa = $this->maximumGwa($rules);
+
+        foreach ($ids as $id) {
+            $gradeSlip = $latestGradeSlips->get($id);
+
+            if ($gradeSlip === null
+                || $gradeSlip->status !== 'verified'
+                || $gradeSlip->gwa === null
+                || (float) $gradeSlip->gwa > $maximumGwa) {
                 $incomplete[$id] = true;
             }
         }
@@ -700,16 +727,13 @@ class StudentComplianceService
     }
 
     /**
-     * Get the Updating checklist: gratis, fellowship, caregroup and devotion.
+     * Get the Updating checklist: gratis, fellowship, caregroup, devotion, and grade slip.
      *
      * @return array<int, array{key: string, label: string, status: string, isComplete: bool, route: string}>
      */
     public function updatingChecklist(User $user, int $termId, ?ScholarshipRuleSet $rules = null): array
     {
-        return array_values(array_filter(
-            $this->fullChecklist($user, $termId, $rules),
-            fn (array $item): bool => $item['key'] !== 'grade_slip',
-        ));
+        return $this->fullChecklist($user, $termId, $rules);
     }
 
     /**
@@ -728,7 +752,14 @@ class StudentComplianceService
             fn (array $item): bool => $item['key'] !== 'devotion_notebook',
         ));
 
-        $renewalGradeslipComplete = $request !== null
+        $verifiedGradeSlipExists = GradeSlipSubmission::query()
+            ->where('user_id', $user->id)
+            ->where('academic_term_id', $termId)
+            ->where('status', 'verified')
+            ->where('gwa', '<=', $this->maximumGwa($rules))
+            ->exists();
+
+        $renewalGradeslipComplete = $verifiedGradeSlipExists || ($request !== null
             ? $request->renewalDocuments()
                 ->where('type', 'gradeslip')
                 ->where('status', 'verified')
@@ -741,7 +772,7 @@ class StudentComplianceService
                         ->where('type', 'gradeslip')
                         ->where('status', 'verified');
                 })
-                ->exists();
+                ->exists());
 
         $checklist = array_map(function (array $item) use ($renewalGradeslipComplete): array {
             if ($item['key'] !== 'grade_slip') {
