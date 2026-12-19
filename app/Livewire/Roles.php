@@ -339,6 +339,133 @@ class Roles extends Component
 
     public int $pendingDeleteRoleUsersCount = 0;
 
+    public bool $showBulkPermissionModal = false;
+
+    public string $bulkPermissionMode = 'grant';
+
+    public string $bulkPermissionId = '';
+
+    public function exportSelectedRbacMatrix(): StreamedResponse
+    {
+        $this->ensureSuperAdminAccess();
+
+        $ids = collect($this->selectedRoleIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $roles = Role::query()
+            ->when($ids !== [], fn (Builder $query): Builder => $query->whereKey($ids))
+            ->with('permissions:id,name')
+            ->withCount('users')
+            ->orderBy('name')
+            ->get();
+
+        return response()->streamDownload(function () use ($roles): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Role', 'Guard', 'Assigned Users', 'Permissions Count', 'Permissions']);
+
+            foreach ($roles as $role) {
+                fputcsv($stream, CsvSanitizer::row([
+                    $role->name,
+                    $role->guard_name,
+                    $role->users_count,
+                    $role->permissions->count(),
+                    $role->permissions->pluck('name')->sort()->implode(', '),
+                ]));
+            }
+
+            fclose($stream);
+        }, 'rbac-matrix-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function openBulkPermissionModal(string $mode = 'grant'): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        if ($this->selectedRoleIds === []) {
+            $this->addError('bulk', 'Select at least one role.');
+
+            return;
+        }
+
+        $this->bulkPermissionMode = $mode === 'revoke' ? 'revoke' : 'grant';
+        $this->bulkPermissionId = '';
+        $this->resetValidation(['bulk', 'bulkPermissionId']);
+        $this->showOnlyModal('showBulkPermissionModal');
+    }
+
+    public function cancelBulkPermission(): void
+    {
+        $this->showBulkPermissionModal = false;
+        $this->bulkPermissionId = '';
+        $this->resetValidation('bulkPermissionId');
+    }
+
+    public function confirmBulkPermission(): void
+    {
+        $this->ensureSuperAdminAccess();
+
+        $validated = $this->validate([
+            'bulkPermissionId' => ['required', 'integer', 'exists:permissions,id'],
+        ]);
+
+        $permission = Permission::query()->findOrFail((int) $validated['bulkPermissionId']);
+        $ids = collect($this->selectedRoleIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $roles = Role::query()->whereKey($ids)->get();
+        $bulkPermissionService = app(BulkPermissionService::class);
+        $updated = 0;
+        $skipped = 0;
+
+        foreach ($roles as $role) {
+            if ($role->name === 'superadmin' || $this->isRetiredLegacyRole($role->name)) {
+                $skipped++;
+
+                continue;
+            }
+
+            try {
+                if ($this->bulkPermissionMode === 'revoke') {
+                    $changed = $bulkPermissionService->removeBulkRolePermissions((int) $role->id, [(int) $permission->id]);
+                } else {
+                    $changed = $bulkPermissionService->assignBulkRolePermissions((int) $role->id, [(int) $permission->id]);
+                }
+
+                if ($changed > 0) {
+                    $updated++;
+                }
+            } catch (ValidationException) {
+                $skipped++;
+            }
+        }
+
+        app(SecurityAuditService::class)->record(
+            'rbac',
+            $this->bulkPermissionMode === 'revoke' ? 'roles_bulk_permission_revoked' : 'roles_bulk_permission_granted',
+            auth()->user(),
+            $permission,
+            [
+                'permission' => $permission->name,
+                'updated_count' => $updated,
+                'skipped_count' => $skipped,
+            ],
+        );
+
+        $verb = $this->bulkPermissionMode === 'revoke' ? 'revoked from' : 'granted to';
+        $suffix = $skipped > 0 ? " ({$skipped} protected/ineligible skipped)" : '';
+        $this->cancelBulkPermission();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Permission '{$permission->name}' {$verb} {$updated} role(s){$suffix}.", type: 'success');
+    }
+
     public function exportRbacMatrix(): StreamedResponse
     {
         $this->ensureSuperAdminAccess();

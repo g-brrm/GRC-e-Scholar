@@ -32,7 +32,7 @@
         size="sm"
         :color="$color"
         data-days-waiting="{{ $days }}"
-        @if ($isOverdue) data-overdue="true" @endif
+        :data-overdue="$isOverdue ? 'true' : null"
         {{ $attributes->class(['tabular-nums']) }}
     >
         {{ $label }}

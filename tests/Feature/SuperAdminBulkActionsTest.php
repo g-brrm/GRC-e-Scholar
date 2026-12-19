@@ -25,6 +25,7 @@ use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
+use App\Models\ScholarshipScannerAssignment;
 use App\Models\ScholarshipVoucher;
 use App\Models\StudentDutyAssignment;
 use App\Models\Team;
@@ -437,12 +438,14 @@ it('renders unified staff terminal access table below launcher cards and assigns
         ->assertSee('Gratis Attendance Terminal')
         ->assertSee('Fellowship & Caregroup Attendance Terminal')
         ->assertSee('GRC1226-099')
-        ->call('openAssignScannerModal', $employee->id)
-        ->set('assignmentArea', 'SA')
-        ->call('assignScanner')
+        ->call('grantScannerArea', $employee->id, 'Fellowship')
         ->assertHasNoErrors();
 
-    expect($employee->fresh()->hasDirectPermission('attendance.terminal.use'))->toBeTrue();
+    expect($employee->fresh()->can('scholarship.attendance.scan'))->toBeTrue();
+    expect(ScholarshipScannerAssignment::query()
+        ->where('user_id', $employee->id)
+        ->where('area', 'Fellowship')
+        ->exists())->toBeTrue();
 });
 
 it('creates weekly recurring caregroup schedules until end of semester and filters by partner church', function (): void {

@@ -3,10 +3,10 @@
     class="admin-page min-w-0"
 >
     <x-admin-module-header
-        :title="auth()->user()?->hasRole('superadmin') ? 'Updating' : 'Updating Approval Queue'"
+        :title="auth()->user()?->hasRole('superadmin') ? 'Updating' : 'Updating Progress Tracker'"
         icon="arrow-path"
-        description="Review Midterm and Finals Updating submissions, inspect requirement readiness, and process approvals."
-        management-title="Updating Applications"
+        description="Track Midterm and Finals scholar progress. Complete submissions are recorded automatically; incomplete records stay here for follow-up."
+        management-title="Updating Progress Tracker"
         :management-description="$termFilter === 'none' ? 'No active academic term' : ($currentTerm?->label ?? 'All academic terms')"
     >
         @if (auth()->user()?->hasRole('superadmin'))
@@ -16,76 +16,128 @@
         @endif
     </x-admin-module-header>
 
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2.5 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/25 dark:text-emerald-200">
+        <div class="flex flex-wrap items-center gap-2">
+            <flux:badge size="sm" color="emerald">Updating Progress Tracker</flux:badge>
+            <span>Complete submissions are auto-approved when Auto-Updating is enabled for their cycle; incomplete records stay here for follow-up.</span>
+        </div>
+        @if (auth()->user()?->hasRole('superadmin'))
+            <a href="{{ route('academic-year-semester', ['tab' => 'updating-periods']) }}" wire:navigate class="font-semibold underline underline-offset-2 hover:opacity-80">Period settings</a>
+        @endif
+    </div>
+
+    <x-review.bulk-run-banner :run="$activeBulkRun" />
+
+    @php
+        $updatingStats = [
+            [
+                'label' => 'Tracked records',
+                'value' => $queueStats['total'],
+                'icon' => 'arrow-path',
+                'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
+                'wireClick' => $applicationFilter === 'pending' ? "\$set('readinessFilter', 'all')" : null,
+                'active' => $applicationFilter === 'pending' && $readinessFilter === 'all',
+            ],
+            [
+                'label' => 'Complete / Ready (this page)',
+                'value' => $queueStats['ready'],
+                'icon' => 'check-circle',
+                'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+                'wireClick' => $applicationFilter === 'pending' ? "\$set('readinessFilter', 'ready')" : null,
+                'active' => $applicationFilter === 'pending' && $readinessFilter === 'ready',
+            ],
+            [
+                'label' => 'Incomplete / Follow-up (this page)',
+                'value' => $queueStats['attention'],
+                'icon' => 'clock',
+                'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                'wireClick' => $applicationFilter === 'pending' ? "\$set('readinessFilter', 'needs_attention')" : null,
+                'active' => $applicationFilter === 'pending' && $readinessFilter === 'needs_attention',
+            ],
+        ];
+    @endphp
     <x-admin-stat-strip
         label="Updating queue summary"
         key-prefix="updating-stat"
-        :stats="[
-            ['label' => 'Total applications', 'value' => $queueStats['total'], 'icon' => 'arrow-path', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
-            ['label' => 'Ready to approve (page)', 'value' => $queueStats['ready'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
-            ['label' => 'Needs attention (page)', 'value' => $queueStats['attention'], 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
-        ]"
+        :stats="$updatingStats"
     />
 
-    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Updating filters">
-        <div class="admin-filters-label">Filters</div>
-        <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+    @php
+        $activeFilterCount = collect([
+            trim((string) $search) !== '',
+            $applicationFilter !== 'pending',
+            $statusFilter !== 'all',
+            $readinessFilter !== 'all',
+            $overdueFilter !== 'all',
+        ])->filter()->count();
+    @endphp
+    @php
+        $updatingViewKey = match (true) {
+            $applicationFilter === 'pending' && $readinessFilter === 'ready' => 'ready',
+            $applicationFilter === 'pending' && $readinessFilter === 'incomplete' => 'incomplete',
+            $applicationFilter === 'pending' && $overdueFilter === 'overdue' => 'overdue',
+            $applicationFilter === 'pending' => 'pending',
+            default => $applicationFilter,
+        };
+    @endphp
+    <section class="admin-card mt-2.5 min-w-0 p-3" aria-label="Updating filters">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
             <label class="sr-only" for="updating-search">Search Updating applications by student name or ID</label>
-            <input
-                id="updating-search"
-                type="search"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Search student name or code"
-                aria-label="Search Updating applications by student name or ID"
-                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
-            >
+            <div class="relative min-w-[220px] flex-1 max-w-md">
+                <flux:icon.magnifying-glass class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
+                <input
+                    id="updating-search"
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search student name or code"
+                    aria-label="Search Updating applications by student name or ID"
+                    class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white pl-8 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500"
+                >
+            </div>
             <select
-                wire:model.live="applicationFilter"
-                aria-label="Filter Updating applications by review state"
-                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                aria-label="Filter Updating applications by view"
+                x-on:change="['pending','ready','incomplete','overdue','auto_approved'].includes($event.target.value) ? $wire.setTriageChip($event.target.value) : $wire.set('applicationFilter', $event.target.value)"
+                class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
             >
-                <option value="pending">Pending review</option>
-                <option value="auto_approved">Auto-approved by system</option>
-                <option value="approved">All approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="reversed">Reversed</option>
+                <option value="pending" @selected($updatingViewKey === 'pending')>View: Pending</option>
+                <option value="ready" @selected($updatingViewKey === 'ready')>View: Ready</option>
+                <option value="incomplete" @selected($updatingViewKey === 'incomplete')>View: Incomplete</option>
+                <option value="overdue" @selected($updatingViewKey === 'overdue')>View: Waiting &gt; 3d</option>
+                <option value="auto_approved" @selected($updatingViewKey === 'auto_approved')>View: Auto-Approved</option>
+                <option value="approved" @selected($updatingViewKey === 'approved')>History: All approved</option>
+                <option value="rejected" @selected($updatingViewKey === 'rejected')>History: Rejected</option>
+                <option value="reversed" @selected($updatingViewKey === 'reversed')>History: Reversed</option>
             </select>
             @if ($applicationFilter === 'pending')
                 <select
                     wire:model.live="statusFilter"
-                    aria-label="Filter Updating applications by status"
-                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    aria-label="Filter Updating applications by stage"
+                    class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
                 >
-                    <option value="all">All statuses</option>
+                    <option value="all">Stage: All</option>
                     <option value="submitted">Submitted</option>
-                    <option value="pending_review">Pending review</option>
+                    <option value="pending_review">Under review</option>
                 </select>
-                <select
-                    wire:model.live="readinessFilter"
-                    aria-label="Filter Updating applications by readiness"
-                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            @endif
+            @if ($activeFilterCount > 0)
+                <button
+                    type="button"
+                    wire:click="clearFilters"
+                    class="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 >
-                    @foreach ($readinessOptions as $val => $label)
-                        <option value="{{ $val }}">{{ $label }}</option>
-                    @endforeach
-                </select>
-                <select
-                    wire:model.live="overdueFilter"
-                    aria-label="Filter Updating applications by waiting time"
-                    class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                >
-                    <option value="all">Any waiting time</option>
-                    <option value="overdue">Overdue · 3 days or more</option>
-                </select>
+                    <flux:icon.x-mark class="size-3.5" />
+                    Clear
+                </button>
             @endif
         </div>
     </section>
 
-    <section class="admin-card admin-table-panel mt-4 overflow-hidden" data-responsive-table="scroll">
+    <section class="admin-card admin-table-panel mt-2.5 overflow-hidden" data-responsive-table="scroll">
         @if ($this->canBulkApprove())
             @php
                 $bulkSelectedCount = $bulkSelectionMode === 'filtered' ? $bulkSelectionTotal : count($selectedItemIds);
             @endphp
-            <div data-bulk-selection-scope class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+            <div data-bulk-selection-scope class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800 {{ $bulkSelectedCount > 0 || $bulkApprovalInProgress ? 'sticky top-0 z-20 bg-white/95 shadow-sm backdrop-blur dark:bg-zinc-900/95' : '' }}">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex flex-wrap items-center gap-2">
                         <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
@@ -101,12 +153,6 @@
                         </span>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        @if (! $bulkApprovalInProgress)
-                            <flux:button type="button" size="xs" variant="primary" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
-                                <span wire:loading.remove wire:target="prepareApproveAllReady">Approve all ready</span>
-                                <span wire:loading wire:target="prepareApproveAllReady">Checking readiness…</span>
-                            </flux:button>
-                        @endif
                         @if ($bulkApprovalInProgress)
                             <flux:button type="button" size="xs" variant="primary" wire:click="bulkApprove" wire:loading.attr="disabled" wire:target="bulkApprove">
                                 <span wire:loading.remove wire:target="bulkApprove">Continue approval</span>
@@ -119,7 +165,12 @@
                                     <flux:menu.item as="button" type="button" icon="x-mark" class="w-full cursor-pointer" wire:click="clearBulkSelection">Deselect all</flux:menu.item>
                                     <flux:menu.separator />
                                     <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="prepareBulkApproval" wire:loading.attr="disabled" wire:target="prepareBulkApproval">Approve selected</flux:menu.item>
+                                    <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
+                                    @if ($bulkSelectionMode !== 'filtered')
+                                        <flux:menu.item as="button" type="button" icon="bell-alert" class="w-full cursor-pointer" wire:click="nudgeIncompleteSelected" wire:loading.attr="disabled" wire:target="nudgeIncompleteSelected">Nudge incomplete</flux:menu.item>
+                                    @endif
                                     @if ($bulkSelectionMode !== 'filtered' && auth()->user()?->hasEffectivePermission('scholarship.applications.review'))
+                                        <flux:menu.separator />
                                         <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject" wire:loading.attr="disabled" wire:target="confirmBulkReject">Reject selected</flux:menu.item>
                                     @endif
                                 </flux:menu>
@@ -196,6 +247,14 @@
                                 default => 'rose',
                             };
                             $waitingDays = $this->waitingDays($item);
+                            $rawName = $item->user?->name;
+                            $displayName = $rawName
+                                ? ($rawName === mb_strtoupper($rawName) ? Str::title(Str::lower($rawName)) : $rawName)
+                                : '—';
+                            $isReadyRow = (bool) ($readiness['is_ready'] ?? false);
+                            $checkboxHint = $isReadyRow
+                                ? 'Ready for bulk approval'
+                                : 'Not ready: '.($readiness['blocking_reasons'][0] ?? $readiness['label']).' (can still be selected for bulk reject)';
                         @endphp
                         <flux:table.row wire:key="updating-row-{{ $item->id }}">
                             <flux:table.cell>
@@ -205,11 +264,12 @@
                                         value="{{ $item->id }}"
                                         wire:model.live="selectedItemIds"
                                         @disabled(! $this->canBulkApprove() || $bulkApprovalInProgress)
-                                        aria-label="Select {{ $item->user?->name ?? 'application' }}"
+                                        title="{{ $checkboxHint }}"
+                                        aria-label="Select {{ $displayName }}"
                                         class="mt-1 size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950"
                                     >
                                     <div>
-                                        <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $item->user?->name ?? '—' }}</div>
+                                        <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $displayName }}</div>
                                         <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $item->user?->user_code ?? '—' }}</div>
                                         <div class="text-xs text-zinc-500 dark:text-zinc-400">Attempt {{ $item->attempt_number ?? 1 }}</div>
                                     </div>
@@ -219,36 +279,60 @@
                             <flux:table.cell class="whitespace-nowrap">
                                 <div>{{ $item->submitted_at?->format('M d, Y') ?? '—' }}</div>
                                 @if (in_array($item->status, ['submitted', 'pending_review'], true))
-                                    <flux:badge size="sm" :color="$waitingDays >= 3 ? 'rose' : 'zinc'">{{ $waitingDays }}d waiting</flux:badge>
+                                    @php
+                                        $waitingColor = match (true) {
+                                            $waitingDays > 7 => 'rose',
+                                            $waitingDays >= 3 => 'amber',
+                                            default => 'zinc',
+                                        };
+                                    @endphp
+                                    <flux:badge size="sm" :color="$waitingColor" class="mt-0.5 tabular-nums">{{ $waitingDays }}d waiting</flux:badge>
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell>
-                                <flux:badge size="sm" :color="$item->status === 'approved' ? 'green' : ($item->status === 'rejected' ? 'rose' : 'amber')">{{ str($item->status)->replace('_', ' ')->title() }}</flux:badge>
+                                @php
+                                    $statusColor = match ($item->status) {
+                                        'approved' => 'emerald',
+                                        'rejected' => 'rose',
+                                        default => 'zinc',
+                                    };
+                                @endphp
+                                <flux:badge size="sm" :color="$statusColor">{{ str($item->status)->replace('_', ' ')->title() }}</flux:badge>
                                 @if ($item->approval_source === 'system_auto')
                                     <div class="mt-1"><flux:badge size="sm" color="blue">Auto-approved by system</flux:badge></div>
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell>
-                                <flux:badge size="sm" :color="$readinessColor">{{ $readiness['label'] }}</flux:badge>
-                                @if ($readiness['current_snapshot']['policy_pending'] ?? false)
-                                    <div role="alert" class="mt-1 max-w-[20rem] text-xs font-medium text-rose-700 dark:text-rose-300">Policy reference missing. Approval is blocked until a referenced policy is published.</div>
-                                @endif
-                                @if (! empty($readiness['blocking_reasons']))
-                                    <span class="ml-2 inline-block max-w-[18rem] truncate align-middle text-xs text-zinc-500 dark:text-zinc-400" title="{{ $readiness['blocking_reasons'][0] }}">{{ $readiness['blocking_reasons'][0] }}</span>
-                                @endif
+                                <div class="flex flex-col items-start gap-1">
+                                    <flux:badge size="sm" :color="$readinessColor">{{ $readiness['label'] }}</flux:badge>
+                                    @if ($readiness['current_snapshot']['policy_pending'] ?? false)
+                                        <div role="alert" class="mt-0.5 max-w-[20rem] text-xs font-medium text-rose-700 dark:text-rose-300">Policy reference missing. Approval is blocked until a referenced policy is published.</div>
+                                    @endif
+                                    <x-review.blocker-pills :readiness="$readiness" />
+                                </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="actions" class="whitespace-nowrap text-right">
+                                @php
+                                    $canQuickApproveRow = ($readiness['is_ready'] ?? false)
+                                        && $this->canApprove()
+                                        && in_array($item->status, ['submitted', 'pending_review'], true)
+                                        && $applicationFilter === 'pending';
+                                    $canReopenRow = $this->canOverrideDecision() && $item->status === 'rejected';
+                                    $canReverseRow = $this->canOverrideDecision() && $item->status === 'approved';
+                                @endphp
                                 <flux:dropdown position="bottom" align="end">
-                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                                    <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline" aria-label="Actions for {{ $displayName }}">
+                                        Actions
+                                    </flux:button>
                                     <flux:menu>
                                         <flux:menu.item wire:click="openReview({{ $item->id }})" x-on:click="showReviewModal = true" icon="eye">Review</flux:menu.item>
-                                        @if (($readiness['is_ready'] ?? false) && $this->canApprove() && in_array($item->status, ['submitted', 'pending_review'], true) && $applicationFilter === 'pending')
-                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                        @if ($canQuickApproveRow)
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" wire:loading.attr="disabled" wire:target="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
-                                        @if ($this->canOverrideDecision() && $item->status === 'rejected')
+                                        @if ($canReopenRow)
                                             <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reopen')" icon="arrow-uturn-left">Reopen with reason</flux:menu.item>
                                         @endif
-                                        @if ($this->canOverrideDecision() && $item->status === 'approved')
+                                        @if ($canReverseRow)
                                             <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reverse')" icon="x-circle" variant="danger">Reverse approval</flux:menu.item>
                                         @endif
                                     </flux:menu>
@@ -258,9 +342,22 @@
                     @empty
                         <flux:table.row>
                             <flux:table.cell colspan="6" class="py-0">
+                                @php
+                                    $emptyTitle = match (true) {
+                                        $applicationFilter === 'pending' && $readinessFilter === 'ready' => 'No applications are ready for approval yet.',
+                                        $applicationFilter === 'pending' => 'No Updating applications are waiting for review.',
+                                        default => 'No Updating applications match this filter.',
+                                    };
+                                    $emptyDescription = match (true) {
+                                        $applicationFilter === 'pending' && $readinessFilter === 'ready' => 'Try switching Readiness back to All to inspect pending or blocked applications.',
+                                        $activeFilterCount > 0 => 'Adjust or clear your active filters to see more applications.',
+                                        default => 'No records are available to display.',
+                                    };
+                                @endphp
                                 <x-attendance-empty-state
                                     icon="document-text"
-                                    :title="$applicationFilter === 'pending' ? 'No Updating applications are waiting for review.' : 'No Updating applications match this filter.'"
+                                    :title="$emptyTitle"
+                                    :description="$emptyDescription"
                                 />
                             </flux:table.cell>
                         </flux:table.row>
@@ -307,7 +404,7 @@
     <div
         x-show="$wire.showReviewModal"
         x-cloak
-        x-on:keydown.escape.window="if ($wire.showReviewModal) { $wire.closeReview(); }"
+        x-on:keydown.escape.window="if (!['INPUT', 'TEXTAREA', 'SELECT'].includes($event.target.tagName) && !$event.target.isContentEditable && $wire.showReviewModal) { $wire.closeReview(); }"
         class="grc-modal-backdrop z-[60]"
         role="dialog"
         aria-modal="true"
@@ -519,6 +616,18 @@
                                 </flux:button>
                             @endif
                         </div>
+                    </div>
+                    <div
+                        class="mt-2 hidden items-center justify-end gap-3 text-[11px] text-zinc-500 sm:flex dark:text-zinc-400"
+                        x-on:keydown.window="
+                            if (['INPUT', 'TEXTAREA', 'SELECT'].includes($event.target.tagName) || $event.target.isContentEditable || $event.metaKey || $event.ctrlKey || $event.altKey) return;
+                            if ($event.key.toLowerCase() === 'a' && {{ ($canApprove && $readinessIsReady) ? 'true' : 'false' }}) { $event.preventDefault(); $wire.approveAndNext(); }
+                            if ($event.key.toLowerCase() === 'r' && {{ $canReject ? 'true' : 'false' }}) { $event.preventDefault(); $wire.prepareRejection(); }
+                        "
+                    >
+                        <span><kbd class="rounded border border-zinc-300 px-1 py-0.5 font-mono text-[10px] dark:border-zinc-600">A</kbd> Approve &amp; Next</span>
+                        <span><kbd class="rounded border border-zinc-300 px-1 py-0.5 font-mono text-[10px] dark:border-zinc-600">R</kbd> Reject</span>
+                        <span><kbd class="rounded border border-zinc-300 px-1 py-0.5 font-mono text-[10px] dark:border-zinc-600">Esc</kbd> Close</span>
                     </div>
                 </section>
             </div>

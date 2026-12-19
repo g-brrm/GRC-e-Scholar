@@ -92,6 +92,7 @@ class NavigationService
                 $this->item('Updating', 'admin.queues.updating-approvals', 'arrow-path', ['scholarship.applications.review', 'scholarship.applications.approve'], ['admin.scholarship-periods']),
                 $this->item('Renewal', 'admin.queues.renewal-approvals', 'document-check', ['renewal.requests.review', 'renewal.requests.approve'], ['admin.renewal-windows', 'admin.renewal-requests', 'admin.queues.grade-slips', 'admin.grade-slips', 'scholarship.vouchers']),
                 $this->item('Vouchers', 'scholarship.vouchers', 'ticket', 'renewal.requests.review'),
+                $this->item('Scan & Redeem Vouchers', 'scholarship.vouchers.scan', 'qr-code', 'vouchers.manage'),
             ]),
             $this->group('System Setup & Audit', [
                 $this->item('Departments', 'departments', 'building-office-2', 'departments.manage', ['department-terminal-access']),

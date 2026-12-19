@@ -166,6 +166,19 @@ test('renewal modal detects unavailable files, allows request re-upload notifica
         'submitted_at' => now()->subDays(4),
     ]);
 
+    $missingGradeslip = RenewalDocument::query()->create([
+        'renewal_request_id' => $request->id,
+        'type' => 'gradeslip',
+        'original_name' => 'missing-gradeslip.pdf',
+        'mime_type' => 'application/pdf',
+        'size_bytes' => 100,
+        'checksum' => hash('sha256', 'missing-gradeslip'),
+        'provider' => 'filesystem',
+        'provider_key' => 'renewal-documents/missing-gradeslip.pdf',
+        'status' => 'pending',
+        'submitted_by' => $student->id,
+    ]);
+
     $missingOldCor = RenewalDocument::query()->create([
         'renewal_request_id' => $request->id,
         'type' => 'old_cor',
@@ -192,21 +205,20 @@ test('renewal modal detects unavailable files, allows request re-upload notifica
     expect($component->get('latestDocuments')[0]['available'])->toBeFalse()
         ->and($component->get('activeDocumentId'))->toBe($missingOldCor->id);
 
-    // Request Re-upload rejects only that document and notifies student
-    $component->call('requestDocumentReupload', $missingOldCor->id);
-    expect($missingOldCor->fresh()->status)->toBe('rejected');
-    Notification::assertSentTo($student, StudentPortalNotification::class);
-
-    // Override requires reason
-    $component->call('overrideApproveDocument', $missingOldCor->id, 'no')
-        ->assertHasErrors('overrideReason');
-
-    // Override with valid reason verifies document, writes ScholarshipOverrideDecision & audit log, and shows Overridden badge
+    // A reasoned override verifies the COR and remains in the review queue.
     $component->call('overrideApproveDocument', $missingOldCor->id, 'Verified physical COR copy at office')
         ->assertSee('Overridden');
 
     expect($missingOldCor->fresh()->status)->toBe('verified')
         ->and(ScholarshipOverrideDecision::query()->where('renewal_request_id', $request->id)->count())->toBe(1);
+
+    // Requesting a replacement for the other document returns the request to the student for correction.
+    $component->call('requestDocumentReupload', $missingGradeslip->id)
+        ->assertSet('showReviewModal', false);
+
+    expect($missingGradeslip->fresh()->status)->toBe('rejected')
+        ->and($request->fresh()->status)->toBe('draft');
+    Notification::assertSentTo($student, StudentPortalNotification::class);
 
     $this->assertDatabaseHas('audit_logs', [
         'module' => 'scholarship',

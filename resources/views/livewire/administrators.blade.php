@@ -198,6 +198,15 @@
                     selected-label="administrators"
                     single-selection-message="Select at least one more administrator to open bulk actions."
                 >
+                    @if ($this->selectedHasInactive())
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetAdministratorStatus('active')">Activate</flux:menu.item>
+                    @endif
+                    @if ($this->selectedHasActive())
+                        <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateAdministrators">Deactivate</flux:menu.item>
+                    @endif
+                    <flux:menu.item as="button" type="button" icon="building-office-2" class="w-full cursor-pointer" wire:click="openBulkDepartmentModal">Assign department</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedAdministrators" wire:loading.attr="disabled" wire:target="exportSelectedAdministrators">Export selected</flux:menu.item>
+                    <flux:menu.separator />
                     <flux:menu.item
                         as="button"
                         type="button"
@@ -210,6 +219,9 @@
                     </flux:menu.item>
                 </x-bulk-action-menu>
             </div>
+            @error('bulk')
+                <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+            @enderror
             <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Administrators table" tabindex="0">
                 <flux:table id="administrators-table" class="w-full min-w-full text-sm">
                 <flux:table.columns>
@@ -469,6 +481,40 @@
                 </div>
             </div>
     </div>
+
+    <x-confirm-modal
+        :show="$showBulkDeactivateAdministratorsModal"
+        title="Deactivate Selected Administrators"
+        confirm-label="Deactivate"
+        confirm-action="proceedBulkDeactivateAdministrators"
+        cancel-action="cancelBulkDeactivateAdministrators"
+        variant="danger"
+    >
+        Deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedAdministratorIds) }}</strong> selected administrator(s)? Protected superadmin and your own account are skipped automatically.
+    </x-confirm-modal>
+
+    @if ($showBulkDepartmentModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="admin-bulk-dept-title" x-on:keydown.escape.window="$wire.cancelBulkDepartment()" x-on:click.self="$wire.cancelBulkDepartment()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="admin-bulk-dept-title">Assign Department ({{ count($selectedAdministratorIds) }})</h3>
+                <form wire:submit="confirmBulkDepartment" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkDepartmentId" label="Department" required>
+                            <option value="">Select department</option>
+                            @foreach ($departmentOptions as $deptId => $deptName)
+                                <option value="{{ $deptId }}">{{ $deptName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkDepartmentId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkDepartment">Assign Department</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     <x-temp-password-modal :password="$generatedPassword" />
 

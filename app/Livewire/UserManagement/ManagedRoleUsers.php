@@ -16,10 +16,12 @@ use App\Services\PrimaryRoleService;
 use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
+use App\Support\CsvSanitizer;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -109,6 +111,12 @@ abstract class ManagedRoleUsers extends Component
     public ?int $pendingResetUserPasswordId = null;
 
     public bool $showDeleteSelectedUsersModal = false;
+
+    public bool $showBulkDeactivateUsersModal = false;
+
+    public bool $showBulkDepartmentModal = false;
+
+    public string $bulkDepartmentId = '';
 
     public bool $showUserModal = false;
 
@@ -538,6 +546,197 @@ abstract class ManagedRoleUsers extends Component
         $this->clearSelection();
         $this->cancelDeleteSelectedUsers();
         $this->resetPage();
+    }
+
+    public function selectedHasActive(): bool
+    {
+        if ($this->selectedUserIds === []) {
+            return false;
+        }
+
+        return $this->baseQuery()
+            ->whereKey($this->selectedUserIds)
+            ->where('status', 'active')
+            ->exists();
+    }
+
+    public function selectedHasInactive(): bool
+    {
+        if ($this->selectedUserIds === []) {
+            return false;
+        }
+
+        return $this->baseQuery()
+            ->whereKey($this->selectedUserIds)
+            ->where('status', '!=', 'active')
+            ->exists();
+    }
+
+    public function confirmBulkDeactivateUsers(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->showBulkDeactivateUsersModal = true;
+    }
+
+    public function cancelBulkDeactivateUsers(): void
+    {
+        $this->showBulkDeactivateUsersModal = false;
+    }
+
+    public function proceedBulkDeactivateUsers(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+        $this->showBulkDeactivateUsersModal = false;
+        $this->bulkSetUserStatus('inactive');
+    }
+
+    public function bulkSetUserStatus(string $status): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if (! in_array($status, ['active', 'inactive'], true)) {
+            return;
+        }
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $users = $this->baseQuery()
+            ->whereKey($ids)
+            ->whereKeyNot(auth()->id())
+            ->get()
+            ->reject(fn (User $user): bool => $user->isProtectedSuperAdmin());
+
+        if ($users->isEmpty()) {
+            $this->addError('bulk', 'No eligible accounts selected.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($users, $status): void {
+            foreach ($users as $user) {
+                $user->update(['status' => $status]);
+                app(SecurityAuditService::class)->record(
+                    'user_management',
+                    'user_bulk_status_updated',
+                    auth()->user(),
+                    $user,
+                    ['status' => $status, 'role' => $this->roleName()],
+                );
+            }
+        });
+
+        $count = $users->count();
+        $skipped = count($ids) - $count;
+        $this->clearSelection();
+        $this->resetValidation('bulk');
+        $verb = $status === 'active' ? 'activated' : 'deactivated';
+        $suffix = $skipped > 0 ? " ({$skipped} skipped)" : '';
+        $this->dispatch('toast', message: "{$count} account(s) {$verb}{$suffix}.", type: 'success');
+    }
+
+    public function openBulkDepartmentModal(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $this->bulkDepartmentId = '';
+        $this->resetValidation(['bulk', 'bulkDepartmentId']);
+        $this->showBulkDepartmentModal = true;
+    }
+
+    public function cancelBulkDepartment(): void
+    {
+        $this->showBulkDepartmentModal = false;
+        $this->bulkDepartmentId = '';
+    }
+
+    public function confirmBulkDepartment(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        $validated = $this->validate([
+            'bulkDepartmentId' => ['required', 'integer', 'exists:departments,id'],
+        ]);
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->baseQuery()
+            ->whereKey($ids)
+            ->get()
+            ->reject(fn (User $user): bool => $user->isProtectedSuperAdmin());
+
+        if ($users->isEmpty()) {
+            $this->cancelBulkDepartment();
+            $this->addError('bulk', 'No eligible accounts selected.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($users, $validated): void {
+            foreach ($users as $user) {
+                $user->update(['department_id' => (int) $validated['bulkDepartmentId']]);
+            }
+        });
+
+        $count = $users->count();
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            'users_bulk_department_updated',
+            auth()->user(),
+            null,
+            ['count' => $count, 'department_id' => (int) $validated['bulkDepartmentId'], 'role' => $this->roleName()],
+        );
+
+        $this->cancelBulkDepartment();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Department updated for {$count} account(s).", type: 'success');
+    }
+
+    public function exportSelectedUsers(): StreamedResponse
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->filteredQuery()
+            ->when($ids !== [], fn (Builder $query): Builder => $query->whereKey($ids))
+            ->get();
+
+        $idHeader = $this->roleName() === 'student' ? 'Student Number' : 'Employee ID';
+        $filename = sprintf('%s-selected.csv', str($this->roleName())->plural()->slug());
+
+        return response()->streamDownload(function () use ($users, $idHeader): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, [$idHeader, 'Name', 'Email', 'Department', 'Status']);
+
+            foreach ($users as $u) {
+                fputcsv($stream, CsvSanitizer::row([
+                    $u->user_code,
+                    $u->name,
+                    $u->email,
+                    $u->department?->name ?? '',
+                    $u->status,
+                ]));
+            }
+
+            fclose($stream);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function importUsers(): void

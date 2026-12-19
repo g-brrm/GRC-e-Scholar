@@ -12,6 +12,7 @@ use App\Models\EmailOtp;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\BulkPermissionService;
 use App\Services\DepartmentDirectory;
 use App\Services\ImportTemplateService;
 use App\Services\PrimaryRoleService;
@@ -201,6 +202,14 @@ class UserAccess extends Component
     public bool $showBulkTeamModal = false;
 
     public string $bulkTeamId = '';
+
+    public bool $showBulkRemoveRoleModal = false;
+
+    public string $bulkRemoveRoleName = '';
+
+    public bool $showBulkRemoveTeamModal = false;
+
+    public string $bulkRemoveTeamId = '';
 
     public function hasActiveFilters(): bool
     {
@@ -412,6 +421,146 @@ class UserAccess extends Component
         $this->cancelBulkTeam();
         $this->clearSelection();
         $this->dispatch('toast', message: "{$count} user(s) assigned to {$team->name}.", type: 'success');
+    }
+
+    public function openBulkRemoveRoleModal(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+        $this->bulkRemoveRoleName = '';
+        $this->resetValidation(['bulk', 'bulkRemoveRoleName']);
+        $this->showBulkRemoveRoleModal = true;
+    }
+
+    public function cancelBulkRemoveRole(): void
+    {
+        $this->showBulkRemoveRoleModal = false;
+        $this->bulkRemoveRoleName = '';
+    }
+
+    public function confirmBulkRemoveRole(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'superadmin']));
+        $validated = $this->validate([
+            'bulkRemoveRoleName' => ['required', 'string', 'in:'.implode(',', $allowedRoles)],
+        ]);
+
+        $role = Role::query()->where('name', $validated['bulkRemoveRoleName'])->first();
+        if ($role === null) {
+            $this->addError('bulkRemoveRoleName', 'Selected role was not found.');
+
+            return;
+        }
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
+            ->get()
+            ->reject(fn (User $u): bool => $u->id === auth()->id() || $u->isProtectedSuperAdmin() || $u->hasRole('superadmin'));
+
+        $bulkPermissionService = app(BulkPermissionService::class);
+        $removedCount = 0;
+
+        DB::transaction(function () use ($users, $role, $bulkPermissionService, &$removedCount): void {
+            foreach ($users as $u) {
+                $removed = $bulkPermissionService->removeBulkUserRoles($u->id, [$role->id]);
+                if ($removed > 0) {
+                    $removedCount++;
+                }
+            }
+        });
+
+        app(SecurityAuditService::class)->record(
+            'users',
+            'users_bulk_role_removed',
+            auth()->user(),
+            null,
+            ['count' => $removedCount, 'role' => $role->name],
+        );
+
+        $this->cancelBulkRemoveRole();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Role {$role->name} removed from {$removedCount} user(s).", type: 'success');
+    }
+
+    public function openBulkRemoveTeamModal(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+        $this->bulkRemoveTeamId = '';
+        $this->resetValidation(['bulk', 'bulkRemoveTeamId']);
+        $this->showBulkRemoveTeamModal = true;
+    }
+
+    public function cancelBulkRemoveTeam(): void
+    {
+        $this->showBulkRemoveTeamModal = false;
+        $this->bulkRemoveTeamId = '';
+    }
+
+    public function confirmBulkRemoveTeam(): void
+    {
+        $this->ensureUserDirectoryAccess();
+        $validated = $this->validate([
+            'bulkRemoveTeamId' => ['required', 'integer', 'exists:teams,id'],
+        ]);
+
+        $team = Team::query()->findOrFail((int) $validated['bulkRemoveTeamId']);
+        if (! auth()->user()?->isSuperAdmin() && $team->slug === 'super-admin-team') {
+            abort(403);
+        }
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->visibleTo(auth()->user())
+            ->whereDoesntHave('roles', fn (Builder $query): Builder => $query->where('name', 'student'))
+            ->get()
+            ->reject(fn (User $u): bool => $team->owner_id === $u->id);
+
+        $removedCount = 0;
+
+        DB::transaction(function () use ($users, $team, &$removedCount): void {
+            foreach ($users as $u) {
+                $deleted = TeamMembership::query()
+                    ->where('team_id', $team->id)
+                    ->where('user_id', $u->id)
+                    ->delete();
+
+                if ($deleted > 0) {
+                    $removedCount++;
+                    if ($u->current_team_id === $team->id) {
+                        $nextTeamId = TeamMembership::query()
+                            ->where('user_id', $u->id)
+                            ->value('team_id');
+                        $u->update(['current_team_id' => $nextTeamId]);
+                    }
+                }
+            }
+        });
+
+        app(SecurityAuditService::class)->record(
+            'users',
+            'users_bulk_team_removed',
+            auth()->user(),
+            $team,
+            ['count' => $removedCount, 'team_name' => $team->name],
+        );
+
+        $this->cancelBulkRemoveTeam();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "{$removedCount} user(s) removed from {$team->name}.", type: 'success');
     }
 
     public bool $showRoleChangeConfirmModal = false;

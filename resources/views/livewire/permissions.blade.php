@@ -81,6 +81,16 @@
                     <flux:menu.item
                         as="button"
                         type="button"
+                        icon="shield-exclamation"
+                        class="w-full cursor-pointer"
+                        wire:click="openBulkRevokeRoleModal"
+                    >
+                        Revoke from role
+                    </flux:menu.item>
+                    <flux:menu.separator />
+                    <flux:menu.item
+                        as="button"
+                        type="button"
                         icon="trash"
                         class="w-full cursor-pointer text-rose-600"
                         x-on:click="showDeleteSelectedPermissionsModal = true"
@@ -217,6 +227,29 @@
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkAssignRole">Cancel</flux:button>
                         <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkAssignRole">Assign to Role</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showBulkRevokeRoleModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-revoke-perm-role-title" x-on:keydown.escape.window="$wire.cancelBulkRevokeRole()" x-on:click.self="$wire.cancelBulkRevokeRole()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-revoke-perm-role-title">Revoke Permissions from Role ({{ count($selectedPermissionIds) }})</h3>
+                <form wire:submit="confirmBulkRevokeRole" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkTargetRoleId" label="Target role" required>
+                            <option value="">Select role</option>
+                            @foreach ($assignableRoles as $roleOpt)
+                                <option value="{{ $roleOpt->id }}">{{ $roleOpt->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkTargetRoleId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkRevokeRole">Cancel</flux:button>
+                        <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="confirmBulkRevokeRole">Revoke from Role</flux:button>
                     </div>
                 </form>
             </div>

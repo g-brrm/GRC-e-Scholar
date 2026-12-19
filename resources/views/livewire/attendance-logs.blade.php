@@ -123,8 +123,15 @@
             >
                 <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedCsv" wire:loading.attr="disabled" wire:target="exportSelectedCsv">Export selected CSV</flux:menu.item>
                 <flux:menu.item :href="$selectedPrintExportUrl" target="_blank" rel="noopener noreferrer" icon="printer">Print selected / PDF</flux:menu.item>
+                @can('attendance_logs.manage')
+                    <flux:menu.separator />
+                    <flux:menu.item as="button" type="button" icon="no-symbol" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkVoidLogs">Void selected</flux:menu.item>
+                @endcan
             </x-bulk-action-menu>
         </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <span class="sr-only">Attendance Log Entries</span>
         <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Attendance logs table" tabindex="0">
             <flux:table class="w-full min-w-full text-sm">
@@ -261,6 +268,23 @@
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="filled" wire:click="cancelVoidLog">Cancel</flux:button>
                     <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedVoidLog">Void Log</flux:button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div x-show="$wire.showBulkVoidLogsModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Void selected attendance logs">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Void Selected Attendance Logs</h3>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-300">Permanently remove <strong class="font-semibold">{{ count($selectedLogIds) }}</strong> selected log(s)? Every voided entry is recorded in Activity Logs.</p>
+            <form wire:submit="proceedBulkVoidLogs" class="mt-4 space-y-4">
+                <div>
+                    <flux:textarea wire:model="bulkVoidReason" label="Reason for voiding" rows="2" placeholder="e.g. Duplicate batch scan from terminal" required />
+                    <flux:error name="bulkVoidReason" />
+                </div>
+                <div class="grc-modal-footer">
+                    <flux:button type="button" variant="filled" wire:click="cancelBulkVoidLogs">Cancel</flux:button>
+                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkVoidLogs">Void Selected</flux:button>
                 </div>
             </form>
         </div>

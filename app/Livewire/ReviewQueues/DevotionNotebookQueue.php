@@ -69,16 +69,34 @@ class DevotionNotebookQueue extends ReviewQueue
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');
 
-        $ids = $this->filteredPendingQuery($this->resolveTermId())
+        $ids = [];
+        $this->filteredPendingQuery($this->resolveTermId())
             ->where('status', 'pending')
-            ->pluck('id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
+            ->reorder('id')
+            ->chunkById(200, function ($items) use (&$ids): void {
+                foreach ($items as $item) {
+                    $ids[] = (int) $item->id;
+                }
+            }, 'id');
 
         $this->showApproveAllReadyModal = false;
 
         if ($ids === []) {
             $this->addError('bulk', 'No pending devotion submissions match the current filters.');
+
+            return;
+        }
+
+        if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
+            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                workflow: 'devotion_notebook',
+                recordIds: $ids,
+                actor: auth()->user(),
+                termId: $this->resolveTermId(),
+            );
+            $this->activeBulkRunId = $dispatch['bulk_run']?->id;
+            $this->approveAllReadyCount = 0;
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} devotion submission(s) for approval.", type: 'success');
 
             return;
         }

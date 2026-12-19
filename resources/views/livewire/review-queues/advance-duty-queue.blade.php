@@ -41,9 +41,35 @@
             </div>
         </div>
 
+        <div class="reference-table-toolbar" data-table-selection-toolbar>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select advance duty requests on this page">
+                    Select page
+                </label>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+                @if ($selectedItemIds !== [])
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearBulkSelection">Clear Selection</flux:button>
+                @endif
+            </div>
+            <x-bulk-action-menu
+                :selected-count="count($selectedItemIds)"
+                selected-label="advance duty requests"
+                single-selection-message="Select at least one more advance duty request to open bulk actions."
+            >
+                @if ($this->canApprove())
+                    <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openSimpleBulkApproveModal">Approve selected</flux:menu.item>
+                @endif
+            </x-bulk-action-menu>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
+
         <div class="overflow-x-auto scrollbar-hide">
             <flux:table class="min-w-[58rem] text-sm">
                 <flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Scholar</flux:table.column>
                     <flux:table.column>Student ID</flux:table.column>
                     <flux:table.column align="center">Hours</flux:table.column>
@@ -54,6 +80,9 @@
                 <flux:table.rows>
                     @forelse ($items as $item)
                         <flux:table.row wire:key="adq-row-{{ $item->id }}">
+                            <flux:table.cell>
+                                <input type="checkbox" value="{{ $item->id }}" wire:model.live="selectedItemIds" aria-label="Select advance duty request for {{ $item->user?->name ?? 'scholar' }}" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950">
+                            </flux:table.cell>
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
                                 {{ $item->user?->name ?? '—' }}
                             </flux:table.cell>
@@ -83,7 +112,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="6" class="py-0">
+                            <flux:table.cell colspan="7" class="py-0">
                                 <x-attendance-empty-state
                                     icon="arrow-up"
                                     title="No pending advance duty requests."
@@ -174,4 +203,15 @@
             </div>
         </div>
     </flux:modal>
+
+    <x-confirm-modal
+        :show="$showSimpleBulkApproveModal"
+        title="Approve Selected Advance Duty Requests"
+        confirm-label="Approve Selected"
+        confirm-action="confirmSimpleBulkApprove"
+        cancel-action="cancelSimpleBulkApprove"
+        variant="primary"
+    >
+        Approve <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedItemIds) }}</strong> selected advance duty request(s)?
+    </x-confirm-modal>
 </div>

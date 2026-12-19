@@ -124,19 +124,19 @@
 
 ### Tests for User Story 4
 
-- [ ] T045 [US4] Add tests for voucher QR payload/rendering, mobile page state, and no plaintext code leakage in `tests/Feature/StudentVoucherQrTest.php`.
-- [ ] T046 [US4] Add tests for scan, typed, and scanner lookup; scholar/term/status preview; single-confirm redemption; unknown/already-redeemed/void/expired feedback; and role matrix in `tests/Feature/VoucherScanRedeemTest.php`.
-- [ ] T047 [US4] Add tests for issuance ledger migration/backfill, short-reference lookup, full-code encryption/hash, reissue-after-void, old-issue retention, and audit entries in `tests/Feature/ScholarshipVoucherLifecycleTest.php`.
-- [ ] T048 [US4] Add tests for daily expiry status transition, required audit, repeat-run idempotence, and scheduler registration in `tests/Feature/ScholarshipVoucherExpiryTest.php`.
+- [x] T045 [US4] Add tests for voucher QR payload/rendering, mobile page state, and no plaintext code leakage in `tests/Feature/StudentVoucherQrTest.php`.
+- [x] T046 [US4] Add tests for scan, typed, and scanner lookup; scholar/term/status preview; single-confirm redemption; unknown/already-redeemed/void/expired feedback; and role matrix in `tests/Feature/VoucherScanRedeemTest.php`.
+- [x] T047 [US4] Add tests for issuance ledger migration/backfill, short-reference lookup, full-code encryption/hash, reissue-after-void, old-issue retention, and audit entries in `tests/Feature/ScholarshipVoucherLifecycleTest.php`.
+- [x] T048 [US4] Add tests for daily expiry status transition, required audit, repeat-run idempotence, and scheduler registration in `tests/Feature/ScholarshipVoucherExpiryTest.php`.
 
 ### Implementation for User Story 4
 
-- [ ] T049 [US4] Add `database/migrations/<timestamp>_create_scholarship_voucher_issues_table.php` and `app/Models/ScholarshipVoucherIssue.php` with `ScholarshipVoucherIssue.renewal_request_id`, `.legacy_voucher_id`, `.issue_number`, `.code_ciphertext`, `.code_hash`, `.code_reference`, `.status`, `.issued_at`, `.expires_at`, `.redeemed_at`, `.redeemed_by`, `.void_reason`, and `.replaces_issue_id` as defined in `specs/008-paperless-scholarship/data-model.md`; retain the old voucher table and unique index.
-- [ ] T050 [US4] Update `app/Services/ScholarshipVoucherService.php` to bridge existing rows, derive/store references using model decryption, search by scholar name/user code/reference, keep full code encrypted and hashed, and reissue only after a reasoned void while retaining the prior issue.
-- [ ] T051 [US4] Render the active voucher QR using `UserQrCodeService` in `app/Livewire/StudentVouchers.php` and `resources/views/livewire/student-vouchers.blade.php`; use no new package.
-- [ ] T052 [US4] Add `app/Livewire/VoucherScanRedeem.php` and `resources/views/livewire/voucher-scan-redeem.blade.php`; reuse the attendance terminal scanner/manual-input pattern, show scholar/user_code/term/status before redemption, and require one confirmation via the project confirmation modal.
-- [ ] T053 [US4] Register the scan route in `routes/web.php` and add the item to `app/Services/NavigationService.php` for Super Admin and positioned admins only.
-- [ ] T054 [US4] Add `scholarship:vouchers:expire` and its daily schedule in `app/Console/Commands/ExpireScholarshipVouchers.php` and `routes/console.php`; lock each eligible issue, transition it once, and persist required audit entries.
+- [x] T049 [US4] Add `database/migrations/<timestamp>_create_scholarship_voucher_issues_table.php` and `app/Models/ScholarshipVoucherIssue.php` with `ScholarshipVoucherIssue.renewal_request_id`, `.legacy_voucher_id`, `.issue_number`, `.code_ciphertext`, `.code_hash`, `.code_reference`, `.status`, `.issued_at`, `.expires_at`, `.redeemed_at`, `.redeemed_by`, `.void_reason`, and `.replaces_issue_id` as defined in `specs/008-paperless-scholarship/data-model.md`; retain the old voucher table and unique index.
+- [x] T050 [US4] Update `app/Services/ScholarshipVoucherService.php` to bridge existing rows, derive/store references using model decryption, search by scholar name/user code/reference, keep full code encrypted and hashed, and reissue only after a reasoned void while retaining the prior issue.
+- [x] T051 [US4] Render the active voucher QR using `UserQrCodeService` in `app/Livewire/StudentVouchers.php` and `resources/views/livewire/student-vouchers.blade.php`; use no new package.
+- [x] T052 [US4] Add `app/Livewire/VoucherScanRedeem.php` and `resources/views/livewire/voucher-scan-redeem.blade.php`; reuse the attendance terminal scanner/manual-input pattern, show scholar/user_code/term/status before redemption, and require one confirmation via the project confirmation modal.
+- [x] T053 [US4] Register the scan route in `routes/web.php` and add the item to `app/Services/NavigationService.php` for Super Admin and positioned admins only.
+- [x] T054 [US4] Add `scholarship:vouchers:expire` and its daily schedule in `app/Console/Commands/ExpireScholarshipVouchers.php` and `routes/console.php`; lock each eligible issue, transition it once, and persist required audit entries.
 - [ ] T055 [US4] Run `./vendor/bin/pest` and `./vendor/bin/pint`; stop on failure, then commit only Phase 4 changes.
 
 **Checkpoint**: Voucher presentation and redemption are paperless, status-safe, reasoned, searchable, and auditable.

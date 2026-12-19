@@ -7,30 +7,14 @@
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
     data-team-management
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Teams</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="user-group" class="size-5" />
-            </div>
-            <flux:heading size="xl">Teams</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Organize staff workspaces and assign active users.</flux:text>
-    </div>
-
-    <div class="admin-page">
-    <div class="admin-header">
-        <div>
-            <flux:heading>Team Management</flux:heading>
-            <flux:subheading>Organize staff workspaces and assign active users.</flux:subheading>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-            <flux:button type="button" size="sm" variant="filled" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
+    <x-admin-module-header
+        section="Super Admin"
+        title="Teams"
+        icon="user-group"
+        description="Organize staff workspaces and assign active users."
+    >
+        <x-slot:actions>
+            <flux:button type="button" size="sm" variant="filled" icon="arrow-path" wire:click="$refresh" class="shrink-0">Refresh</flux:button>
             <flux:button
                 type="button"
                 size="sm"
@@ -38,7 +22,7 @@
                 icon="arrow-up-tray"
                 x-on:click="showTeamImportModal = true"
                 wire:click="openTeamImportModal"
-                class="w-full shrink-0 justify-center sm:w-auto"
+                class="shrink-0"
             >
                 Upload Team List
             </flux:button>
@@ -49,12 +33,14 @@
                 icon="plus"
                 x-on:click="showTeamModal = true"
                 wire:click="openCreateModal"
-                class="w-full shrink-0 justify-center sm:w-auto"
+                class="shrink-0"
             >
                 Add Team
             </flux:button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin-module-header>
+
+    <div class="admin-page">
 
     @if ($teamImportMessage !== '')
         <div class="rounded-xl border border-emerald-400/45 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
@@ -75,8 +61,6 @@
             </ul>
         </div>
     @endif
-
-    <flux:separator class="mb-6" />
 
     <div class="grid gap-4 md:grid-cols-4">
         @foreach ($teamStats as $stat)

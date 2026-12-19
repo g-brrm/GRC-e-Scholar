@@ -71,7 +71,7 @@
                     </div>
                 </div>
 
-                @if ($existingSubmission->file_path)
+                @if ($existingSubmission->file_path || $existingSubmission->studentDocument)
                     <div class="mt-3">
                         <a href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $existingSubmission->id]) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-xs font-medium text-sky-600 hover:underline dark:text-sky-400">
                             View uploaded file ↗

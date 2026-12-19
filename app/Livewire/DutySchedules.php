@@ -541,15 +541,31 @@ class DutySchedules extends Component
             || ($actor?->hasEffectivePermission('gratis.hours.manage') ?? false);
         abort_unless($canAdvance || $canGratis, 403);
 
-        $ids = $this->pendingGratisQuery()
-            ->pluck('id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
+        $ids = [];
+        $this->pendingGratisQuery()
+            ->reorder('id')
+            ->chunkById(200, function ($items) use (&$ids): void {
+                foreach ($items as $item) {
+                    $ids[] = (int) $item->id;
+                }
+            }, 'id');
 
         $this->cancelApproveAllReady();
 
         if ($ids === []) {
             $this->addError('bulk', 'No pending gratis or advance duty entries match the current filters.');
+
+            return;
+        }
+
+        if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
+            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                workflow: 'gratis_hour',
+                recordIds: $ids,
+                actor: $actor,
+                termId: $this->resolvedFilterTermId(),
+            );
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} pending duty entry(ies) for verification.", type: 'success');
 
             return;
         }

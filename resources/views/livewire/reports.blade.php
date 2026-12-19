@@ -391,7 +391,7 @@
                 <flux:table class="min-w-[760px] text-sm">
                     <flux:table.columns>
                         <flux:table.column>Scholar</flux:table.column>
-                        <flux:table.column>Voucher Code</flux:table.column>
+                        <flux:table.column>Voucher Reference</flux:table.column>
                         <flux:table.column>Term</flux:table.column>
                         <flux:table.column>Issued</flux:table.column>
                         <flux:table.column align="end">Status</flux:table.column>
@@ -403,7 +403,7 @@
                                     <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $voucher->renewalRequest?->user?->name ?? '—' }}</div>
                                     <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $voucher->renewalRequest?->user?->user_code ?? '—' }}</div>
                                 </flux:table.cell>
-                                <flux:table.cell><code class="font-mono text-xs font-semibold">{{ $voucher->code }}</code></flux:table.cell>
+                                <flux:table.cell><code class="font-mono text-xs font-semibold">{{ $voucher->code_reference }}</code></flux:table.cell>
                                 <flux:table.cell>{{ $voucher->renewalRequest?->academicTerm?->label ?? '—' }}</flux:table.cell>
                                 <flux:table.cell class="whitespace-nowrap">{{ $voucher->issued_at?->format('M d, Y') ?? '—' }}</flux:table.cell>
                                 <flux:table.cell class="text-right"><x-status-badge :status="$voucher->status" class="grc-tag" /></flux:table.cell>

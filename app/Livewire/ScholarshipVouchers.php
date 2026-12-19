@@ -6,10 +6,12 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
-use App\Models\ScholarshipVoucher;
+use App\Models\RenewalRequest;
+use App\Models\ScholarshipVoucherIssue;
 use App\Services\ScholarshipVoucherService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -37,6 +39,12 @@ class ScholarshipVouchers extends Component
     public bool $showBulkVoidModal = false;
 
     public string $bulkVoidReason = '';
+
+    public bool $showReissueModal = false;
+
+    public ?int $reissueRenewalRequestId = null;
+
+    public string $reissueReason = '';
 
     public function mount(): void
     {
@@ -113,14 +121,14 @@ class ScholarshipVouchers extends Component
 
         return response()->streamDownload(function () use ($vouchers): void {
             $stream = fopen('php://output', 'w');
-            fputcsv($stream, ['Student ID', 'Student Name', 'Term', 'Voucher Code', 'Issued At', 'Status']);
+            fputcsv($stream, ['Student ID', 'Student Name', 'Term', 'Voucher Reference', 'Issued At', 'Status']);
 
             foreach ($vouchers as $voucher) {
                 fputcsv($stream, [
                     $voucher->renewalRequest?->user?->user_code ?? '-',
                     $voucher->renewalRequest?->user?->name ?? '-',
                     $voucher->renewalRequest?->academicTerm?->label ?? '-',
-                    $voucher->code,
+                    $voucher->code_reference,
                     $voucher->issued_at?->format('Y-m-d H:i:s') ?? '-',
                     $voucher->status,
                 ]);
@@ -145,7 +153,7 @@ class ScholarshipVouchers extends Component
             return false;
         }
 
-        return ScholarshipVoucher::query()
+        return ScholarshipVoucherIssue::query()
             ->whereIn('id', $this->selectedVoucherIds)
             ->where('status', 'issued')
             ->exists();
@@ -189,15 +197,32 @@ class ScholarshipVouchers extends Component
         abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
 
         $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
-        $vouchers = ScholarshipVoucher::query()
+
+        if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
+            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                workflow: 'voucher_redeem',
+                recordIds: $ids,
+                actor: $actor,
+            );
+
+            $this->showRedeemModal = false;
+            $this->selectedVoucherIds = [];
+            $this->selectPage = false;
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} voucher(s) for background redemption.", type: 'success');
+
+            return;
+        }
+
+        $vouchers = ScholarshipVoucherIssue::query()
             ->whereIn('id', $ids)
             ->where('status', 'issued')
             ->get();
 
         $redeemed = 0;
         foreach ($vouchers as $voucher) {
-            $voucherService->redeem((string) $voucher->code, $actor);
-            $redeemed++;
+            if ($voucherService->redeemIssue((int) $voucher->id, $actor)->status === 'redeemed') {
+                $redeemed++;
+            }
         }
 
         $this->showRedeemModal = false;
@@ -239,14 +264,31 @@ class ScholarshipVouchers extends Component
         ]);
 
         $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
-        $vouchers = ScholarshipVoucher::query()
+
+        if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
+            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                workflow: 'voucher_void',
+                recordIds: $ids,
+                actor: $actor,
+                context: ['reason' => trim($validated['bulkVoidReason'])],
+            );
+
+            $this->cancelBulkVoid();
+            $this->selectedVoucherIds = [];
+            $this->selectPage = false;
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} voucher(s) for background voiding.", type: 'success');
+
+            return;
+        }
+
+        $vouchers = ScholarshipVoucherIssue::query()
             ->whereIn('id', $ids)
             ->where('status', 'issued')
             ->get();
 
         $voided = 0;
         foreach ($vouchers as $voucher) {
-            $voucherService->void($voucher, $actor, trim($validated['bulkVoidReason']));
+            $voucherService->voidIssue((int) $voucher->id, $actor, trim($validated['bulkVoidReason']));
             $voided++;
         }
 
@@ -254,6 +296,52 @@ class ScholarshipVouchers extends Component
         $this->selectedVoucherIds = [];
         $this->selectPage = false;
         $this->dispatch('toast', message: "{$voided} issued voucher(s) voided.", type: 'success');
+    }
+
+    public function prepareReissue(int $issueId): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+
+        $issue = ScholarshipVoucherIssue::query()
+            ->with('renewalRequest')
+            ->findOrFail($issueId);
+
+        if ($issue->status !== 'void' || $issue->renewalRequest?->status !== 'approved') {
+            throw ValidationException::withMessages([
+                'reissue' => 'Only a voided voucher for an approved Renewal can be reissued.',
+            ]);
+        }
+
+        $this->resetValidation(['reissueReason', 'reissue']);
+        $this->reissueRenewalRequestId = $issue->renewal_request_id;
+        $this->reissueReason = '';
+        $this->showReissueModal = true;
+    }
+
+    public function cancelReissue(): void
+    {
+        $this->showReissueModal = false;
+        $this->reissueRenewalRequestId = null;
+        $this->reissueReason = '';
+        $this->resetValidation(['reissueReason', 'reissue']);
+    }
+
+    public function proceedReissue(ScholarshipVoucherService $voucherService): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+
+        $validated = $this->validate([
+            'reissueReason' => ['required', 'string', 'min:3', 'max:1000'],
+        ]);
+        abort_if($this->reissueRenewalRequestId === null, 404);
+
+        $request = RenewalRequest::query()->findOrFail($this->reissueRenewalRequestId);
+        $voucherService->reissueForRenewal($request, $actor, $validated['reissueReason']);
+        $this->cancelReissue();
+        $this->clearSelection();
+        $this->dispatch('toast', message: 'A new voucher was issued. The voided voucher remains in history.', type: 'success');
     }
 
     public function clearFilters(): void
@@ -291,24 +379,9 @@ class ScholarshipVouchers extends Component
 
     private function filteredQuery(): Builder
     {
-        return ScholarshipVoucher::query()
-            ->with(['renewalRequest.user:id,name,user_code', 'renewalRequest.academicTerm:id,academic_year_start,academic_year_end,semester'])
-            ->when(
-                trim($this->search) !== '',
-                function (Builder $query): void {
-                    $term = trim($this->search);
-                    $codeHash = hash('sha256', strtoupper($term));
-                    $query->where(function (Builder $searchQuery) use ($term, $codeHash): void {
-                        $searchQuery
-                            ->where('code_hash', $codeHash)
-                            ->orWhereHas('renewalRequest.user', function (Builder $userQuery) use ($term): void {
-                                $userQuery
-                                    ->where('name', 'like', '%'.$term.'%')
-                                    ->orWhere('user_code', 'like', '%'.$term.'%');
-                            });
-                    });
-                }
-            )
+        return app(ScholarshipVoucherService::class)
+            ->searchQuery($this->search)
+            ->withExists('replacementIssues as has_replacement')
             ->when(
                 $this->statusFilter !== 'all',
                 fn (Builder $query): Builder => $query->where('status', $this->statusFilter)

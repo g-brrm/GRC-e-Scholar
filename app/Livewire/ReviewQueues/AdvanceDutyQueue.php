@@ -5,6 +5,7 @@ namespace App\Livewire\ReviewQueues;
 use App\Models\GratisHour;
 use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\SecurityAuditService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -137,6 +138,64 @@ class AdvanceDutyQueue extends ReviewQueue
     protected function simpleBulkItemLabel(): string
     {
         return 'advance duty request(s)';
+    }
+
+    public function prepareApproveAllReady(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $count = $this->filteredPendingQuery($this->resolveTermId())
+            ->whereNull('verified_at')
+            ->count();
+
+        if ($count === 0) {
+            $this->addError('bulk', 'No pending advance duty requests match the current filters.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->bulkSelectionTotal = $count;
+        $this->showBulkApprovalModal = true;
+    }
+
+    public function approveAllReady(): void
+    {
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $ids = [];
+        $this->filteredPendingQuery($this->resolveTermId())
+            ->whereNull('verified_at')
+            ->reorder('id')
+            ->chunkById(200, function ($items) use (&$ids): void {
+                foreach ($items as $item) {
+                    $ids[] = (int) $item->id;
+                }
+            }, 'id');
+
+        $this->showBulkApprovalModal = false;
+
+        if ($ids === []) {
+            $this->addError('bulk', 'No pending advance duty requests match the current filters.');
+
+            return;
+        }
+
+        $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            workflow: 'gratis_hour',
+            recordIds: $ids,
+            actor: auth()->user(),
+            termId: $this->resolveTermId(),
+        );
+
+        if ($dispatch['mode'] === 'queued' && $dispatch['bulk_run'] !== null) {
+            $this->activeBulkRunId = (int) $dispatch['bulk_run']->id;
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} advance duty request(s) for approval.", type: 'success');
+
+            return;
+        }
+
+        $approved = count($dispatch['approved']);
+        $this->clearBulkSelection();
+        $this->dispatch('toast', message: "{$approved} advance duty request(s) approved.", type: 'success');
     }
 
     protected function approveToastMessage(): string

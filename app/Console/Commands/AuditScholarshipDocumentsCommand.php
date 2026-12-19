@@ -159,16 +159,33 @@ class AuditScholarshipDocumentsCommand extends Command
     private function auditGradeSlips(array &$checked, array &$unresolvable): void
     {
         $disk = Storage::disk('local');
+        $privateStorage = app(PrivateDocumentStorage::class);
 
         GradeSlipSubmission::query()
-            ->with(['user:id,name,user_code', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
+            ->with(['user:id,name,user_code', 'academicTerm:id,academic_year_start,academic_year_end,semester', 'studentDocument'])
             ->orderBy('id')
-            ->chunkById(200, function ($submissions) use (&$checked, &$unresolvable, $disk): void {
+            ->chunkById(200, function ($submissions) use (&$checked, &$unresolvable, $disk, $privateStorage): void {
                 foreach ($submissions as $submission) {
                     $checked['grade_slip']++;
                     $path = (string) ($submission->file_path ?? '');
+                    $reason = null;
 
-                    if ($path === '' || ! $disk->exists($path)) {
+                    if ($submission->studentDocument !== null) {
+                        try {
+                            $providerKey = $submission->studentDocument->provider_key;
+                            $reason = blank($providerKey)
+                                ? 'provider_key_empty'
+                                : (! $privateStorage->exists($providerKey) ? 'file_missing (private storage)' : null);
+                        } catch (DecryptException) {
+                            $reason = 'provider_key_decrypt_failed (APP_KEY mismatch or corrupted record)';
+                        } catch (\Throwable $exception) {
+                            $reason = 'storage_check_error: '.$exception->getMessage();
+                        }
+                    } elseif ($path === '' || ! $disk->exists($path)) {
+                        $reason = $path === '' ? 'file_path_empty' : 'file_missing (local)';
+                    }
+
+                    if ($reason !== null) {
                         $user = $submission->user;
                         $unresolvable[] = [
                             'model' => 'grade_slip',
@@ -177,7 +194,7 @@ class AuditScholarshipDocumentsCommand extends Command
                             'term' => $submission->academicTerm?->label ?? '—',
                             'descriptor' => 'GWA '.($submission->gwa ?? '—'),
                             'status' => (string) $submission->status,
-                            'reason' => $path === '' ? 'file_path_empty' : 'file_missing (local)',
+                            'reason' => $reason,
                         ];
                     }
                 }

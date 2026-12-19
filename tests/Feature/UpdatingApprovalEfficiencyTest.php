@@ -132,6 +132,19 @@ test('Approve all ready previews the current filtered count and processes bounde
     expect($applications)->toHaveCount(26);
 });
 
+test('Approve all ready lives inside the hidden Bulk action menu instead of a standalone toolbar button', function (): void {
+    ['reviewer' => $reviewer, 'applications' => $applications] = updatingEfficiencyFixtures(3);
+    $readiness = $this->mock(ScholarshipApplicationReadinessService::class);
+    $readiness->shouldReceive('evaluate')->andReturn(readyStateForUpdatingBulkTest());
+
+    $component = Livewire::actingAs($reviewer)->test(UpdatingApprovalQueue::class)
+        ->assertDontSee('Approve all ready')
+        ->set('selectedItemIds', $applications->take(2)->pluck('id')->map(fn ($id): int => (int) $id)->all())
+        ->assertSee('Approve all ready (matching filters)');
+
+    expect($component->html())->toMatch('/<ui-dropdown[^>]*data-bulk-action-dropdown.*?wire:click="prepareApproveAllReady".*?<\/ui-dropdown>/s');
+});
+
 test('Approve all ready honors the current status filter', function (): void {
     ['reviewer' => $reviewer, 'applications' => $applications] = updatingEfficiencyFixtures(2);
     $applications->first()->forceFill(['status' => 'submitted'])->save();

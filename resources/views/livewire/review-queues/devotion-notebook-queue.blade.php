@@ -2,6 +2,14 @@
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
     }"
+    x-on:keydown.window="
+        if (!showReviewModal) return;
+        const tag = ($event.target.tagName || '').toLowerCase();
+        if (['input', 'textarea', 'select'].includes(tag) || $event.target.isContentEditable) return;
+        if ($event.key === 'a' || $event.key === 'A') { $event.preventDefault(); $wire.approveAndNext(); }
+        else if ($event.key === 'r' || $event.key === 'R') { $event.preventDefault(); $wire.prepareRejection(); }
+        else if ($event.key === 'Escape') { $wire.closeReview(); }
+    "
     class="admin-page min-w-0"
 >
     <x-admin-module-header
@@ -83,10 +91,6 @@
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
-                    <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
-                    <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
-                </flux:button>
                 <x-bulk-action-menu
                     :selected-count="count($selectedItemIds)"
                     selected-label="devotion submissions"
@@ -94,6 +98,7 @@
                     single-selection-message="Select at least one more devotion submission to open bulk actions."
                 >
                     <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openBulkApproveModal">Approve selected</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
                     <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject">Reject selected</flux:menu.item>
                 </x-bulk-action-menu>
             </div>

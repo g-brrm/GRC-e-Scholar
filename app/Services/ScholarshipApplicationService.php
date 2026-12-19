@@ -6,11 +6,15 @@ use App\Contracts\PrivateDocumentStorage;
 use App\Enums\ScholarshipApplicationPurpose;
 use App\Events\RenewalDocumentRejected;
 use App\Models\AcademicTerm;
+use App\Models\GradeSlipSubmission;
 use App\Models\RenewalDocument;
+use App\Models\RenewalDocumentVersion;
 use App\Models\RenewalRequest;
+use App\Models\RenewalRequestAttempt;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
+use App\Models\ScholarshipStudentDocument;
 use App\Models\UpdatingApplication;
 use App\Models\UpdatingApplicationAttempt;
 use App\Models\User;
@@ -18,7 +22,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ScholarshipApplicationService
@@ -52,26 +55,78 @@ class ScholarshipApplicationService
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:20480'],
         ])->validate();
 
-        $objectName = 'renewal-documents/'.$request->id.'/'.$type.'/'.Str::uuid().'.'.strtolower($file->getClientOriginalExtension());
         $storage = app(PrivateDocumentStorage::class);
-        $stored = $storage->put($file, $objectName);
-        $oldProviderKey = null;
+        $documentService = app(ScholarshipStudentDocumentService::class);
+        $existing = $request->renewalDocuments()->where('type', $type)->first();
+
+        if ($existing !== null && $existing->status !== 'rejected') {
+            throw ValidationException::withMessages([
+                'document' => 'Only a document rejected by a reviewer can be replaced.',
+            ]);
+        }
+
+        if ($existing === null && $request->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'document' => 'A submitted Renewal request can only receive missing documents while it is a draft.',
+            ]);
+        }
+
+        $previousDocument = $existing === null
+            ? null
+            : $documentService->bridgeRenewalDocument($existing, verifiedOnly: false);
+        $stored = $documentService->storeUpload($file, $request->user, (int) $request->academic_term_id, $type);
 
         try {
-            $document = DB::transaction(function () use ($request, $type, $actor, $stored, &$oldProviderKey): RenewalDocument {
-                $document = $request->renewalDocuments()
+            $document = DB::transaction(function () use ($request, $type, $actor, $stored, $documentService, $previousDocument): RenewalDocument {
+                $lockedRequest = RenewalRequest::query()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
+                $document = $lockedRequest->renewalDocuments()
                     ->where('type', $type)
                     ->lockForUpdate()
                     ->first();
 
+                if (! in_array($lockedRequest->status, ['draft', 'submitted', 'pending_review'], true)
+                    || ($document === null && $lockedRequest->status !== 'draft')) {
+                    throw ValidationException::withMessages([
+                        'document' => 'This Renewal request is no longer open for document changes.',
+                    ]);
+                }
+
+                if ($document !== null && $document->status !== 'rejected') {
+                    throw ValidationException::withMessages([
+                        'document' => 'Only a document rejected by a reviewer can be replaced.',
+                    ]);
+                }
+
+                $studentDocument = $documentService->createFromUpload(
+                    $stored,
+                    $lockedRequest->user,
+                    (int) $lockedRequest->academic_term_id,
+                    $type,
+                    $actor,
+                    'renewal_document',
+                    $document?->id,
+                    $document === null ? null : $previousDocument,
+                );
+
                 if ($document === null) {
                     $document = new RenewalDocument;
                 } else {
-                    $oldProviderKey = $document->provider_key;
+                    RenewalDocumentVersion::query()->create([
+                        'renewal_document_id' => $document->id,
+                        'version_number' => ((int) $document->versions()->max('version_number')) + 1,
+                        'scholarship_student_document_id' => $document->scholarship_student_document_id
+                            ?? $previousDocument?->id,
+                        'status' => $document->status,
+                        'submitted_by' => $document->submitted_by,
+                        'reviewed_by' => $document->reviewed_by,
+                        'reviewed_at' => $document->reviewed_at,
+                        'review_notes' => $document->review_notes,
+                    ]);
                 }
 
                 $document->fill([
-                    'renewal_request_id' => $request->id,
+                    'renewal_request_id' => $lockedRequest->id,
+                    'scholarship_student_document_id' => $studentDocument->id,
                     'type' => $type,
                     'original_name' => $stored->originalName,
                     'mime_type' => $stored->mimeType,
@@ -90,10 +145,14 @@ class ScholarshipApplicationService
 
                 app(SecurityAuditService::class)->recordRequired(
                     'scholarship',
-                    'renewal_document_uploaded',
+                    $document->wasRecentlyCreated ? 'renewal_document_uploaded' : 'renewal_document_replaced',
                     $actor,
                     $document,
-                    ['type' => $type, 'provider' => $stored->provider],
+                    [
+                        'type' => $type,
+                        'provider' => $stored->provider,
+                        'previous_document_id' => $previousDocument?->id,
+                    ],
                 );
 
                 return $document;
@@ -101,11 +160,6 @@ class ScholarshipApplicationService
         } catch (\Throwable $exception) {
             $storage->delete($stored->providerKey);
             throw $exception;
-        }
-
-        if (filled($oldProviderKey) && $oldProviderKey !== $stored->providerKey) {
-            // The old provider object is intentionally deleted only after the new metadata is committed.
-            $storage->delete((string) $oldProviderKey);
         }
 
         return $document;
@@ -174,6 +228,27 @@ class ScholarshipApplicationService
                 ['type' => $locked->type, 'reason' => $reviewNotes],
             );
 
+            if ($status === 'rejected') {
+                $request = $locked->renewalRequest;
+                $request->forceFill([
+                    'status' => 'draft',
+                    'submitted_at' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                ])->save();
+
+                $request->attempts()
+                    ->latest('attempt_number')
+                    ->first()
+                    ?->forceFill([
+                        'status' => 'document_rejected',
+                        'reviewed_by' => $actor->id,
+                        'reviewed_at' => now(),
+                        'review_notes' => $reviewNotes,
+                    ])
+                    ?->save();
+            }
+
             return $locked->fresh(['renewalRequest.user']);
         });
 
@@ -189,7 +264,7 @@ class ScholarshipApplicationService
     }
 
     /**
-     * @param  array{academic_term_id: int, purpose: string, opens_at: mixed, closes_at: mixed, is_active?: bool, auto_approve_updating?: bool}  $attributes
+     * @param  array{academic_term_id: int, purpose: string, opens_at: mixed, closes_at: mixed, is_active?: bool, auto_approve_updating?: bool, auto_approve_renewal?: bool}  $attributes
      */
     public function createCycle(array $attributes, User $actor): ScholarshipCycle
     {
@@ -232,7 +307,9 @@ class ScholarshipApplicationService
                 'closes_at' => $closesAt->utc(),
                 'is_active' => $attributes['is_active'] ?? true,
                 'auto_approve_updating' => $purpose !== ScholarshipApplicationPurpose::Renewal
-                    && (bool) ($attributes['auto_approve_updating'] ?? false),
+                    && (bool) ($attributes['auto_approve_updating'] ?? true),
+                'auto_approve_renewal' => $purpose === ScholarshipApplicationPurpose::Renewal
+                    && (bool) ($attributes['auto_approve_renewal'] ?? false),
                 'created_by' => $actor->id,
             ]);
 
@@ -294,20 +371,26 @@ class ScholarshipApplicationService
             throw ValidationException::withMessages(['cycle' => 'This cycle is not a Renewal period.']);
         }
 
-        return DB::transaction(function () use ($student, $cycle, $selectedDate): RenewalRequest {
+        $request = DB::transaction(function () use ($student, $cycle, $selectedDate): RenewalRequest {
             $this->assertCycleOpen($cycle);
             $this->assertCycleTerm($student, $cycle);
             $rules = $this->scopedRules($cycle);
 
-            if (RenewalRequest::query()
+            $existing = RenewalRequest::query()
                 ->where('user_id', $student->id)
                 ->where('academic_term_id', $cycle->academic_term_id)
                 ->lockForUpdate()
-                ->exists()) {
+                ->first();
+
+            if ($existing !== null && $existing->status !== 'draft') {
                 throw ValidationException::withMessages(['application' => 'You already have a Renewal application for this term.']);
             }
 
-            return RenewalRequest::query()->create([
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            $request = RenewalRequest::query()->create([
                 'user_id' => $student->id,
                 'academic_term_id' => $cycle->academic_term_id,
                 'renewal_window_id' => $cycle->renewal_window_id,
@@ -316,7 +399,21 @@ class ScholarshipApplicationService
                 'status' => 'draft',
                 'selected_renewal_date' => $selectedDate,
             ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'renewal_draft_started',
+                $student,
+                $request,
+                ['academic_term_id' => $cycle->academic_term_id],
+            );
+
+            return $request;
         });
+
+        $this->attachReusableRenewalDocuments($request, $student, $cycle);
+
+        return $request->fresh(['renewalDocuments.studentDocument']);
     }
 
     public function submitUpdating(User $student, ScholarshipCycle $cycle): UpdatingApplication
@@ -459,29 +556,159 @@ class ScholarshipApplicationService
 
             if ($existing !== null) {
                 $existing->forceFill($attributes)->save();
+                $request = $existing->fresh();
+                $attemptNumber = ((int) $request->attempts()->max('attempt_number')) + 1;
+
+                RenewalRequestAttempt::query()->create([
+                    'renewal_request_id' => $request->id,
+                    'attempt_number' => $attemptNumber,
+                    'status' => $request->status,
+                    'submitted_at' => $request->submitted_at,
+                    'rule_snapshot' => $request->rule_snapshot,
+                    'compliance_snapshot' => $request->compliance_snapshot,
+                ]);
 
                 app(SecurityAuditService::class)->recordRequired(
                     'scholarship',
                     'renewal_submitted',
                     $student,
                     $existing,
-                    ['rule_version' => $rules->version, 'resubmission' => true],
+                    ['rule_version' => $rules->version, 'attempt_number' => $attemptNumber, 'resubmission' => true],
                 );
 
-                return $existing->fresh();
+                return $this->maybeAutoApproveRenewal($request, $cycle);
             }
 
             $request = RenewalRequest::query()->create($attributes);
+            RenewalRequestAttempt::query()->create([
+                'renewal_request_id' => $request->id,
+                'attempt_number' => 1,
+                'status' => $request->status,
+                'submitted_at' => $request->submitted_at,
+                'rule_snapshot' => $request->rule_snapshot,
+                'compliance_snapshot' => $request->compliance_snapshot,
+            ]);
 
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
                 'renewal_submitted',
                 $student,
                 $request,
-                ['rule_version' => $rules->version, 'resubmission' => false],
+                ['rule_version' => $rules->version, 'attempt_number' => 1, 'resubmission' => false],
             );
 
+            return $this->maybeAutoApproveRenewal($request, $cycle);
+        });
+    }
+
+    private function maybeAutoApproveRenewal(RenewalRequest $request, ScholarshipCycle $cycle): RenewalRequest
+    {
+        if (! $cycle->auto_approve_renewal || ! $cycle->isRenewal()) {
             return $request;
+        }
+
+        try {
+            return app(ScholarshipReviewService::class)->autoApproveRenewal($request);
+        } catch (ValidationException) {
+            return $request->fresh();
+        }
+    }
+
+    private function attachReusableRenewalDocuments(
+        RenewalRequest $request,
+        User $student,
+        ScholarshipCycle $cycle,
+    ): void {
+        $term = AcademicTerm::query()->findOrFail($cycle->academic_term_id);
+        $rules = $this->scopedRules($cycle);
+        $documentService = app(ScholarshipStudentDocumentService::class);
+
+        $gradeSlip = GradeSlipSubmission::query()
+            ->with('studentDocument')
+            ->where('user_id', $student->id)
+            ->where('academic_term_id', $cycle->academic_term_id)
+            ->where('status', 'verified')
+            ->whereNotNull('gwa')
+            ->where('gwa', '<=', $rules->maximum_gwa)
+            ->latest('id')
+            ->first();
+
+        if ($gradeSlip !== null) {
+            $studentDocument = $documentService->bridgeGradeSlip($gradeSlip);
+
+            if ($studentDocument !== null) {
+                $this->attachReusedDocument(
+                    $request,
+                    $student,
+                    $studentDocument,
+                    'gradeslip',
+                    $gradeSlip->verified_by,
+                    $gradeSlip->verified_at,
+                    ['source_type' => 'grade_slip_submission', 'source_id' => (int) $gradeSlip->id],
+                );
+            }
+        }
+
+        $oldCor = $documentService->latestVerifiedOldCor($student, $term);
+
+        if ($oldCor !== null) {
+            $studentDocument = $documentService->bridgeRenewalDocument($oldCor);
+
+            if ($studentDocument !== null) {
+                $this->attachReusedDocument(
+                    $request,
+                    $student,
+                    $studentDocument,
+                    'old_cor',
+                    $oldCor->reviewed_by,
+                    $oldCor->reviewed_at,
+                    ['source_type' => 'renewal_document', 'source_id' => (int) $oldCor->id],
+                );
+            }
+        }
+    }
+
+    /**
+     * @param  array{source_type: string, source_id: int}  $provenance
+     */
+    private function attachReusedDocument(
+        RenewalRequest $request,
+        User $student,
+        ScholarshipStudentDocument $source,
+        string $type,
+        ?int $reviewedBy,
+        mixed $reviewedAt,
+        array $provenance,
+    ): void {
+        DB::transaction(function () use ($request, $student, $source, $type, $reviewedBy, $reviewedAt, $provenance): void {
+            if ($request->renewalDocuments()->where('type', $type)->exists()) {
+                return;
+            }
+
+            $document = $request->renewalDocuments()->create([
+                'scholarship_student_document_id' => $source->id,
+                'type' => $type,
+                'original_name' => $source->original_name,
+                'mime_type' => $source->mime_type,
+                'size_bytes' => $source->size_bytes,
+                'checksum' => $source->checksum,
+                'provider' => $source->provider,
+                'provider_key' => $source->provider_key,
+                'provider_metadata' => $source->provider_metadata,
+                'status' => 'verified',
+                'submitted_by' => $student->id,
+                'reviewed_by' => $reviewedBy,
+                'reviewed_at' => $reviewedAt,
+                'review_notes' => 'Reused previously verified document.',
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'renewal_document_reused',
+                $student,
+                $document,
+                $provenance,
+            );
         });
     }
 

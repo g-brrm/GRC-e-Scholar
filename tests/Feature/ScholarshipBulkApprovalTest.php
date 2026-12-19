@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Livewire\ReviewQueues\DevotionNotebookQueue;
+use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
 use App\Models\AcademicTerm;
@@ -362,7 +364,22 @@ test('Renewal bulk controls are hidden from Assistant and visible to the final a
 
     $headComponent
         ->assertSee('Bulk action', false)
-        ->assertSee('wire:click="prepareBulkApproval"', false);
+        ->assertSee('wire:click="prepareBulkApproval"', false)
+        ->assertSee('Approve all ready (matching filters)', false)
+        ->assertDontSee('Approve All Ready', false);
+});
+
+test('existing approval-ready actions live inside the review queue bulk menus', function (): void {
+    $reviewer = bulkApprovalUser('superadmin', 'BULK-READY-MENU-REVIEWER');
+
+    foreach ([GradeSlipQueue::class, DevotionNotebookQueue::class] as $queue) {
+        Livewire::actingAs($reviewer)
+            ->test($queue)
+            ->set('selectedItemIds', [101, 102])
+            ->assertSee('Bulk action', false)
+            ->assertSee('Approve all ready (matching filters)', false)
+            ->assertDontSee('Approve All Ready', false);
+    }
 });
 
 test('bulk action dropdown opens only after two records are selected', function (): void {
@@ -376,6 +393,7 @@ test('bulk action dropdown opens only after two records are selected', function 
     $component = Livewire::actingAs($assistant)
         ->test(UpdatingApprovalQueue::class)
         ->assertDontSee('Bulk action', false)
+        ->assertDontSee('Approve all ready', false)
         ->set('selectedItemIds', [$first->id])
         ->assertSee('Select at least one more review item to open bulk actions.', false)
         ->assertDontSee('Bulk action', false)
@@ -384,7 +402,8 @@ test('bulk action dropdown opens only after two records are selected', function 
     $component
         ->assertSee('Bulk action', false)
         ->assertSee('Deselect all', false)
-        ->assertSee('Approve selected', false);
+        ->assertSee('Approve selected', false)
+        ->assertSee('Approve all ready (matching filters)', false);
 });
 
 test('filtered bulk approval honors the active readiness filter', function (): void {

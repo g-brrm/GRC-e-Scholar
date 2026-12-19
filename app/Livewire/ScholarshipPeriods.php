@@ -39,7 +39,9 @@ class ScholarshipPeriods extends Component
 
     public bool $cycleIsActive = true;
 
-    public bool $cycleAutoApproveUpdating = false;
+    public bool $cycleAutoApproveUpdating = true;
+
+    public bool $cycleAutoApproveRenewal = false;
 
     public string $ruleAcademicTermId = '';
 
@@ -83,18 +85,24 @@ class ScholarshipPeriods extends Component
     public function toggleCycleAutoApproval(int $cycleId): void
     {
         $this->ensurePermissionAccess('renewal.window.manage');
-        $cycle = DB::transaction(function () use ($cycleId): ScholarshipCycle {
+        $cycle = DB::transaction(function () use ($cycleId): array {
             $cycle = ScholarshipCycle::query()->whereKey($cycleId)->lockForUpdate()->firstOrFail();
 
-            if (! $cycle->isUpdating()) {
+            if ($cycle->isRenewal()) {
+                $cycle->forceFill(['auto_approve_renewal' => ! $cycle->auto_approve_renewal])->save();
+                $enabled = $cycle->auto_approve_renewal;
+                $label = 'Renewal';
+            } elseif ($cycle->isUpdating()) {
+                $cycle->forceFill(['auto_approve_updating' => ! $cycle->auto_approve_updating])->save();
+                $enabled = $cycle->auto_approve_updating;
+                $label = 'Updating';
+            } else {
                 abort(404);
             }
 
-            $cycle->forceFill(['auto_approve_updating' => ! $cycle->auto_approve_updating])->save();
-
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
-                $cycle->auto_approve_updating
+                $enabled
                     ? 'scholarship_cycle_auto_approval_enabled'
                     : 'scholarship_cycle_auto_approval_disabled',
                 auth()->user(),
@@ -102,14 +110,16 @@ class ScholarshipPeriods extends Component
                 ['purpose' => $cycle->purpose, 'academic_term_id' => $cycle->academic_term_id],
             );
 
-            return $cycle;
+            return [$cycle, $enabled, $label];
         });
+
+        [$updatedCycle, $enabled, $label] = $cycle;
 
         $this->dispatch(
             'toast',
-            message: $cycle->auto_approve_updating
-                ? 'Automatic Updating approval enabled for this cycle.'
-                : 'Automatic Updating approval disabled for this cycle.',
+            message: $enabled
+                ? "Automatic {$label} approval enabled for this cycle."
+                : "Automatic {$label} approval disabled for this cycle.",
             type: 'success',
         );
     }
@@ -264,6 +274,7 @@ class ScholarshipPeriods extends Component
             'cycleClosesAt' => ['required', 'date', 'after:cycleOpensAt'],
             'cycleIsActive' => ['boolean'],
             'cycleAutoApproveUpdating' => ['boolean'],
+            'cycleAutoApproveRenewal' => ['boolean'],
         ]);
 
         $termId = (int) $validated['cycleAcademicTermId'];
@@ -298,6 +309,7 @@ class ScholarshipPeriods extends Component
                 'closes_at' => $closesAt,
                 'is_active' => (bool) $validated['cycleIsActive'],
                 'auto_approve_updating' => (bool) $validated['cycleAutoApproveUpdating'],
+                'auto_approve_renewal' => (bool) $validated['cycleAutoApproveRenewal'],
             ], auth()->user());
 
             app(SecurityAuditService::class)->recordRequired(
@@ -311,6 +323,7 @@ class ScholarshipPeriods extends Component
                     'opens_at' => $cycle->opens_at?->toIso8601String(),
                     'closes_at' => $cycle->closes_at?->toIso8601String(),
                     'auto_approve_updating' => $cycle->auto_approve_updating,
+                    'auto_approve_renewal' => $cycle->auto_approve_renewal,
                 ],
             );
         });
@@ -345,7 +358,8 @@ class ScholarshipPeriods extends Component
         $this->cycleOpensAt = '';
         $this->cycleClosesAt = '';
         $this->cycleIsActive = true;
-        $this->cycleAutoApproveUpdating = false;
+        $this->cycleAutoApproveUpdating = true;
+        $this->cycleAutoApproveRenewal = false;
     }
 
     private function resetRuleForm(): void

@@ -17,6 +17,7 @@ class GradeSlipSubmission extends Model
         'academic_term_id',
         'submission_date',
         'file_path',
+        'scholarship_student_document_id',
         'status',
         'verified_by',
         'verified_at',
@@ -46,6 +47,11 @@ class GradeSlipSubmission extends Model
     public function verifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function studentDocument(): BelongsTo
+    {
+        return $this->belongsTo(ScholarshipStudentDocument::class, 'scholarship_student_document_id');
     }
 
     public function scopeForCurrentUser($query): void

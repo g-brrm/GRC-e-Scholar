@@ -2,12 +2,14 @@
 
 namespace App\Livewire\ReviewQueues;
 
+use App\Contracts\PrivateDocumentStorage;
 use App\Models\GradeSlipSubmission;
 use App\Models\ScholarshipOverrideDecision;
 use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
 use App\Services\SecurityAuditService;
 use App\Support\ReviewPresets;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -235,16 +237,34 @@ class GradeSlipQueue extends ReviewQueue
     public function approveAllReady(): void
     {
         $this->ensureAnyPermissionAccess($this->approvePermissions());
-        $ids = $this->filteredPendingQuery($this->resolveTermId())
+        $ids = [];
+        $this->filteredPendingQuery($this->resolveTermId())
             ->where('status', 'pending')
-            ->pluck('id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
+            ->reorder('id')
+            ->chunkById(200, function ($items) use (&$ids): void {
+                foreach ($items as $item) {
+                    $ids[] = (int) $item->id;
+                }
+            }, 'id');
 
         $this->showApproveAllReadyModal = false;
 
         if ($ids === []) {
             $this->addError('bulk', 'No pending grade slips match the current filters.');
+
+            return;
+        }
+
+        if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
+            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                workflow: 'grade_slip',
+                recordIds: $ids,
+                actor: auth()->user(),
+                termId: $this->resolveTermId(),
+            );
+            $this->activeBulkRunId = $dispatch['bulk_run']?->id;
+            $this->approveAllReadyCount = 0;
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} grade slip submission(s) for verification.", type: 'success');
 
             return;
         }
@@ -266,6 +286,16 @@ class GradeSlipQueue extends ReviewQueue
             return false;
         }
 
+        $studentDocument = $this->reviewingItem->studentDocument;
+
+        if ($studentDocument !== null) {
+            try {
+                return app(PrivateDocumentStorage::class)->exists($studentDocument->provider_key);
+            } catch (DecryptException) {
+                return false;
+            }
+        }
+
         $path = (string) ($this->reviewingItem->file_path ?? '');
 
         return $path !== '' && Storage::disk('local')->exists($path);
@@ -277,6 +307,7 @@ class GradeSlipQueue extends ReviewQueue
             'user:id,name,user_code,department_id',
             'user.department:id,name',
             'academicTerm:id,academic_year_start,academic_year_end,semester',
+            'studentDocument',
         ];
     }
 

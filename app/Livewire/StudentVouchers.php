@@ -2,7 +2,8 @@
 
 namespace App\Livewire;
 
-use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
+use App\Services\UserQrCodeService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Title;
@@ -14,14 +15,28 @@ class StudentVouchers extends StudentBaseComponent
     {
         $this->authorizeStudentAccess();
 
-        $vouchers = ScholarshipVoucher::query()
+        $vouchers = ScholarshipVoucherIssue::query()
             ->with(['renewalRequest.academicTerm'])
             ->whereHas('renewalRequest', fn (Builder $query): Builder => $query
                 ->where('user_id', auth()->id())
-                ->where('status', 'approved'))
+                ->whereIn('status', ['approved', 'reversed']))
             ->orderByDesc('issued_at')
             ->get();
 
-        return view('livewire.student-vouchers', ['vouchers' => $vouchers]);
+        $qrCodes = $vouchers
+            ->filter(fn (ScholarshipVoucherIssue $voucher): bool => $voucher->effectiveStatus() === 'issued')
+            ->mapWithKeys(function (ScholarshipVoucherIssue $voucher): array {
+                $payload = json_encode([
+                    'type' => 'scholarship_voucher',
+                    'code' => $voucher->code,
+                ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+                return [$voucher->id => app(UserQrCodeService::class)->renderSvg($payload, 280)];
+            });
+
+        return view('livewire.student-vouchers', [
+            'vouchers' => $vouchers,
+            'qrCodes' => $qrCodes,
+        ]);
     }
 }

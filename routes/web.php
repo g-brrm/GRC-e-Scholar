@@ -50,6 +50,7 @@ use App\Livewire\SystemSettings;
 use App\Livewire\Teams;
 use App\Livewire\UserAccess;
 use App\Livewire\UserManagement;
+use App\Livewire\VoucherScanRedeem;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login')->name('home');
@@ -66,7 +67,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('users/{user}/qr-code/download', [UserQrCodeController::class, 'download'])
         ->name('users.qr.download');
     Route::get('scholarship/documents/{type}/{document}', [ScholarshipDocumentController::class, 'show'])
-        ->whereIn('type', ['grade-slip', 'devotion-notebook', 'renewal-document'])
+        ->whereIn('type', ['grade-slip', 'devotion-notebook', 'renewal-document', 'student-document'])
         ->name('scholarship.documents.file');
 
     Route::get('dashboard', DashboardRedirectController::class)->name('dashboard');
@@ -179,6 +180,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('scholarship/vouchers', ScholarshipVouchers::class)
             ->middleware('permission:renewal.requests.review|renewal.requests.approve')
             ->name('scholarship.vouchers');
+        Route::livewire('scholarship/vouchers/scan', VoucherScanRedeem::class)
+            ->middleware('permission:vouchers.manage')
+            ->name('scholarship.vouchers.scan');
         Route::redirect('admin/scholarship-periods', '/admin/queues/updating-approvals?panel=periods')
             ->middleware('permission:renewal.window.manage')
             ->name('admin.scholarship-periods');

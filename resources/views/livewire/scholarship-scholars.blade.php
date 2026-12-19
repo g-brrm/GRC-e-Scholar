@@ -8,38 +8,20 @@
     }"
     class="admin-page min-w-0"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Scholars</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="users" class="size-5" />
-            </div>
-            <flux:heading size="xl">Scholars</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Search scholar profiles, inspect compliance history, and manage scholar accounts.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Scholar Management</flux:heading>
-            <flux:subheading>Create or import student accounts, check import status, and export scholar records.</flux:subheading>
-        </div>
-
-        <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
+    <x-admin-module-header
+        title="Scholars"
+        icon="users"
+        description="Search scholar profiles, inspect compliance history, and manage scholar accounts."
+    >
+        <x-slot:actions>
             @can('users.students.manage')
                 <livewire:students :embedded="true" :actions-only="true" :key="'scholar-account-actions'" />
             @endcan
-            <flux:button type="button" size="sm" variant="filled" icon="arrow-down-tray" wire:click="export" class="order-1 w-full shrink-0 justify-center sm:w-auto" style="order: 1">Export Scholars</flux:button>
-        </div>
-    </div>
+            <flux:button type="button" size="sm" variant="filled" icon="arrow-down-tray" wire:click="export" class="shrink-0">Export Scholars</flux:button>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
-
-    <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Scholar account summary">
+    <section class="grid gap-3 md:grid-cols-2 lg:grid-cols-3" aria-label="Scholar account summary">
         @foreach ([
             ['label' => 'Total scholars', 'value' => $scholarStats['total'], 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
             ['label' => 'Active scholars', 'value' => $scholarStats['active'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],

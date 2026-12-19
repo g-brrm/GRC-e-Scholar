@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ScholarshipApplicationPurpose;
 use App\Events\RenewalApproved;
 use App\Events\RenewalRejected;
+use App\Events\RenewalReversed;
 use App\Events\UpdatingApproved;
 use App\Events\UpdatingRejected;
 use App\Models\AcademicTerm;
@@ -131,9 +132,22 @@ class ScholarshipReviewService
     ): RenewalRequest {
         $this->ensureRenewalApprovalAccess($actor);
 
-        $approvedRequest = DB::transaction(function () use ($request, $actor): RenewalRequest {
+        return $this->approveRenewalForActor($request, $actor, 'manual');
+    }
+
+    public function autoApproveRenewal(RenewalRequest $request): RenewalRequest
+    {
+        return $this->approveRenewalForActor($request, null, 'system_auto');
+    }
+
+    private function approveRenewalForActor(
+        RenewalRequest $request,
+        ?User $actor,
+        string $source,
+    ): RenewalRequest {
+        $approvedRequest = DB::transaction(function () use ($request, $actor, $source): RenewalRequest {
             $locked = RenewalRequest::query()
-                ->with(['user', 'scholarshipRuleSet'])
+                ->with(['user', 'scholarshipRuleSet', 'scholarshipCycle', 'renewalDocuments'])
                 ->whereKey($request->getKey())
                 ->lockForUpdate()
                 ->first();
@@ -144,15 +158,58 @@ class ScholarshipReviewService
                 $locked->academic_term_id,
                 ScholarshipApplicationPurpose::Renewal->value,
             );
+
+            if ($source === 'system_auto') {
+                if ($locked->scholarshipCycle?->auto_approve_renewal !== true
+                    || ! $locked->scholarshipCycle->isRenewal()) {
+                    throw ValidationException::withMessages([
+                        'renewal' => 'System auto-approval is not enabled for this Renewal cycle.',
+                    ]);
+                }
+
+                if ($locked->renewalDocuments->contains(fn ($doc): bool => in_array($doc->status, ['pending', 'rejected'], true))) {
+                    throw ValidationException::withMessages([
+                        'renewal' => 'Pending or rejected documents require manual review before approval.',
+                    ]);
+                }
+            }
+
             $currentSnapshot = $this->assertRenewalReadyForFinalization($locked);
+
+            if ($source === 'system_auto') {
+                if (($currentSnapshot['policy_pending'] ?? true) === true) {
+                    throw ValidationException::withMessages([
+                        'renewal' => 'The approval policy reference is missing for this rule version.',
+                    ]);
+                }
+
+                if (! ($currentSnapshot['requirements_complete'] ?? false)) {
+                    throw ValidationException::withMessages([
+                        'renewal' => 'Current requirements are incomplete; this renewal must remain pending review.',
+                    ]);
+                }
+            }
 
             $locked->forceFill([
                 'status' => 'approved',
-                'reviewed_by' => $actor->id,
+                'approval_source' => $source,
+                'reviewed_by' => $actor?->id,
                 'reviewed_at' => now(),
             ])->save();
 
-            app(ScholarshipVoucherService::class)->issueFor($locked, $actor);
+            $locked->attempts()->latest('attempt_number')->first()?->forceFill([
+                'status' => 'approved',
+                'decision_source' => $source,
+                'reviewed_by' => $actor?->id,
+                'reviewed_at' => $locked->reviewed_at,
+                'review_notes' => null,
+            ])?->save();
+
+            if ($source === 'system_auto') {
+                app(ScholarshipVoucherService::class)->issueForSystemAuto($locked);
+            } else {
+                app(ScholarshipVoucherService::class)->issueFor($locked, $actor);
+            }
 
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
@@ -160,6 +217,8 @@ class ScholarshipReviewService
                 $actor,
                 $locked,
                 [
+                    'actor_type' => $source === 'system_auto' ? 'system' : 'user',
+                    'approval_source' => $source,
                     'rule_version' => $locked->scholarshipRuleSet->version,
                     'submitted_evaluated_at' => $locked->compliance_snapshot['evaluated_at'] ?? null,
                     'approved_evaluated_at' => $currentSnapshot['evaluated_at'],
@@ -172,6 +231,94 @@ class ScholarshipReviewService
         event(new RenewalApproved($approvedRequest, $approvedRequest->user));
 
         return $approvedRequest;
+    }
+
+    public function reverseRenewal(RenewalRequest $request, User $actor, string $reason): RenewalRequest
+    {
+        abort_unless($actor->canOverrideScholarshipDecisions(), 403);
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 3) {
+            throw ValidationException::withMessages([
+                'renewalReversalReason' => 'A written reason (at least 3 characters) is required.',
+            ]);
+        }
+
+        $reversedRequest = DB::transaction(function () use ($request, $actor, $reason): RenewalRequest {
+            $locked = RenewalRequest::query()
+                ->with('user')
+                ->whereKey($request->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'approved') {
+                throw ValidationException::withMessages([
+                    'renewal' => 'Only an approved Renewal request can be reversed.',
+                ]);
+            }
+
+            $voucherIssue = $locked->voucherIssues()
+                ->reorder('issue_number', 'desc')
+                ->first();
+            $legacyVoucherStatus = $voucherIssue === null
+                ? $locked->scholarshipVoucher()->value('status')
+                : null;
+            $previousState = [
+                'status' => $locked->status,
+                'reviewed_by' => $locked->reviewed_by,
+                'reviewed_at' => $locked->reviewed_at?->toIso8601String(),
+                'voucher_status' => $voucherIssue?->status ?? $legacyVoucherStatus,
+            ];
+
+            $voidedIssue = app(ScholarshipVoucherService::class)
+                ->voidForRenewalReversal($locked, $actor, $reason);
+
+            $locked->forceFill([
+                'status' => 'reversed',
+                'reviewed_by' => $actor->id,
+                'reviewed_at' => now(),
+            ])->save();
+
+            $locked->attempts()->latest('attempt_number')->first()?->forceFill([
+                'status' => 'reversed',
+                'reviewed_by' => $actor->id,
+                'reviewed_at' => now(),
+                'review_notes' => $reason,
+            ])?->save();
+
+            ScholarshipOverrideDecision::query()->create([
+                'user_id' => $locked->user_id,
+                'academic_term_id' => $locked->academic_term_id,
+                'renewal_request_id' => $locked->id,
+                'decision_type' => 'renewal_approval_reversed',
+                'reason' => $reason,
+                'previous_state' => $previousState,
+                'new_state' => [
+                    'status' => 'reversed',
+                    'voucher_status' => $voidedIssue?->status,
+                ],
+                'approved_by' => $actor->id,
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'renewal_approval_reversed',
+                $actor,
+                $locked,
+                [
+                    'reason' => $reason,
+                    'previous_state' => $previousState,
+                    'new_status' => 'reversed',
+                    'voucher_issue_id' => $voidedIssue?->id,
+                ],
+            );
+
+            return $locked->fresh(['user', 'scholarshipVoucher', 'voucherIssues']);
+        });
+
+        event(new RenewalReversed($reversedRequest, $reversedRequest->user, $reason));
+
+        return $reversedRequest;
     }
 
     /**
@@ -206,7 +353,11 @@ class ScholarshipReviewService
      * @param  array<int, int|string>  $requestIds
      * @return array{requested: int, approved: array<int, array{id: int, student: string}>, skipped: array<int, array{id: int, student: string, reason: string}>}
      */
-    public function bulkApproveRenewal(array $requestIds, User $actor): array
+    public function bulkApproveRenewal(
+        array $requestIds,
+        User $actor,
+        bool $autoVerifyPendingDocuments = false,
+    ): array
     {
         $this->ensureRenewalApprovalAccess($actor);
         $normalizedIds = $this->normalizeIds($requestIds);
@@ -221,8 +372,36 @@ class ScholarshipReviewService
             $actor,
             'renewal',
             fn (int $id): ?Model => $items->get($id),
-            fn (Model $request): Model => $this->approveRenewal($request, $actor),
+            fn (Model $request): Model => $autoVerifyPendingDocuments
+                ? $this->approveRenewalWithPendingDocuments($request, $actor)
+                : $this->approveRenewal($request, $actor),
         );
+    }
+
+    private function approveRenewalWithPendingDocuments(RenewalRequest $request, User $actor): RenewalRequest
+    {
+        return DB::transaction(function () use ($request, $actor): RenewalRequest {
+            $locked = RenewalRequest::query()
+                ->with('renewalDocuments')
+                ->whereKey($request->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->renewalDocuments->contains(
+                fn (RenewalDocument $document): bool => $document->status === 'rejected',
+            )) {
+                throw ValidationException::withMessages([
+                    'document' => 'Rejected documents cannot be auto-verified.',
+                ]);
+            }
+
+            $applicationService = app(ScholarshipApplicationService::class);
+            foreach ($locked->renewalDocuments->where('status', 'pending') as $pendingDocument) {
+                $applicationService->verifyRenewalDocument($pendingDocument, $actor, 'verified');
+            }
+
+            return $this->approveRenewal($locked->fresh(), $actor);
+        });
     }
 
     public function reject(Model $application, User $actor, string $reason): Model
@@ -259,6 +438,13 @@ class ScholarshipReviewService
                         'review_notes' => $reason,
                         'updated_at' => now(),
                     ]);
+            } elseif ($locked instanceof RenewalRequest) {
+                $locked->attempts()->latest('attempt_number')->first()?->forceFill([
+                    'status' => 'rejected',
+                    'reviewed_by' => $actor->id,
+                    'reviewed_at' => $locked->reviewed_at,
+                    'review_notes' => $reason,
+                ])?->save();
             }
 
             app(SecurityAuditService::class)->recordRequired(

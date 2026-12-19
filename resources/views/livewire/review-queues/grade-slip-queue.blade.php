@@ -2,6 +2,14 @@
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
     }"
+    x-on:keydown.window="
+        if (!showReviewModal) return;
+        const tag = ($event.target.tagName || '').toLowerCase();
+        if (['input', 'textarea', 'select'].includes(tag) || $event.target.isContentEditable) return;
+        if ($event.key === 'a' || $event.key === 'A') { $event.preventDefault(); $wire.approveAndNext(); }
+        else if ($event.key === 'r' || $event.key === 'R') { $event.preventDefault(); $wire.prepareRejection(); }
+        else if ($event.key === 'Escape') { $wire.closeReview(); }
+    "
     class="admin-page"
 >
     <style>
@@ -161,12 +169,6 @@
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                @if ($this->canApprove())
-                    <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
-                        <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
-                        <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
-                    </flux:button>
-                @endif
                 <x-bulk-action-menu
                     :selected-count="count($selectedItemIds)"
                     selected-label="grade slips"
@@ -174,6 +176,7 @@
                 >
                     @if ($this->canApprove())
                         <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openSimpleBulkApproveModal">Verify selected</flux:menu.item>
+                        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
                         <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="openSimpleBulkRejectModal">Reject selected</flux:menu.item>
                     @endif
                 </x-bulk-action-menu>
@@ -265,7 +268,7 @@
     <flux:modal name="grade-slip-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell max-w-4xl">
         @if ($reviewingItem)
             @php
-                $filePath = $reviewingItem->file_path;
+                $filePath = $reviewingItem->studentDocument?->original_name ?? $reviewingItem->file_path;
                 $isPdf = $filePath && preg_match('/\.pdf$/i', $filePath);
                 $isImage = $filePath && preg_match('/\.(png|jpe?g|gif|webp|bmp)$/i', $filePath);
                 $fileName = $filePath ? basename($filePath) : null;

@@ -37,7 +37,20 @@
             </flux:card>
         @endif
 
-        @if ($existingRequest?->isApproved())
+        @if ($existingRequest?->status === 'reversed')
+            @php
+                $reversal = $existingRequest->overrideDecisions->sortByDesc('id')->firstWhere('decision_type', 'renewal_approval_reversed');
+            @endphp
+            <flux:card class="border-rose-500/30 bg-rose-500/5 p-6 dark:border-rose-400/20 dark:bg-rose-400/5">
+                <div class="flex items-start gap-3">
+                    <flux:icon.exclamation-triangle class="size-6 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <div>
+                        <h3 class="text-base font-bold text-rose-800 dark:text-rose-200">Renewal Approval Reversed</h3>
+                        <p class="mt-1 text-sm text-rose-700 dark:text-rose-300">{{ $reversal?->reason ?? 'The Scholarship Office reversed this renewal.' }}</p>
+                    </div>
+                </div>
+            </flux:card>
+        @elseif ($existingRequest?->isApproved())
             {{-- Approved --}}
             <flux:card class="border-emerald-500/30 bg-emerald-500/5 p-6 dark:border-emerald-400/20 dark:bg-emerald-400/5">
                 <div class="flex items-center gap-3">
@@ -78,7 +91,7 @@
             </div>
         @elseif ($existingRequest)
             @php
-                $canManageDocuments = in_array($existingRequest->status, ['draft', 'submitted', 'pending_review'], true);
+                $canManageDocuments = $existingRequest->status === 'draft';
             @endphp
             <flux:card @class([
                 'p-6',
@@ -168,7 +181,7 @@
                 <div class="flex items-start justify-between gap-4">
                     <div>
                         <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Renewal documents</h3>
-                        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Upload Old COR and Gradeslip files. Already-verified documents are reused automatically.</p>
+                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Review the attached Old COR and Gradeslip. Previously verified files are reused when available.</p>
                     </div>
                     @if ($existingRequest->status === 'draft')
                         <flux:button variant="primary" wire:click="submitRenewal" wire:loading.attr="disabled" wire:target="submitRenewal" icon="paper-airplane">
@@ -194,6 +207,7 @@
                             $isReusedGradeSlip = $type === 'gradeslip' && $uploadedDocument === null && $reusedVerifiedGradeSlip !== null;
                             $isVerifiedDoc = $uploadedDocument?->status === 'verified' || $isReusedGradeSlip;
                             $isRejectedDoc = $uploadedDocument?->status === 'rejected';
+                            $canUploadDocument = $canManageDocuments && ($uploadedDocument === null || $isRejectedDoc);
                         @endphp
                         <div @class([
                             'rounded-xl border p-4',
@@ -228,7 +242,7 @@
                                         Verified ({{ $uploadedDocument->original_name }}). No further upload needed.
                                     @endif
                                 </p>
-                            @elseif ($canManageDocuments)
+                            @elseif ($canUploadDocument)
                                 <input type="file" wire:model="{{ $document['property'] }}" accept=".pdf,.jpg,.jpeg,.png,.webp" class="mt-3 block w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:text-xs file:font-semibold dark:text-zinc-300 dark:file:bg-zinc-800">
                                 @error($document['property']) <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                                 <flux:button class="mt-3" size="sm" :variant="$isRejectedDoc ? 'primary' : 'outline'" wire:click="uploadDocument('{{ $type }}')" wire:loading.attr="disabled" wire:target="uploadDocument,{{ $document['property'] }}">
@@ -236,7 +250,10 @@
                                     <span wire:loading wire:target="uploadDocument('{{ $type }}')">Uploading…</span>
                                 </flux:button>
                             @elseif ($uploadedDocument)
-                                <p class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">{{ $uploadedDocument->original_name }}</p>
+                                <p class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                                    {{ $uploadedDocument->original_name }}
+                                    @if ($uploadedDocument->status === 'pending') · Awaiting document review. @endif
+                                </p>
                             @endif
 
                             @if ($isRejectedDoc && $uploadedDocument->review_notes)

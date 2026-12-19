@@ -36,12 +36,14 @@ This is the validation guide for the four implementation phases. Do not use dest
 
 ## Phase 4: voucher
 
-1. Open Student Vouchers on a narrow viewport and confirm the active code is presented as a QR without printing.
-2. Search/scan using camera, typed input, and scanner input. Confirm the scholar, user code, term, and status appear before redemption.
-3. Verify a single confirmation redeems a valid voucher; already redeemed, void, expired, and unknown codes show clear outcomes.
-4. Void and reissue with a reason; confirm a new code/reference is created and the old voucher remains void in history.
-5. Run `php artisan scholarship:vouchers:expire` against issued vouchers past expiry and confirm status and required audit entry.
-6. Run the focused voucher, permission, audit, QR, and expiry-command Pest tests.
+1. After deployment, run `php artisan migrate`, then `php artisan scholarship:vouchers:backfill` with the production `APP_KEY` configured. The backfill is idempotent and copies existing encrypted codes and lifecycle state into the additive issue ledger while recording an audit entry.
+2. Open Student Vouchers on a narrow viewport and confirm the active voucher is presented as a QR without printing.
+3. Search/scan using camera, typed input, and scanner input. Confirm the scholar, user code, term, and status appear before redemption.
+4. Verify a single confirmation redeems a valid voucher; already redeemed, void, expired, and unknown codes show clear outcomes.
+5. Void and reissue with a reason; confirm a new code/reference is created and the old voucher remains void in history.
+6. Run `php artisan scholarship:vouchers:expire` against issued vouchers past expiry and confirm status and required audit entry.
+7. Ensure Laravel’s scheduler cron runs daily. Camera scanning also requires HTTPS and access to the existing `html5-qrcode@2.3.8` CDN; typed and scanner input remain available if camera access is unavailable.
+8. Run the focused voucher, permission, audit, QR, and expiry-command Pest tests.
 
 ## Final verification per phase
 

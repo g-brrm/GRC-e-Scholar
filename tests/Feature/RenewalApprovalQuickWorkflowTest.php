@@ -16,10 +16,12 @@ use App\Models\ScholarshipRuleSet;
 use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use App\Services\ScholarshipApplicationService;
+use App\Services\ScholarshipReviewService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -184,6 +186,11 @@ function createQuickRenewalRequest(
 function attachPendingRenewalDocs(RenewalRequest $request, User $student): array
 {
     $service = app(ScholarshipApplicationService::class);
+    $originalStatus = $request->status;
+    if ($originalStatus !== 'draft') {
+        $request->forceFill(['status' => 'draft'])->save();
+    }
+
     $oldCor = $service->attachRenewalDocument(
         $request,
         'old_cor',
@@ -196,6 +203,10 @@ function attachPendingRenewalDocs(RenewalRequest $request, User $student): array
         UploadedFile::fake()->create('gradeslip.pdf', 100, 'application/pdf'),
         $student,
     );
+
+    if ($originalStatus !== 'draft') {
+        $request->forceFill(['status' => $originalStatus])->save();
+    }
 
     return [$oldCor, $gradeslip];
 }
@@ -278,7 +289,7 @@ test('quickApprove auto-verifies pending documents and approves in one click, an
         ->assertHasErrors('application');
 });
 
-test('quickApprove and verifyAllAndApprove fail closed when any attached document is rejected', function (): void {
+test('a rejected renewal document returns the request to correction and blocks approval until resubmission', function (): void {
     $head = quickRenewalUser('scholarship_head', 'QUICK-HEAD-3');
     $student = quickRenewalUser('student', 'QUICK-STU-3');
     $rules = quickRenewalRules($head);
@@ -294,24 +305,20 @@ test('quickApprove and verifyAllAndApprove fail closed when any attached documen
         'Blurry scan',
     );
 
+    expect($oldCor->fresh()->status)->toBe('rejected')
+        ->and($gradeslip->fresh()->status)->toBe('pending')
+        ->and($request->fresh()->status)->toBe('draft');
+
+    expect(fn () => app(ScholarshipReviewService::class)->approveRenewal($request->fresh(), $head))
+        ->toThrow(ValidationException::class);
+
     Livewire::actingAs($head)
         ->test(RenewalApprovalQueue::class)
-        ->call('quickApprove', $request->id)
-        ->assertHasErrors('application');
+        ->assertDontSee($student->name);
 
     expect($oldCor->fresh()->status)->toBe('rejected')
         ->and($gradeslip->fresh()->status)->toBe('pending')
-        ->and($request->fresh()->status)->toBe('pending_review');
-
-    Livewire::actingAs($head)
-        ->test(RenewalApprovalQueue::class)
-        ->call('openReview', $request->id)
-        ->call('verifyAllAndApprove')
-        ->assertHasErrors('application');
-
-    expect($oldCor->fresh()->status)->toBe('rejected')
-        ->and($gradeslip->fresh()->status)->toBe('pending')
-        ->and($request->fresh()->status)->toBe('pending_review');
+        ->and($request->fresh()->status)->toBe('draft');
 });
 
 test('verifyAllAndApprove rolls back document verification if approveRenewal throws ValidationException', function (): void {
@@ -421,7 +428,7 @@ test('bulk selection and bulkApprove auto-verify awaiting_verification renewals 
         ->and($docA1->fresh()->status)->toBe('verified')
         ->and($docA2->fresh()->status)->toBe('verified')
         ->and($reqPendingDocs->fresh()->scholarshipVoucher)->not->toBeNull()
-        ->and($reqRejectedDoc->fresh()->status)->toBe('pending_review')
+        ->and($reqRejectedDoc->fresh()->status)->toBe('draft')
         ->and($docB1->fresh()->status)->toBe('rejected')
         ->and($docB2->fresh()->status)->toBe('pending')
         ->and($reqIncomplete->fresh()->status)->toBe('pending_review')

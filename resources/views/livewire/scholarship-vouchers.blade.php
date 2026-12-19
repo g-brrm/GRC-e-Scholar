@@ -4,7 +4,7 @@
         icon="ticket"
         description="Track issued, redeemed, expired, and voided enrollment vouchers by scholar and academic term."
         management-title="Voucher Registry"
-        management-description="Search by student name or voucher code and filter by status or term."
+        management-description="Search by student name, user code, voucher reference, or full code; filter by status or term."
     >
         <x-slot:actions>
             <flux:button type="button" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" size="sm" variant="filled" icon="x-mark">Clear Filters</flux:button>
@@ -28,13 +28,13 @@
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Voucher filters">
         <div class="admin-filters-label">Filters</div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label class="sr-only" for="voucher-search">Search student name or voucher code</label>
+            <label class="sr-only" for="voucher-search">Search student name, user code, voucher reference, or full code</label>
             <input
                 id="voucher-search"
                 type="search"
                 wire:model.live.debounce.300ms="search"
-                placeholder="Search student name or code"
-                aria-label="Search student name or voucher code"
+                placeholder="Search name, user code, reference, or code"
+                aria-label="Search student name, user code, voucher reference, or full code"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
             >
             <select
@@ -97,7 +97,7 @@
                     <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Student</flux:table.column>
                     <flux:table.column>Term</flux:table.column>
-                    <flux:table.column>Voucher</flux:table.column>
+                    <flux:table.column>Voucher reference</flux:table.column>
                     <flux:table.column>Issued</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
                     <flux:table.column class="text-right">Actions</flux:table.column>
@@ -118,7 +118,7 @@
                                     type="checkbox"
                                     value="{{ $voucher->id }}"
                                     wire:model.live="selectedVoucherIds"
-                                    aria-label="Select voucher {{ $voucher->code }}"
+                                    aria-label="Select voucher reference {{ $voucher->code_reference }}"
                                     class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
                                 >
                             </flux:table.cell>
@@ -127,7 +127,7 @@
                                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $voucher->renewalRequest?->user?->user_code ?? '-' }}</span>
                             </flux:table.cell>
                             <flux:table.cell>{{ $voucher->renewalRequest?->academicTerm?->label ?? '-' }}</flux:table.cell>
-                            <flux:table.cell><code class="font-mono text-xs font-semibold">{{ $voucher->code }}</code></flux:table.cell>
+                            <flux:table.cell><code class="font-mono text-xs font-semibold">{{ $voucher->code_reference }}</code><span class="ml-2 text-xs text-zinc-500 dark:text-zinc-400">Issue {{ $voucher->issue_number }}</span></flux:table.cell>
                             <flux:table.cell class="whitespace-nowrap">{{ $voucher->issued_at?->format('M d, Y h:i A') ?? '-' }}</flux:table.cell>
                             <flux:table.cell>
                                 <div class="inline-flex flex-wrap items-center gap-1.5">
@@ -141,10 +141,12 @@
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
-                                        <flux:menu.item x-on:click="navigator.clipboard?.writeText({{ Js::from($voucher->code) }}); $dispatch('toast', { message: 'Voucher code copied.', type: 'success' })" icon="clipboard-document">Copy Code</flux:menu.item>
                                         @if ($voucher->status === 'issued' && auth()->user()?->hasEffectivePermission('vouchers.manage'))
                                             <flux:menu.item wire:click="confirmSingleRedeem({{ $voucher->id }})" icon="check-circle">Mark Redeemed</flux:menu.item>
                                             <flux:menu.item wire:click="confirmSingleVoid({{ $voucher->id }})" icon="no-symbol" variant="danger">Void Voucher</flux:menu.item>
+                                        @endif
+                                        @if ($voucher->status === 'void' && ! $voucher->has_replacement && $voucher->renewalRequest?->status === 'approved' && auth()->user()?->canOverrideScholarshipDecisions() && auth()->user()?->hasEffectivePermission('vouchers.manage'))
+                                            <flux:menu.item wire:click="prepareReissue({{ $voucher->id }})" icon="arrow-path">Reissue Voucher</flux:menu.item>
                                         @endif
                                         @can('renewal.requests.review')
                                             <flux:menu.item :href="route('admin.queues.renewal-approvals')" wire:navigate icon="document-check">Open Renewal Queue</flux:menu.item>
@@ -167,35 +169,22 @@
         <x-attendance-pagination :paginator="$vouchers" />
     </div>
 
-    <div
-        x-show="$wire.showBulkVoidModal"
-        x-cloak
-        x-on:click.self="$wire.cancelBulkVoid()"
-        x-on:keydown.escape.window="if ($wire.showBulkVoidModal) { $wire.cancelBulkVoid(); }"
-        class="grc-modal-backdrop z-[60]"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Void selected vouchers"
+    <x-confirm-modal
+        :show="$showBulkVoidModal"
+        title="Void selected vouchers?"
+        :confirm-label="'Void '.count($selectedVoucherIds).' voucher(s)'"
+        confirm-action="proceedBulkVoid"
+        cancel-action="cancelBulkVoid"
+        variant="danger"
     >
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Void Selected Issued Vouchers</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Only vouchers currently in <code class="font-mono">issued</code> status will be voided.</p>
-            <form wire:submit="proceedBulkVoid" class="mt-4 space-y-4">
-                <x-review.reject-reason-presets
-                    :presets="\App\Support\ReviewPresets::forWorkflow('voucher')"
-                    model="bulkVoidReason"
-                />
-                <div>
-                    <flux:textarea wire:model="bulkVoidReason" label="Reason" rows="3" maxlength="255" required />
-                    <flux:error name="bulkVoidReason" />
-                </div>
-                <div class="flex items-center justify-end gap-2">
-                    <flux:button type="button" variant="ghost" wire:click="cancelBulkVoid">Cancel</flux:button>
-                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkVoid">Void Selected</flux:button>
-                </div>
-            </form>
-        </div>
-    </div>
+        <p>Only selected vouchers that are still issued will be voided.</p>
+        <x-review.reject-reason-presets
+            :presets="\App\Support\ReviewPresets::forWorkflow('voucher')"
+            model="bulkVoidReason"
+        />
+        <flux:textarea class="mt-3" wire:model="bulkVoidReason" label="Reason" rows="3" maxlength="255" required />
+        <flux:error name="bulkVoidReason" />
+    </x-confirm-modal>
 
     <x-confirm-modal
         :show="$showRedeemModal"
@@ -206,5 +195,19 @@
         variant="primary"
     >
         Mark <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedVoucherIds) }}</strong> selected issued voucher(s) as redeemed?
+    </x-confirm-modal>
+
+    <x-confirm-modal
+        :show="$showReissueModal"
+        title="Reissue this voucher?"
+        confirm-label="Issue new voucher"
+        confirm-action="proceedReissue"
+        cancel-action="cancelReissue"
+    >
+        The previous voucher will remain void in the issue history. A new code and reference will be created.
+        <flux:textarea class="mt-3" wire:model="reissueReason" label="Reason" rows="3" maxlength="1000" required />
+        <flux:error name="reissueReason" />
+        <flux:error name="reissue" />
+        <div wire:loading wire:target="proceedReissue" class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">Issuing replacement voucher…</div>
     </x-confirm-modal>
 </div>

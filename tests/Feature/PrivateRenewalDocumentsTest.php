@@ -2,6 +2,7 @@
 
 use App\Models\AcademicTerm;
 use App\Models\RenewalDocument;
+use App\Models\RenewalDocumentVersion;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\User;
@@ -41,7 +42,7 @@ function privateDocumentRequest(User $student): RenewalRequest
         'user_id' => $student->id,
         'academic_term_id' => $term->id,
         'renewal_window_id' => $window->id,
-        'status' => 'pending_review',
+        'status' => 'draft',
     ]);
 }
 
@@ -113,9 +114,15 @@ test('renewal document uploads validate type and replace the same evidence slot'
         $student,
     );
     $firstKey = $first->provider_key;
+    app(ScholarshipApplicationService::class)->verifyRenewalDocument(
+        $first,
+        privateDocumentStaff(),
+        'rejected',
+        'The page is unreadable.',
+    );
 
     $second = $service->attachRenewalDocument(
-        $request,
+        $request->fresh(),
         'gradeslip',
         UploadedFile::fake()->create('gradeslip-replacement.pdf', 100, 'application/pdf'),
         $student,
@@ -123,8 +130,9 @@ test('renewal document uploads validate type and replace the same evidence slot'
 
     expect($second->id)->toBe($first->id)
         ->and(RenewalDocument::query()->where('renewal_request_id', $request->id)->where('type', 'gradeslip')->count())->toBe(1)
-        ->and(Storage::disk('local')->exists($firstKey))->toBeFalse()
-        ->and(Storage::disk('local')->exists($second->provider_key))->toBeTrue();
+        ->and(Storage::disk('local')->exists($firstKey))->toBeTrue()
+        ->and(Storage::disk('local')->exists($second->provider_key))->toBeTrue()
+        ->and(RenewalDocumentVersion::query()->where('renewal_document_id', $first->id)->value('review_notes'))->toBe('The page is unreadable.');
 });
 
 test('authorized staff can verify a renewal document without auto-approving the request', function (): void {
@@ -141,7 +149,7 @@ test('authorized staff can verify a renewal document without auto-approving the 
     $verified = app(ScholarshipApplicationService::class)->verifyRenewalDocument($document, $staff);
 
     expect($verified->status)->toBe('verified')
-        ->and($request->fresh()->status)->toBe('pending_review');
+        ->and($request->fresh()->status)->toBe('draft');
 });
 
 test('staff cannot verify a renewal document whose private object is unavailable', function (): void {

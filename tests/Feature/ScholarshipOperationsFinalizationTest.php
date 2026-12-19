@@ -98,13 +98,25 @@ test('scholar profile stores the workbook fields', function (): void {
     ]);
 });
 
-test('scholar module renders workbook columns and saves the complete student record', function (): void {
+test('scholar module renders workbook columns and saves editable profile fields while preserving legacy gratis value', function (): void {
     $staff = finalizationStaff();
 
     $student = finalizationStudent([
         'user_code' => 'SCH-001',
         'first_name' => 'Juan',
         'last_name' => 'Santos',
+        'gratis' => '60',
+    ]);
+    finalizationStudent([
+        'user_code' => 'SCH-OPTIONS',
+        'year_level' => '2nd',
+        'course_program' => 'BSIT',
+        'gender' => 'Female',
+        'faction' => 'Blue',
+        'scholarship_value' => '1',
+        'scholarship_type' => 'GRC',
+        'duty_type' => 'Regular',
+        'church' => 'GRC',
     ]);
 
     $component = Livewire::actingAs($staff)
@@ -146,7 +158,6 @@ test('scholar module renders workbook columns and saves the complete student rec
         ->set('church', 'GRC')
         ->set('fellowship', 'Fellowship A')
         ->set('caregroup', 'Caregroup 1')
-        ->set('gratis', '60')
         ->set('status', 'active')
         ->call('saveScholar')
         ->assertHasNoErrors();

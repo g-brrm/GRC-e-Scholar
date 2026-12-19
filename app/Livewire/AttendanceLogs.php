@@ -79,6 +79,10 @@ class AttendanceLogs extends Component
 
     public string $voidReason = '';
 
+    public bool $showBulkVoidLogsModal = false;
+
+    public string $bulkVoidReason = '';
+
     public function openEditLogModal(int $logId): void
     {
         $this->ensurePermissionAccess('attendance_logs.manage');
@@ -220,6 +224,94 @@ class AttendanceLogs extends Component
         $this->cancelVoidLog();
         $this->resetPage();
         $this->dispatch('toast', message: 'Attendance log voided and audit-logged.', type: 'success');
+    }
+
+    public function confirmBulkVoidLogs(): void
+    {
+        $this->ensurePermissionAccess('attendance_logs.manage');
+
+        $ids = collect($this->selectedLogIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one attendance log to void.');
+
+            return;
+        }
+
+        $this->bulkVoidReason = '';
+        $this->resetValidation(['bulk', 'bulkVoidReason']);
+        $this->showBulkVoidLogsModal = true;
+    }
+
+    public function cancelBulkVoidLogs(): void
+    {
+        $this->showBulkVoidLogsModal = false;
+        $this->bulkVoidReason = '';
+        $this->resetValidation('bulkVoidReason');
+    }
+
+    public function proceedBulkVoidLogs(): void
+    {
+        $this->ensurePermissionAccess('attendance_logs.manage');
+
+        $validated = $this->validate([
+            'bulkVoidReason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        $ids = collect($this->selectedLogIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->cancelBulkVoidLogs();
+            $this->addError('bulk', 'Select at least one attendance log to void.');
+
+            return;
+        }
+
+        $reason = trim($validated['bulkVoidReason']);
+        $voidedCount = 0;
+
+        DB::transaction(function () use ($ids, $reason, &$voidedCount): void {
+            $logs = AttendanceLog::query()
+                ->whereKey($ids)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($logs as $log) {
+                $snapshot = [
+                    'user_id' => $log->user_id,
+                    'log_date' => $log->log_date?->toDateString(),
+                    'time_in' => $log->time_in?->toIso8601String(),
+                    'time_out' => $log->time_out?->toIso8601String(),
+                    'status' => $log->status,
+                    'reason' => $reason,
+                    'bulk' => true,
+                ];
+
+                app(SecurityAuditService::class)->recordRequired(
+                    'attendance',
+                    'attendance_log_voided',
+                    auth()->user(),
+                    $log,
+                    $snapshot,
+                );
+
+                $log->delete();
+                $voidedCount++;
+            }
+        });
+
+        $skipped = count($ids) - $voidedCount;
+        $this->cancelBulkVoidLogs();
+        $this->selectedLogIds = [];
+        $this->selectPage = false;
+        $this->resetPage();
+
+        if ($voidedCount === 0) {
+            $this->addError('bulk', 'No eligible attendance logs matched your selection.');
+
+            return;
+        }
+
+        $suffix = $skipped > 0 ? " ({$skipped} already removed)" : '';
+        $this->dispatch('toast', message: "{$voidedCount} attendance log(s) voided and audit-logged{$suffix}.", type: 'success');
     }
 
     public function mount(): void

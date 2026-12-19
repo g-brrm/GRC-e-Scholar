@@ -25,7 +25,7 @@ function dashboardPresentationUser(string $role, string $code): User
         'onboarding_completed_at' => now(),
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }

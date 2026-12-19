@@ -271,71 +271,110 @@ class AttendanceReviewTable extends Component
         $this->cancelApproveAllReady();
 
         $approved = 0;
+        $threshold = (int) config('scholarship.bulk.sync_threshold', 50);
 
         if ($this->canReviewFellowship() && in_array($this->context, ['all', 'fellowship'], true)) {
+            $fellowshipIds = [];
             FellowshipAttendance::query()
-                ->with('user')
                 ->whereNull('verified_at')
-                ->orderBy('id')
-                ->chunkById(25, function ($items) use (&$approved): void {
-                    DB::transaction(function () use ($items, &$approved): void {
+                ->reorder('id')
+                ->chunkById(200, function ($items) use (&$fellowshipIds): void {
+                    foreach ($items as $item) {
+                        $fellowshipIds[] = (int) $item->id;
+                    }
+                }, 'id');
+
+            if (count($fellowshipIds) > $threshold) {
+                $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                    workflow: 'fellowship_attendance',
+                    recordIds: $fellowshipIds,
+                    actor: auth()->user(),
+                );
+                $this->dispatch('toast', message: "Queued {$dispatch['requested']} fellowship record(s) for verification.", type: 'success');
+            } elseif ($fellowshipIds !== []) {
+                FellowshipAttendance::query()
+                    ->with('user')
+                    ->whereIn('id', $fellowshipIds)
+                    ->orderBy('id')
+                    ->chunkById(25, function ($items) use (&$approved): void {
+                        DB::transaction(function () use ($items, &$approved): void {
+                            foreach ($items as $item) {
+                                $item->update([
+                                    'verified_by' => auth()->id(),
+                                    'verified_at' => now(),
+                                ]);
+                                app(SecurityAuditService::class)->recordRequired(
+                                    'scholarship',
+                                    'requirement_approved',
+                                    auth()->user(),
+                                    $item,
+                                    ['bulk' => true],
+                                );
+                                $approved++;
+                            }
+                        });
                         foreach ($items as $item) {
-                            $item->update([
-                                'verified_by' => auth()->id(),
-                                'verified_at' => now(),
-                            ]);
-                            app(SecurityAuditService::class)->recordRequired(
-                                'scholarship',
-                                'requirement_approved',
-                                auth()->user(),
-                                $item,
-                                ['bulk' => true],
-                            );
-                            $approved++;
+                            $item->user?->notify(new StudentPortalNotification(
+                                'Fellowship Attendance Verified',
+                                'Your fellowship attendance record has been verified.',
+                                route('student.fellowships'),
+                                'check-circle',
+                            ));
                         }
                     });
-                    foreach ($items as $item) {
-                        $item->user?->notify(new StudentPortalNotification(
-                            'Fellowship Attendance Verified',
-                            'Your fellowship attendance record has been verified.',
-                            route('student.fellowships'),
-                            'check-circle',
-                        ));
-                    }
-                });
+            }
         }
 
         if ($this->canReviewCaregroup() && in_array($this->context, ['all', 'caregroup'], true)) {
+            $caregroupIds = [];
             CaregroupAttendance::query()
-                ->with('user')
                 ->whereNull('verified_at')
-                ->orderBy('id')
-                ->chunkById(25, function ($items) use (&$approved): void {
-                    DB::transaction(function () use ($items, &$approved): void {
+                ->reorder('id')
+                ->chunkById(200, function ($items) use (&$caregroupIds): void {
+                    foreach ($items as $item) {
+                        $caregroupIds[] = (int) $item->id;
+                    }
+                }, 'id');
+
+            if (count($caregroupIds) > $threshold) {
+                $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                    workflow: 'caregroup_attendance',
+                    recordIds: $caregroupIds,
+                    actor: auth()->user(),
+                );
+                $this->dispatch('toast', message: "Queued {$dispatch['requested']} caregroup record(s) for verification.", type: 'success');
+            } elseif ($caregroupIds !== []) {
+                CaregroupAttendance::query()
+                    ->with('user')
+                    ->whereIn('id', $caregroupIds)
+                    ->orderBy('id')
+                    ->chunkById(25, function ($items) use (&$approved): void {
+                        DB::transaction(function () use ($items, &$approved): void {
+                            foreach ($items as $item) {
+                                $item->update([
+                                    'verified_by' => auth()->id(),
+                                    'verified_at' => now(),
+                                ]);
+                                app(SecurityAuditService::class)->recordRequired(
+                                    'scholarship',
+                                    'requirement_approved',
+                                    auth()->user(),
+                                    $item,
+                                    ['bulk' => true],
+                                );
+                                $approved++;
+                            }
+                        });
                         foreach ($items as $item) {
-                            $item->update([
-                                'verified_by' => auth()->id(),
-                                'verified_at' => now(),
-                            ]);
-                            app(SecurityAuditService::class)->recordRequired(
-                                'scholarship',
-                                'requirement_approved',
-                                auth()->user(),
-                                $item,
-                                ['bulk' => true],
-                            );
-                            $approved++;
+                            $item->user?->notify(new StudentPortalNotification(
+                                'Caregroup Attendance Verified',
+                                'Your caregroup attendance record has been verified.',
+                                route('student.caregroup'),
+                                'check-circle',
+                            ));
                         }
                     });
-                    foreach ($items as $item) {
-                        $item->user?->notify(new StudentPortalNotification(
-                            'Caregroup Attendance Verified',
-                            'Your caregroup attendance record has been verified.',
-                            route('student.caregroup'),
-                            'check-circle',
-                        ));
-                    }
-                });
+            }
         }
 
         $this->dispatch('toast', message: "{$approved} pending attendance record(s) verified.", type: 'success');

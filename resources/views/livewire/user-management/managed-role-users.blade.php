@@ -714,6 +714,40 @@ x-data="{
             </div>
     </div>
 
+    <x-confirm-modal
+        :show="$showBulkDeactivateUsersModal"
+        title="Deactivate Selected {{ $moduleTitle }}"
+        confirm-label="Deactivate"
+        confirm-action="proceedBulkDeactivateUsers"
+        cancel-action="cancelBulkDeactivateUsers"
+        variant="danger"
+    >
+        Deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedUserIds) }}</strong> selected {{ strtolower($moduleTitle) }}? They will not be able to sign in until reactivated.
+    </x-confirm-modal>
+
+    @if ($showBulkDepartmentModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="managed-bulk-dept-title" x-on:keydown.escape.window="$wire.cancelBulkDepartment()" x-on:click.self="$wire.cancelBulkDepartment()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="managed-bulk-dept-title">Assign Department ({{ count($selectedUserIds) }})</h3>
+                <form wire:submit="confirmBulkDepartment" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkDepartmentId" label="Department" required>
+                            <option value="">Select department</option>
+                            @foreach ($departmentOptions as $deptId => $deptName)
+                                <option value="{{ $deptId }}">{{ $deptName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkDepartmentId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkDepartment">Assign Department</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <x-temp-password-modal :password="$generatedPassword" />
 </div>
 

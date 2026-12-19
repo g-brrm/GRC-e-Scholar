@@ -5,32 +5,19 @@
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
     @unless ($embedded)
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>User Access</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="key" class="size-5" />
-            </div>
-            <flux:heading size="xl">User Access</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Manage staff account status, resets, and account lifecycle actions.</flux:text>
-    </div>
+        <x-admin-module-header
+            section="Super Admin"
+            title="User Access"
+            icon="key"
+            description="Manage staff account status, resets, and account lifecycle actions."
+        >
+            <x-slot:actions>
+                <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            </x-slot:actions>
+        </x-admin-module-header>
     @endunless
 
     <div class="admin-page min-w-0">
-        @unless ($embedded)
-            <div class="admin-header">
-                <div class="flex flex-wrap items-center justify-end gap-2 w-full">
-                    <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
-                </div>
-            </div>
-
-            <flux:separator class="mb-6" />
-        @endunless
 
     @error('user')
         <div class="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300">{{ $message }}</div>
@@ -101,7 +88,9 @@
                     @endif
                     <flux:menu.item as="button" type="button" icon="building-office-2" class="w-full cursor-pointer" wire:click="openBulkDepartmentModal">Assign department</flux:menu.item>
                     <flux:menu.item as="button" type="button" icon="shield-check" class="w-full cursor-pointer" wire:click="openBulkRoleModal">Assign role</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="shield-exclamation" class="w-full cursor-pointer" wire:click="openBulkRemoveRoleModal">Remove role</flux:menu.item>
                     <flux:menu.item as="button" type="button" icon="user-group" class="w-full cursor-pointer" wire:click="openBulkTeamModal">Assign to team</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="user-minus" class="w-full cursor-pointer" wire:click="openBulkRemoveTeamModal">Remove from team</flux:menu.item>
                     <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedUsers" wire:loading.attr="disabled" wire:target="exportSelectedUsers">Export selected</flux:menu.item>
                     <flux:menu.separator />
                     <flux:menu.item as="button" type="button" icon="trash" class="w-full cursor-pointer text-rose-600" wire:click="confirmDeleteSelectedUsers">Delete selected</flux:menu.item>
@@ -568,6 +557,54 @@
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkTeam">Cancel</flux:button>
                         <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkTeam">Assign to Team</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showBulkRemoveRoleModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-remove-role-title" x-on:keydown.escape.window="$wire.cancelBulkRemoveRole()" x-on:click.self="$wire.cancelBulkRemoveRole()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-remove-role-title">Remove Role ({{ count($selectedUserIds) }})</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Superadmin accounts and your own account are skipped automatically.</p>
+                <form wire:submit="confirmBulkRemoveRole" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkRemoveRoleName" label="Role to remove" required>
+                            <option value="">Select role</option>
+                            @foreach ($accountRoleOptions as $roleVal => $roleLabel)
+                                <option value="{{ $roleVal }}">{{ str($roleLabel)->replace('_', ' ')->title() }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkRemoveRoleName" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkRemoveRole">Cancel</flux:button>
+                        <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="confirmBulkRemoveRole">Remove Role</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showBulkRemoveTeamModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-remove-team-title" x-on:keydown.escape.window="$wire.cancelBulkRemoveTeam()" x-on:click.self="$wire.cancelBulkRemoveTeam()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-remove-team-title">Remove from Team ({{ count($selectedUserIds) }})</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Team owners are skipped automatically.</p>
+                <form wire:submit="confirmBulkRemoveTeam" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkRemoveTeamId" label="Team" required>
+                            <option value="">Select team</option>
+                            @foreach ($teamOptions as $teamOpt)
+                                <option value="{{ $teamOpt->id }}">{{ $teamOpt->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkRemoveTeamId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkRemoveTeam">Cancel</flux:button>
+                        <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="confirmBulkRemoveTeam">Remove from Team</flux:button>
                     </div>
                 </form>
             </div>

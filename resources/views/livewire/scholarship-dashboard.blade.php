@@ -177,6 +177,44 @@
             @endcan
         </div>
 
+        <div class="grid gap-3 border-t border-[var(--admin-border)] bg-[var(--admin-surface)] px-4 py-3 sm:grid-cols-3" data-triage-strip>
+            <div class="flex items-center justify-between rounded-lg border border-[var(--admin-border)] px-3 py-2">
+                <span class="text-xs text-[var(--admin-text-muted)]">Waiting &gt; 3 days</span>
+                <span class="text-sm font-semibold {{ $waitingOver3DaysCount > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-[var(--admin-text)]' }}">{{ number_format($waitingOver3DaysCount) }}</span>
+            </div>
+            <div class="flex items-center justify-between rounded-lg border border-[var(--admin-border)] px-3 py-2">
+                <span class="text-xs text-[var(--admin-text-muted)]">Rejected docs (needs re-upload)</span>
+                <span class="text-sm font-semibold {{ $rejectedDocsCount > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-[var(--admin-text)]' }}">{{ number_format($rejectedDocsCount) }}</span>
+            </div>
+            <div class="flex items-center justify-between rounded-lg border border-[var(--admin-border)] px-3 py-2">
+                <span class="text-xs text-[var(--admin-text-muted)]">Auto-approved by system</span>
+                <span class="text-sm font-semibold text-emerald-600 dark:text-emerald-300">{{ number_format($autoApprovedCount) }}</span>
+            </div>
+        </div>
+
+        @if ($recentBulkRuns->isNotEmpty())
+            <div class="space-y-2 border-t border-[var(--admin-border)] px-4 py-3" data-bulk-runs-strip>
+                <p class="text-xs font-semibold uppercase tracking-wide text-[var(--admin-text-subtle)]">Recent bulk approval runs</p>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach ($recentBulkRuns as $run)
+                        <div class="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] px-3 py-2 text-xs" wire:key="bulk-run-{{ $run->id }}">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-semibold text-[var(--admin-text)]">{{ ucfirst($run->workflow) }}</span>
+                                <flux:badge size="sm" :color="$run->status === 'completed' ? 'green' : ($run->status === 'failed' ? 'red' : 'amber')">{{ ucfirst($run->status) }}</flux:badge>
+                            </div>
+                            <div class="mt-1 flex items-center justify-between text-[var(--admin-text-muted)]">
+                                <span>{{ number_format($run->processed_count) }} / {{ number_format($run->requested_count) }} processed</span>
+                                <span>{{ number_format($run->approved_count) }} ok · {{ number_format($run->skipped_count) }} skip</span>
+                            </div>
+                            <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+                                <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: {{ $run->progressPercent() }}%"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         @if ($pendingReviewCount === 0)
             <div class="mx-4 mb-4 flex items-start gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/8 p-3 text-sm text-emerald-700 dark:text-emerald-300" role="status">
                 <flux:icon.check-circle class="mt-0.5 size-4 shrink-0" />

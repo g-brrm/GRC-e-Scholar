@@ -129,6 +129,20 @@ test('cycle auto approval defaults off and a positioned admin can change it with
     ]);
 });
 
+test('new Updating cycles created without explicit flag default auto approval to enabled', function (): void {
+    ['admin' => $admin, 'term' => $term] = autoApprovalScenario(false);
+
+    $cycle = app(ScholarshipApplicationService::class)->createCycle([
+        'academic_term_id' => $term->id,
+        'purpose' => ScholarshipApplicationPurpose::UpdatingMidterm->value,
+        'opens_at' => now('Asia/Manila')->toDateTimeString(),
+        'closes_at' => now('Asia/Manila')->addDays(6)->toDateTimeString(),
+    ], $admin);
+
+    expect($cycle->auto_approve_updating)->toBeTrue()
+        ->and($cycle->auto_approve_renewal)->toBeFalse();
+});
+
 test('unpositioned admins and unrelated roles cannot change cycle auto approval', function (string $role): void {
     ['cycle' => $cycle] = autoApprovalScenario(false);
     $actor = User::factory()->create();

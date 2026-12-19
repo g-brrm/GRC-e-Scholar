@@ -8,9 +8,12 @@ use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\GratisHour;
 use App\Models\RenewalRequest;
+use App\Models\ScholarshipBulkRun;
 use App\Models\StudentDutyAssignment;
 use App\Models\UpdatingApplication;
+use App\Models\User;
 use App\Services\ScholarshipApplicationReadinessService;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\ScholarshipReviewService;
 use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
@@ -19,6 +22,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -48,6 +52,8 @@ abstract class ReviewQueue extends Component
 
     public bool $showBulkApprovalModal = false;
 
+    public bool $showSimpleBulkApproveModal = false;
+
     public bool $showBulkRejectModal = false;
 
     public string $bulkRejectionReason = '';
@@ -70,6 +76,8 @@ abstract class ReviewQueue extends Component
     public ?int $bulkSelectionCursor = null;
 
     public int $bulkSelectionTotal = 0;
+
+    public ?int $activeBulkRunId = null;
 
     public ?int $reviewingItemId = null;
 
@@ -135,7 +143,32 @@ abstract class ReviewQueue extends Component
         $this->bulkSelectionCursor = null;
         $this->bulkSelectionTotal = 0;
 
-        if (! $selected || ! $this->canBulkApprove()) {
+        if (! $selected) {
+            $this->selectedItemIds = [];
+
+            return;
+        }
+
+        if ($this->supportsSimpleBulkActions()) {
+            $pageItems = $this->filteredPendingQuery($this->resolveTermId())
+                ->paginate($this->perPage)
+                ->getCollection();
+
+            $statusField = $this->statusField();
+            if ($statusField !== null) {
+                $pageItems = $pageItems->where($statusField, 'pending');
+            }
+
+            $this->selectedItemIds = $pageItems
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->values()
+                ->all();
+
+            return;
+        }
+
+        if (! $this->canBulkApprove()) {
             $this->selectedItemIds = [];
 
             return;
@@ -363,6 +396,35 @@ abstract class ReviewQueue extends Component
                 return;
             }
 
+            if ($selectedIds->count() > (int) config('scholarship.bulk.sync_threshold', 50)) {
+                $dispatch = $this->dispatchBulkApproval($selectedIds->all());
+
+                if ($dispatch['mode'] === 'queued' && $dispatch['bulk_run'] !== null) {
+                    $this->activeBulkRunId = (int) $dispatch['bulk_run']->id;
+                    $this->showBulkApprovalModal = false;
+                    $this->clearBulkSelection();
+                    $this->dispatch('toast', message: "Queued {$dispatch['requested']} records for background approval.", type: 'success');
+
+                    return;
+                }
+
+                $this->bulkResult = [
+                    'requested' => $dispatch['requested'],
+                    'processed' => count($dispatch['approved']) + count($dispatch['skipped']),
+                    'pending' => 0,
+                    'approved' => $dispatch['approved'],
+                    'skipped' => $dispatch['skipped'],
+                ];
+                $this->clearBulkSelection();
+                $this->dispatch(
+                    'toast',
+                    message: count($dispatch['approved']).' approved, '.count($dispatch['skipped']).' skipped.',
+                    type: $dispatch['skipped'] !== [] ? 'warning' : 'success',
+                );
+
+                return;
+            }
+
             $this->bulkPendingIds = $selectedIds->all();
             $this->bulkResult = [
                 'requested' => $selectedIds->count(),
@@ -453,6 +515,34 @@ abstract class ReviewQueue extends Component
 
     private function bulkApproveFiltered(): void
     {
+        $syncThreshold = max(1, (int) config('scholarship.bulk.sync_threshold', 50));
+
+        if (! $this->bulkApprovalInProgress && $this->bulkSelectionTotal > $syncThreshold) {
+            $readyIds = $this->readyIdsForFilteredScope();
+
+            if ($readyIds === []) {
+                $this->clearBulkSelection();
+                $this->addError('bulk', 'No ready applications match the current filters.');
+
+                return;
+            }
+
+            $dispatch = $this->dispatchBulkApproval($readyIds, forceAsync: true);
+
+            if ($dispatch['mode'] === 'queued' && $dispatch['bulk_run'] !== null) {
+                $this->activeBulkRunId = (int) $dispatch['bulk_run']->id;
+                $this->showBulkApprovalModal = false;
+                $this->clearBulkSelection();
+                $this->dispatch(
+                    'toast',
+                    message: "Queued {$dispatch['requested']} ready records for background approval.",
+                    type: 'success',
+                );
+
+                return;
+            }
+        }
+
         $modelClass = $this->modelClass();
         $table = (new $modelClass)->getTable();
 
@@ -589,15 +679,7 @@ abstract class ReviewQueue extends Component
                     ])
                     ->all();
         } else {
-            $allItems = $query->orderByDesc('created_at')->get();
-            $readinessById = $allItems
-                ->mapWithKeys(fn (Model $item): array => [
-                    (int) $item->getKey() => $readinessService->evaluate($item),
-                ])
-                ->all();
-            $filteredItems = $allItems->filter(
-                fn (Model $item): bool => ($readinessById[$item->getKey()]['state'] ?? null) === $this->readinessFilter,
-            );
+            [$filteredItems, $readinessById] = $this->scopedReadiness();
             $items = new LengthAwarePaginator(
                 $filteredItems->forPage($this->getPage(), $this->perPage)->values(),
                 $filteredItems->count(),
@@ -609,9 +691,11 @@ abstract class ReviewQueue extends Component
 
         $readyCount = collect($readinessById)->where('state', 'ready')->count();
         $attentionCount = collect($readinessById)->where('state', '!=', 'ready')->count();
+        $activeBulkRun = $this->resolveActiveBulkRun();
 
         return view($this->queueView(), [
             'items' => $items,
+            'activeBulkRun' => $activeBulkRun,
             'queueStats' => [
                 'total' => $items->total(),
                 'ready' => $readyCount,
@@ -628,6 +712,24 @@ abstract class ReviewQueue extends Component
                 'incomplete' => 'Incomplete',
             ],
         ]);
+    }
+
+    protected function resolveActiveBulkRun(): ?ScholarshipBulkRun
+    {
+        if ($this->activeBulkRunId !== null) {
+            return ScholarshipBulkRun::query()->find($this->activeBulkRunId);
+        }
+
+        $workflow = $this->bulkApprovalType();
+        if ($workflow === null) {
+            return null;
+        }
+
+        return ScholarshipBulkRun::query()
+            ->where('workflow', $workflow)
+            ->whereIn('status', ['queued', 'processing'])
+            ->latest('id')
+            ->first();
     }
 
     public function openReview(int $id): void
@@ -855,8 +957,7 @@ abstract class ReviewQueue extends Component
             return false;
         }
 
-        return $this->bulkApprovalType() !== 'renewal'
-            || auth()->user()?->isScholarshipHead() === true;
+        return true;
     }
 
     // ---- Default hooks ----
@@ -903,14 +1004,48 @@ abstract class ReviewQueue extends Component
      */
     private function scopedReadiness(): array
     {
-        $items = $this->filteredPendingQuery($this->resolveTermId())
-            ->orderByDesc('created_at')
-            ->get();
-        $readinessById = $items
-            ->mapWithKeys(fn (Model $item): array => [
-                (int) $item->getKey() => app(ScholarshipApplicationReadinessService::class)->evaluate($item),
+        $query = $this->filteredPendingQuery($this->resolveTermId())->orderByDesc('created_at');
+
+        if ($this->readinessFilter === 'all') {
+            $items = $query->paginate($this->perPage)->getCollection();
+            $readinessService = app(ScholarshipApplicationReadinessService::class);
+            $readinessById = $items
+                ->mapWithKeys(fn (Model $item): array => [
+                    (int) $item->getKey() => $readinessService->evaluate($item),
+                ])
+                ->all();
+
+            return [$items, $readinessById];
+        }
+
+        $items = $query->with($this->queryWith())->get();
+        $itemSignature = $items
+            ->map(fn (Model $item): array => [
+                (int) $item->getKey(),
+                $item->updated_at?->getTimestamp(),
+                (string) $item->getAttribute($this->statusField() ?? 'status'),
             ])
+            ->values()
             ->all();
+        $cacheKey = 'scholarship-review-readiness:'.hash('sha256', json_encode([
+            static::class,
+            auth()->id(),
+            $this->resolveTermId(),
+            $this->statusFilter,
+            $this->readinessFilter,
+            $this->search,
+            $this->readinessCacheContext(),
+            $itemSignature,
+        ], JSON_THROW_ON_ERROR));
+        $readinessById = Cache::remember($cacheKey, now()->addSeconds(10), function () use ($items): array {
+            $readinessService = app(ScholarshipApplicationReadinessService::class);
+
+            return $items
+                ->mapWithKeys(fn (Model $item): array => [
+                    (int) $item->getKey() => $readinessService->evaluate($item),
+                ])
+                ->all();
+        });
 
         if ($this->readinessFilter !== 'all') {
             $items = $items->filter(
@@ -919,6 +1054,12 @@ abstract class ReviewQueue extends Component
         }
 
         return [$items, $readinessById];
+    }
+
+    /** @return array<string, string|int|bool|null> */
+    protected function readinessCacheContext(): array
+    {
+        return [];
     }
 
     /**
@@ -981,10 +1122,85 @@ abstract class ReviewQueue extends Component
     protected function runBulkApprovalBatch(array $readyIds): array
     {
         $service = app(ScholarshipReviewService::class);
+        $actor = auth()->user();
+
+        if (! $actor instanceof User) {
+            abort(403);
+        }
 
         return $this->bulkApprovalType() === 'renewal'
-            ? $service->bulkApproveRenewal($readyIds, auth()->user())
-            : $service->bulkApproveUpdating($readyIds, auth()->user());
+            ? $service->bulkApproveRenewal(
+                $readyIds,
+                $actor,
+                $actor->hasEffectivePermission('scholarship.documents.review'),
+            )
+            : $service->bulkApproveUpdating($readyIds, $actor);
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     * @return array{
+     *     mode: 'sync'|'queued',
+     *     bulk_run: ScholarshipBulkRun|null,
+     *     requested: int,
+     *     approved: array<int, array{id: int, student: string}>,
+     *     skipped: array<int, array{id: int, student: string, reason: string}>
+     * }
+     */
+    private function dispatchBulkApproval(array $ids, bool $forceAsync = false): array
+    {
+        $workflow = $this->bulkApprovalType();
+        $actor = auth()->user();
+
+        if ($workflow === null || ! $actor instanceof User) {
+            abort(403);
+        }
+
+        return app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            workflow: $workflow,
+            recordIds: $ids,
+            actor: $actor,
+            termId: $this->resolveTermId(),
+            context: [
+                'auto_verify_pending_docs' => $workflow === 'renewal'
+                    && $actor->hasEffectivePermission('scholarship.documents.review'),
+            ],
+            forceAsync: $forceAsync,
+        );
+    }
+
+    /**
+     * Resolve the current filtered approval scope without loading the whole
+     * result set into a Livewire property at once.
+     *
+     * @return array<int, int>
+     */
+    private function readyIdsForFilteredScope(): array
+    {
+        $modelClass = $this->modelClass();
+        $table = (new $modelClass)->getTable();
+        $readinessService = app(ScholarshipApplicationReadinessService::class);
+        $chunkSize = max(50, (int) config('scholarship.bulk.readiness_chunk_size', 200));
+        $readyIds = [];
+
+        $this->filteredPendingQuery($this->resolveTermId())
+            ->with($this->queryWith())
+            ->reorder($table.'.id')
+            ->chunkById($chunkSize, function ($items) use ($readinessService, &$readyIds): void {
+                foreach ($items as $item) {
+                    $readiness = $readinessService->evaluate($item);
+
+                    if (($this->readinessFilter !== 'all'
+                            && ($readiness['state'] ?? null) !== $this->readinessFilter)
+                        || ! $this->isItemBulkReady($item, $readiness)) {
+                        continue;
+                    }
+
+                    $readyIds[] = (int) $item->getKey();
+                }
+            }, 'id');
+
+        return $readyIds;
     }
 
     /**
@@ -994,8 +1210,11 @@ abstract class ReviewQueue extends Component
     {
         [$items, $readinessById] = $this->scopedReadiness();
 
-        return $items
-            ->forPage($this->getPage(), $this->perPage)
+        $pageItems = $this->readinessFilter === 'all'
+            ? $items
+            : $items->forPage($this->getPage(), $this->perPage);
+
+        return $pageItems
             ->filter(fn (Model $item): bool => $this->isItemBulkReady($item, $readinessById[$item->getKey()] ?? []))
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
@@ -1218,6 +1437,192 @@ abstract class ReviewQueue extends Component
     protected function extraFieldRules(): array
     {
         return [];
+    }
+
+    public function openSimpleBulkApproveModal(): void
+    {
+        abort_unless($this->supportsSimpleBulkActions(), 404);
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+
+        if ($this->selectedItemIds === []) {
+            $this->addError('bulk', 'Select at least one pending item.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->showSimpleBulkApproveModal = true;
+    }
+
+    public function cancelSimpleBulkApprove(): void
+    {
+        $this->showSimpleBulkApproveModal = false;
+    }
+
+    public function confirmSimpleBulkApprove(): void
+    {
+        abort_unless($this->supportsSimpleBulkActions(), 404);
+        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->showSimpleBulkApproveModal = false;
+
+        $ids = collect($this->selectedItemIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one pending item.');
+
+            return;
+        }
+
+        $query = $this->queryPendingItems($this->resolveTermId())->whereIn('id', $ids);
+        $statusField = $this->statusField();
+        if ($statusField !== null) {
+            $query->where($statusField, 'pending');
+        }
+
+        $items = $query->get();
+
+        if ($items->isEmpty()) {
+            $this->clearBulkSelection();
+            $this->addError('bulk', 'No pending items matched your selection.');
+
+            return;
+        }
+
+        $auditAction = $this->simpleBulkAuditPrefix().'_bulk_approved';
+
+        DB::transaction(function () use ($items, $auditAction): void {
+            foreach ($items as $item) {
+                $item->update($this->approveUpdateData($item));
+                app(SecurityAuditService::class)->record(
+                    'review_queue',
+                    $auditAction,
+                    auth()->user(),
+                    $item,
+                );
+            }
+        });
+
+        $count = $items->count();
+        $skipped = count($ids) - $count;
+        $this->clearBulkSelection();
+        $this->resetValidation('bulk');
+        $suffix = $skipped > 0 ? " ({$skipped} ineligible skipped)" : '';
+        $this->dispatch('toast', message: "{$count} {$this->simpleBulkItemLabel()} {$this->simpleBulkApproveVerb()}{$suffix}.", type: 'success');
+    }
+
+    public function openSimpleBulkRejectModal(): void
+    {
+        abort_unless($this->supportsSimpleBulkActions() && $this->supportsSimpleBulkReject(), 404);
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+
+        if ($this->selectedItemIds === []) {
+            $this->addError('bulk', 'Select at least one pending item.');
+
+            return;
+        }
+
+        $this->bulkRejectionReason = '';
+        $this->resetValidation(['bulk', 'bulkRejectionReason']);
+        $this->showBulkRejectModal = true;
+    }
+
+    public function cancelSimpleBulkReject(): void
+    {
+        $this->showBulkRejectModal = false;
+        $this->bulkRejectionReason = '';
+        $this->resetValidation('bulkRejectionReason');
+    }
+
+    public function proceedSimpleBulkReject(): void
+    {
+        abort_unless($this->supportsSimpleBulkActions() && $this->supportsSimpleBulkReject(), 404);
+        $this->ensureAnyPermissionAccess($this->rejectPermissions());
+
+        $validated = $this->validate([
+            'bulkRejectionReason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $ids = collect($this->selectedItemIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $query = $this->queryPendingItems($this->resolveTermId())->whereIn('id', $ids);
+        $statusField = $this->statusField();
+        if ($statusField !== null) {
+            $query->where($statusField, 'pending');
+        }
+
+        $items = $query->get();
+
+        if ($items->isEmpty()) {
+            $this->cancelSimpleBulkReject();
+            $this->clearBulkSelection();
+            $this->addError('bulk', 'No pending items matched your selection.');
+
+            return;
+        }
+
+        $reason = trim($validated['bulkRejectionReason']);
+        $previousReason = $this->rejectionReason;
+        $this->rejectionReason = $reason;
+        $auditAction = $this->simpleBulkAuditPrefix().'_bulk_rejected';
+
+        try {
+            DB::transaction(function () use ($items, $auditAction, $reason): void {
+                foreach ($items as $item) {
+                    $item->update($this->rejectUpdateData($item));
+                    app(SecurityAuditService::class)->record(
+                        'review_queue',
+                        $auditAction,
+                        auth()->user(),
+                        $item,
+                        ['reason' => $reason],
+                    );
+                }
+            });
+        } finally {
+            $this->rejectionReason = $previousReason;
+        }
+
+        $count = $items->count();
+        $skipped = count($ids) - $count;
+        $this->cancelSimpleBulkReject();
+        $this->clearBulkSelection();
+        $suffix = $skipped > 0 ? " ({$skipped} ineligible skipped)" : '';
+        $this->dispatch('toast', message: "{$count} {$this->simpleBulkItemLabel()} rejected{$suffix}.", type: 'success');
+    }
+
+    protected function supportsSimpleBulkActions(): bool
+    {
+        return false;
+    }
+
+    protected function supportsSimpleBulkReject(): bool
+    {
+        return false;
+    }
+
+    protected function simpleBulkAuditPrefix(): string
+    {
+        return 'review_queue_item';
+    }
+
+    protected function simpleBulkItemLabel(): string
+    {
+        return 'item(s)';
+    }
+
+    protected function simpleBulkApproveVerb(): string
+    {
+        return 'approved';
     }
 
     protected function approveToastMessage(): string

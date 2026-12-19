@@ -6,37 +6,21 @@
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Departments</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="building-office-2" class="size-5" />
-            </div>
-            <flux:heading size="xl">Departments</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Configure department queues, prefixes, limits, and operational status.</flux:text>
-    </div>
-
-    <div class="admin-page">
-    <div class="admin-header">
-        <div>
-            <flux:heading>Manage Departments</flux:heading>
-            <flux:subheading>Manage departments, assign staff, and configure operating hours.</flux:subheading>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
+    <x-admin-module-header
+        section="Super Admin"
+        title="Departments"
+        icon="building-office-2"
+        description="Configure department queues, prefixes, limits, and operational status."
+    >
+        <x-slot:actions>
             <flux:input
                 wire:model.live.debounce.300ms="search"
                 size="sm"
                 placeholder="Search departments..."
-                class="w-full sm:w-[150px]"
+                class="w-full sm:w-[170px]"
                 aria-label="Search departments"
             />
-            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
+            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="shrink-0">Refresh</flux:button>
             @unless ($terminalAccessOnly)
                 <flux:button
                     type="button"
@@ -45,15 +29,15 @@
                     icon="plus"
                     x-on:click="showDepartmentModal = true"
                     wire:click="openCreateModal"
-                    class="w-full shrink-0 justify-center sm:w-auto"
+                    class="shrink-0"
                 >
                     Add Department
                 </flux:button>
             @endunless
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
+    <div class="admin-page">
 
     <div class="grid gap-4 md:grid-cols-4">
         @foreach ($departmentStats as $stat)

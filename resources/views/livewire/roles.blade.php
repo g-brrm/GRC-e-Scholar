@@ -127,6 +127,10 @@
                     selected-label="roles"
                     single-selection-message="Select at least one more role to open bulk actions."
                 >
+                    <flux:menu.item as="button" type="button" icon="shield-check" class="w-full cursor-pointer" wire:click="openBulkPermissionModal('grant')">Grant permission</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="shield-exclamation" class="w-full cursor-pointer" wire:click="openBulkPermissionModal('revoke')">Revoke permission</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedRbacMatrix" wire:loading.attr="disabled" wire:target="exportSelectedRbacMatrix">Export selected RBAC matrix</flux:menu.item>
+                    <flux:menu.separator />
                     <flux:menu.item
                         as="button"
                         type="button"
@@ -139,6 +143,9 @@
                     </flux:menu.item>
                 </x-bulk-action-menu>
             </div>
+            @error('bulk')
+                <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+            @enderror
             <span class="sr-only">Role List</span>
             <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Roles table" tabindex="0">
                 <flux:table class="min-w-full !table-fixed text-sm" data-role-table>
@@ -354,6 +361,32 @@
                 </form>
             </div>
     </div>
+
+    @if ($showBulkPermissionModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-role-perm-title" x-on:keydown.escape.window="$wire.cancelBulkPermission()" x-on:click.self="$wire.cancelBulkPermission()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-role-perm-title">{{ $bulkPermissionMode === 'revoke' ? 'Revoke Permission from Roles' : 'Grant Permission to Roles' }} ({{ count($selectedRoleIds) }})</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Superadmin and retired legacy roles are skipped automatically.</p>
+                <form wire:submit="confirmBulkPermission" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkPermissionId" label="Permission" required>
+                            <option value="">Select permission</option>
+                            @foreach ($permissionOptions as $permId => $permName)
+                                <option value="{{ $permId }}">{{ $permName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkPermissionId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkPermission">Cancel</flux:button>
+                        <flux:button type="submit" :variant="$bulkPermissionMode === 'revoke' ? 'danger' : 'primary'" wire:loading.attr="disabled" wire:target="confirmBulkPermission">
+                            {{ $bulkPermissionMode === 'revoke' ? 'Revoke Permission' : 'Grant Permission' }}
+                        </flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     <x-confirm-modal
         :show="$showDeleteRoleModal"

@@ -68,6 +68,7 @@ class AdminGradeSlips extends Component
                 'user:id,name,user_code,department_id',
                 'user.department:id,name',
                 'academicTerm:id,academic_year_start,academic_year_end,semester',
+                'studentDocument',
             ])
             ->when(
                 $termId !== null,
@@ -106,7 +107,7 @@ class AdminGradeSlips extends Component
         $this->ensurePermissionAccess('grade.slips.verify');
 
         $submission = GradeSlipSubmission::query()
-            ->with(['user', 'academicTerm'])
+            ->with(['user', 'academicTerm', 'studentDocument'])
             ->findOrFail($submissionId);
 
         $this->reviewingSubmission = $submission;

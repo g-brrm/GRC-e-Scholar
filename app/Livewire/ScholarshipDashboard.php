@@ -10,6 +10,7 @@ use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
+use App\Models\ScholarshipBulkRun;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\StudentComplianceService;
@@ -62,6 +63,12 @@ class ScholarshipDashboard extends Component
 
     public int $pendingReviewCount = 0;
 
+    public int $waitingOver3DaysCount = 0;
+
+    public int $rejectedDocsCount = 0;
+
+    public int $autoApprovedCount = 0;
+
     public int $maxActivityValue = 1;
 
     public function mount(): void
@@ -93,6 +100,11 @@ class ScholarshipDashboard extends Component
         return view('livewire.scholarship-dashboard', [
             'overviewRows' => $this->overviewRows(),
             'upcomingActivities' => $this->upcomingActivities($this->selectedTermId()),
+            'recentBulkRuns' => ScholarshipBulkRun::query()
+                ->with('actor:id,name')
+                ->latest('id')
+                ->limit(3)
+                ->get(),
         ]);
     }
 
@@ -190,6 +202,32 @@ class ScholarshipDashboard extends Component
             + $this->pendingUpdatingApplications
             + $this->pendingDocuments
             + $this->unverifiedGratis;
+
+        $staleCutoff = now()->subDays(3);
+        $this->waitingOver3DaysCount =
+            $this->applyTermFilter(RenewalRequest::query()->whereIn('user_id', $scholarIds))
+                ->whereIn('status', ['submitted', 'pending_review'])
+                ->where('submitted_at', '<=', $staleCutoff)
+                ->count()
+            + $this->applyTermFilter(UpdatingApplication::query()->whereIn('user_id', $scholarIds))
+                ->whereIn('status', ['submitted', 'pending_review'])
+                ->where('submitted_at', '<=', $staleCutoff)
+                ->count();
+
+        $this->rejectedDocsCount = RenewalDocument::query()
+            ->where('status', 'rejected')
+            ->whereIn('renewal_request_id', $renewalRequestIds)
+            ->count();
+
+        $this->autoApprovedCount =
+            $this->applyTermFilter(RenewalRequest::query()->whereIn('user_id', $scholarIds))
+                ->where('status', 'approved')
+                ->where('approval_source', 'system_auto')
+                ->count()
+            + $this->applyTermFilter(UpdatingApplication::query()->whereIn('user_id', $scholarIds))
+                ->where('status', 'approved')
+                ->where('approval_source', 'system_auto')
+                ->count();
     }
 
     private function loadActivitySeries(): void

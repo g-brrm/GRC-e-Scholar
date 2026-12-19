@@ -5,10 +5,12 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
+use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
 use App\Models\GratisHour;
 use App\Models\StudentDutyAssignment;
 use App\Models\User;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -24,6 +26,7 @@ class AdminGratisHours extends Component
     use EnsuresSuperAdminAccess;
     use ExclusiveModalState;
     use HandlesFilterDropdowns;
+    use HasBulkSelection;
     use WithPagination;
 
     public string $search = '';
@@ -60,21 +63,153 @@ class AdminGratisHours extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
+        $this->resetBulkSelectionAfterFilterChange();
     }
 
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
+        $this->resetBulkSelectionAfterFilterChange();
     }
 
     public function updatedDutyTypeFilter(): void
     {
         $this->resetPage();
+        $this->resetBulkSelectionAfterFilterChange();
     }
 
     public function updatedTermFilter(): void
     {
         $this->resetPage();
+        $this->resetBulkSelectionAfterFilterChange();
+    }
+
+    public function updatedSelectPage(bool $selected): void
+    {
+        $termId = $this->resolveTermId();
+        $pageIds = $this->filteredEntriesQuery($termId)
+            ->whereNull('verified_at')
+            ->where('duty_type', '!=', 'beadle_credit')
+            ->orderByDesc('created_at')
+            ->paginate($this->perPage)
+            ->getCollection()
+            ->pluck('id')
+            ->all();
+
+        $this->applySelectPageForIds($selected, $pageIds);
+    }
+
+    public function bulkVerifySelected(): void
+    {
+        $this->ensurePermissionAccess('gratis.hours.verify');
+
+        $ids = collect($this->selectedItemIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one unverified entry.');
+
+            return;
+        }
+
+        $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            workflow: 'gratis_hour',
+            recordIds: $ids,
+            actor: auth()->user(),
+            termId: $this->resolveTermId(),
+        );
+
+        $this->clearBulkSelection();
+
+        if ($dispatch['mode'] === 'queued') {
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} entries for verification.", type: 'success');
+
+            return;
+        }
+
+        $approved = count($dispatch['approved']);
+        $skipped = count($dispatch['skipped']);
+        $this->dispatch(
+            'toast',
+            message: "{$approved} entry(ies) verified".($skipped > 0 ? ", {$skipped} skipped." : '.'),
+            type: $skipped > 0 ? 'warning' : 'success',
+        );
+    }
+
+    public function verifyAllPending(): void
+    {
+        $this->ensurePermissionAccess('gratis.hours.verify');
+
+        $ids = [];
+        $this->filteredEntriesQuery($this->resolveTermId())
+            ->whereNull('verified_at')
+            ->where('duty_type', '!=', 'beadle_credit')
+            ->reorder('id')
+            ->chunkById(200, function ($items) use (&$ids): void {
+                foreach ($items as $item) {
+                    $ids[] = (int) $item->id;
+                }
+            }, 'id');
+
+        if ($ids === []) {
+            $this->addError('bulk', 'No unverified entries match the current filters.');
+
+            return;
+        }
+
+        $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            workflow: 'gratis_hour',
+            recordIds: $ids,
+            actor: auth()->user(),
+            termId: $this->resolveTermId(),
+        );
+
+        $this->clearBulkSelection();
+
+        if ($dispatch['mode'] === 'queued') {
+            $this->dispatch('toast', message: "Queued {$dispatch['requested']} entries for verification.", type: 'success');
+
+            return;
+        }
+
+        $approved = count($dispatch['approved']);
+        $this->dispatch('toast', message: "{$approved} entry(ies) verified.", type: 'success');
+    }
+
+    private function filteredEntriesQuery(?int $termId): Builder
+    {
+        return GratisHour::query()
+            ->with(['user:id,name,user_code', 'verifier:id,name'])
+            ->when(
+                $termId !== null,
+                fn (Builder $query): Builder => $query->forTerm($termId),
+            )
+            ->when(
+                $this->statusFilter === 'verified',
+                fn (Builder $query): Builder => $query->whereNotNull('verified_at'),
+            )
+            ->when(
+                $this->statusFilter === 'unverified',
+                fn (Builder $query): Builder => $query->whereNull('verified_at'),
+            )
+            ->when(
+                $this->dutyTypeFilter !== 'all',
+                fn (Builder $query): Builder => $query->ofType($this->dutyTypeFilter),
+            )
+            ->when(
+                $this->search !== '',
+                fn (Builder $query): Builder => $query->whereHas(
+                    'user',
+                    fn (Builder $inner): Builder => $inner
+                        ->where('name', 'like', '%'.$this->search.'%')
+                        ->orWhere('email', 'like', '%'.$this->search.'%')
+                        ->orWhere('user_code', 'like', '%'.$this->search.'%'),
+                ),
+            );
     }
 
     /** @return array<int, string> */

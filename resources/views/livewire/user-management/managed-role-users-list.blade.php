@@ -60,6 +60,15 @@
             selected-label="{{ strtolower($moduleTitle) }}"
             single-selection-message="Select at least one more {{ strtolower($moduleTitle) }} to open bulk actions."
         >
+            @if ($this->selectedHasInactive())
+                <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')">Activate</flux:menu.item>
+            @endif
+            @if ($this->selectedHasActive())
+                <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateUsers">Deactivate</flux:menu.item>
+            @endif
+            <flux:menu.item as="button" type="button" icon="building-office-2" class="w-full cursor-pointer" wire:click="openBulkDepartmentModal">Assign department</flux:menu.item>
+            <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedUsers" wire:loading.attr="disabled" wire:target="exportSelectedUsers">Export selected</flux:menu.item>
+            <flux:menu.separator />
             <flux:menu.item
                 as="button"
                 type="button"
@@ -72,6 +81,9 @@
             </flux:menu.item>
         </x-bulk-action-menu>
     </div>
+    @error('bulk')
+        <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+    @enderror
     <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="{{ $moduleTitle }} table" tabindex="0">
         <flux:table class="w-full min-w-full text-sm">
             <flux:table.columns>

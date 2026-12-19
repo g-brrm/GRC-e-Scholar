@@ -73,7 +73,7 @@ class StudentRenewal extends StudentBaseComponent
                     ->first();
 
             $this->existingRequest = RenewalRequest::query()
-                ->with(['renewalDocuments', 'scholarshipRuleSet', 'scholarshipVoucher', 'renewalWindow'])
+                ->with(['renewalDocuments', 'scholarshipRuleSet', 'scholarshipVoucher', 'renewalWindow', 'overrideDecisions'])
                 ->where('user_id', $user->id)
                 ->where('academic_term_id', $termId)
                 ->latest()
@@ -193,7 +193,7 @@ class StudentRenewal extends StudentBaseComponent
         $cycle = app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window);
         app(ScholarshipApplicationService::class)->startRenewal($user, $cycle);
 
-        $this->dispatch('toast', message: 'Renewal draft started. Upload the required documents.', type: 'success');
+        $this->dispatch('toast', message: 'Renewal draft started. Review the attached documents and submit when ready.', type: 'success');
     }
 
     public function uploadDocument(string $type): void

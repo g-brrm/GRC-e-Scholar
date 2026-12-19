@@ -144,6 +144,8 @@ class Permissions extends Component
 
     public bool $showBulkAssignRoleModal = false;
 
+    public bool $showBulkRevokeRoleModal = false;
+
     public string $bulkTargetRoleId = '';
 
     public function openBulkAssignRoleModal(): void
@@ -199,6 +201,62 @@ class Permissions extends Component
         $this->cancelBulkAssignRole();
         $this->clearSelection();
         $this->dispatch('toast', message: "{$attached} permission(s) assigned to '{$role->name}'.", type: 'success');
+    }
+
+    public function openBulkRevokeRoleModal(): void
+    {
+        $this->ensureSuperAdminAccess();
+        if ($this->selectedPermissionIds === []) {
+            return;
+        }
+        $this->bulkTargetRoleId = '';
+        $this->resetValidation('bulkTargetRoleId');
+        $this->showOnlyModal('showBulkRevokeRoleModal');
+    }
+
+    public function cancelBulkRevokeRole(): void
+    {
+        $this->showBulkRevokeRoleModal = false;
+        $this->bulkTargetRoleId = '';
+    }
+
+    public function confirmBulkRevokeRole(): void
+    {
+        $this->ensureSuperAdminAccess();
+        $validated = $this->validate([
+            'bulkTargetRoleId' => ['required', 'integer', 'exists:roles,id'],
+        ]);
+
+        $role = Role::query()->findOrFail((int) $validated['bulkTargetRoleId']);
+        if ($role->name === 'superadmin') {
+            $this->addError('bulkTargetRoleId', 'Superadmin permissions are protected and cannot be modified.');
+
+            return;
+        }
+
+        $permissionIds = collect($this->selectedPermissionIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $removed = app(BulkPermissionService::class)->removeBulkRolePermissions(
+            (int) $role->id,
+            $permissionIds,
+        );
+
+        app(SecurityAuditService::class)->record(
+            'rbac',
+            'permissions_bulk_revoked',
+            auth()->user(),
+            $role,
+            ['role' => $role->name, 'removed_count' => $removed],
+        );
+
+        $this->cancelBulkRevokeRole();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "{$removed} permission(s) revoked from '{$role->name}'.", type: 'success');
     }
 
     public function deletePermission(int $permissionId): void

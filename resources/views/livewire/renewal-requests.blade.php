@@ -6,15 +6,11 @@
     class="{{ $embedded ? 'space-y-4' : 'admin-page' }}"
 >
     @unless ($embedded)
-    {{-- Page Header --}}
-    <div class="admin-header">
-        <div>
-            <flux:heading>Renewal Request Records</flux:heading>
-            <flux:subheading>Review and process student renewal applications.</flux:subheading>
-        </div>
-    </div>
-
-    <flux:separator class="mb-2" />
+        <x-admin-module-header
+            title="Renewal Request Records"
+            icon="arrow-path"
+            description="Review and process student renewal applications."
+        />
     @endunless
 
     <section class="admin-card admin-card-pad border-white/10">

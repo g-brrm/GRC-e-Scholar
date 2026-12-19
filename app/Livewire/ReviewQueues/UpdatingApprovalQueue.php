@@ -3,6 +3,7 @@
 namespace App\Livewire\ReviewQueues;
 
 use App\Models\UpdatingApplication;
+use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
 use App\Services\ScholarshipApplicationReadinessService;
 use App\Services\ScholarshipReviewMetrics;
@@ -60,6 +61,92 @@ class UpdatingApprovalQueue extends ReviewQueue
         $this->resetPage();
         $this->clearBulkSelection();
         $this->approveAllReadyCount = 0;
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->applicationFilter = 'pending';
+        $this->statusFilter = 'all';
+        $this->readinessFilter = 'all';
+        $this->overdueFilter = 'all';
+        $this->resetPage();
+        $this->clearBulkSelection();
+        $this->approveAllReadyCount = 0;
+    }
+
+    public function setTriageChip(string $chip): void
+    {
+        if ($chip === 'auto_approved') {
+            $this->applicationFilter = 'auto_approved';
+            $this->readinessFilter = 'all';
+            $this->overdueFilter = 'all';
+        } else {
+            $this->applicationFilter = 'pending';
+            $this->overdueFilter = $chip === 'overdue' ? 'overdue' : 'all';
+            $this->readinessFilter = match ($chip) {
+                'ready' => 'ready',
+                'incomplete' => 'incomplete',
+                'needs_attention' => 'needs_attention',
+                default => 'all',
+            };
+        }
+
+        $this->statusFilter = 'all';
+        $this->resetPage();
+        $this->clearBulkSelection();
+        $this->approveAllReadyCount = 0;
+    }
+
+    public function nudgeIncompleteSelected(): void
+    {
+        $this->ensureAnyPermissionAccess($this->accessPermissions());
+
+        $ids = collect($this->selectedItemIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            $this->addError('bulk', 'Select at least one incomplete application to nudge.');
+
+            return;
+        }
+
+        $readinessService = app(ScholarshipApplicationReadinessService::class);
+        $nudged = 0;
+
+        UpdatingApplication::query()
+            ->whereIn('id', $ids->all())
+            ->whereIn('status', ['submitted', 'pending_review'])
+            ->with($this->queryWith())
+            ->chunkById(50, function ($items) use ($readinessService, &$nudged): void {
+                foreach ($items as $item) {
+                    $readiness = $readinessService->evaluate($item);
+                    if (($readiness['is_ready'] ?? false) === true || $item->user === null) {
+                        continue;
+                    }
+
+                    $missing = (string) ($readiness['blocking_reasons'][0] ?? 'Complete your pending scholarship requirements.');
+                    $item->user->notify(new StudentPortalNotification(
+                        title: 'Action needed: Updating requirements incomplete',
+                        message: "Please complete your remaining Updating requirements: {$missing}",
+                        url: route('scholar.dashboard'),
+                        icon: 'bell-alert',
+                    ));
+                    $nudged++;
+                }
+            }, 'id');
+
+        $this->clearBulkSelection();
+        $this->dispatch(
+            'toast',
+            message: $nudged > 0
+                ? "Sent reminder to {$nudged} incomplete scholar(s)."
+                : 'No incomplete scholars found in the selection.',
+            type: $nudged > 0 ? 'success' : 'warning',
+        );
     }
 
     public function updatedOverdueFilter(): void
@@ -307,6 +394,15 @@ class UpdatingApprovalQueue extends ReviewQueue
         }
 
         return $query;
+    }
+
+    /** @return array<string, string|int|bool|null> */
+    protected function readinessCacheContext(): array
+    {
+        return [
+            'application_filter' => $this->applicationFilter,
+            'overdue_filter' => $this->overdueFilter,
+        ];
     }
 
     protected function queryWith(): array

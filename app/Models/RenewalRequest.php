@@ -21,6 +21,7 @@ class RenewalRequest extends Model
         'scholarship_cycle_id',
         'scholarship_rule_set_id',
         'status',
+        'approval_source',
         'rule_snapshot',
         'compliance_snapshot',
         'submitted_at',
@@ -78,9 +79,19 @@ class RenewalRequest extends Model
         return $this->hasMany(RenewalDocument::class);
     }
 
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(RenewalRequestAttempt::class)->orderBy('attempt_number');
+    }
+
     public function scholarshipVoucher(): HasOne
     {
         return $this->hasOne(ScholarshipVoucher::class);
+    }
+
+    public function voucherIssues(): HasMany
+    {
+        return $this->hasMany(ScholarshipVoucherIssue::class)->orderBy('issue_number');
     }
 
     public function overrideDecisions(): HasMany
@@ -101,6 +112,7 @@ class RenewalRequest extends Model
             'pending_review' => 'Pending Review',
             'approved' => 'Approved',
             'rejected' => 'Rejected',
+            'reversed' => 'Reversed',
             default => 'Unknown',
         };
     }

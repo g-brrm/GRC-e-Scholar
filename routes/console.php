@@ -25,3 +25,21 @@ Schedule::command('scholarship:review-digest')
     ->daily()
     ->timezone(config('app.display_timezone', config('app.timezone')))
     ->name('scholarship-review-digest');
+
+Schedule::command('scholarship:vouchers:expire')
+    ->daily()
+    ->timezone(config('app.display_timezone', config('app.timezone')))
+    ->withoutOverlapping()
+    ->name('scholarship-voucher-expiry');
+
+Schedule::command('scholarship:auto-approve-ready')
+    ->hourly()
+    ->timezone(config('app.display_timezone', config('app.timezone')))
+    ->withoutOverlapping()
+    ->name('scholarship-auto-approve-ready');
+
+Schedule::command('scholarship:nudge-incomplete')
+    ->daily()
+    ->timezone(config('app.display_timezone', config('app.timezone')))
+    ->withoutOverlapping()
+    ->name('scholarship-nudge-incomplete');

@@ -10,7 +10,9 @@ use App\Models\FellowshipSchedule;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\User;
+use App\Services\ScholarshipVoucherService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
 
@@ -55,6 +57,7 @@ test('scholarship vouchers keeps all row actions inside action dropdown', functi
         'renewal_request_id' => $renewalRequest->id,
         'status' => 'issued',
     ]);
+    app(ScholarshipVoucherService::class)->backfillLegacyIssues();
 
     $component = Livewire::actingAs($admin)->test(ScholarshipVouchers::class);
     $html = $component->html();
@@ -73,11 +76,12 @@ test('scholarship vouchers keeps all row actions inside action dropdown', functi
 
     expect($afterMenuStart)
         ->toContain('data-flux-menu-item')
-        ->toContain('Copy Code')
         ->toContain('Open Renewal Queue')
+        ->not->toContain('Copy Code')
         ->toContain(route('admin.queues.renewal-approvals'));
 
-    expect($voucher->code)->not->toBeEmpty();
+    expect(ScholarshipVoucherIssue::query()->where('legacy_voucher_id', $voucher->id)->exists())->toBeTrue()
+        ->and($html)->not->toContain($voucher->code);
 });
 
 test('departments keeps all row actions inside action dropdown', function (): void {

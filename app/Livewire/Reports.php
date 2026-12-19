@@ -7,11 +7,12 @@ use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipRuleSet;
-use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Services\DepartmentDirectory;
 use App\Services\ScholarshipReviewMetrics;
+use App\Services\ScholarshipVoucherService;
 use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
@@ -322,9 +323,9 @@ class Reports extends Component
         }
 
         if ($this->tab === 'vouchers') {
-            $headings = ['Voucher Code', 'Student ID', 'Scholar Name', 'Academic Term', 'Status', 'Issued At'];
+            $headings = ['Voucher Reference', 'Student ID', 'Scholar Name', 'Academic Term', 'Status', 'Issued At'];
             $rows = $this->vouchersQuery()->get()->map(fn ($voucher): array => [
-                $voucher->code,
+                $voucher->code_reference,
                 $voucher->renewalRequest?->user?->user_code ?? '',
                 $voucher->renewalRequest?->user?->name ?? '',
                 $voucher->renewalRequest?->academicTerm?->label ?? '',
@@ -533,13 +534,13 @@ class Reports extends Component
             ->groupBy(fn (RenewalRequest $req): int => (int) ($req->user?->department_id ?? 0))
             ->map->count();
 
-        $activeVouchersByDept = ScholarshipVoucher::query()
+        $activeVouchersByDept = ScholarshipVoucherIssue::query()
             ->whereIn('status', ['issued', 'active'])
             ->when($termId !== null, fn (Builder $q): Builder => $q->whereHas('renewalRequest', fn (Builder $r): Builder => $r->where('academic_term_id', $termId)))
             ->whereHas('renewalRequest.user', fn (Builder $u): Builder => $u->when($departmentIds !== null, fn (Builder $inner): Builder => $inner->whereIn('department_id', $departmentIds)))
             ->with('renewalRequest.user:id,department_id')
             ->get()
-            ->groupBy(fn (ScholarshipVoucher $voucher): int => (int) ($voucher->renewalRequest?->user?->department_id ?? 0))
+            ->groupBy(fn (ScholarshipVoucherIssue $voucher): int => (int) ($voucher->renewalRequest?->user?->department_id ?? 0))
             ->map->count();
 
         return $scholars
@@ -655,7 +656,7 @@ class Reports extends Component
         )->count();
         $overdueTotal = $overdueRenewals + $overdueUpdating;
 
-        $vouchersBase = ScholarshipVoucher::query()
+        $vouchersBase = ScholarshipVoucherIssue::query()
             ->when($termId !== null, fn (Builder $q): Builder => $q->whereHas('renewalRequest', fn (Builder $r): Builder => $r->where('academic_term_id', $termId)))
             ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereHas('renewalRequest.user', fn (Builder $u): Builder => $u->whereIn('department_id', $departmentIds)));
 
@@ -680,7 +681,7 @@ class Reports extends Component
                 $approvalHint .= " · prev term {$prevRate}% ({$sign}{$delta}%)";
             }
 
-            $prevVouchers = ScholarshipVoucher::query()
+            $prevVouchers = ScholarshipVoucherIssue::query()
                 ->whereHas('renewalRequest', fn (Builder $r): Builder => $r->where('academic_term_id', $previousTerm->id))
                 ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereHas('renewalRequest.user', fn (Builder $u): Builder => $u->whereIn('department_id', $departmentIds)))
                 ->count();
@@ -898,12 +899,12 @@ class Reports extends Component
 
         $departmentFilter = $this->effectiveDepartmentFilter();
 
-        return ScholarshipVoucher::query()
+        return app(ScholarshipVoucherService::class)
+            ->searchQuery($search)
             ->with(['renewalRequest.user:id,name,user_code,department_id', 'renewalRequest.user.department:id,name', 'renewalRequest.academicTerm:id,academic_year_start,academic_year_end,semester'])
             ->when($termId !== null, fn (Builder $q): Builder => $q->whereHas('renewalRequest', fn (Builder $r): Builder => $r->where('academic_term_id', $termId)))
             ->when($departmentFilter !== 'all' && is_numeric($departmentFilter), fn (Builder $q): Builder => $q->whereHas('renewalRequest.user', fn (Builder $u): Builder => $u->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentFilter))))
             ->when($this->statusFilter !== 'all', fn (Builder $q): Builder => $q->where('status', $this->statusFilter))
-            ->when($search !== '', fn (Builder $q): Builder => $q->whereHas('renewalRequest.user', fn (Builder $u): Builder => $u->where('name', 'like', "%{$search}%")->orWhere('user_code', 'like', "%{$search}%")))
             ->latest('issued_at');
     }
 
