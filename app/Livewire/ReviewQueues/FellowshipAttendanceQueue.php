@@ -84,6 +84,26 @@ class FellowshipAttendanceQueue extends ReviewQueue
         return false;
     }
 
+    protected function supportsSimpleBulkActions(): bool
+    {
+        return true;
+    }
+
+    protected function simpleBulkAuditPrefix(): string
+    {
+        return 'fellowship_attendance';
+    }
+
+    protected function simpleBulkItemLabel(): string
+    {
+        return 'fellowship attendance record(s)';
+    }
+
+    protected function simpleBulkApproveVerb(): string
+    {
+        return 'verified';
+    }
+
     protected function approveToastMessage(): string
     {
         return 'Fellowship attendance verified.';

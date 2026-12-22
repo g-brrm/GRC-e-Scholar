@@ -38,7 +38,12 @@
     @endif
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Gratis duty filters">
-        <div class="admin-filters-label">Filters</div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="admin-filters-label">Filters</div>
+            @if (trim($search) !== '' || $statusFilter !== 'all')
+                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            @endif
+        </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="sr-only" for="gratis-duty-search">Search scholars by name or ID</label>
             <input
@@ -77,15 +82,63 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
+        @if ($canReviewAdvanceDuty || $canVerifyGratisHours)
+            <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex flex-wrap items-center gap-3">
+                    @if ($selectableScholarIds !== [])
+                        <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                            <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select scholars on this page">
+                            Select page
+                        </label>
+                    @else
+                        <span class="text-sm text-zinc-500 dark:text-zinc-400" role="status">No scholars on this page</span>
+                    @endif
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+                    @if ($selectedItemIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearBulkSelection">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedItemIds)"
+                    selected-label="scholars"
+                    single-selection-message="Select at least one more scholar to open bulk actions."
+                    :bare="true"
+                >
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="check-circle"
+                        class="w-full cursor-pointer"
+                        wire:click="bulkVerifySelected"
+                        wire:loading.attr="disabled"
+                        wire:target="bulkVerifySelected"
+                    >Verify selected pending duty</flux:menu.item>
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="check-badge"
+                        class="w-full cursor-pointer"
+                        wire:click="prepareApproveAllReady"
+                        wire:loading.attr="disabled"
+                        wire:target="prepareApproveAllReady"
+                        data-manual-bulk-approval
+                    >Verify pending (matching filters)</flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
+        @endif
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="w-full min-w-0 overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Gratis duty table" tabindex="0">
             <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
+                    <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Scholar</flux:table.column>
                     <flux:table.column>Duty Track</flux:table.column>
                     <flux:table.column>Planned Shift</flux:table.column>
                     <flux:table.column>Advance Request</flux:table.column>
-                    <flux:table.column>Gratis Hours</flux:table.column>
-                    <flux:table.column>Status</flux:table.column>
+                    <flux:table.column class="min-w-48 px-6">Gratis Hours</flux:table.column>
+                    <flux:table.column align="center" class="min-w-48 px-6">Status</flux:table.column>
                     <flux:table.column class="text-right">Actions</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
@@ -129,6 +182,17 @@
                             wire:click="openScholarDrawer({{ $scholar->id }})"
                             class="cursor-pointer"
                         >
+                            <flux:table.cell wire:click.stop>
+                                @if (isset($selectableScholarIdLookup[$scholar->id]))
+                                    <input
+                                        type="checkbox"
+                                        value="{{ $scholar->id }}"
+                                        wire:model.live="selectedItemIds"
+                                        aria-label="Select {{ $scholar->name }} for bulk duty verification"
+                                        class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                    >
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell>
                                 <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $scholar->name }}</div>
                                 <div class="text-xs text-zinc-500 dark:text-zinc-400">
@@ -189,7 +253,7 @@
                                 @endif
                             </flux:table.cell>
 
-                            <flux:table.cell class="whitespace-nowrap">
+                            <flux:table.cell class="min-w-48 whitespace-nowrap px-6">
                                 <div class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
                                     {{ number_format($verifiedHours, 1) }} / {{ $requiredHours }} hrs
                                 </div>
@@ -200,7 +264,7 @@
                                 @endif
                             </flux:table.cell>
 
-                            <flux:table.cell>
+                            <flux:table.cell @class(['min-w-48 px-6', 'cursor-default' => $rowStatusLabel === 'No Shift']) x-on:click.stop align="center">
                                 <flux:badge class="grc-tag" size="sm" :color="$rowStatusColor">
                                     {{ $rowStatusLabel }}
                                 </flux:badge>
@@ -218,7 +282,7 @@
                                         @if ($firstPendingAdvance && $canReviewAdvanceDuty)
                                             <flux:menu.separator />
                                             <flux:menu.item wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})" icon="check-circle">Approve advance duty</flux:menu.item>
-                                            <flux:menu.item wire:click="rejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmRejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
                                         @endif
                                         @if ($firstPendingRegular && $canVerifyGratisHours)
                                             <flux:menu.item wire:click="verifyGratisHour({{ $firstPendingRegular->id }})" icon="check">Verify hours</flux:menu.item>
@@ -230,7 +294,7 @@
                                                 <flux:menu.item wire:click="openEditModal({{ $primaryShift->id }})" icon="pencil-square">Edit shift</flux:menu.item>
                                             @endif
                                             @if ($primaryShift->status === 'scheduled')
-                                                <flux:menu.item wire:click="cancelSchedule({{ $primaryShift->id }})" icon="x-mark" variant="danger">Cancel shift</flux:menu.item>
+                                                <flux:menu.item wire:click="confirmCancelSchedule({{ $primaryShift->id }})" icon="x-mark" variant="danger">Cancel shift</flux:menu.item>
                                             @endif
                                         @endif
                                     </flux:menu>
@@ -239,7 +303,7 @@
                         </flux:table.row>
                     @empty
                         <flux:table.row>
-                            <flux:table.cell colspan="7" class="py-0">
+                            <flux:table.cell colspan="8" class="py-0">
                                 <x-attendance-empty-state icon="calendar-days" title="No scholars or duty schedules found." />
                             </flux:table.cell>
                         </flux:table.row>
@@ -345,9 +409,6 @@
                                         <p class="text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400">{{ $drawerAssignment ? $drawerAssignment->label() : 'Not assigned' }}</p>
                                     </div>
                                 </div>
-                                @if ($canManageTrack)
-                                    <flux:button type="button" size="xs" variant="outline" wire:click="openTrackModal({{ $selectedScholar->id }})">{{ $drawerAssignment ? 'Edit' : 'Assign' }}</flux:button>
-                                @endif
                             </div>
                             <dl class="border-t border-zinc-200/80 dark:border-zinc-700/70">
                                 @if ($drawerAssignment)
@@ -386,7 +447,6 @@
                                         <p class="text-[0.6875rem] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">{{ $drawerShifts->count() }} total</p>
                                     </div>
                                 </div>
-                                <flux:button type="button" size="xs" variant="outline" icon="plus" wire:click="openCreateShiftForStudent({{ $selectedScholar->id }})">Add</flux:button>
                             </div>
                             <div class="divide-y divide-zinc-200/80 border-t border-zinc-200/80 dark:divide-zinc-700/50 dark:border-zinc-700/70">
                                 @forelse ($drawerShifts as $shift)
@@ -397,8 +457,10 @@
                                         </div>
                                         <div class="flex shrink-0 items-center gap-1">
                                             <flux:badge size="sm" :color="$shift->status === 'scheduled' ? 'blue' : 'zinc'">{{ str($shift->status)->title() }}</flux:badge>
+                                            <flux:button type="button" size="xs" variant="ghost" wire:click="openViewModal({{ $shift->id }})">View</flux:button>
                                             @if ($shift->status === 'scheduled' && $canEditSchedules)
                                                 <flux:button type="button" size="xs" variant="ghost" wire:click="openEditModal({{ $shift->id }})">Edit</flux:button>
+                                                <flux:button type="button" size="xs" variant="ghost" class="text-rose-600 dark:text-rose-400" wire:click="confirmCancelSchedule({{ $shift->id }})">Cancel</flux:button>
                                             @endif
                                         </div>
                                     </div>
@@ -429,14 +491,18 @@
                                             <div class="flex items-center gap-1.5 font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
                                                 <span>{{ number_format((float) $entry->hours, 1) }} hrs</span>
                                                 <flux:badge size="sm" :color="$entry->verified_at ? 'emerald' : 'amber'">{{ $entry->verified_at ? 'Verified' : 'Pending' }}</flux:badge>
+                                                @if (! $entry->verified_at)
+                                                    <x-review.days-waiting-badge :since="$entry->created_at" />
+                                                @endif
                                             </div>
                                             <div class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $entry->dutyTypeLabel() }} · {{ $entry->created_at?->format('M d, Y') }}</div>
                                         </div>
                                         <div class="flex shrink-0 items-center gap-1">
                                             @if (! $entry->verified_at && $entry->duty_type === 'advance_duty' && $canReviewAdvanceDuty)
-                                                <flux:button type="button" size="xs" variant="primary" wire:click="approveAdvanceDuty({{ $entry->id }})">Approve</flux:button>
+                                                <flux:button type="button" size="xs" variant="primary" wire:click="approveAdvanceDuty({{ $entry->id }})" wire:loading.attr="disabled" wire:target="approveAdvanceDuty,verifyGratisHour">Approve</flux:button>
+                                                <flux:button type="button" size="xs" variant="ghost" class="text-rose-600 dark:text-rose-400" wire:click="confirmRejectAdvanceDuty({{ $entry->id }})">Reject</flux:button>
                                             @elseif (! $entry->verified_at && $canVerifyGratisHours)
-                                                <flux:button type="button" size="xs" variant="primary" wire:click="verifyGratisHour({{ $entry->id }})">Verify</flux:button>
+                                                <flux:button type="button" size="xs" variant="primary" wire:click="verifyGratisHour({{ $entry->id }})" wire:loading.attr="disabled" wire:target="approveAdvanceDuty,verifyGratisHour">Verify</flux:button>
                                             @endif
                                         </div>
                                     </div>
@@ -575,15 +641,12 @@
                             </option>
                         @endforeach
                     </flux:select>
-                    @error('studentDutyBatchId') <flux:error name="studentDutyBatchId" /> @enderror
                 @else
                     <flux:input wire:model="trackPaperReference" label="Approved paper reference" required />
-                    @error('paperReference') <flux:error name="paperReference" /> @enderror
                     <div class="grid gap-4 sm:grid-cols-2">
                         <flux:input type="date" wire:model="trackStartsOn" label="Starts on" />
                         <flux:input type="date" wire:model="trackEndsOn" label="Ends on" />
                     </div>
-                    @error('endsOn') <flux:error name="endsOn" /> @enderror
                 @endif
 
                 <flux:textarea wire:model="trackNotes" label="Notes" rows="2" />
@@ -595,4 +658,36 @@
             </form>
         </div>
     </div>
+
+    <x-review.approve-all-ready-modal
+        :show="$showApproveAllReadyModal"
+        :count="$approveAllReadyCount"
+        entity-label="pending duty entries"
+        action-label="Verify"
+        confirm-action="approveAllReady"
+        cancel-action="cancelApproveAllReady"
+    />
+
+    <x-confirm-modal
+        :show="$showConfirmDutyActionModal"
+        :title="$pendingDutyActionType === 'reject_advance' ? 'Reject Advance Duty Request' : 'Cancel Duty Shift'"
+        :confirm-label="$pendingDutyActionType === 'reject_advance' ? 'Reject Request' : 'Cancel Shift'"
+        confirm-action="proceedPendingDutyAction"
+        cancel-action="cancelPendingDutyAction"
+        variant="danger"
+    >
+        @if ($pendingDutyActionType === 'reject_advance')
+            <div class="space-y-3">
+                <p>Reject and remove this pending advance duty request? A reason is required and the scholar will be notified.</p>
+                <x-review.reject-reason-presets
+                    :presets="\App\Support\ReviewPresets::forWorkflow('advance_duty')"
+                    model="rejectAdvanceReason"
+                />
+                <flux:textarea wire:model="rejectAdvanceReason" label="Rejection reason" rows="2" maxlength="500" required />
+                <flux:error name="rejectAdvanceReason" />
+            </div>
+        @else
+            Cancel this scheduled duty shift? The scholar will no longer be scheduled for this slot.
+        @endif
+    </x-confirm-modal>
 </div>

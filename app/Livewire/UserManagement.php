@@ -8,19 +8,24 @@ use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('User Management')]
+#[Title('Staff & Employees')]
 class UserManagement extends Component
 {
     use EnsuresSuperAdminAccess;
 
     public function mount(): void
     {
-        $this->ensureSuperAdminAccess();
+        $this->ensureAnyPermissionAccess([
+            'users.admins.manage',
+            'users.employees.manage',
+            'user_access.manage',
+        ]);
     }
 
     public function render(): View
     {
         $nonStudentUsers = User::query()
+            ->visibleTo(auth()->user())
             ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery->where('name', 'student'));
 
         return view('livewire.user-management', [

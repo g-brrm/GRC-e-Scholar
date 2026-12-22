@@ -1,9 +1,19 @@
 @php
+    $canViewUsers = auth()->user()?->can('users.admins.manage')
+        || auth()->user()?->can('users.employees.manage')
+        || auth()->user()?->can('user_access.manage');
+    $canViewLogs = auth()->user()?->can('attendance.logs.view.all')
+        || auth()->user()?->can('attendance.logs.view.department')
+        || auth()->user()?->can('attendance_logs.manage');
+    $userCardUrl = $canViewUsers ? route('user-management') : null;
+    $logsCardUrl = $canViewLogs ? route('attendance-logs') : null;
+    $isDepartmentHead = auth()->user()?->primaryRoleName() === 'department_head';
+
     $stats = [
-        ['label' => 'Total Users', 'value' => $totalUsers, 'caption' => 'All registered accounts', 'accent' => '#3b82f6', 'badge' => 'Scope', 'badgeClass' => 'dash-badge-maroon'],
-        ['label' => 'Active Users', 'value' => $activeUsers, 'caption' => 'Accounts that can log in', 'accent' => '#10b981', 'badge' => 'Healthy', 'badgeClass' => 'dash-badge-green'],
-        ['label' => 'Inactive Users', 'value' => $inactiveUsers, 'caption' => 'Accounts currently disabled', 'accent' => '#ef4444', 'badge' => 'Review', 'badgeClass' => 'dash-badge-red'],
-        ['label' => "Today's Attendance Logs", 'value' => $todayAttendanceLogs, 'caption' => 'Recorded entries today', 'accent' => '#AB0A0A', 'badge' => 'Today', 'badgeClass' => 'dash-badge-maroon'],
+        ['label' => 'Total Users', 'value' => $totalUsers, 'caption' => 'All registered accounts', 'accent' => '#3b82f6', 'badge' => 'Scope', 'badgeClass' => 'dash-badge-maroon', 'url' => $userCardUrl],
+        ['label' => 'Active Users', 'value' => $activeUsers, 'caption' => 'Accounts that can log in', 'accent' => '#10b981', 'badge' => 'Healthy', 'badgeClass' => 'dash-badge-green', 'url' => $userCardUrl],
+        ['label' => 'Inactive Users', 'value' => $inactiveUsers, 'caption' => 'Accounts currently disabled', 'accent' => '#ef4444', 'badge' => 'Review', 'badgeClass' => 'dash-badge-red', 'url' => $userCardUrl],
+        ['label' => "Today's Attendance Logs", 'value' => $todayAttendanceLogs, 'caption' => 'Recorded entries today', 'accent' => '#AB0A0A', 'badge' => 'Today', 'badgeClass' => 'dash-badge-maroon', 'url' => $logsCardUrl],
     ];
 
     $overviewRows = [
@@ -41,52 +51,62 @@
     $activityTotal = array_sum($activityValues);
     $activityPeak = count($activityValues) > 0 ? max($activityValues) : 0;
 
-    $chartWidth = 640;
-    $chartHeight = 200;
-    $padLeft = 34;
-    $padRight = 20;
-    $padTop = 22;
-    $padBottom = 30;
-    $plotWidth = $chartWidth - $padLeft - $padRight;
-    $plotHeight = $chartHeight - $padTop - $padBottom;
-    $pointCount = max(1, count($activityLabels));
-
-    $chartPoints = collect($activityLabels)->values()->map(function (string $day, int $index) use ($activityValues, $activityMax, $pointCount, $padLeft, $padTop, $plotWidth, $plotHeight): array {
-        $value = (int) ($activityValues[$index] ?? 0);
-        $x = $pointCount > 1
-            ? $padLeft + ($index * ($plotWidth / ($pointCount - 1)))
-            : $padLeft + ($plotWidth / 2);
-        $y = $padTop + $plotHeight - (($value / $activityMax) * $plotHeight);
+    $lastChartIndex = max(1, count($activityValues) - 1);
+    $chartPoints = collect($activityValues)->values()->map(function (int $value, int $index) use ($lastChartIndex, $activityMax, $activityLabels): array {
+        $height = min(88, max(8, (int) round(($value / max(1, $activityMax)) * 88)));
 
         return [
-            'day' => $day,
+            'x' => round($index * (700 / $lastChartIndex), 2),
+            'y' => round(92 - ($height * 0.78), 2),
+            'day' => $activityLabels[$index] ?? '',
             'value' => $value,
-            'x' => round($x, 1),
-            'y' => round($y, 1),
+            'index' => $index,
         ];
     })->all();
 
-    $polylinePoints = collect($chartPoints)
-        ->map(fn (array $point): string => $point['x'].','.$point['y'])
-        ->implode(' ');
+    $linePath = '';
 
-    $baselineY = $padTop + $plotHeight;
-    $areaPath = count($chartPoints) > 0
-        ? 'M '.$chartPoints[0]['x'].','.$baselineY.' L '.collect($chartPoints)->map(fn (array $point): string => $point['x'].','.$point['y'])->implode(' L ').' L '.$chartPoints[count($chartPoints) - 1]['x'].','.$baselineY.' Z'
+    if (count($chartPoints) > 1) {
+        $linePath = sprintf('M %.2f %.2f', $chartPoints[0]['x'], $chartPoints[0]['y']);
+
+        for ($index = 1; $index < count($chartPoints); $index++) {
+            $previous = $chartPoints[$index - 1];
+            $current = $chartPoints[$index];
+            $controlOffset = ($current['x'] - $previous['x']) * 0.45;
+
+            $linePath .= sprintf(
+                ' C %.2f %.2f %.2f %.2f %.2f %.2f',
+                $previous['x'] + $controlOffset,
+                $previous['y'],
+                $current['x'] - $controlOffset,
+                $current['y'],
+                $current['x'],
+                $current['y'],
+            );
+        }
+    }
+
+    $areaPath = $linePath !== ''
+        ? $linePath.' L '.$chartPoints[array_key_last($chartPoints)]['x'].' 92 L '.$chartPoints[0]['x'].' 92 Z'
         : '';
 @endphp
 
 <div class="dash" data-dashboard-shell="admin" wire:poll.visible.60s="refreshDashboardData">
     <header class="dash-header">
         <div>
-            <flux:heading level="1" size="xl" class="dash-title">Admin Operations</flux:heading>
+            <flux:heading level="1" size="xl" class="dash-title">{{ $isDepartmentHead ? 'Department Operations' : 'Admin Operations' }}</flux:heading>
             <flux:subheading class="dash-subtitle">Attendance Overview and the daily tools for scholars, attendance, and fellowship structure.</flux:subheading>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2">
             <span class="dash-freshness" aria-live="polite"><span class="dash-freshness-dot"></span>Live dashboard</span>
 
-            <details class="group relative w-56">
+            <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="refreshDashboardData" wire:loading.attr="disabled" wire:target="refreshDashboardData">
+                <span wire:loading.remove wire:target="refreshDashboardData">Refresh</span>
+                <span wire:loading wire:target="refreshDashboardData">Refreshing…</span>
+            </flux:button>
+
+            <details class="group relative z-40 w-56">
                 <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
                     <span class="truncate">{{ $selectedTermLabel }}</span>
                     <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
@@ -114,7 +134,9 @@
                 </div>
             </details>
 
-            <flux:button variant="primary" icon="clipboard-document-list" :href="route('attendance-logs')" wire:navigate>View attendance logs</flux:button>
+            @canany(['attendance.logs.view.all', 'attendance.logs.view.department', 'attendance_logs.manage'])
+                <flux:button variant="primary" icon="clipboard-document-list" :href="route('attendance-logs')" wire:navigate>View attendance logs</flux:button>
+            @endcanany
         </div>
     </header>
 
@@ -122,25 +144,103 @@
 
     <div class="dash-stats">
         @foreach ($stats as $stat)
-            <flux:card class="dash-stat !p-0" wire:key="dashboard-stat-{{ $stat['label'] }}">
-                <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
-                <div class="dash-stat-body">
-                    <div>
-                        <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
-                        <div class="dash-stat-label">{{ $stat['label'] }}</div>
-                        <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+            @if ($stat['url'])
+                <a href="{{ $stat['url'] }}" wire:navigate class="block rounded-xl transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40" wire:key="dashboard-stat-{{ $stat['label'] }}">
+                    <flux:card class="dash-stat h-full !p-0 hover:border-[var(--admin-link)]">
+                        <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
+                        <div class="dash-stat-body">
+                            <div>
+                                <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
+                                <div class="dash-stat-label">{{ $stat['label'] }}</div>
+                                <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+                            </div>
+                            <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
+                        </div>
+                    </flux:card>
+                </a>
+            @else
+                <flux:card class="dash-stat !p-0" wire:key="dashboard-stat-{{ $stat['label'] }}">
+                    <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
+                    <div class="dash-stat-body">
+                        <div>
+                            <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
+                            <div class="dash-stat-label">{{ $stat['label'] }}</div>
+                            <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+                        </div>
+                        <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
                     </div>
-                    <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
-                </div>
-            </flux:card>
+                </flux:card>
+            @endif
         @endforeach
     </div>
+
+    @can('scholarship.dashboard.access')
+        <section class="dash-card !p-0" data-admin-scholarship-summary aria-labelledby="admin-scholarship-summary-title">
+            <header class="dash-card-head">
+                <div>
+                    <flux:heading id="admin-scholarship-summary-title" level="2" size="lg" class="dash-card-title">Scholarship &amp; Automation</flux:heading>
+                    <flux:subheading size="sm" class="admin-user-meta">Live workflow counts for {{ $selectedTermLabel }}.</flux:subheading>
+                </div>
+                <flux:badge class="grc-tag dash-badge {{ config('scholarship.automation.enabled', true) ? 'dash-badge-green' : 'dash-badge-amber' }}" size="sm">
+                    {{ config('scholarship.automation.enabled', true) ? 'Updating auto-pilot on' : 'Automation paused' }}
+                </flux:badge>
+            </header>
+
+            <div class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+                @canany(['scholarship.applications.review', 'scholarship.applications.approve'])
+                    <a href="{{ route('admin.queues.updating-approvals', ['applicationFilter' => 'auto_approved']) }}" wire:navigate class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3.5 transition hover:border-[var(--admin-link)]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[var(--admin-text-muted)]">Updating auto-approved</span>
+                            <flux:badge class="grc-tag dash-badge dash-badge-green" size="sm">Auto</flux:badge>
+                        </div>
+                        <p class="mt-1.5 text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-300">{{ number_format($autoApprovedUpdatingCount) }}</p>
+                    </a>
+
+                    <a href="{{ route('admin.queues.updating-approvals') }}" wire:navigate class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3.5 transition hover:border-[var(--admin-link)]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[var(--admin-text-muted)]">Pending Updating</span>
+                            <flux:icon.arrow-up-right class="size-3.5 text-[var(--admin-text-subtle)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </div>
+                        <p class="mt-1.5 text-xl font-semibold tabular-nums text-[var(--admin-text)]">{{ number_format($pendingUpdatingCount) }}</p>
+                    </a>
+                @endcanany
+
+                @canany(['renewal.requests.review', 'renewal.requests.approve'])
+                    <a href="{{ route('admin.queues.renewal-approvals') }}" wire:navigate class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3.5 transition hover:border-[var(--admin-link)]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[var(--admin-text-muted)]">Pending Renewals</span>
+                            <flux:badge class="grc-tag dash-badge dash-badge-amber" size="sm">Manual</flux:badge>
+                        </div>
+                        <p class="mt-1.5 text-xl font-semibold tabular-nums text-[var(--admin-text)]">{{ number_format($pendingRenewalCount) }}</p>
+                    </a>
+                @endcanany
+
+                @can('grade.slips.verify')
+                    <a href="{{ route('admin.queues.grade-slips') }}" wire:navigate class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3.5 transition hover:border-[var(--admin-link)]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[var(--admin-text-muted)]">Docs &amp; Gratis to verify</span>
+                            <flux:icon.arrow-up-right class="size-3.5 text-[var(--admin-text-subtle)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </div>
+                        <p class="mt-1.5 text-xl font-semibold tabular-nums text-[var(--admin-text)]">{{ number_format($pendingDocsAndGratisCount) }}</p>
+                    </a>
+                @elsecanany(['gratis.hours.manage', 'gratis.hours.verify'])
+                    <a href="{{ route('duty-schedules', ['panel' => 'attendance-records']) }}" wire:navigate class="group rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3.5 transition hover:border-[var(--admin-link)]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[var(--admin-text-muted)]">Docs &amp; Gratis to verify</span>
+                            <flux:icon.arrow-up-right class="size-3.5 text-[var(--admin-text-subtle)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </div>
+                        <p class="mt-1.5 text-xl font-semibold tabular-nums text-[var(--admin-text)]">{{ number_format($pendingDocsAndGratisCount) }}</p>
+                    </a>
+                @endcan
+            </div>
+        </section>
+    @endcan
 
     @canany(['scholarship.scholars.view', 'attendance_terminal.manage', 'attendance.terminal.use', 'fellowship.structure.manage', 'attendance_logs.manage', 'academic_terms.manage'])
         <section class="dash-card !p-0" data-admin-operations aria-labelledby="admin-operations-title">
             <header class="dash-card-head">
                 <div>
-                    <flux:heading id="admin-operations-title" level="2" size="lg" class="dash-card-title">Admin Operations</flux:heading>
+                    <flux:heading id="admin-operations-title" level="2" size="lg" class="dash-card-title">Operations Workspaces</flux:heading>
                     <flux:subheading size="sm" class="admin-user-meta">Open the focused workspace for each agreed workflow.</flux:subheading>
                 </div>
                 <span class="dash-freshness"><span class="dash-freshness-dot"></span>Ready</span>
@@ -190,7 +290,7 @@
                             <span class="inline-flex size-9 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-300"><flux:icon.user-group class="size-4" /></span>
                             <flux:icon.arrow-up-right class="size-4 text-[var(--admin-text-subtle)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                         </div>
-                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Fellowship &amp; Caregroup</p>
+                        <p class="mt-3 text-sm font-semibold text-[var(--admin-text)]">Fellowship</p>
                         <p class="mt-1 text-xs leading-5 text-[var(--admin-text-muted)]">Connect pastors, caregroups, cell leaders, and scholars.</p>
                     </a>
                 @endcan
@@ -210,7 +310,7 @@
                                 <a href="{{ route('attendance-logs') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Attendance logs</a>
                             @endcan
                             @can('fellowship.schedules.manage')
-                                <a href="{{ route('admin.fellowship-schedules') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Fellowship schedules</a>
+                                <a href="{{ route('admin.fellowship-caregroup') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Fellowship schedules</a>
                             @endcan
                             @can('academic_terms.manage')
                                 <a href="{{ route('academic-year-semester') }}" wire:navigate class="text-[var(--admin-link)] hover:underline">Academic terms</a>
@@ -259,8 +359,33 @@
                 </div>
                 <p class="admin-user-meta mt-1">Frequently used administrator tasks</p>
                 <div class="dash-actions">
-                    <a href="{{ route('attendance-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review attendance</span></a>
-                    <a href="{{ route('academic-year-semester') }}" class="dash-action-btn" wire:navigate><flux:icon.calendar-days class="size-4" /><span>Manage terms</span></a>
+                    @canany(['attendance.logs.view.all', 'attendance.logs.view.department', 'attendance_logs.manage'])
+                        <a href="{{ route('attendance-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review attendance</span></a>
+                    @endcanany
+                    @canany(['attendance_terminal.manage', 'attendance.terminal.use'])
+                        <a href="{{ route('attendance-terminal') }}" class="dash-action-btn" wire:navigate><flux:icon.qr-code class="size-4" /><span>Attendance terminal</span></a>
+                    @endcanany
+                    @canany(['gratis.hours.manage', 'gratis.hours.verify'])
+                        <a href="{{ route('duty-schedules') }}" class="dash-action-btn" wire:navigate><flux:icon.clock class="size-4" /><span>Duty schedules</span></a>
+                    @endcanany
+                    @canany(['departments.manage', 'attendance.terminal.assign.department'])
+                        <a href="{{ route('departments') }}" class="dash-action-btn" wire:navigate><flux:icon.building-office-2 class="size-4" /><span>Departments</span></a>
+                    @endcanany
+                    @can('academic_terms.manage')
+                        <a href="{{ route('academic-year-semester') }}" class="dash-action-btn" wire:navigate><flux:icon.calendar-days class="size-4" /><span>Manage terms</span></a>
+                    @endcan
+                    @canany(['users.admins.manage', 'users.employees.manage', 'user_access.manage'])
+                        <a href="{{ route('user-management') }}" class="dash-action-btn" wire:navigate><flux:icon.users class="size-4" /><span>Staff &amp; employees</span></a>
+                    @endcanany
+                    @canany(['roles.manage', 'permissions.manage'])
+                        <a href="{{ route('roles-permissions') }}" class="dash-action-btn" wire:navigate><flux:icon.shield-check class="size-4" /><span>Roles &amp; permissions</span></a>
+                    @endcanany
+                    @canany(['system_settings.manage', 'scholarship.rules.manage'])
+                        <a href="{{ route('system-settings') }}" class="dash-action-btn" wire:navigate><flux:icon.cog-6-tooth class="size-4" /><span>System settings</span></a>
+                    @endcanany
+                    @can('audit.logs.view')
+                        <a href="{{ route('admin.activity-logs') }}" class="dash-action-btn" wire:navigate><flux:icon.document-text class="size-4" /><span>Activity logs</span></a>
+                    @endcan
                 </div>
             </section>
         </div>
@@ -286,44 +411,47 @@
                 </div>
             </div>
 
-            <div class="mt-4 flex-1" role="img" aria-label="Attendance log totals line graph for the last seven days">
-                <svg viewBox="0 0 {{ $chartWidth }} {{ $chartHeight }}" class="h-full min-h-[210px] w-full overflow-visible">
-                    <defs>
-                        <linearGradient id="attendanceTrendArea" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#dc2626" stop-opacity="0.28" />
-                            <stop offset="100%" stop-color="#dc2626" stop-opacity="0.02" />
-                        </linearGradient>
-                    </defs>
+            <div class="dash-line-chart">
+                @if ($linePath !== '')
+                    <svg
+                        class="dash-chart-svg"
+                        viewBox="0 0 700 100"
+                        preserveAspectRatio="none"
+                        role="img"
+                        aria-labelledby="attendance-trend-title attendance-trend-description"
+                    >
+                        <title id="attendance-trend-title">Attendance trend line chart</title>
+                        <desc id="attendance-trend-description">Attendance log totals for the last seven days.</desc>
 
-                    @foreach ([0, 0.5, 1] as $tick)
-                        @php
-                            $gridY = round($padTop + $plotHeight - ($tick * $plotHeight), 1);
-                            $tickValue = (int) round($tick * $activityMax);
-                        @endphp
-                        <line x1="{{ $padLeft }}" y1="{{ $gridY }}" x2="{{ $chartWidth - $padRight }}" y2="{{ $gridY }}" stroke="currentColor" class="text-zinc-200 dark:text-zinc-800" stroke-dasharray="3 3" stroke-width="1" />
-                        <text x="{{ $padLeft - 8 }}" y="{{ $gridY + 3.5 }}" text-anchor="end" class="fill-zinc-500 text-[10px] tabular-nums dark:fill-zinc-400">{{ $tickValue }}</text>
-                    @endforeach
+                        <g class="dash-chart-grid" aria-hidden="true">
+                            <line x1="0" y1="24" x2="700" y2="24" />
+                            <line x1="0" y1="58" x2="700" y2="58" />
+                            <line x1="0" y1="92" x2="700" y2="92" />
+                        </g>
 
-                    @if ($areaPath !== '')
-                        <path d="{{ $areaPath }}" fill="url(#attendanceTrendArea)" />
-                    @endif
+                        <path class="dash-chart-area" d="{{ $areaPath }}" />
+                        <path class="dash-chart-line" pathLength="1000" d="{{ $linePath }}" />
 
-                    @if ($polylinePoints !== '')
-                        <polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="{{ $polylinePoints }}" />
-                    @endif
-
-                    @foreach ($chartPoints as $point)
-                        <g wire:key="attendance-point-{{ $point['day'] }}">
-                            <circle cx="{{ $point['x'] }}" cy="{{ $point['y'] }}" r="4.5" fill="#dc2626" stroke="var(--admin-surface)" stroke-width="2">
+                        @foreach ($chartPoints as $point)
+                            <circle
+                                wire:key="attendance-chart-point-{{ $point['day'] }}"
+                                class="dash-chart-point"
+                                cx="{{ $point['x'] }}"
+                                cy="{{ $point['y'] }}"
+                                r="4"
+                                style="--chart-point-delay: {{ $point['index'] * 75 }}ms"
+                            >
                                 <title>{{ $point['day'] }}: {{ number_format($point['value']) }} logs</title>
                             </circle>
-                            @if ($point['value'] > 0)
-                                <text x="{{ $point['x'] }}" y="{{ $point['y'] - 10 }}" text-anchor="middle" class="fill-zinc-700 text-[10px] font-semibold tabular-nums dark:fill-zinc-200">{{ $point['value'] }}</text>
-                            @endif
-                            <text x="{{ $point['x'] }}" y="{{ $chartHeight - 8 }}" text-anchor="middle" class="fill-zinc-500 text-[10.5px] dark:fill-zinc-400">{{ $point['day'] }}</text>
-                        </g>
-                    @endforeach
-                </svg>
+                        @endforeach
+                    </svg>
+
+                    <div class="dash-chart-labels" aria-hidden="true">
+                        @foreach ($chartPoints as $point)
+                            <span wire:key="attendance-chart-label-{{ $point['day'] }}" class="dash-chart-label">{{ $point['day'] }}</span>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </section>
     </div>
@@ -358,7 +486,13 @@
                         @endphp
                         <flux:table.row wire:key="activity-{{ $activity['id'] }}">
                             <flux:table.cell>{{ $activity['recorded'] }}</flux:table.cell>
-                            <flux:table.cell><span class="admin-user-name">{{ $activity['user'] }}</span></flux:table.cell>
+                            <flux:table.cell>
+                                @if ($canViewLogs)
+                                    <a href="{{ route('attendance-logs') }}" wire:navigate class="admin-user-name text-[var(--admin-link)] hover:underline">{{ $activity['user'] }}</a>
+                                @else
+                                    <span class="admin-user-name">{{ $activity['user'] }}</span>
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell>{{ $activity['attendance_date'] }}</flux:table.cell>
                             <flux:table.cell><flux:badge class="grc-tag dash-badge {{ $badgeClass }}" size="sm">{{ $activity['status'] }}</flux:badge></flux:table.cell>
                             <flux:table.cell><flux:badge class="grc-tag dash-badge dash-badge-amber" size="sm">{{ $activity['method'] }}</flux:badge></flux:table.cell>

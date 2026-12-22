@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Livewire\ReviewQueues\DevotionNotebookQueue;
+use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
 use App\Models\AcademicTerm;
@@ -355,7 +357,118 @@ test('Renewal bulk controls are hidden from Assistant and visible to the final a
         ->test(RenewalApprovalQueue::class)
         ->assertDontSee('wire:click="prepareBulkApproval"', false);
 
-    Livewire::actingAs($head)
+    $headComponent = Livewire::actingAs($head)
         ->test(RenewalApprovalQueue::class)
-        ->assertSee('wire:click="prepareBulkApproval"', false);
+        ->assertDontSee('Bulk action', false)
+        ->set('selectedItemIds', [101, 102]);
+
+    $headComponent
+        ->assertSee('Bulk action', false)
+        ->assertSee('wire:click="prepareBulkApproval"', false)
+        ->assertSee('Manual bulk approval (matching filters)', false)
+        ->assertDontSee('Approve All Ready', false);
+});
+
+test('existing approval-ready actions live inside the review queue bulk menus', function (): void {
+    $reviewer = bulkApprovalUser('superadmin', 'BULK-READY-MENU-REVIEWER');
+
+    foreach ([GradeSlipQueue::class, DevotionNotebookQueue::class] as $queue) {
+        $bulkLabel = $queue === GradeSlipQueue::class
+            ? 'Verify pending (matching filters)'
+            : 'Approve pending (matching filters)';
+
+        Livewire::actingAs($reviewer)
+            ->test($queue)
+            ->set('selectedItemIds', [101, 102])
+            ->assertSee('Bulk action', false)
+            ->assertSee($bulkLabel, false)
+            ->assertDontSee('Approve All Ready', false);
+    }
+});
+
+test('bulk action dropdown opens only after two records are selected', function (): void {
+    $assistant = bulkApprovalUser('scholarship_assistant', 'BULK-DROPDOWN-ASSISTANT');
+    $firstStudent = bulkApprovalUser('student', 'BULK-DROPDOWN-FIRST');
+    $secondStudent = bulkApprovalUser('student', 'BULK-DROPDOWN-SECOND');
+    $rules = bulkApprovalRules($assistant, ScholarshipApplicationPurpose::UpdatingMidterm->value);
+    $first = bulkUpdatingApplication($firstStudent, $rules);
+    $second = bulkUpdatingApplication($secondStudent, $rules);
+
+    $component = Livewire::actingAs($assistant)
+        ->test(UpdatingApprovalQueue::class)
+        ->assertDontSee('Bulk action', false)
+        ->assertDontSee('Approve all ready', false)
+        ->set('selectedItemIds', [$first->id])
+        ->assertSee('Select at least one more review item to open bulk actions.', false)
+        ->assertDontSee('Bulk action', false)
+        ->set('selectedItemIds', [$first->id, $second->id]);
+
+    $component
+        ->assertSee('Bulk action', false)
+        ->assertSee('Deselect all', false)
+        ->assertSee('Approve selected', false)
+        ->assertSee('Manual bulk approval (matching filters)', false);
+});
+
+test('filtered bulk approval honors the active readiness filter', function (): void {
+    $assistant = bulkApprovalUser('scholarship_assistant', 'BULK-READINESS-ASSISTANT');
+    $readyStudent = bulkApprovalUser('student', 'BULK-READINESS-READY');
+    $blockedStudent = bulkApprovalUser('student', 'BULK-READINESS-BLOCKED');
+    $rules = bulkApprovalRules($assistant, ScholarshipApplicationPurpose::UpdatingMidterm->value);
+    $ready = bulkUpdatingApplication($readyStudent, $rules);
+    $blocked = bulkUpdatingApplication($blockedStudent, $rules);
+    bulkCompleteEvidence($readyStudent, $assistant);
+
+    $component = Livewire::actingAs($assistant)
+        ->test(UpdatingApprovalQueue::class)
+        ->set('readinessFilter', 'ready')
+        ->call('selectAllFiltered')
+        ->assertSet('bulkSelectionMode', 'filtered')
+        ->assertSet('bulkSelectionTotal', 1)
+        ->call('prepareBulkApproval')
+        ->call('bulkApprove')
+        ->assertSet('bulkResult.requested', 1)
+        ->assertSet('bulkResult.processed', 1)
+        ->assertSet('bulkResult.pending', 0)
+        ->assertCount('bulkResult.approved', 1)
+        ->assertCount('bulkResult.skipped', 0);
+
+    expect($ready->fresh()->status)->toBe('approved')
+        ->and($blocked->fresh()->status)->toBe('pending_review');
+});
+
+test('changing the readiness filter clears an active filtered selection scope', function (): void {
+    $assistant = bulkApprovalUser('scholarship_assistant', 'BULK-RESET-ASSISTANT');
+    $student = bulkApprovalUser('student', 'BULK-RESET-STUDENT');
+    $rules = bulkApprovalRules($assistant, ScholarshipApplicationPurpose::UpdatingMidterm->value);
+    bulkUpdatingApplication($student, $rules);
+
+    Livewire::actingAs($assistant)
+        ->test(UpdatingApprovalQueue::class)
+        ->call('selectAllFiltered')
+        ->assertSet('bulkSelectionMode', 'filtered')
+        ->set('readinessFilter', 'ready')
+        ->assertSet('bulkSelectionMode', 'manual')
+        ->assertSet('bulkSelectionCursor', null)
+        ->assertSet('bulkPendingIds', [])
+        ->assertSet('selectedItemIds', []);
+});
+
+test('Updating queue renders the reference-style bulk selection scope controls', function (): void {
+    $assistant = bulkApprovalUser('scholarship_assistant', 'BULK-PRESENTATION-ASSISTANT');
+    $firstStudent = bulkApprovalUser('student', 'BULK-PRESENTATION-FIRST');
+    $secondStudent = bulkApprovalUser('student', 'BULK-PRESENTATION-SECOND');
+    $rules = bulkApprovalRules($assistant, ScholarshipApplicationPurpose::UpdatingMidterm->value);
+    bulkUpdatingApplication($firstStudent, $rules);
+    bulkUpdatingApplication($secondStudent, $rules);
+    bulkCompleteEvidence($firstStudent, $assistant);
+    bulkCompleteEvidence($secondStudent, $assistant);
+
+    Livewire::actingAs($assistant)
+        ->test(UpdatingApprovalQueue::class)
+        ->set('selectPage', true)
+        ->assertSee('data-bulk-selection-scope', false)
+        ->assertSee('Bulk action', false)
+        ->assertSee('Select all matching', false)
+        ->assertSee('Deselect', false);
 });

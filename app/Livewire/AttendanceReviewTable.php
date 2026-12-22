@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
 use App\Models\FellowshipAttendance;
@@ -10,12 +11,15 @@ use App\Models\FellowshipSchedule;
 use App\Models\ScholarshipAttendanceSession;
 use App\Models\ScholarshipScannerAssignment;
 use App\Models\User;
+use App\Notifications\StudentPortalNotification;
 use App\Services\ScholarshipAttendanceService;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -35,7 +39,16 @@ use Livewire\WithPagination;
 class AttendanceReviewTable extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HasBulkSelection;
     use WithPagination;
+
+    public bool $showRejectRecordModal = false;
+
+    public string $pendingRejectKind = '';
+
+    public ?int $pendingRejectId = null;
+
+    public string $rejectReason = '';
 
     public const SCANNER_AREAS = [
         'SA' => 'SA',
@@ -50,7 +63,7 @@ class AttendanceReviewTable extends Component
 
     public bool $showSessionModal = false;
 
-    public string $sessionContext = 'caregroup';
+    public string $sessionContext = 'fellowship';
 
     public string $academicTermId = '';
 
@@ -84,6 +97,8 @@ class AttendanceReviewTable extends Component
 
     public string $academicTermFilter = '';
 
+    public string $locationFilter = 'all';
+
     public string $dateFrom = '';
 
     public string $dateTo = '';
@@ -103,6 +118,10 @@ class AttendanceReviewTable extends Component
     public string $scheduleEndTime = '';
 
     public string $scheduleLocation = '';
+
+    public string $scheduleChurch = '';
+
+    public bool $repeatWeeklyUntilSemesterEnd = false;
 
     public bool $showDeleteScheduleModal = false;
 
@@ -195,9 +214,196 @@ class AttendanceReviewTable extends Component
         $this->decide($kind, $recordId, true);
     }
 
-    public function reject(string $kind, int $recordId): void
+    public function reject(string $kind, int $recordId, string $reason = ''): void
     {
-        $this->decide($kind, $recordId, false);
+        $this->decide($kind, $recordId, false, $reason);
+    }
+
+    public function confirmRejectRecord(string $kind, int $recordId): void
+    {
+        $this->pendingRejectKind = $kind;
+        $this->pendingRejectId = $recordId;
+        $this->rejectReason = '';
+        $this->resetValidation('rejectReason');
+        $this->showRejectRecordModal = true;
+    }
+
+    public function cancelRejectRecord(): void
+    {
+        $this->showRejectRecordModal = false;
+        $this->pendingRejectKind = '';
+        $this->pendingRejectId = null;
+        $this->rejectReason = '';
+        $this->resetValidation('rejectReason');
+    }
+
+    public function proceedRejectRecord(): void
+    {
+        $this->validate([
+            'rejectReason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        if ($this->pendingRejectKind !== '' && $this->pendingRejectId !== null) {
+            $this->decide($this->pendingRejectKind, $this->pendingRejectId, false, $this->rejectReason);
+        }
+
+        $this->cancelRejectRecord();
+    }
+
+    public function prepareApproveAllReady(): void
+    {
+        abort_unless($this->canReviewFellowship() || $this->canReviewCaregroup(), 403);
+
+        $count = $this->pendingAttendanceCount();
+
+        if ($count === 0) {
+            $this->addError('bulk', 'No pending fellowship or caregroup attendance records match.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->openApproveAllReadyModal($count);
+    }
+
+    public function approveAllReady(): void
+    {
+        abort_unless($this->canReviewFellowship() || $this->canReviewCaregroup(), 403);
+        $this->cancelApproveAllReady();
+
+        $approved = 0;
+        $threshold = (int) config('scholarship.bulk.sync_threshold', 50);
+
+        if ($this->canReviewFellowship() && in_array($this->context, ['all', 'fellowship'], true)) {
+            $fellowshipIds = [];
+            FellowshipAttendance::query()
+                ->whereNull('verified_at')
+                ->reorder('id')
+                ->chunkById(200, function ($items) use (&$fellowshipIds): void {
+                    foreach ($items as $item) {
+                        $fellowshipIds[] = (int) $item->id;
+                    }
+                }, 'id');
+
+            if (count($fellowshipIds) > $threshold) {
+                $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                    workflow: 'fellowship_attendance',
+                    recordIds: $fellowshipIds,
+                    actor: auth()->user(),
+                );
+                $this->dispatch('toast', message: "Queued {$dispatch['requested']} fellowship record(s) for verification.", type: 'success');
+            } elseif ($fellowshipIds !== []) {
+                FellowshipAttendance::query()
+                    ->with('user')
+                    ->whereIn('id', $fellowshipIds)
+                    ->orderBy('id')
+                    ->chunkById(25, function ($items) use (&$approved): void {
+                        DB::transaction(function () use ($items, &$approved): void {
+                            foreach ($items as $item) {
+                                $item->update([
+                                    'verified_by' => auth()->id(),
+                                    'verified_at' => now(),
+                                ]);
+                                app(SecurityAuditService::class)->recordRequired(
+                                    'scholarship',
+                                    'requirement_approved',
+                                    auth()->user(),
+                                    $item,
+                                    ['bulk' => true],
+                                );
+                                $approved++;
+                            }
+                        });
+                        $automation = app(\App\Services\ScholarshipAutomationService::class);
+                        foreach ($items as $item) {
+                            $termId = (int) ($item->fellowshipSchedule?->academic_term_id ?? 0);
+                            if ($termId > 0) {
+                                $automation->tryAutoApprovePendingUpdatingFor((int) $item->user_id, $termId);
+                            }
+                            $item->user?->notify(new StudentPortalNotification(
+                                'Fellowship Attendance Verified',
+                                'Your fellowship attendance record has been verified.',
+                                route('student.fellowships'),
+                                'check-circle',
+                            ));
+                        }
+                    });
+            }
+        }
+
+        if ($this->canReviewCaregroup() && in_array($this->context, ['all', 'caregroup'], true)) {
+            $caregroupIds = [];
+            CaregroupAttendance::query()
+                ->whereNull('verified_at')
+                ->reorder('id')
+                ->chunkById(200, function ($items) use (&$caregroupIds): void {
+                    foreach ($items as $item) {
+                        $caregroupIds[] = (int) $item->id;
+                    }
+                }, 'id');
+
+            if (count($caregroupIds) > $threshold) {
+                $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                    workflow: 'caregroup_attendance',
+                    recordIds: $caregroupIds,
+                    actor: auth()->user(),
+                );
+                $this->dispatch('toast', message: "Queued {$dispatch['requested']} caregroup record(s) for verification.", type: 'success');
+            } elseif ($caregroupIds !== []) {
+                CaregroupAttendance::query()
+                    ->with('user')
+                    ->whereIn('id', $caregroupIds)
+                    ->orderBy('id')
+                    ->chunkById(25, function ($items) use (&$approved): void {
+                        DB::transaction(function () use ($items, &$approved): void {
+                            foreach ($items as $item) {
+                                $item->update([
+                                    'verified_by' => auth()->id(),
+                                    'verified_at' => now(),
+                                ]);
+                                app(SecurityAuditService::class)->recordRequired(
+                                    'scholarship',
+                                    'requirement_approved',
+                                    auth()->user(),
+                                    $item,
+                                    ['bulk' => true],
+                                );
+                                $approved++;
+                            }
+                        });
+                        $automation = app(\App\Services\ScholarshipAutomationService::class);
+                        foreach ($items as $item) {
+                            $automation->tryAutoApprovePendingUpdatingFor(
+                                (int) $item->user_id,
+                                (int) $item->academic_term_id,
+                            );
+                            $item->user?->notify(new StudentPortalNotification(
+                                'Caregroup Attendance Verified',
+                                'Your caregroup attendance record has been verified.',
+                                route('student.caregroup'),
+                                'check-circle',
+                            ));
+                        }
+                    });
+            }
+        }
+
+        $this->dispatch('toast', message: "{$approved} pending attendance record(s) verified.", type: 'success');
+    }
+
+    private function pendingAttendanceCount(): int
+    {
+        $total = 0;
+
+        if ($this->canReviewFellowship() && in_array($this->context, ['all', 'fellowship'], true)) {
+            $total += FellowshipAttendance::query()->whereNull('verified_at')->count();
+        }
+
+        if ($this->canReviewCaregroup() && in_array($this->context, ['all', 'caregroup'], true)) {
+            $total += CaregroupAttendance::query()->whereNull('verified_at')->count();
+        }
+
+        return $total;
     }
 
     public function render(): View
@@ -218,6 +424,7 @@ class AttendanceReviewTable extends Component
             'academicTerms' => $this->canManageSessions() || $this->canManageSchedules()
                 ? AcademicTerm::query()->orderByDesc('academic_year_start')->orderByDesc('id')->get()
                 : collect(),
+            'scheduleLocations' => $this->scheduleLocationOptions(),
             'fellowshipSchedules' => $this->canManageSessions() || $this->canManageSchedules()
                 ? FellowshipSchedule::query()->with('academicTerm')->orderByDesc('scheduled_date')->limit(100)->get()
                 : collect(),
@@ -254,6 +461,10 @@ class AttendanceReviewTable extends Component
                 $schedules->where('s.academic_term_id', $termFilter);
             }
 
+            if ($this->locationFilter !== 'all') {
+                $schedules->where('s.church', $this->locationFilter);
+            }
+
             if ($dateFrom !== null) {
                 $schedules->where('s.scheduled_date', '>=', $dateFrom);
             }
@@ -278,6 +489,10 @@ class AttendanceReviewTable extends Component
 
             if ($termFilter !== null) {
                 $fellowship->where('s.academic_term_id', $termFilter);
+            }
+
+            if ($this->locationFilter !== 'all') {
+                $fellowship->where('s.church', $this->locationFilter);
             }
 
             if ($dateFrom !== null) {
@@ -349,7 +564,7 @@ class AttendanceReviewTable extends Component
         if ($this->canManageScanners() && $this->context === 'all' && $termFilter === null) {
             $scanners = DB::table('scholarship_scanner_assignments as sa')
                 ->join('users as u', 'u.id', '=', 'sa.user_id')
-                ->selectRaw("'scanner' as kind, sa.id as record_id, 'scanner' as context")
+                ->selectRaw("'scanner' as kind, sa.user_id as record_id, 'scanner' as context")
                 ->selectRaw('u.name as primary_label, u.user_code as secondary_label')
                 ->selectRaw("'Employee scanner' as detail")
                 ->selectRaw('sa.created_at as record_date')
@@ -395,7 +610,7 @@ class AttendanceReviewTable extends Component
 
     // ------------------------------------------------------- attendance
 
-    private function decide(string $kind, int $recordId, bool $approved): void
+    private function decide(string $kind, int $recordId, bool $approved, string $reason = ''): void
     {
         /** @var class-string<Model>|null $model */
         $model = match ($kind) {
@@ -412,14 +627,20 @@ class AttendanceReviewTable extends Component
             $kind === 'fellowship' ? self::FELLOWSHIP_PERMISSIONS : self::CAREGROUP_PERMISSIONS,
         );
 
-        DB::transaction(function () use ($model, $recordId, $approved): void {
+        $record = DB::transaction(function () use ($model, $recordId, $approved, $reason): ?Model {
+            $payload = [
+                'verified_by' => auth()->id(),
+                'verified_at' => now(),
+            ];
+
+            if (! $approved) {
+                $payload['attended'] = false;
+            }
+
             $updated = $model::query()
                 ->whereKey($recordId)
                 ->whereNull('verified_at')
-                ->update([
-                    'verified_by' => auth()->id(),
-                    'verified_at' => now(),
-                ]);
+                ->update($payload);
 
             if ($updated !== 1) {
                 throw ValidationException::withMessages([
@@ -427,13 +648,42 @@ class AttendanceReviewTable extends Component
                 ]);
             }
 
+            $record = $model::query()->with('user')->find($recordId);
+
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
                 $approved ? 'requirement_approved' : 'requirement_rejected',
                 auth()->user(),
-                $model::query()->find($recordId),
+                $record,
+                $approved ? [] : array_filter(['reason' => trim($reason)]),
             );
+
+            return $record;
         });
+
+        if ($record !== null && $record->user !== null) {
+            if ($approved) {
+                $termId = $kind === 'fellowship'
+                    ? (int) ($record->fellowshipSchedule?->academic_term_id ?? 0)
+                    : (int) ($record->academic_term_id ?? 0);
+                if ($termId > 0) {
+                    app(\App\Services\ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                        (int) $record->user_id,
+                        $termId,
+                    );
+                }
+            }
+            $route = $kind === 'fellowship' ? route('student.fellowships') : route('student.caregroup');
+            $label = $kind === 'fellowship' ? 'Fellowship' : 'Caregroup';
+            $record->user->notify(new StudentPortalNotification(
+                $approved ? "{$label} Attendance Verified" : "{$label} Attendance Flagged",
+                $approved
+                    ? "Your {$kind} attendance record has been verified."
+                    : 'Your '.strtolower($label).' attendance record was flagged for follow-up'.(trim($reason) !== '' ? ': '.trim($reason) : '.'),
+                $route,
+                $approved ? 'check-circle' : 'exclamation-triangle',
+            ));
+        }
 
         $this->dispatch(
             'toast',
@@ -464,6 +714,7 @@ class AttendanceReviewTable extends Component
     public function clearFilters(): void
     {
         $this->academicTermFilter = '';
+        $this->locationFilter = 'all';
         $this->dateFrom = '';
         $this->dateTo = '';
         $this->search = '';
@@ -488,6 +739,8 @@ class AttendanceReviewTable extends Component
             $this->scheduleStartTime = $schedule->start_time?->format('H:i') ?? '';
             $this->scheduleEndTime = $schedule->end_time?->format('H:i') ?? '';
             $this->scheduleLocation = $schedule->location ?? '';
+            $this->scheduleChurch = $schedule->church ?? '';
+            $this->repeatWeeklyUntilSemesterEnd = false;
         }
 
         $this->showScheduleModal = true;
@@ -509,6 +762,7 @@ class AttendanceReviewTable extends Component
             'scheduleDate' => ['required', 'date'],
             'scheduleStartTime' => ['required', 'date_format:H:i'],
             'scheduleEndTime' => ['required', 'date_format:H:i', 'after:scheduleStartTime'],
+            'scheduleChurch' => ['nullable', 'string', 'max:100'],
             'scheduleLocation' => ['required', 'string', 'max:255'],
         ]);
 
@@ -524,12 +778,54 @@ class AttendanceReviewTable extends Component
             ? FellowshipSchedule::query()->findOrFail($this->editingScheduleId)
             : new FellowshipSchedule;
 
+        $title = trim($validated['scheduleTitle']);
+        $location = trim($validated['scheduleLocation']);
+        $church = filled($validated['scheduleChurch'] ?? null) ? trim((string) $validated['scheduleChurch']) : null;
+
+        if ($this->editingScheduleId === null && $this->repeatWeeklyUntilSemesterEnd) {
+            $term = AcademicTerm::query()->find($activeTermId);
+            $startDate = Carbon::parse($validated['scheduleDate'])->startOfDay();
+            $endDate = $term?->ends_on !== null
+                ? Carbon::parse($term->ends_on)->startOfDay()
+                : $startDate->copy()->addWeeks(16);
+
+            if ($endDate->lt($startDate)) {
+                $endDate = $startDate->copy();
+            }
+
+            $created = 0;
+            DB::transaction(function () use ($startDate, $endDate, $validated, $title, $location, $church, $activeTermId, &$created): void {
+                $cursor = $startDate->copy();
+                while ($cursor->lte($endDate) && $created < 30) {
+                    $dateString = $cursor->toDateString();
+                    FellowshipSchedule::query()->create([
+                        'academic_term_id' => $activeTermId,
+                        'title' => $title,
+                        'scheduled_date' => $dateString,
+                        'start_time' => $dateString.' '.$validated['scheduleStartTime'].':00',
+                        'end_time' => $dateString.' '.$validated['scheduleEndTime'].':00',
+                        'location' => $location,
+                        'church' => $church,
+                    ]);
+                    $created++;
+                    $cursor->addWeek();
+                }
+            });
+
+            $this->closeScheduleForm();
+            $this->resetPage();
+            $this->dispatch('toast', message: "{$created} weekly schedule(s) created through {$endDate->format('M d, Y')}.", type: 'success');
+
+            return;
+        }
+
         $schedule->fill([
-            'title' => trim($validated['scheduleTitle']),
+            'title' => $title,
             'scheduled_date' => $validated['scheduleDate'],
             'start_time' => $validated['scheduleDate'].' '.$validated['scheduleStartTime'].':00',
             'end_time' => $validated['scheduleDate'].' '.$validated['scheduleEndTime'].':00',
-            'location' => trim($validated['scheduleLocation']),
+            'location' => $location,
+            'church' => $church,
         ]);
 
         if ($this->editingScheduleId === null) {
@@ -690,6 +986,14 @@ class AttendanceReviewTable extends Component
             'verified_by' => auth()->id(),
             'verified_at' => now(),
         ]);
+
+        $scheduleTermId = (int) ($attendance->fellowshipSchedule?->academic_term_id ?? 0);
+        if ($scheduleTermId > 0) {
+            app(\App\Services\ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $attendance->user_id,
+                $scheduleTermId,
+            );
+        }
 
         foreach ($this->scheduleAttendanceRecords as $index => $record) {
             if ($record['id'] === $attendanceId) {
@@ -1042,7 +1346,7 @@ class AttendanceReviewTable extends Component
 
     private function resetSessionForm(): void
     {
-        $this->sessionContext = 'caregroup';
+        $this->sessionContext = 'fellowship';
         $this->academicTermId = (string) (AcademicTerm::activeId() ?? '');
         $this->fellowshipScheduleId = '';
         $this->sessionTitle = '';
@@ -1123,5 +1427,32 @@ class AttendanceReviewTable extends Component
     private function canManageScanners(): bool
     {
         return Gate::forUser(auth()->user())->allows(self::SCANNER_PERMISSION);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function scheduleLocationOptions(): array
+    {
+        $scheduleChurches = FellowshipSchedule::query()
+            ->whereNotNull('church')
+            ->where('church', '!=', '')
+            ->distinct()
+            ->pluck('church');
+
+        $userChurches = User::query()
+            ->whereNotNull('church')
+            ->where('church', '!=', '')
+            ->distinct()
+            ->pluck('church');
+
+        return $scheduleChurches
+            ->merge($userChurches)
+            ->map(static fn (mixed $v): string => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 }

@@ -7,6 +7,10 @@
         @php
             $user = auth()->user();
             $navigation = app(\App\Services\NavigationService::class)->menuFor($user);
+            $activeTerm = \App\Models\AcademicTerm::query()->where('is_active', true)->first();
+            $activeTermLabel = $activeTerm
+                ? sprintf('AY %d-%d · %s', $activeTerm->academic_year_start, $activeTerm->academic_year_end, $activeTerm->semester)
+                : null;
             $isSuperAdmin = $user->isSuperAdmin();
             $useRegistrarHeadSpacing = ! $isSuperAdmin;
             $sidebarHeaderClass = $useRegistrarHeadSpacing ? 'pb-0 -mt-[20px]' : 'pb-0';
@@ -57,6 +61,15 @@
 
                         <livewire:student-notification-bell key="desktop-notification-bell" />
                     </div>
+
+                    @if ($activeTermLabel)
+                        <div class="px-3 pt-2 in-data-flux-sidebar-collapsed-desktop:hidden">
+                            <div class="inline-flex w-full items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200" title="{{ __('Active Academic Term') }}">
+                                <span class="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                                <span class="truncate">{{ $activeTermLabel }}</span>
+                            </div>
+                        </div>
+                    @endif
 
                     <div class="mx-4 my-3 border-b border-zinc-200 dark:border-zinc-700 in-data-flux-sidebar-collapsed-desktop:hidden" aria-hidden="true"></div>
                 </div>

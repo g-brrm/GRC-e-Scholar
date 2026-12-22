@@ -23,7 +23,7 @@ function sidebarNavigationLabels(array $items): array
         ->all();
 }
 
-it('shows all seventeen agreed modules in the superadmin sidebar', function (): void {
+it('shows all eighteen grouped modules in the superadmin sidebar', function (): void {
     $superAdmin = User::factory()->create([
         'first_name' => 'Sidebar',
         'last_name' => 'Admin',
@@ -39,11 +39,12 @@ it('shows all seventeen agreed modules in the superadmin sidebar', function (): 
         ->assertSee('Admin Operations')
         ->assertSee('Scholars')
         ->assertSee('Academic Year &amp; Semester', false)
-        ->assertDontSee('System Settings')
+        ->assertSee('System Settings')
+        ->assertSee('Activity Logs')
         ->assertSee('Teams')
         ->assertSee('Departments')
         ->assertSee('Gratis Duty')
-        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertSee('Fellowship', false)
         ->assertSee('Attendance Terminals')
         ->assertSee('Attendance Logs')
         ->assertSee('Devotion')
@@ -68,7 +69,7 @@ it('allows superadmin direct access to the consolidated fellowship and caregroup
     $this->actingAs($superAdmin)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship &amp; Caregroup', false);
+        ->assertSee('Fellowship', false);
 });
 
 it('exposes technical administration in superadmin navigation', function (): void {
@@ -91,19 +92,21 @@ it('exposes technical administration in superadmin navigation', function (): voi
             'Dashboard',
             'Scholars',
             'Teams',
-            'Departments',
-            'Gratis Duty',
-            'Fellowship & Caregroup',
+            'User Management',
+            'Roles & Permissions',
             'Attendance Terminals',
             'Attendance Logs',
+            'Gratis Duty',
+            'Fellowship',
             'Devotion',
             'Community Service',
             'Updating',
             'Renewal',
             'Vouchers',
+            'Departments',
             'Academic Year & Semester',
-            'User Management',
-            'Roles & Permissions',
+            'System Settings',
+            'Activity Logs',
         ]);
 });
 

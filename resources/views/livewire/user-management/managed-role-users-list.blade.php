@@ -44,15 +44,55 @@
 </section>
 
 <div class="admin-card admin-table-panel mt-4">
-    <div class="w-full overflow-x-auto scrollbar-hide">
+    <div class="reference-table-toolbar" data-table-selection-toolbar>
+        <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select {{ strtolower($moduleTitle) }} on this page">
+                Select page
+            </label>
+            <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedUserIds) }} selected</span>
+            @if ($selectedUserIds !== [])
+                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+            @endif
+        </div>
+        <x-bulk-action-menu
+            :selected-count="count($selectedUserIds)"
+            selected-label="{{ strtolower($moduleTitle) }}"
+            single-selection-message="Select at least one more {{ strtolower($moduleTitle) }} to open bulk actions."
+        >
+            @if ($this->selectedHasInactive())
+                <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')">Activate</flux:menu.item>
+            @endif
+            @if ($this->selectedHasActive())
+                <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateUsers">Deactivate</flux:menu.item>
+            @endif
+            <flux:menu.item as="button" type="button" icon="building-office-2" class="w-full cursor-pointer" wire:click="openBulkDepartmentModal">Assign department</flux:menu.item>
+            <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedUsers" wire:loading.attr="disabled" wire:target="exportSelectedUsers">Export selected</flux:menu.item>
+            <flux:menu.separator />
+            <flux:menu.item
+                as="button"
+                type="button"
+                icon="trash"
+                class="w-full cursor-pointer text-rose-600"
+                x-on:click="showDeleteSelectedUsersModal = true"
+                wire:click="confirmDeleteSelectedUsers"
+            >
+                Delete selected
+            </flux:menu.item>
+        </x-bulk-action-menu>
+    </div>
+    @error('bulk')
+        <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+    @enderror
+    <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="{{ $moduleTitle }} table" tabindex="0">
         <flux:table class="w-full min-w-full text-sm">
             <flux:table.columns>
-                <flux:table.column>
-                    <input type="checkbox" wire:model.live="selectPage" class="rounded border-zinc-300 text-sky-500 focus:ring-sky-500">
-                </flux:table.column>
+                <flux:table.column class="w-10"></flux:table.column>
                 <flux:table.column>Name</flux:table.column>
                 <flux:table.column>Email</flux:table.column>
-                <flux:table.column>{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</flux:table.column>
+                @unless (in_array($roleName, ['cell_group_leader', 'pastor'], true))
+                    <flux:table.column>{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</flux:table.column>
+                @endunless
                 <flux:table.column>Department</flux:table.column>
                 <flux:table.column data-col="academic-term-added">Academic Term Added</flux:table.column>
                 <flux:table.column>Academic Term History</flux:table.column>
@@ -67,7 +107,9 @@
                         </flux:table.cell>
                         <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $record->name }}</flux:table.cell>
                         <flux:table.cell>{{ $record->email ?? '-' }}</flux:table.cell>
-                        <flux:table.cell>{{ $record->user_code }}</flux:table.cell>
+                        @unless (in_array($roleName, ['cell_group_leader', 'pastor'], true))
+                            <flux:table.cell>{{ $record->user_code }}</flux:table.cell>
+                        @endunless
                         <flux:table.cell>{{ $record->department?->name ?? '-' }}</flux:table.cell>
                         <flux:table.cell data-col="academic-term-added">
                             <span class="grc-tag grc-academic-term-badge">
@@ -97,6 +139,10 @@
                                         wire:click="confirmResetUserPassword({{ $record->id }})"
                                         icon="key"
                                     >Reset Password</flux:menu.item>
+                                    <flux:menu.item
+                                        wire:click="confirmResetUserEmail({{ $record->id }})"
+                                        icon="envelope"
+                                    >Reset Email</flux:menu.item>
                                     <flux:menu.item
                                         x-on:click="showDeleteUserModal = true"
                                         wire:click="confirmDeleteUser({{ $record->id }})"

@@ -74,6 +74,26 @@ class CaregroupAttendanceQueue extends ReviewQueue
         return false;
     }
 
+    protected function supportsSimpleBulkActions(): bool
+    {
+        return true;
+    }
+
+    protected function simpleBulkAuditPrefix(): string
+    {
+        return 'caregroup_attendance';
+    }
+
+    protected function simpleBulkItemLabel(): string
+    {
+        return 'caregroup attendance record(s)';
+    }
+
+    protected function simpleBulkApproveVerb(): string
+    {
+        return 'verified';
+    }
+
     protected function approveToastMessage(): string
     {
         return 'Caregroup attendance verified.';

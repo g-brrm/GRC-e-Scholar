@@ -53,8 +53,8 @@
         </div>
     </section>
 
-    <section class="overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg" data-responsive-table="scroll">
-        <div class="overflow-x-auto">
+    <section class="admin-table-panel overflow-hidden bg-white shadow-sm ring-1 ring-cyan-100 sm:rounded-lg">
+        <div class="overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Attendance history table" tabindex="0">
             <table class="min-w-full">
                 <thead class="bg-gradient-to-r from-cyan-50 to-teal-50">
                     <tr class="border-b border-gray-200">

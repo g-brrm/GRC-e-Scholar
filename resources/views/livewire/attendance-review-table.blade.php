@@ -27,7 +27,23 @@
     />
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance records filters">
-        <div class="admin-filters-label">Filters</div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="admin-filters-label">Filters</div>
+            <div class="flex flex-wrap items-center gap-2">
+                @if (($canReviewFellowship || $canReviewCaregroup) && in_array($context, ['all', 'fellowship', 'caregroup'], true))
+                    <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
+                        <span wire:loading.remove wire:target="prepareApproveAllReady">Verify pending attendance</span>
+                        <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
+                    </flux:button>
+                @endif
+                @if (trim($search) !== '' || $academicTermFilter !== '' || $locationFilter !== 'all' || $dateFrom !== '' || $dateTo !== '')
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                @endif
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <label class="sr-only" for="attendance-review-search">Search attendance records</label>
             <input
@@ -82,6 +98,16 @@
                 aria-label="Filter records through this date"
                 class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             >
+            <select
+                wire:model.live="locationFilter"
+                aria-label="Filter by partner church"
+                class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+                <option value="all">All Partner Churches</option>
+                @foreach ($scheduleLocations as $church)
+                    <option value="{{ $church }}">{{ $church }}</option>
+                @endforeach
+            </select>
         </div>
         @error('dateFrom') <flux:error name="dateFrom" class="mt-2" /> @enderror
         @error('dateTo') <flux:error name="dateTo" class="mt-2" /> @enderror
@@ -166,9 +192,14 @@
                                     {{ (int) $record->flag > 0 ? 'Recorded' : 'No records' }}
                                 </flux:badge>
                             @else
-                                <flux:badge size="sm" :color="$record->flag ? 'green' : 'zinc'">
-                                    {{ $record->flag ? 'Attended' : 'Absent' }}
-                                </flux:badge>
+                                <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                    <flux:badge size="sm" :color="$record->flag ? 'green' : 'zinc'">
+                                        {{ $record->flag ? 'Attended' : 'Absent' }}
+                                    </flux:badge>
+                                    @if ($record->record_date)
+                                        <x-review.days-waiting-badge :since="$record->record_date" />
+                                    @endif
+                                </div>
                             @endif
                         </flux:table.cell>
 
@@ -180,8 +211,8 @@
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline" aria-label="Record actions">Actions</flux:button>
                                     <flux:menu>
                                         @if ($record->kind === 'fellowship' || $record->kind === 'caregroup')
-                                            <flux:menu.item wire:click="verify('{{ $record->kind }}', {{ $record->record_id }})" icon="check-circle">Verify attendance</flux:menu.item>
-                                            <flux:menu.item wire:click="reject('{{ $record->kind }}', {{ $record->record_id }})" icon="flag" variant="danger">Flag for follow-up</flux:menu.item>
+                                            <flux:menu.item wire:click="verify('{{ $record->kind }}', {{ $record->record_id }})" wire:loading.attr="disabled" wire:target="verify" icon="check-circle">Verify attendance</flux:menu.item>
+                                            <flux:menu.item wire:click="confirmRejectRecord('{{ $record->kind }}', {{ $record->record_id }})" icon="flag" variant="danger">Flag for follow-up</flux:menu.item>
                                         @elseif ($record->kind === 'session')
                                             <flux:menu.item wire:click="openSessionScannerModal({{ $record->record_id }})" icon="qr-code">Assign scanner</flux:menu.item>
                                             <flux:menu.item wire:click="closeAttendanceSession({{ $record->record_id }})" icon="lock-closed" variant="danger">Close session</flux:menu.item>
@@ -221,11 +252,10 @@
     <div x-show="showSessionModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Create attendance session">
         <div class="grc-modal-shell w-full max-w-2xl" x-on:click.stop>
             <flux:heading size="lg">Create attendance session</flux:heading>
-            <flux:subheading class="mt-1">Choose one context. The same student QR is resolved, but records stay in that context only.</flux:subheading>
+            <flux:subheading class="mt-1">Create a Fellowship attendance session linked to a Fellowship schedule.</flux:subheading>
             <form wire:submit="saveSession" class="mt-6 space-y-5">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:select wire:model.live="sessionContext" label="Context" required>
-                        <option value="caregroup">Caregroup</option>
                         <option value="fellowship">Fellowship</option>
                     </flux:select>
                     <flux:select wire:model="academicTermId" label="Academic term" required>
@@ -235,7 +265,7 @@
                         @endforeach
                     </flux:select>
                 </div>
-                @if ($sessionContext === 'fellowship')
+                @if ($showSessionModal && $sessionContext === 'fellowship')
                     <flux:select wire:model="fellowshipScheduleId" label="Fellowship schedule" required>
                         <option value="">Select a Fellowship schedule</option>
                         @foreach ($fellowshipSchedules as $schedule)
@@ -243,7 +273,7 @@
                         @endforeach
                     </flux:select>
                 @endif
-                <flux:input wire:model="sessionTitle" label="Session title" placeholder="Caregroup November 10" required />
+                <flux:input wire:model="sessionTitle" label="Session title" placeholder="Fellowship November 10" required />
                 <flux:input type="date" wire:model="meetingDate" label="Meeting date" required />
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input type="datetime-local" wire:model="opensAt" label="Opens at (Manila)" required />
@@ -313,7 +343,7 @@
     <div x-show="showScheduleModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Fellowship activity form">
         <div class="grc-modal-shell w-full max-w-xl" x-on:click.stop>
             <flux:heading size="lg">{{ $isEditingSchedule ? 'Edit activity' : 'Create activity' }}</flux:heading>
-            <flux:subheading class="mt-1">Activities carry their own pastors, caregroups, and attendance.</flux:subheading>
+            <flux:subheading class="mt-1">Activities carry their own partner church, location, and fellowship attendance.</flux:subheading>
             <form wire:submit="saveSchedule" class="mt-6 space-y-5">
                 <flux:input wire:model="scheduleTitle" label="Title" placeholder="Weekly Fellowship" required />
                 <flux:input type="date" wire:model="scheduleDate" label="Date" required />
@@ -321,7 +351,19 @@
                     <flux:input type="time" wire:model="scheduleStartTime" label="Start time" required />
                     <flux:input type="time" wire:model="scheduleEndTime" label="End time" required />
                 </div>
-                <flux:input wire:model="scheduleLocation" label="Location" placeholder="Room 101" required />
+                <flux:select wire:model="scheduleChurch" label="Partner Church">
+                    <option value="">Select partner church</option>
+                    @foreach ($scheduleLocations as $church)
+                        <option value="{{ $church }}">{{ $church }}</option>
+                    @endforeach
+                </flux:select>
+                <flux:input wire:model="scheduleLocation" label="Location" placeholder="Room 101 / Venue" required />
+                @unless ($isEditingSchedule)
+                    <label class="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
+                        <input type="checkbox" wire:model="repeatWeeklyUntilSemesterEnd" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950">
+                        <span>Repeat weekly until end of semester</span>
+                    </label>
+                @endunless
                 @error('scheduleTitle') <flux:error name="scheduleTitle" /> @enderror
                 @error('scheduleDate') <flux:error name="scheduleDate" /> @enderror
                 @error('scheduleStartTime') <flux:error name="scheduleStartTime" /> @enderror
@@ -367,7 +409,14 @@
                 >
             </div>
             @error('scheduleAttendance') <flux:error name="scheduleAttendance" class="mt-3" /> @enderror
-            <div class="mt-4 max-h-[60vh] overflow-y-auto">
+            <div
+                class="admin-table-panel mt-4 max-h-[60vh] overflow-y-auto"
+                data-responsive-table="scroll"
+                data-table-scroll-y
+                role="region"
+                aria-label="Activity attendance table"
+                tabindex="0"
+            >
                 <flux:table class="min-w-full text-sm">
                     <flux:table.columns>
                         <flux:table.column>Student ID</flux:table.column>
@@ -429,4 +478,32 @@
             </div>
         </div>
     </div>
+
+    <x-review.approve-all-ready-modal
+        :show="$showApproveAllReadyModal"
+        :count="$approveAllReadyCount"
+        entity-label="pending attendance records"
+        action-label="Verify"
+        confirm-action="approveAllReady"
+        cancel-action="cancelApproveAllReady"
+    />
+
+    <x-confirm-modal
+        :show="$showRejectRecordModal"
+        title="Flag Attendance for Follow-up"
+        confirm-label="Flag Record"
+        confirm-action="proceedRejectRecord"
+        cancel-action="cancelRejectRecord"
+        variant="danger"
+    >
+        <div class="space-y-3">
+            <p>Provide a reason for flagging this attendance record. The scholar will be notified.</p>
+            <x-review.reject-reason-presets
+                :presets="\App\Support\ReviewPresets::forWorkflow('attendance')"
+                model="rejectReason"
+            />
+            <flux:textarea wire:model="rejectReason" label="Reason" rows="2" maxlength="500" required />
+            <flux:error name="rejectReason" />
+        </div>
+    </x-confirm-modal>
 </div>

@@ -120,9 +120,9 @@ test('updating and renewal use separate requirement checklists', function (): vo
     $renewalKeys = collect($service->renewalChecklist($student, $termId))->pluck('key');
 
     expect($updatingKeys)
-        ->toHaveCount(4)
+        ->toHaveCount(5)
         ->toContain('devotion_notebook')
-        ->not->toContain('grade_slip');
+        ->toContain('grade_slip');
     expect($renewalKeys)
         ->toHaveCount(5)
         ->toContain('grade_slip')

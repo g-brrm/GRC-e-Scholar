@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\ExclusiveModalState;
 use App\Models\AcademicTerm;
+use App\Services\SecurityAuditService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,8 @@ class AcademicYearSemester extends Component
 
     public function updatedSelectPage(bool $selected): void
     {
+        $this->selectPage = $selected;
+
         if (! $selected) {
             $this->selectedTermIds = [];
 
@@ -103,6 +106,22 @@ class AcademicYearSemester extends Component
             ->map(static fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
+    }
+
+    public function updatedSelectedTermIds(): void
+    {
+        $selectableIds = collect($this->termsPaginator()->items())
+            ->reject(static fn (AcademicTerm $term): bool => (bool) $term->is_active)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+
+        $this->selectedTermIds = array_values(array_intersect(
+            array_map('intval', $this->selectedTermIds),
+            $selectableIds,
+        ));
+        $this->selectPage = $selectableIds !== [] && count($this->selectedTermIds) === count($selectableIds);
     }
 
     public function confirmDeleteSelectedTerms(): void
@@ -273,6 +292,43 @@ class AcademicYearSemester extends Component
         $this->saveTerm($createAnother);
     }
 
+    public bool $showActivateTermModal = false;
+
+    public ?int $pendingActivateTermId = null;
+
+    public string $pendingActivateTermLabel = '';
+
+    public function confirmActivateTerm(int $termId): void
+    {
+        $this->ensureAcademicTermsAccess();
+        $term = AcademicTerm::query()->findOrFail($termId);
+        $this->pendingActivateTermId = $term->id;
+        $this->pendingActivateTermLabel = sprintf('AY %d-%d · %s', $term->academic_year_start, $term->academic_year_end, $term->semester);
+        $this->showActivateTermModal = true;
+    }
+
+    public function cancelActivateTerm(): void
+    {
+        $this->showActivateTermModal = false;
+        $this->pendingActivateTermId = null;
+        $this->pendingActivateTermLabel = '';
+    }
+
+    public function proceedActivateTerm(): void
+    {
+        if ($this->pendingActivateTermId !== null) {
+            try {
+                $this->setActiveTerm($this->pendingActivateTermId);
+                $this->dispatch('toast', message: "Active academic term switched to {$this->pendingActivateTermLabel}.", type: 'success');
+            } catch (ValidationException $exception) {
+                $message = collect($exception->errors())->flatten()->first() ?? 'Unable to activate academic term.';
+                $this->dispatch('toast', message: (string) $message, type: 'warning');
+            }
+        }
+
+        $this->cancelActivateTerm();
+    }
+
     public function setActiveTerm(int $termId): void
     {
         $this->ensureAcademicTermsAccess();
@@ -288,8 +344,22 @@ class AcademicYearSemester extends Component
                 return;
             }
 
+            if ($term->ends_on !== null && $term->ends_on->lt(today())) {
+                throw ValidationException::withMessages([
+                    'term' => 'An expired academic term cannot be set as active. Extend its end date first.',
+                ]);
+            }
+
             AcademicTerm::query()->update(['is_active' => false]);
             AcademicTerm::query()->whereKey($term->id)->update(['is_active' => true]);
+
+            app(SecurityAuditService::class)->record(
+                'academic_terms',
+                'academic_term_activated',
+                auth()->user(),
+                $term,
+                ['label' => $term->label],
+            );
         });
 
     }

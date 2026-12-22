@@ -10,10 +10,13 @@ use App\Models\User;
 use App\Services\DepartmentDirectory;
 use App\Services\PrimaryRoleService;
 use App\Services\SecurityAuditService;
+use App\Services\UserEmailResetService;
 use App\Services\UserPasswordResetService;
+use App\Support\CsvSanitizer;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -22,6 +25,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Title('Administrators')]
 class Administrators extends Component
@@ -93,6 +97,16 @@ class Administrators extends Component
     public bool $showResetAdministratorPasswordModal = false;
 
     public ?int $pendingResetAdministratorPasswordId = null;
+
+    public bool $showResetAdministratorEmailModal = false;
+
+    public ?int $pendingResetAdministratorEmailId = null;
+
+    public bool $showBulkDeactivateAdministratorsModal = false;
+
+    public bool $showBulkDepartmentModal = false;
+
+    public string $bulkDepartmentId = '';
 
     public bool $showDeleteSelectedAdministratorsModal = false;
 
@@ -418,6 +432,46 @@ class Administrators extends Component
         $this->revealGeneratedPassword($temporaryPassword);
     }
 
+    public function confirmResetAdministratorEmail(int $userId): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $administrator = $this->administratorQuery()->with('roles:id,name')->findOrFail($userId);
+
+        if ($administrator->isProtectedSuperAdmin()) {
+            throw ValidationException::withMessages([
+                'user' => 'The protected superadmin email cannot be reset here.',
+            ]);
+        }
+
+        $this->pendingResetAdministratorEmailId = $userId;
+        $this->showOnlyModal('showResetAdministratorEmailModal');
+    }
+
+    public function cancelResetAdministratorEmail(): void
+    {
+        $this->showResetAdministratorEmailModal = false;
+        $this->pendingResetAdministratorEmailId = null;
+    }
+
+    public function proceedResetAdministratorEmail(UserEmailResetService $emailResetService): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->pendingResetAdministratorEmailId === null) {
+            $this->cancelResetAdministratorEmail();
+
+            return;
+        }
+
+        $administrator = $this->administratorQuery()->with('roles:id,name')->findOrFail($this->pendingResetAdministratorEmailId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $emailResetService->reset($administrator, $actor);
+
+        $this->cancelResetAdministratorEmail();
+        $this->dispatch('toast', message: "Email reset for {$administrator->name}. They will be prompted to set and verify a new email on next login.", type: 'success');
+    }
+
     public function deleteAdministrator(int $userId): void
     {
         $this->ensurePermissionAccess('users.admins.manage');
@@ -522,6 +576,195 @@ class Administrators extends Component
         $this->clearSelection();
         $this->cancelDeleteSelectedAdministrators();
         $this->resetPage();
+    }
+
+    public function selectedHasActive(): bool
+    {
+        if ($this->selectedAdministratorIds === []) {
+            return false;
+        }
+
+        return $this->administratorQuery()
+            ->whereKey($this->selectedAdministratorIds)
+            ->where('status', 'active')
+            ->exists();
+    }
+
+    public function selectedHasInactive(): bool
+    {
+        if ($this->selectedAdministratorIds === []) {
+            return false;
+        }
+
+        return $this->administratorQuery()
+            ->whereKey($this->selectedAdministratorIds)
+            ->where('status', '!=', 'active')
+            ->exists();
+    }
+
+    public function confirmBulkDeactivateAdministrators(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->selectedAdministratorIds === []) {
+            $this->addError('bulk', 'Select at least one administrator.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->showBulkDeactivateAdministratorsModal = true;
+    }
+
+    public function cancelBulkDeactivateAdministrators(): void
+    {
+        $this->showBulkDeactivateAdministratorsModal = false;
+    }
+
+    public function proceedBulkDeactivateAdministrators(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $this->showBulkDeactivateAdministratorsModal = false;
+        $this->bulkSetAdministratorStatus('inactive');
+    }
+
+    public function bulkSetAdministratorStatus(string $status): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if (! in_array($status, ['active', 'inactive'], true)) {
+            return;
+        }
+
+        $ids = collect($this->selectedAdministratorIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one administrator.');
+
+            return;
+        }
+
+        $users = $this->administratorQuery()
+            ->whereKey($ids)
+            ->with('roles:id,name')
+            ->get()
+            ->reject(fn (User $user): bool => $user->id === auth()->id() || $user->isProtectedSuperAdmin() || $user->hasRole('superadmin'));
+
+        if ($users->isEmpty()) {
+            $this->addError('bulk', 'No eligible administrators selected.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($users, $status): void {
+            foreach ($users as $user) {
+                $user->update(['status' => $status]);
+                app(SecurityAuditService::class)->record(
+                    'user_management',
+                    'user_bulk_status_updated',
+                    auth()->user(),
+                    $user,
+                    ['status' => $status],
+                );
+            }
+        });
+
+        $count = $users->count();
+        $skipped = count($ids) - $count;
+        $this->clearSelection();
+        $this->resetValidation('bulk');
+        $verb = $status === 'active' ? 'activated' : 'deactivated';
+        $suffix = $skipped > 0 ? " ({$skipped} protected/ineligible skipped)" : '';
+        $this->dispatch('toast', message: "{$count} administrator(s) {$verb}{$suffix}.", type: 'success');
+    }
+
+    public function openBulkDepartmentModal(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->selectedAdministratorIds === []) {
+            $this->addError('bulk', 'Select at least one administrator.');
+
+            return;
+        }
+
+        $this->bulkDepartmentId = '';
+        $this->resetValidation(['bulk', 'bulkDepartmentId']);
+        $this->showBulkDepartmentModal = true;
+    }
+
+    public function cancelBulkDepartment(): void
+    {
+        $this->showBulkDepartmentModal = false;
+        $this->bulkDepartmentId = '';
+    }
+
+    public function confirmBulkDepartment(): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        $validated = $this->validate([
+            'bulkDepartmentId' => ['required', 'integer', 'exists:departments,id'],
+        ]);
+
+        $ids = collect($this->selectedAdministratorIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->administratorQuery()
+            ->whereKey($ids)
+            ->get()
+            ->reject(fn (User $user): bool => $user->isProtectedSuperAdmin());
+
+        if ($users->isEmpty()) {
+            $this->cancelBulkDepartment();
+            $this->addError('bulk', 'No eligible administrators selected.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($users, $validated): void {
+            foreach ($users as $user) {
+                $user->update(['department_id' => (int) $validated['bulkDepartmentId']]);
+            }
+        });
+
+        $count = $users->count();
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            'users_bulk_department_updated',
+            auth()->user(),
+            null,
+            ['count' => $count, 'department_id' => (int) $validated['bulkDepartmentId'], 'scope' => 'administrators'],
+        );
+
+        $this->cancelBulkDepartment();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Department updated for {$count} administrator(s).", type: 'success');
+    }
+
+    public function exportSelectedAdministrators(): StreamedResponse
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        $ids = collect($this->selectedAdministratorIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->administratorsQuery()
+            ->when($ids !== [], fn (Builder $query): Builder => $query->whereKey($ids))
+            ->get(['users.id', 'users.user_code', 'users.name', 'users.email', 'users.department_id', 'users.status']);
+
+        return response()->streamDownload(function () use ($users): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Employee ID', 'Name', 'Email', 'Department', 'Role', 'Status']);
+
+            foreach ($users as $u) {
+                fputcsv($stream, CsvSanitizer::row([
+                    $u->user_code,
+                    $u->name,
+                    $u->email,
+                    $u->department?->name ?? '',
+                    $u->roles->pluck('name')->implode(', '),
+                    $u->status,
+                ]));
+            }
+
+            fclose($stream);
+        }, 'administrators-selected.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function render(): View

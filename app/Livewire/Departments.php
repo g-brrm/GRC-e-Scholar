@@ -8,11 +8,14 @@ use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\DepartmentDirectory;
+use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -149,6 +152,7 @@ class Departments extends Component
 
     public function updatedSelectPage(bool $value): void
     {
+        $this->selectPage = $value;
         $this->selectedDepartmentIds = $value ? $this->currentDepartmentIds() : [];
     }
 
@@ -198,13 +202,21 @@ class Departments extends Component
         $this->departmentName = DepartmentDirectory::canonicalName(trim($this->departmentName));
         $validated = $this->validate($this->rules(), $this->validationMessages());
 
-        $department = $this->editingDepartmentId !== null
+        $isUpdate = $this->editingDepartmentId !== null;
+        $department = $isUpdate
             ? Department::query()->findOrFail($this->editingDepartmentId)
             : new Department;
 
+        $headId = filled($validated['headUserId']) ? (int) $validated['headUserId'] : null;
+        if ($headId !== null && ! User::query()->whereKey($headId)->whereHas('roles', fn (Builder $q): Builder => $q->where('name', 'department_head'))->exists()) {
+            throw ValidationException::withMessages([
+                'headUserId' => 'Selected department head must have the department_head role.',
+            ]);
+        }
+
         $payload = [
             'name' => trim($validated['departmentName']),
-            'head_user_id' => filled($validated['headUserId']) ? (int) $validated['headUserId'] : null,
+            'head_user_id' => $headId,
         ];
 
         if ($this->hasCodeColumn()) {
@@ -218,6 +230,14 @@ class Departments extends Component
         $department->fill($payload);
 
         $department->save();
+
+        app(SecurityAuditService::class)->record(
+            'departments',
+            $isUpdate ? 'department_updated' : 'department_created',
+            auth()->user(),
+            $department,
+            ['name' => $department->name, 'head_user_id' => $headId],
+        );
 
         $this->closeDepartmentModal();
         $this->resetPage();
@@ -254,7 +274,25 @@ class Departments extends Component
         $this->ensurePermissionAccess('departments.manage');
 
         $department = Department::query()->findOrFail($departmentId);
-        $department->delete();
+        $directoryIds = app(DepartmentDirectory::class)->departmentIdsFor($department->id);
+
+        if (User::query()->whereIn('department_id', $directoryIds)->exists()) {
+            throw ValidationException::withMessages([
+                'department' => "Department '{$department->name}' cannot be deleted while users are assigned to it.",
+            ]);
+        }
+
+        $name = $department->name;
+        Department::query()->whereKey($directoryIds)->delete();
+
+        app(SecurityAuditService::class)->record(
+            'departments',
+            'department_deleted',
+            auth()->user(),
+            $department,
+            ['name' => $name, 'deleted_ids' => $directoryIds],
+        );
+
         $this->clearSelection();
         $this->resetPage();
     }
@@ -293,7 +331,13 @@ class Departments extends Component
         $this->ensurePermissionAccess('departments.manage');
 
         if ($this->pendingDeleteDepartmentId !== null) {
-            $this->deleteDepartment($this->pendingDeleteDepartmentId);
+            try {
+                $this->deleteDepartment($this->pendingDeleteDepartmentId);
+                $this->dispatch('toast', message: 'Department deleted.', type: 'success');
+            } catch (ValidationException $exception) {
+                $message = collect($exception->errors())->flatten()->first() ?? 'Department cannot be deleted.';
+                $this->dispatch('toast', message: (string) $message, type: 'warning');
+            }
         }
 
         $this->cancelDeleteDepartment();
@@ -309,11 +353,32 @@ class Departments extends Component
             return;
         }
 
-        Department::query()->whereKey($this->selectedDepartmentIds)->delete();
+        $deletedCount = 0;
+        $directory = app(DepartmentDirectory::class);
+        foreach ($this->selectedDepartmentIds as $selectedId) {
+            $dept = Department::query()->find((int) $selectedId);
+            if ($dept === null) {
+                continue;
+            }
+            $directoryIds = $directory->departmentIdsFor($dept->id);
+            if (User::query()->whereIn('department_id', $directoryIds)->exists()) {
+                continue;
+            }
+            Department::query()->whereKey($directoryIds)->delete();
+            app(SecurityAuditService::class)->record(
+                'departments',
+                'department_deleted',
+                auth()->user(),
+                $dept,
+                ['name' => $dept->name, 'deleted_ids' => $directoryIds],
+            );
+            $deletedCount++;
+        }
 
         $this->cancelDeleteSelectedDepartments();
         $this->clearSelection();
         $this->resetPage();
+        $this->dispatch('toast', message: "{$deletedCount} department(s) deleted.", type: 'success');
     }
 
     public function render(): View

@@ -25,7 +25,7 @@ function dashboardPresentationUser(string $role, string $code): User
         'onboarding_completed_at' => now(),
     ]);
 
-    $user->assignRole($role);
+    assignTestPrimaryRole($user, $role);
 
     return $user->fresh();
 }
@@ -41,7 +41,8 @@ test('admin dashboard uses the shared queueing presentation shell', function ():
         ->assertSee('data-flux-heading', false)
         ->assertSee('data-flux-card', false)
         ->assertSee('data-flux-separator', false)
-        ->assertSee('Attendance Overview');
+        ->assertSee('Attendance Overview')
+        ->assertDontSee('data-dashboard-shell="scholarship"', false);
 });
 
 test('admin dashboard exposes the agreed operations workspaces', function (): void {
@@ -53,7 +54,7 @@ test('admin dashboard exposes the agreed operations workspaces', function (): vo
         ->assertSee('Admin Operations')
         ->assertSee('Student Records')
         ->assertSee('Attendance Station')
-        ->assertSee('Fellowship & Caregroup')
+        ->assertSee('Fellowship')
         ->assertSee('Reviews & Setup')
         ->assertSee(route('scholarship.scholars'))
         ->assertSee(route('scholarship.attendance.station'))
@@ -92,15 +93,16 @@ test('attendance station workspace follows its scanner use permission', function
         ->assertSee(route('scholarship.attendance.station'));
 });
 
-test('superadmins see the same admin operations hub', function (): void {
+test('superadmins see the reference scholarship dashboard composition', function (): void {
     $this->actingAs(dashboardPresentationUser('superadmin', 'DASH-SUPERADMIN-WORKSPACES'))
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Admin Operations')
-        ->assertSee('Student Records')
-        ->assertSee('Attendance Station')
-        ->assertSee('Fellowship & Caregroup')
-        ->assertSee('Scholarship review center');
+        ->assertSee('data-dashboard-shell="scholarship"', false)
+        ->assertSee('Scholarship Overview')
+        ->assertSee('Scholarship Activity')
+        ->assertSee('Quick Actions')
+        ->assertSee('Upcoming Activities')
+        ->assertDontSee('Attendance Trend');
 });
 
 test('employee dashboard uses the shared queueing presentation shell', function (): void {
@@ -203,8 +205,8 @@ test('scholarship dashboard presents an actionable review center', function (): 
         ->assertSee('data-action-card="compliance"', false)
         ->assertSee(route('admin.queues.updating-approvals'))
         ->assertSee(route('admin.queues.renewal-approvals'))
-        ->assertSee(route('admin.grade-slips'))
-        ->assertSee(route('admin.gratis-hours'))
+        ->assertSee(route('admin.queues.grade-slips'))
+        ->assertSee(route('duty-schedules', ['panel' => 'attendance-records']))
         ->assertSee(route('scholarship.scholars'))
         ->assertSee('No review items need attention');
 });
@@ -271,4 +273,100 @@ test('student dashboard shows the voucher for an approved renewal', function ():
         ->assertSee('GRC-DASHBOARD-1234');
 
     expect($voucher->fresh()->renewal_request_id)->toBe($request->id);
+});
+
+test('admin dashboard shows live scholarship automation summary for authorized admins', function (): void {
+    $admin = dashboardPresentationUser('scholarship_head', 'DASH-SCHOLARSHIP-SUMMARY');
+
+    Livewire::actingAs($admin)
+        ->test(\App\Livewire\Dashboard::class)
+        ->assertSee('data-admin-scholarship-summary', false)
+        ->assertSee('Scholarship &amp; Automation', false)
+        ->assertSee('Updating auto-pilot on')
+        ->assertSee('Operations Workspaces')
+        ->assertSee('Updating auto-approved')
+        ->assertSee('Pending Renewals')
+        ->assertSee('Manual');
+});
+
+test('scholarship dashboard counts rejected grade slips and devotions and shows updating activity once', function (): void {
+    $head = dashboardPresentationUser('scholarship_head', 'DASH-HEAD-METRICS');
+    $student = dashboardPresentationUser('student', 'DASH-STUD-METRICS');
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+
+    $cycle = \App\Models\ScholarshipCycle::query()->create([
+        'academic_term_id' => $term->id,
+        'purpose' => ScholarshipApplicationPurpose::UpdatingMidterm->value,
+        'opens_at' => now()->subDay(),
+        'closes_at' => now()->addDays(5),
+        'is_active' => true,
+        'auto_approve_updating' => true,
+    ]);
+    $rules = ScholarshipRuleSet::createPublished($term->id, ScholarshipApplicationPurpose::UpdatingMidterm->value, [
+        'gratis_required_hours' => 10,
+        'fellowship_required_count' => 1,
+        'caregroup_required_count' => 1,
+        'devotion_required_months' => 1,
+        'maximum_gwa' => 2.50,
+    ], $head->id);
+
+    \App\Models\UpdatingApplication::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'scholarship_cycle_id' => $cycle->id,
+        'scholarship_rule_set_id' => $rules->id,
+        'status' => 'approved',
+        'approval_source' => 'system_auto',
+        'rule_snapshot' => $rules->snapshot(),
+        'evaluation_snapshot' => [
+            'evaluated_at' => now()->toIso8601String(),
+            'purpose' => ScholarshipApplicationPurpose::UpdatingMidterm->value,
+            'term_id' => $term->id,
+            'requirements_complete' => true,
+            'requirements' => [],
+        ],
+        'submitted_at' => now(),
+        'reviewed_at' => now(),
+    ]);
+    \App\Models\GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'status' => 'rejected',
+        'gwa' => 2.00,
+    ]);
+    \App\Models\DevotionNotebook::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'month_number' => 1,
+        'submission_date' => now()->toDateString(),
+        'status' => 'rejected',
+    ]);
+
+    Livewire::actingAs($head)
+        ->test(\App\Livewire\ScholarshipDashboard::class)
+        ->assertSet('autoApprovedCount', 1)
+        ->assertSet('rejectedDocsCount', 2)
+        ->assertSee('Updating auto-approved')
+        ->assertSee('Auto-approved')
+        ->assertSee(route('admin.queues.updating-approvals', ['applicationFilter' => 'auto_approved']))
+        ->assertSee(route('admin.queues.grade-slips'))
+        ->assertSee(route('admin.queues.devotion-notebooks'))
+        ->assertSee(route('duty-schedules', ['panel' => 'attendance-records']))
+        ->assertDontSee('No scholarship activity yet.');
+});
+
+test('updating approval queue respects applicationFilter URL parameter', function (): void {
+    $head = dashboardPresentationUser('scholarship_head', 'DASH-URL-FILTER');
+
+    Livewire::actingAs($head)
+        ->withQueryParams(['applicationFilter' => 'auto_approved'])
+        ->test(\App\Livewire\ReviewQueues\UpdatingApprovalQueue::class)
+        ->assertSet('applicationFilter', 'auto_approved');
+
+    Livewire::actingAs($head)
+        ->withQueryParams(['applicationFilter' => 'not_valid'])
+        ->test(\App\Livewire\ReviewQueues\UpdatingApprovalQueue::class)
+        ->assertSet('applicationFilter', 'pending');
 });

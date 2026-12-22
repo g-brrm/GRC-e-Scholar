@@ -1,17 +1,12 @@
 <?php
 
 use App\Livewire\RenewalWindows;
-use App\Models\AcademicTerm;
-use App\Models\RenewalRequest;
-use App\Models\RenewalWindow;
 use App\Models\User;
 use App\Services\NavigationService;
-use App\Services\ScholarshipVoucherService;
 use Database\Seeders\RoleAccountsSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -84,7 +79,7 @@ test('Admin positions share scholarship operations while only Head receives fina
             ->and($user->can('scholarship.documents.review'))->toBeTrue()
             ->and($user->can('renewal.window.view'))->toBeTrue()
             ->and($user->can('renewal.requests.review'))->toBeTrue()
-            ->and($user->can('renewal.requests.approve'))->toBe($user->isScholarshipHead())
+            ->and($user->can('renewal.requests.approve'))->toBeTrue()
             ->and($user->can('users.employees.manage'))->toBeTrue()
             ->and($user->can('admin.panel.access'))->toBeTrue()
             ->and($user->can('roles.manage'))->toBeFalse()
@@ -172,13 +167,13 @@ test('Admin positions land on the canonical admin dashboard', function (): void 
 
 test('every scholarship role lands on its permitted dashboard and receives role-specific navigation', function (): void {
     $destinations = [
-        'superadmin' => ['dashboard.admin', 'User Management'],
+        'superadmin' => ['dashboard.admin', 'Staff & Employees'],
         'scholarship_head' => ['scholarship.dashboard', 'Scholars'],
         'scholarship_assistant' => ['scholarship.dashboard', 'Scholars'],
         'employee' => ['employee.dashboard', 'Gratis Duty'],
         'cell_group_leader' => ['admin.queues.caregroup-attendance', 'Caregroup'],
         'pastor' => ['admin.queues.renewal-approvals', 'Fellowship'],
-        'student' => ['student.dashboard', 'Renewal'],
+        'student' => ['student.dashboard', 'Applications'],
     ];
 
     foreach ($destinations as $role => [$destination, $navigationLabel]) {
@@ -201,7 +196,7 @@ test('every scholarship role lands on its permitted dashboard and receives role-
     }
 });
 
-test('superadmins see all seventeen flat blueprint modules', function (): void {
+test('superadmins see all eighteen grouped blueprint modules', function (): void {
     $superAdmin = createScholarshipRoleUser('superadmin', 'SCH-NAV-SUPER-001');
 
     $menu = collect(app(NavigationService::class)->menuFor($superAdmin))->keyBy('heading');
@@ -212,27 +207,32 @@ test('superadmins see all seventeen flat blueprint modules', function (): void {
     $items = $menu->flatMap(fn (array $group): array => $group['items'])->all();
 
     expect($menu->flatMap(fn (array $group): array => $group['items'])->pluck('label')->all())->toBe([
-            'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
-            'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
-            'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-            'Academic Year & Semester', 'User Management', 'Roles & Permissions',
-        ])
-        ->and(count($items))->toBe(16)
+        'Dashboard', 'Scholars', 'Teams', 'Staff & Employees', 'Roles & Permissions',
+        'Attendance Terminals', 'Attendance Logs', 'Gratis Duty', 'Fellowship',
+        'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
+        'Departments', 'Academic Year & Semester', 'Reports', 'Activity Logs',
+    ])
+        ->and(count($items))->toBe(18)
         ->and(collect($items)->contains(fn (array $item): bool => isset($item['children'])))->toBeFalse()
         ->and($labels)->toContain('Scholars', 'Renewal', 'Updating', 'Vouchers', 'Devotion');
 });
 
-test('superadmins cannot receive renewal approval or voucher issuance authority', function (): void {
+test('superadmins have renewal approval and voucher issuance authority while unpositioned admin remains blocked', function (): void {
     $superAdmin = createScholarshipRoleUser('superadmin', 'SCH-AUTH-SUPER-001');
-    expect($superAdmin->can('renewal.requests.approve'))->toBeFalse()
-        ->and($superAdmin->can('vouchers.manage'))->toBeFalse();
+    $plainAdmin = User::factory()->create([
+        'email' => 'plain-admin-auth@grc-attendance.local',
+        'user_code' => 'SCH-AUTH-PLAIN-001',
+        'scholarship_position' => null,
+        'status' => 'active',
+    ]);
+    $plainAdmin->syncRoles(['admin']);
+
+    expect($superAdmin->can('renewal.requests.approve'))->toBeTrue()
+        ->and($superAdmin->can('vouchers.manage'))->toBeTrue()
+        ->and($plainAdmin->can('renewal.requests.approve'))->toBeFalse()
+        ->and($plainAdmin->can('vouchers.manage'))->toBeFalse();
 
     $this->actingAs($superAdmin)->get(route('admin.queues.renewal-approvals'))->assertOk();
-
-    Livewire::actingAs($superAdmin)
-        ->test(\App\Livewire\ReviewQueues\RenewalApprovalQueue::class)
-        ->call('approve')
-        ->assertForbidden();
 });
 
 test('Admin Head receives the short flat scholarship navigation', function (): void {
@@ -243,12 +243,19 @@ test('Admin Head receives the short flat scholarship navigation', function (): v
         fn (array $group): array => $group['items'] ?? []
     )->all());
 
-    expect($menu->keys()->all())->toBe(['Overview', 'Scholarship Operations'])
-        ->and($labels)->toContain('Dashboard', 'Scholars', 'Attendance')
-        ->and($labels)->not->toContain('System Settings', 'Roles', 'Permissions', 'Vouchers');
+    expect($menu->keys()->all())->toBe([
+        'Overview',
+        'People & Access',
+        'Attendance & Duty',
+        'Fellowship & Compliance',
+        'Scholarship Workflow',
+        'System Setup & Audit',
+    ])
+        ->and($labels)->toContain('Dashboard', 'Scholars', 'Attendance Terminals')
+        ->and($labels)->not->toContain('System Settings', 'Activity Logs', 'Roles', 'Permissions', 'Vouchers');
 });
 
-test('scholarship operators see one flat operational module list', function (): void {
+test('scholarship operators see one grouped operational module list', function (): void {
     $head = createScholarshipRoleUser('scholarship_head', 'SCH-NAV-HEAD-001');
     $assistant = createScholarshipRoleUser('scholarship_assistant', 'SCH-NAV-ASST-001');
 
@@ -259,12 +266,19 @@ test('scholarship operators see one flat operational module list', function (): 
         )->all());
 
         expect($menu->keys()->all())
-            ->toContain('Overview', 'Scholarship Operations')
+            ->toContain(
+                'Overview',
+                'People & Access',
+                'Attendance & Duty',
+                'Fellowship & Compliance',
+                'Scholarship Workflow',
+                'System Setup & Audit',
+            )
             ->not->toContain('Administration')
             ->and($labels)->toContain(
                 'Dashboard',
                 'Scholars',
-                'Attendance',
+                'Attendance Terminals',
             )
             ->and($labels)->not->toContain(
                 'Gratis Duty',
@@ -318,7 +332,7 @@ test('scholarship operators see one flat operational module list', function (): 
         ->flatMap(fn (array $group): array => $group['items'])
         ->all());
 
-    expect($studentLabels)->toContain('Updating', 'Renewal', 'My QR Code');
+    expect($studentLabels)->toContain('My Compliance', 'Applications', 'Attendance & QR', 'My Vouchers');
 });
 
 test('superadmin sidebar contains all blueprint route families', function (): void {
@@ -333,9 +347,9 @@ test('superadmin sidebar contains all blueprint route families', function (): vo
 
     expect($labels)->toContain(
         'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
-        'Fellowship & Caregroup', 'Attendance Terminals', 'Attendance Logs',
+        'Fellowship', 'Attendance Terminals', 'Attendance Logs',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-        'Academic Year & Semester', 'User Management', 'Roles & Permissions',
+        'Academic Year & Semester', 'Staff & Employees', 'Roles & Permissions',
     );
 });
 
@@ -354,7 +368,7 @@ test('scholarship sidebar exposes the shared operational modules', function (): 
     $sharedLabels = [
         'Dashboard',
         'Scholars',
-        'Attendance',
+        'Attendance Terminals',
     ];
 
     expect($headLabels)->toContain(...$sharedLabels)
@@ -377,7 +391,7 @@ test('scholarship roles can open the Updating approval queue', function (): void
     }
 });
 
-test('role boundaries keep students out of staff modules and staff out of superadmin modules', function (): void {
+test('role boundaries keep students out while scholarship admins retain rules-only settings access', function (): void {
     $student = createScholarshipRoleUser('student', 'SCH-BOUNDARY-001');
     $assistant = createScholarshipRoleUser('scholarship_assistant', 'SCH-BOUNDARY-002');
     $head = createScholarshipRoleUser('scholarship_head', 'SCH-BOUNDARY-003');
@@ -394,6 +408,8 @@ test('role boundaries keep students out of staff modules and staff out of supera
     foreach ([$assistant, $head] as $staff) {
         $this->actingAs($staff)
             ->get(route('system-settings'))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertSee('Scholarship Requirement Rules')
+            ->assertDontSee('Application & Interface Configuration');
     }
 });

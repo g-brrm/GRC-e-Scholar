@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\DevotionNotebook;
 use App\Models\User;
@@ -12,16 +13,25 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
-use RuntimeException;
 
 #[Title('Devotion Notebook Records')]
 class AdminDevotionNotebooks extends Component
 {
     use EnsuresSuperAdminAccess;
+    use HandlesFilterDropdowns;
     use WithPagination;
+
+    /**
+     * @return array<int, string>
+     */
+    protected function filterDropdownProperties(): array
+    {
+        return ['statusFilter'];
+    }
 
     public string $search = '';
 
@@ -63,12 +73,15 @@ class AdminDevotionNotebooks extends Component
 
     public function render(): View
     {
+        $this->ensurePermissionAccess('devotion.notebooks.review');
         $termId = $this->resolveTermId();
 
         $students = $this->studentQuery()
             ->with([
                 'department:id,name',
-                'devotionNotebooks' => fn (Relation $q): Relation => $q->where('academic_term_id', $termId),
+                'devotionNotebooks' => fn (Relation $q): Relation => $termId !== null
+                    ? $q->where('academic_term_id', $termId)
+                    : $q->whereRaw('1 = 0'),
             ])
             ->when(
                 $this->search !== '',
@@ -163,6 +176,11 @@ class AdminDevotionNotebooks extends Component
             return $notebook;
         });
 
+        app(\App\Services\ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+            (int) $notebook->user_id,
+            (int) $notebook->academic_term_id,
+        );
+
         $this->resetReviewAction();
         $this->refreshModalData();
     }
@@ -240,14 +258,13 @@ class AdminDevotionNotebooks extends Component
         $this->rejectionReason = '';
     }
 
-    private function resolveTermId(): int
+    private function resolveTermId(): ?int
     {
         if ($this->termFilter !== 'current') {
-            return (int) $this->termFilter;
+            return is_numeric($this->termFilter) ? (int) $this->termFilter : null;
         }
 
-        return AcademicTerm::activeId()
-            ?? throw new RuntimeException('No active academic term found.');
+        return AcademicTerm::activeId();
     }
 
     private function studentQuery(): Builder
@@ -265,9 +282,15 @@ class AdminDevotionNotebooks extends Component
 
     private function notebookQuery(): Builder
     {
+        $termId = $this->resolveTermId();
+
         return DevotionNotebook::query()
             ->whereIn('user_id', $this->studentQuery()->select('id'))
-            ->where('academic_term_id', $this->resolveTermId());
+            ->when(
+                $termId !== null,
+                fn (Builder $q): Builder => $q->where('academic_term_id', $termId),
+                fn (Builder $q): Builder => $q->whereRaw('1 = 0'),
+            );
     }
 
     /**

@@ -588,7 +588,7 @@
                 style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-main);"
             >
                 <h2 class="text-[28px] font-bold leading-tight text-[var(--terminal-text)] md:text-[30px]">Scan Student ID</h2>
-                <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan the ID QR code or type the ID below, then press Enter.</p>
+                <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan the ID QR code or type the ID below. Students with an active Community Service assignment are recorded under CS automatically.</p>
 
                 @if ($isDepartmentScopedRecorder)
                     @if ($departmentScopeMissing)
@@ -776,6 +776,15 @@
                                 </span>
                             </div>
                             <p class="mt-3 text-[13px] text-[var(--terminal-muted)]">Last activity: {{ $lookup['log_date'] }} at {{ $lookup['action'] === 'TIME OUT' ? $lookup['time_out'] : $lookup['time_in'] }}</p>
+                            <p class="mt-1 text-[13px] font-semibold text-[var(--terminal-primary)]">Mode: {{ $lookup['mode'] }}</p>
+                            @if ($lookup['mode'] === 'Community Service')
+                                <p class="mt-1 text-[13px] text-[var(--terminal-muted)]">
+                                    @if ((float) ($lookup['rendered_hours'] ?? 0) > 0)
+                                        Rendered this session: {{ number_format((float) $lookup['rendered_hours'], 2) }} hr(s) ·
+                                    @endif
+                                    Remaining: {{ number_format((float) ($lookup['remaining_hours'] ?? 0), 2) }} hr(s)
+                                </p>
+                            @endif
                         </div>
                     @else
                         <div class="mt-3 flex h-[92px] items-center justify-center rounded-xl border border-dashed px-4 text-center text-[13px] text-[var(--terminal-muted)]" style="border-color: var(--terminal-border);">

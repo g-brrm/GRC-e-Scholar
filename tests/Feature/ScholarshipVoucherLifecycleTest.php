@@ -9,17 +9,21 @@ use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
-use App\Models\RenewalRequest;
 use App\Models\RenewalDocument;
+use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\StudentDutyAssignment;
 use App\Models\User;
-use App\Services\StudentComplianceService;
+use App\Notifications\StudentPortalNotification;
+use App\Services\ScholarshipReviewService;
 use App\Services\ScholarshipVoucherService;
+use App\Services\StudentComplianceService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -193,10 +197,99 @@ test('only approved renewals receive one encrypted voucher', function (): void {
 
     expect($voucher->id)->toBe($sameVoucher->id)
         ->and(ScholarshipVoucher::query()->where('renewal_request_id', $request->id)->count())->toBe(1)
+        ->and(ScholarshipVoucherIssue::query()->where('renewal_request_id', $request->id)->count())->toBe(1)
+        ->and(ScholarshipVoucherIssue::query()->where('renewal_request_id', $request->id)->value('issue_number'))->toBe(1)
         ->and($voucher->code)->not->toBeEmpty()
         ->and($voucher->code_hash)->toBe(hash('sha256', $voucher->code))
         ->and(DB::table('scholarship_vouchers')->where('id', $voucher->id)->value('code_ciphertext'))
         ->not->toBe($voucher->code);
+
+    $issue = ScholarshipVoucherIssue::query()->where('renewal_request_id', $request->id)->firstOrFail();
+
+    expect($issue->code_reference)->toBe(substr($voucher->code, -8))
+        ->and($issue->code_hash)->toBe(hash('sha256', $voucher->code))
+        ->and(DB::table('scholarship_voucher_issues')->where('id', $issue->id)->value('code_ciphertext'))
+        ->not->toBe($voucher->code);
+});
+
+test('backfill bridges legacy voucher ciphertext and lifecycle state idempotently', function (): void {
+    $head = voucherUser('scholarship_head');
+    $request = approvedRenewalRequest(voucherUser('student'), $head);
+    $code = 'GRC-LEGACY-'.str()->upper(str()->random(18));
+    $legacy = ScholarshipVoucher::query()->create([
+        'renewal_request_id' => $request->id,
+        'code_hash' => hash('sha256', $code),
+        'code_ciphertext' => $code,
+        'status' => 'void',
+        'issued_at' => now()->subDays(3),
+        'expires_at' => now()->subDay(),
+        'void_reason' => 'Legacy correction',
+    ]);
+    $legacyCiphertext = DB::table('scholarship_vouchers')->where('id', $legacy->id)->value('code_ciphertext');
+
+    $this->artisan('scholarship:vouchers:backfill')->assertExitCode(0);
+
+    $issue = ScholarshipVoucherIssue::query()->where('legacy_voucher_id', $legacy->id)->firstOrFail();
+
+    expect($issue->renewal_request_id)->toBe($request->id)
+        ->and($issue->issue_number)->toBe(1)
+        ->and($issue->status)->toBe('void')
+        ->and($issue->void_reason)->toBe('Legacy correction')
+        ->and($issue->code_reference)->toBe(substr($code, -8))
+        ->and(DB::table('scholarship_voucher_issues')->where('id', $issue->id)->value('code_ciphertext'))
+        ->toBe($legacyCiphertext);
+    $this->assertDatabaseHas('audit_logs', [
+        'module' => 'scholarship',
+        'action' => 'voucher_issue_backfilled',
+        'user_id' => null,
+        'target_id' => $issue->id,
+    ]);
+
+    $this->artisan('scholarship:vouchers:backfill')->assertExitCode(0);
+
+    expect(ScholarshipVoucherIssue::query()->where('legacy_voucher_id', $legacy->id)->count())->toBe(1);
+});
+
+test('void voucher can be reissued with a reason and the former issue stays in history', function (): void {
+    $head = voucherUser('scholarship_head');
+    $student = voucherUser('student');
+    Notification::fake();
+    $request = approvedRenewalRequest($student, $head);
+    $service = app(ScholarshipVoucherService::class);
+    $legacy = $service->issueFor($request, $head);
+    $firstIssue = ScholarshipVoucherIssue::query()->where('renewal_request_id', $request->id)->firstOrFail();
+    $service->void($legacy, $head, 'Original term was incorrect.');
+
+    $newIssue = $service->reissueForRenewal($request, $head, 'Correct term confirmed by registrar.');
+
+    expect($newIssue->issue_number)->toBe(2)
+        ->and($newIssue->replaces_issue_id)->toBe($firstIssue->id)
+        ->and($newIssue->status)->toBe('issued')
+        ->and($newIssue->code)->not->toBe($legacy->code)
+        ->and($newIssue->code_reference)->toBe(substr($newIssue->code, -8))
+        ->and($firstIssue->fresh()->status)->toBe('void')
+        ->and($legacy->fresh()->status)->toBe('void')
+        ->and(AuditLog::query()->where('action', 'voucher_reissued')->count())->toBe(1);
+
+    Notification::assertSentToTimes($student, StudentPortalNotification::class, 3);
+    Notification::assertSentTo($student, StudentPortalNotification::class, fn (StudentPortalNotification $notification): bool => $notification->title === 'Voucher issued');
+});
+
+test('voucher reissue requires a reason and a voided current issue', function (): void {
+    $head = voucherUser('scholarship_head');
+    $request = approvedRenewalRequest(voucherUser('student'), $head);
+    $service = app(ScholarshipVoucherService::class);
+    $legacy = $service->issueFor($request, $head);
+
+    expect(fn () => $service->reissueForRenewal($request, $head, ''))
+        ->toThrow(ValidationException::class)
+        ->and(fn () => $service->reissueForRenewal($request, $head, 'Reason provided'))
+        ->toThrow(ValidationException::class);
+
+    $service->void($legacy, $head, 'Reason to void');
+
+    expect($service->reissueForRenewal($request, $head, 'Reissue after correction')->status)
+        ->toBe('issued');
 });
 
 test('voucher redemption is idempotent and audited', function (): void {
@@ -238,6 +331,9 @@ test('expired voucher is marked expired and cannot be redeemed', function (): vo
     $service = app(ScholarshipVoucherService::class);
     $voucher = $service->issueFor(approvedRenewalRequest($student, $head), $head);
     $voucher->forceFill(['expires_at' => now()->subMinute()])->save();
+    ScholarshipVoucherIssue::query()
+        ->where('legacy_voucher_id', $voucher->id)
+        ->update(['expires_at' => now()->subMinute()]);
 
     expect(fn (): ScholarshipVoucher => $service->redeem($voucher->code, $redeemer))
         ->toThrow(ValidationException::class);
@@ -245,17 +341,56 @@ test('expired voucher is marked expired and cannot be redeemed', function (): vo
     expect($voucher->fresh()->status)->toBe('expired');
 });
 
-test('assistant cannot issue, void, or redeem vouchers', function (): void {
+test('positioned assistant can issue, void, and redeem vouchers', function (): void {
+    $head = voucherUser('scholarship_head');
+    $assistant = voucherUser('scholarship_assistant');
+    $voidRequest = approvedRenewalRequest(voucherUser('student'), $head);
+    $redeemRequest = approvedRenewalRequest(voucherUser('student'), $head);
+    $service = app(ScholarshipVoucherService::class);
+    $voidVoucher = $service->issueFor($voidRequest, $assistant);
+    $voided = $service->void($voidVoucher, $assistant, 'Correcting the approved term.');
+    $redeemVoucher = $service->issueFor($redeemRequest, $assistant);
+    $redeemed = $service->redeem($redeemVoucher->code, $assistant);
+
+    expect($voided->status)->toBe('void')
+        ->and($redeemed->status)->toBe('redeemed');
+});
+
+test('unpositioned admins and other roles cannot invoke voucher service actions', function (): void {
+    $head = voucherUser('scholarship_head');
+    $request = approvedRenewalRequest(voucherUser('student'), $head);
+    $service = app(ScholarshipVoucherService::class);
+    $voucher = $service->issueFor($request, $head);
+    $issue = ScholarshipVoucherIssue::query()->where('legacy_voucher_id', $voucher->id)->firstOrFail();
+    $blockedActors = [voucherUser('admin'), voucherUser('pastor')];
+
+    foreach ($blockedActors as $actor) {
+        expect(fn () => $service->issueFor($request, $actor))
+            ->toThrow(HttpException::class)
+            ->and(fn () => $service->redeemIssue($issue->id, $actor))
+            ->toThrow(HttpException::class)
+            ->and(fn () => $service->voidIssue($issue->id, $actor, 'Unauthorized action'))
+            ->toThrow(HttpException::class);
+    }
+});
+
+test('renewal reversal blocks a redeemed reissued voucher with no legacy row', function (): void {
     $head = voucherUser('scholarship_head');
     $assistant = voucherUser('scholarship_assistant');
     $request = approvedRenewalRequest(voucherUser('student'), $head);
     $service = app(ScholarshipVoucherService::class);
-    $voucher = $service->issueFor($request, $head);
+    $legacyVoucher = $service->issueFor($request, $head);
+    $service->void($legacyVoucher, $head, 'Replace a voucher with an incorrect reference.');
+    $replacement = $service->reissueForRenewal($request, $head, 'Registrar confirmed the correct reference.');
+    $service->redeemIssue($replacement->id, $head);
 
-    expect(fn (): ScholarshipVoucher => $service->issueFor($request, $assistant))
-        ->toThrow(HttpException::class)
-        ->and(fn (): ScholarshipVoucher => $service->void($voucher, $assistant, 'Unauthorized'))
-        ->toThrow(HttpException::class)
-        ->and(fn (): ScholarshipVoucher => $service->redeem($voucher->code, $assistant))
-        ->toThrow(HttpException::class);
+    expect(fn () => app(ScholarshipReviewService::class)->reverseRenewal(
+        $request,
+        $assistant,
+        'Reverse this renewal after the replacement voucher was redeemed.',
+    ))->toThrow(ValidationException::class);
+
+    expect($request->fresh()->status)->toBe('approved')
+        ->and($replacement->fresh()->status)->toBe('redeemed')
+        ->and($replacement->legacy_voucher_id)->toBeNull();
 });

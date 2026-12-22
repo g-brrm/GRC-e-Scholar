@@ -455,7 +455,7 @@
                 </button>
             </div>
 
-            <section class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+            <section class="admin-table-panel rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                 <header class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
                     <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Academic Terms</h2>
                     <p class="text-sm text-zinc-500 dark:text-zinc-400">Latest academic term records in the system</p>
@@ -465,7 +465,7 @@
                     <div class="ml-auto w-40 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950">Search</div>
                 </div>
 
-                <div class="overflow-x-auto md:overflow-visible">
+                <div class="overflow-x-auto md:overflow-visible" data-responsive-table="scroll" role="region" aria-label="Academic terms table" tabindex="0">
                     <table class="min-w-full text-sm">
                         <thead class="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
                             <tr>

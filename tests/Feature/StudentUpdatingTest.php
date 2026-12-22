@@ -140,3 +140,52 @@ test('non-students cannot open the Updating page', function (): void {
         ->get(route('student.updating'))
         ->assertForbidden();
 });
+
+test('student Updating page lists each incomplete requirement and links to its destination', function (): void {
+    $student = User::factory()->create();
+    assignTestPrimaryRole($student, 'student');
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+    $purpose = ScholarshipApplicationPurpose::UpdatingMidterm->value;
+    $publisher = User::factory()->create();
+    assignTestPrimaryRole($publisher, 'scholarship_head');
+    ScholarshipRuleSet::createPublished($term->id, $purpose, [
+        'gratis_required_hours' => 10,
+        'fellowship_required_count' => 1,
+        'caregroup_required_count' => 1,
+        'devotion_required_months' => 1,
+        'maximum_gwa' => 2.50,
+        'configuration' => ['approval_policy' => 'confirmed'],
+    ], $publisher->id);
+    ScholarshipCycle::query()->create([
+        'academic_term_id' => $term->id,
+        'purpose' => $purpose,
+        'opens_at' => now()->subDay(),
+        'closes_at' => now()->addDays(5),
+        'is_active' => true,
+    ]);
+
+    $response = Livewire::actingAs($student)->test(StudentUpdating::class);
+
+    foreach ([
+        'Gratis Hours',
+        'Fellowship Attendance',
+        'Caregroup Attendance',
+        'Devotion Notebook',
+        'Grade Slip',
+    ] as $requirement) {
+        $response->assertSee($requirement);
+    }
+
+    foreach ([
+        'student.gratis-hours',
+        'student.fellowships',
+        'student.caregroup',
+        'student.devotion-notebook',
+        'student.grade-slip',
+    ] as $routeName) {
+        $response->assertSee(route($routeName));
+    }
+
+    $response->assertSee('Complete these requirements');
+});

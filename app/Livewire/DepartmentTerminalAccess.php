@@ -23,6 +23,8 @@ class DepartmentTerminalAccess extends Component
 
     private const DEFAULT_DEPARTMENT_DELEGATE_LIMIT = 2;
 
+    public bool $embedded = false;
+
     public string $search = '';
 
     public int $perPage = 10;
@@ -43,8 +45,12 @@ class DepartmentTerminalAccess extends Component
 
     public string $pendingAccessAction = '';
 
-    public function mount(): void
+    public function mount(bool $embedded = false, string $departmentFilter = ''): void
     {
+        $this->embedded = $embedded;
+        if ($departmentFilter !== '') {
+            $this->departmentFilter = $departmentFilter;
+        }
         $this->ensurePermissionAccess('attendance.terminal.assign.department');
 
         $departmentId = auth()->user()?->hasRole('superadmin')

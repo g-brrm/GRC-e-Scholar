@@ -7,41 +7,34 @@
     'managementDescription' => null,
 ])
 
-<div>
+<div class="space-y-1">
     <flux:breadcrumbs>
         <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ $section }}</flux:breadcrumbs.item>
         <flux:breadcrumbs.item>{{ $title }}</flux:breadcrumbs.item>
     </flux:breadcrumbs>
 
-    <div class="mt-4 flex items-center gap-3">
-        <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-            <flux:icon :name="$icon" class="size-5" />
-        </div>
-        <flux:heading size="xl">{{ $title }}</flux:heading>
-    </div>
-
-    @if ($description)
-        <flux:text class="mt-2 max-w-3xl">{{ $description }}</flux:text>
-    @endif
-</div>
-
-@if ($managementTitle || isset($actions))
-    <div class="admin-header">
-        <div>
-            @if ($managementTitle)
-                <flux:heading>{{ $managementTitle }}</flux:heading>
-            @endif
-            @if ($managementDescription)
-                <flux:subheading>{{ $managementDescription }}</flux:subheading>
+    <div class="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div class="neu-content-icon flex size-9 shrink-0 items-center justify-center rounded-lg">
+                    <flux:icon :name="$icon" class="size-4.5" />
+                </div>
+                <flux:heading size="xl" class="leading-tight">{{ $title }}</flux:heading>
+                @if ($managementDescription)
+                    <span class="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">{{ $managementDescription }}</span>
+                @endif
+            </div>
+            @if ($description)
+                <flux:text class="mt-1 max-w-3xl text-sm">{{ $description }}</flux:text>
             @endif
         </div>
 
         @if (isset($actions) && trim((string) $actions) !== '')
-            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
+            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                 {{ $actions }}
             </div>
         @endif
     </div>
-@endif
+</div>
 
-<flux:separator class="mb-6" />
+<flux:separator class="my-3" />

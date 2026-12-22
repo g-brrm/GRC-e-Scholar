@@ -47,7 +47,7 @@ function operationsNavigationLabelsDeep(array $items): array
         ->all();
 }
 
-test('scholarship operators receive a flat operational menu', function (): void {
+test('scholarship operators receive the grouped admin operations menu', function (): void {
     foreach (['scholarship_head', 'scholarship_assistant'] as $index => $role) {
         $user = operationsNavigationUser($role, 'NAV-FLAT-'.($index + 1));
         $menu = app(NavigationService::class)->menuFor($user);
@@ -56,25 +56,37 @@ test('scholarship operators receive a flat operational menu', function (): void 
             ->all();
 
         expect(navigationHasChildren($menu))->toBeFalse()
-            ->and($labels)->toContain(
+            ->and(collect($menu)->pluck('heading')->all())->toBe([
+                'Overview',
+                'People & Access',
+                'Attendance & Duty',
+                'Fellowship & Compliance',
+                'Scholarship Workflow',
+                'System Setup & Audit',
+            ])
+            ->and($labels)->toBe([
                 'Dashboard',
                 'Scholars',
-                'Attendance',
-            )
-            ->and($labels)->not->toContain(
+                'Teams',
+                'Staff & Employees',
+                'Attendance Terminals',
+                'Attendance Logs',
                 'Gratis Duty',
-                'Requirements',
-                'Applications',
+                'Fellowship',
+                'Devotion',
+                'Community Service',
+                'Updating',
+                'Renewal',
                 'Vouchers',
-                'Administration',
-                'Fellowship Management',
-                'Caregroup Management',
-                'Grades & Documents',
-            );
+                'Scan & Redeem Vouchers',
+                'Departments',
+                'Academic Year & Semester',
+                'Reports & Exports',
+            ]);
     }
 });
 
-test('unpositioned admins do not receive scholarship navigation', function (): void {
+test('unpositioned admins receive non-scholarship admin modules without roles and permissions', function (): void {
     $user = operationsNavigationUser('admin', 'NAV-FLAT-MANAGEMENT-1');
     $menu = app(NavigationService::class)->menuFor($user);
     $items = collect($menu)
@@ -83,11 +95,17 @@ test('unpositioned admins do not receive scholarship navigation', function (): v
     $labels = operationsNavigationLabelsDeep($items);
 
     expect(navigationHasChildren($menu))->toBeFalse()
-        ->and(collect($menu)->pluck('heading')->all())
-        ->and($labels)->not->toContain('Scholars', 'Students', 'Devotion', 'Grade Slips', 'Updating', 'Renewal', 'Vouchers');
+        ->and(collect($menu)->pluck('heading')->all())->toBe([
+            'Overview',
+            'People & Access',
+            'Attendance & Duty',
+            'System Setup & Audit',
+        ])
+        ->and($labels)->toContain('Dashboard', 'Teams', 'Departments', 'Attendance Terminals', 'Attendance Logs', 'Staff & Employees', 'Academic Year & Semester')
+        ->and($labels)->not->toContain('Scholars', 'Roles & Permissions', 'System Settings', 'Activity Logs');
 });
 
-test('superadmins receive seventeen flat links for the agreed modules', function (): void {
+test('superadmins receive nineteen grouped links for the agreed modules', function (): void {
     $user = operationsNavigationUser('superadmin', 'NAV-FLAT-MANAGEMENT-2');
     $menu = app(NavigationService::class)->menuFor($user);
     $items = collect($menu)
@@ -95,32 +113,48 @@ test('superadmins receive seventeen flat links for the agreed modules', function
         ->all();
     expect(collect($menu)->pluck('heading')->all())->toBe([
         'Overview',
-        'Scholarship Operations',
-        'System Management',
+        'People & Access',
+        'Attendance & Duty',
+        'Fellowship & Compliance',
+        'Scholarship Workflow',
+        'System Setup & Audit',
     ])
         ->and(navigationHasChildren($menu))->toBeFalse()
         ->and(collect($items)->pluck('label')->all())->toBe([
             'Dashboard',
             'Scholars',
             'Teams',
-            'Departments',
-            'Gratis Duty',
-            'Fellowship & Caregroup',
+            'Staff & Employees',
+            'Roles & Permissions',
             'Attendance Terminals',
             'Attendance Logs',
+            'Gratis Duty',
+            'Fellowship',
             'Devotion',
             'Community Service',
             'Updating',
             'Renewal',
             'Vouchers',
+            'Scan & Redeem Vouchers',
+            'Departments',
             'Academic Year & Semester',
-            'User Management',
-            'Roles & Permissions',
+            'Reports & Exports',
+            'Activity Logs',
         ])
-        ->and(count($items))->toBe(16)
+        ->and(count($items))->toBe(19)
         ->and(collect($items)->every(fn (array $item): bool => filled($item['route'] ?? null)))->toBeTrue()
         ->and(collect($items)->flatMap(fn (array $item): array => [$item['route'], ...($item['routes'] ?? [])])->every(fn (string $route): bool => Route::has($route)))->toBeTrue()
-        ->and(operationsNavigationLabelsDeep($items))->toBe(collect($items)->pluck('label')->all());
+        ->and(operationsNavigationLabelsDeep($items))->toBe(collect($items)->pluck('label')->all())
+        ->and(collect($menu)->mapWithKeys(fn (array $group): array => [
+            $group['heading'] => collect($group['items'])->pluck('label')->all(),
+        ])->all())->toBe([
+            'Overview' => ['Dashboard'],
+            'People & Access' => ['Scholars', 'Teams', 'Staff & Employees', 'Roles & Permissions'],
+            'Attendance & Duty' => ['Attendance Terminals', 'Attendance Logs', 'Gratis Duty'],
+            'Fellowship & Compliance' => ['Fellowship', 'Devotion', 'Community Service'],
+            'Scholarship Workflow' => ['Updating', 'Renewal', 'Vouchers', 'Scan & Redeem Vouchers'],
+            'System Setup & Audit' => ['Departments', 'Academic Year & Semester', 'Reports & Exports', 'Activity Logs'],
+        ]);
 });
 
 test('superadmin can open the attendance terminal launcher', function (): void {
@@ -143,8 +177,14 @@ test('flat role navigation keeps student and scanner surfaces role-specific', fu
         ->all();
 
     expect($studentLabels)
-        ->toContain('My QR Code', 'Updating', 'Renewal', 'My Vouchers')
-        ->not->toContain('Applications', 'System Settings');
+        ->toBe(['Dashboard', 'My Compliance', 'Applications', 'Attendance & QR', 'My Vouchers'])
+        ->not->toContain('System Settings');
+
+    foreach (['student.compliance', 'student.applications', 'student.attendance-qr'] as $hubRoute) {
+        $this->actingAs($student)
+            ->get(route($hubRoute))
+            ->assertOk();
+    }
 
     $employee = operationsNavigationUser('employee', 'NAV-EMPLOYEE-001');
     $employeeLabels = collect(app(NavigationService::class)->menuFor($employee))
@@ -171,4 +211,29 @@ test('the voucher landing page is visible only to scholarship reviewers', functi
     $this->actingAs($student)
         ->get(route('scholarship.vouchers'))
         ->assertForbidden();
+});
+
+test('department heads receive their department operations navigation items', function (): void {
+    $deptHead = operationsNavigationUser('department_head', 'NAV-DEPT-HEAD-1');
+    $menu = app(NavigationService::class)->menuFor($deptHead);
+    $labels = collect($menu)
+        ->flatMap(fn (array $group): array => collect($group['items'] ?? [])->pluck('label')->all())
+        ->all();
+
+    expect(navigationHasChildren($menu))->toBeFalse()
+        ->and(collect($menu)->pluck('heading')->all())->toBe([
+            'Overview',
+            'Department Operations',
+        ])
+        ->and($labels)->toBe([
+            'Dashboard',
+            'Attendance Terminals',
+            'Attendance Logs',
+            'Gratis Duty',
+            'Reports & Exports',
+        ]);
+
+    $this->actingAs($deptHead)
+        ->get(route('admin.reports'))
+        ->assertOk();
 });

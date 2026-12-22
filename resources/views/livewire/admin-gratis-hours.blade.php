@@ -203,6 +203,21 @@
 
         {{-- Table --}}
     <div class="admin-card admin-table-panel mt-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-5 py-2.5 dark:border-zinc-800">
+            <label class="inline-flex min-h-8 items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
+                <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select unverified entries on this page">
+                Select unverified on page
+            </label>
+            <div class="flex items-center gap-2">
+                <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
+                @can('gratis.hours.verify')
+                    <flux:button size="xs" variant="outline" icon="check-badge" wire:click="verifyAllPending" wire:loading.attr="disabled">Verify all pending</flux:button>
+                @endcan
+            </div>
+        </div>
+        @error('bulk')
+            <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+        @enderror
         <div class="overflow-x-auto scrollbar-hide">
             <flux:table class="min-w-full text-sm">
                 <flux:table.columns>
@@ -218,12 +233,17 @@
                     @forelse ($entries as $entry)
                         <flux:table.row wire:key="gh-row-{{ $entry->id }}">
                             <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">
-                                {{ $entry->user?->name ?? 'Deleted User' }}
+                                <div class="flex items-center gap-2.5">
+                                    @if (! $entry->verified_at && $entry->duty_type !== 'beadle_credit')
+                                        <input type="checkbox" value="{{ $entry->id }}" wire:model.live="selectedItemIds" aria-label="Select entry for {{ $entry->user?->name ?? 'student' }}" class="size-4 shrink-0 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950">
+                                    @endif
+                                    <span>{{ $entry->user?->name ?? 'Deleted User' }}</span>
+                                </div>
                             </flux:table.cell>
-                            <flux:table.cell>
+                            <flux:table.cell class="tabular-nums">
                                 {{ $entry->user?->user_code ?? '-' }}
                             </flux:table.cell>
-                            <flux:table.cell align="end" class="font-semibold text-zinc-900 dark:text-zinc-100">
+                            <flux:table.cell align="end" class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                                 {{ number_format((float) $entry->hours, 2) }}
                             </flux:table.cell>
                             <flux:table.cell>
@@ -276,6 +296,11 @@
             class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
         />
     </div>
+
+    <x-bulk-action-menu :selected-count="count($selectedItemIds)" selected-label="entries" deselect-action="clearBulkSelection">
+        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkVerifySelected" wire:loading.attr="disabled">Verify selected</flux:menu.item>
+        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="verifyAllPending" wire:loading.attr="disabled">Verify all pending</flux:menu.item>
+    </x-bulk-action-menu>
 
     {{-- Create/Edit Modal --}}
     <div x-show="showModal" x-cloak class="grc-modal-backdrop z-50">

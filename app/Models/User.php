@@ -33,10 +33,8 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public const MAX_SUPERADMINS = 3;
 
-    public const ADMIN_HEAD_ONLY_PERMISSIONS = [
-        'renewal.requests.approve',
-        'vouchers.manage',
-    ];
+    /** @var array<int, string> */
+    public const ADMIN_HEAD_ONLY_PERMISSIONS = [];
 
     /** @var array<int, string> */
     private const ADMIN_POSITION_REQUIRED_PERMISSION_PREFIXES = [
@@ -60,6 +58,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'users.students.manage',
         'users.cell_group_leaders.manage',
         'users.pastors.manage',
+        'vouchers.manage',
     ];
 
     protected $fillable = [
@@ -126,7 +125,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
      */
     public function needsOnboarding(): bool
     {
-        if (in_array($this->primaryRoleName(), ['superadmin', 'admin'], true)) {
+        if (in_array($this->primaryRoleName(), ['superadmin', 'admin', 'attendance_station'], true)) {
             return false;
         }
 
@@ -157,10 +156,15 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public function scholarshipPosition(): ?string
     {
-        return $this->primaryRoleName() === 'admin'
-            && in_array($this->scholarship_position, ['scholar_head', 'assistant'], true)
-            ? $this->scholarship_position
-            : null;
+        if ($this->primaryRoleName() !== 'admin') {
+            return null;
+        }
+
+        return match ($this->scholarship_position) {
+            'scholar_head' => 'scholar_head',
+            'assistant', 'scholar_assistant' => 'assistant',
+            default => null,
+        };
     }
 
     public function isScholarshipOperator(): bool
@@ -181,6 +185,17 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function isSuperAdmin(): bool
     {
         return $this->primaryRoleName() === 'superadmin';
+    }
+
+    public function isAttendanceStation(): bool
+    {
+        return $this->primaryRoleName() === 'attendance_station'
+            && $this->hasEffectivePermission('attendance.station.use');
+    }
+
+    public function canOverrideScholarshipDecisions(): bool
+    {
+        return $this->isSuperAdmin() || $this->isScholarshipOperator();
     }
 
     public function isProtectedSuperAdmin(): bool
@@ -243,11 +258,6 @@ class User extends Authenticatable implements MustVerifyEmailContract
         }
 
         $permissionName = $this->permissionName($permission);
-
-        if (in_array($permissionName, self::ADMIN_HEAD_ONLY_PERMISSIONS, true)
-            && ($primaryRole !== 'admin' || $this->scholarshipPosition() !== 'scholar_head')) {
-            return false;
-        }
 
         if ($primaryRole === 'admin'
             && $this->scholarshipPosition() === null
@@ -329,6 +339,21 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function gratisHours(): HasMany
     {
         return $this->hasMany(GratisHour::class);
+    }
+
+    public function communityServiceAssignments(): HasMany
+    {
+        return $this->hasMany(CommunityServiceAssignment::class, 'student_id');
+    }
+
+    public function communityServiceSessionsAsTimeInScanner(): HasMany
+    {
+        return $this->hasMany(CommunityServiceSession::class, 'time_in_scanner_id');
+    }
+
+    public function communityServiceSessionsAsTimeOutScanner(): HasMany
+    {
+        return $this->hasMany(CommunityServiceSession::class, 'time_out_scanner_id');
     }
 
     public function studentDutyAssignments(): HasMany

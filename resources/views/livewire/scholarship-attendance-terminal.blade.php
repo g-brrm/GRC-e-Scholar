@@ -406,6 +406,9 @@
                             style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
                         >
                             <option value="">Select a session</option>
+                            @if ($canUseDirectCaregroup)
+                                <option value="caregroup-direct">Caregroup Weekly Attendance (Today — No Schedule Needed)</option>
+                            @endif
                             @foreach ($sessions as $session)
                                 <option value="{{ $session->id }}">{{ ucfirst($session->context) }} — {{ $session->title }}</option>
                             @endforeach
@@ -497,7 +500,6 @@
                             <input
                                 id="scholarship-attendance-student-id"
                                 wire:model="qrPayload"
-                                wire:keydown.enter="scan"
                                 type="text"
                                 inputmode="text"
                                 required

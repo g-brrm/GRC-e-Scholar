@@ -10,9 +10,9 @@
             <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
             <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
             <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
-            @can('system_settings.manage')
+            @if (auth()->user()?->hasEffectivePermission('system_settings.manage') || auth()->user()?->hasEffectivePermission('scholarship.rules.manage'))
                 <flux:navlist.item :href="route('system-settings')" wire:navigate>{{ __('System Settings') }}</flux:navlist.item>
-            @endcan
+            @endif
         </flux:navlist>
     </div>
 

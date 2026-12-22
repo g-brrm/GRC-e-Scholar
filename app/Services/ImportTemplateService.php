@@ -17,7 +17,12 @@ class ImportTemplateService
     /**
      * @var array<int, string>
      */
-    public const GENERAL_OPTIONAL_HEADERS = ['middle_name', 'email', 'department', 'status', 'password'];
+    public const GENERAL_OPTIONAL_HEADERS = ['middle_name', 'email', 'department', 'church', 'status', 'password'];
+
+    /**
+     * @var array<int, string>
+     */
+    public const USER_MANAGEMENT_HEADERS = ['first_name', 'last_name', 'user_code', 'role', 'middle_name', 'email', 'department', 'church', 'status', 'password'];
 
     /**
      * @var array<int, string>
@@ -51,6 +56,7 @@ class ImportTemplateService
             'student' => [...self::STUDENT_REQUIRED_HEADERS, ...self::STUDENT_OPTIONAL_HEADERS],
             'employee' => [...self::EMPLOYEE_REQUIRED_HEADERS, ...self::EMPLOYEE_OPTIONAL_HEADERS],
             'team' => self::TEAM_REQUIRED_HEADERS,
+            'users' => self::USER_MANAGEMENT_HEADERS,
             default => [...self::GENERAL_REQUIRED_HEADERS, ...self::GENERAL_OPTIONAL_HEADERS],
         };
     }
@@ -94,15 +100,23 @@ class ImportTemplateService
             return [];
         }
 
+        if ($context === 'users') {
+            return [
+                ['Juan', 'Dela Cruz', 'GRC1226-001', 'cell_group_leader', 'Dela', 'juan.leader@grc.local', '', 'Grace Partner Church', 'active', ''],
+                ['Maria', 'Santos', 'GRC1226-002', 'pastor', '', 'maria.pastor@grc.local', '', 'Hope Partner Church', 'active', ''],
+                ['Pedro', 'Reyes', 'GRC1226-003', 'department_head', '', 'pedro.head@grc.local', 'IT Department', '', 'active', ''],
+            ];
+        }
+
         // General format (pastors, cell_group_leader, etc.)
         $prefix = $context !== null
             ? strtoupper(Str::substr($context, 0, 3))
             : 'USR';
 
-        // Order matches general headers: first_name, last_name, user_code, middle_name, email, department, status, password
+        // Order matches general headers: first_name, last_name, user_code, middle_name, email, department, church, status, password
         return [
-            ['Juan', 'Dela Cruz', $prefix.'-0001', 'Dela', 'sample.'.$prefix.'.1@school.local', 'IT Department', 'active', ''],
-            ['Maria', 'Santos', $prefix.'-0002', '', 'sample.'.$prefix.'.2@school.local', 'Registrar', 'inactive', ''],
+            ['Juan', 'Dela Cruz', $prefix.'-0001', 'Dela', 'sample.'.$prefix.'.1@school.local', 'IT Department', 'Grace Partner Church', 'active', ''],
+            ['Maria', 'Santos', $prefix.'-0002', '', 'sample.'.$prefix.'.2@school.local', 'Registrar', 'Hope Partner Church', 'inactive', ''],
         ];
     }
 

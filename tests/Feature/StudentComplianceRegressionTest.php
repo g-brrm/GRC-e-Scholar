@@ -172,6 +172,15 @@ test('batched Updating compliance matches the per-scholar contract with bounded 
         ]);
     }
 
+    GradeSlipSubmission::query()->create([
+        'user_id' => $completeStudent->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'status' => 'verified',
+        'verified_at' => now(),
+        'gwa' => 2.50,
+    ]);
+
     $service = app(StudentComplianceService::class);
     $expected = collect([$completeStudent, $incompleteStudent])
         ->filter(function (User $student) use ($service, $term, $purpose, $rules): bool {

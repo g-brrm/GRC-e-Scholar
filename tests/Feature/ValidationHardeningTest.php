@@ -53,6 +53,7 @@ test('student renewal reports a validation error when no renewal window is open'
     $compliance = Mockery::mock(StudentComplianceService::class);
     $compliance->shouldReceive('renewalChecklist')->andReturn([]);
     $compliance->shouldReceive('currentRuleSet')->andReturn(ScholarshipRuleSet::current());
+    $compliance->shouldReceive('maximumGwa')->with(null)->andReturn(4.0);
     $compliance->shouldReceive('isEligibleForRenewal')->andReturnTrue();
     app()->instance(StudentComplianceService::class, $compliance);
 

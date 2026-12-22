@@ -7,15 +7,14 @@
 
         <title>@yield('title', 'GRC Attendance Portal')</title>
 
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=outfit:400,500,600,700,800&family=space-grotesk:500,600,700&display=swap" rel="stylesheet" />
-
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
         <style>
             [x-cloak] { display: none !important; }
-            .portal-font { font-family: 'Outfit', ui-sans-serif, system-ui, sans-serif; }
-            .portal-title { font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; }
+            .portal-font,
+            .portal-title {
+                font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif);
+            }
         </style>
     </head>
     <body class="portal-font min-h-screen bg-slate-950 text-slate-900 antialiased" style="background-color: #020617;">

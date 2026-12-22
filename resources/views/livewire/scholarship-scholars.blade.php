@@ -3,41 +3,27 @@
         showEditModal: $wire.entangle('showEditModal'),
         showAttendanceOverrideModal: $wire.entangle('showAttendanceOverrideModal'),
         showResetScholarPasswordModal: $wire.entangle('showResetScholarPasswordModal'),
+        showBulkDeactivateModal: $wire.entangle('showBulkDeactivateModal'),
+        showBulkUpdateModal: $wire.entangle('showBulkUpdateModal'),
+        showCommunityServiceModal: $wire.entangle('showCommunityServiceModal'),
+        showBulkCommunityServiceModal: $wire.entangle('showBulkCommunityServiceModal'),
     }"
     class="admin-page min-w-0"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Scholarship Operations</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Scholars</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="users" class="size-5" />
-            </div>
-            <flux:heading size="xl">Scholars</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Search scholar profiles, inspect compliance history, and manage scholar accounts.</flux:text>
-    </div>
-
-    <div class="admin-header">
-        <div>
-            <flux:heading>Scholar Management</flux:heading>
-            <flux:subheading>Create or import student accounts, check import status, and export scholar records.</flux:subheading>
-        </div>
-
-        <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end min-[1700px]:w-auto">
+    <x-admin-module-header
+        title="Scholars"
+        icon="users"
+        description="Search scholar profiles, inspect compliance history, and manage scholar accounts."
+    >
+        <x-slot:actions>
             @can('users.students.manage')
                 <livewire:students :embedded="true" :actions-only="true" :key="'scholar-account-actions'" />
             @endcan
-            <flux:button type="button" size="sm" variant="primary" icon="arrow-down-tray" wire:click="export" class="order-1 w-full shrink-0 justify-center sm:w-auto" style="order: 1">Export Scholars</flux:button>
-        </div>
-    </div>
+            <flux:button type="button" size="sm" variant="filled" icon="arrow-down-tray" wire:click="export" class="shrink-0">Export Scholars</flux:button>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
-
-    <section class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Scholar account summary">
+    <section class="grid gap-3 md:grid-cols-2 lg:grid-cols-3" aria-label="Scholar account summary">
         @foreach ([
             ['label' => 'Total scholars', 'value' => $scholarStats['total'], 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
             ['label' => 'Active scholars', 'value' => $scholarStats['active'], 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
@@ -58,7 +44,12 @@
     </section>
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Scholar filters">
-        <div class="admin-filters-label">Filters</div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="admin-filters-label">Filters</div>
+            @if ($this->hasActiveFilters())
+                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            @endif
+        </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <label class="sr-only" for="scholar-search">Search scholars by name or ID</label>
             <input id="scholar-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Search name or student ID" aria-label="Search scholars by name or ID" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
@@ -92,14 +83,62 @@
                     Select page
                 </label>
                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedScholarIds) }} selected</span>
+                @if ($selectedScholarIds !== [])
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
+                @endif
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <x-bulk-action-menu
+                :selected-count="count($selectedScholarIds)"
+                selected-label="scholars"
+                single-selection-message="Select at least one more scholar to open bulk actions."
+                :bare="true"
+            >
                 @can('scholarship.scholars.update')
-                    <flux:button type="button" size="xs" variant="filled" icon="check-circle" wire:click="bulkSetStatus('active')" :disabled="$selectedScholarIds === []">Activate</flux:button>
-                    <flux:button type="button" size="xs" variant="filled" icon="pause-circle" wire:click="bulkSetStatus('inactive')" :disabled="$selectedScholarIds === []">Deactivate</flux:button>
+                    @if ($this->selectedHasInactive())
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetStatus('active')">Activate</flux:menu.item>
+                    @endif
+                    @if ($this->selectedHasActive())
+                        <flux:menu.item
+                            as="button"
+                            type="button"
+                            icon="pause-circle"
+                            class="w-full cursor-pointer"
+                            x-on:click="showBulkDeactivateModal = true"
+                            wire:click="openBulkDeactivateModal"
+                        >Deactivate</flux:menu.item>
+                    @endif
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="pencil-square"
+                        class="w-full cursor-pointer"
+                        x-on:click="showBulkUpdateModal = true"
+                        wire:click="openBulkUpdateModal"
+                    >Update Fields</flux:menu.item>
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="user-group"
+                        class="w-full cursor-pointer"
+                        wire:click="openBulkTeamModal"
+                    >Assign to Team</flux:menu.item>
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="academic-cap"
+                        class="w-full cursor-pointer"
+                        wire:click="openBulkEnrollModal"
+                    >Enroll in Active Term</flux:menu.item>
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="hand-raised"
+                        class="w-full cursor-pointer"
+                        wire:click="openBulkCommunityServiceModal"
+                    >Assign Community Service</flux:menu.item>
                 @endcan
-                <flux:button type="button" size="xs" variant="filled" icon="arrow-down-tray" wire:click="exportSelected" :disabled="$selectedScholarIds === []">Export Selected</flux:button>
-            </div>
+                <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelected" wire:loading.attr="disabled" wire:target="exportSelected">Export selected</flux:menu.item>
+            </x-bulk-action-menu>
         </div>
         @error('bulk')
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
@@ -152,23 +191,39 @@
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
                                         <flux:menu.item
-                                            x-on:click="showEditModal = true"
-                                            wire:click="openEditModal({{ $scholar->id }})"
-                                            icon="pencil-square"
-                                        >Edit Scholar Record</flux:menu.item>
-                                        <flux:menu.item
                                             wire:click="openViewScholarModal({{ $scholar->id }})"
                                             icon="eye"
                                         >View Scholar Information</flux:menu.item>
-                                        @can('users.students.manage')
+                                        @can('scholarship.scholars.update')
                                             <flux:menu.item
-                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'view' })"
-                                                icon="users"
-                                            >Student Login Account</flux:menu.item>
-                                            <flux:menu.item
-                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'edit' })"
+                                                x-on:click="showEditModal = true"
+                                                wire:click="openEditModal({{ $scholar->id }})"
                                                 icon="pencil-square"
-                                            >Edit Login Account</flux:menu.item>
+                                            >Edit Scholar Record</flux:menu.item>
+                                            @if ($scholar->status === 'active')
+                                                <flux:menu.item
+                                                    wire:click="confirmDeactivateScholar({{ $scholar->id }})"
+                                                    icon="pause-circle"
+                                                    variant="danger"
+                                                >Deactivate Scholar</flux:menu.item>
+                                            @else
+                                                <flux:menu.item
+                                                    wire:click="toggleScholarStatus({{ $scholar->id }})"
+                                                    icon="check-circle"
+                                                >Activate Scholar</flux:menu.item>
+                                            @endif
+                                            <flux:menu.item
+                                                x-on:click="showAttendanceOverrideModal = true"
+                                                wire:click="openAttendanceOverrideModal({{ $scholar->id }})"
+                                                icon="clock"
+                                            >Correct Attendance</flux:menu.item>
+                                            <flux:menu.item
+                                                x-on:click="showCommunityServiceModal = true"
+                                                wire:click="openCommunityServiceModal({{ $scholar->id }})"
+                                                icon="hand-raised"
+                                            >Assign Community Service</flux:menu.item>
+                                        @endcan
+                                        @can('users.students.manage')
                                             @if (auth()->user()?->hasEffectivePermission('qr.view.all'))
                                                 <flux:menu.item :href="route('users.qr.show', $scholar)" target="_blank" icon="qr-code">View QR Code</flux:menu.item>
                                             @endif
@@ -177,16 +232,15 @@
                                                 icon="key"
                                             >Reset Password</flux:menu.item>
                                             <flux:menu.item
+                                                wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'reset-email' })"
+                                                icon="envelope"
+                                            >Reset Email</flux:menu.item>
+                                            <flux:menu.item
                                                 wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'delete' })"
                                                 icon="trash"
                                                 variant="danger"
                                             >Delete Student Account</flux:menu.item>
                                         @endcan
-                                        <flux:menu.item
-                                            x-on:click="showAttendanceOverrideModal = true"
-                                            wire:click="openAttendanceOverrideModal({{ $scholar->id }})"
-                                            icon="clock"
-                                        >Correct Attendance</flux:menu.item>
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
@@ -208,10 +262,112 @@
         />
     </div>
 
+    <div x-show="showBulkUpdateModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="bulk-update-scholars-title">
+        <div class="grc-modal-shell max-w-lg p-6">
+            <h2 id="bulk-update-scholars-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Update Selected Scholars ({{ count($selectedScholarIds) }})</h2>
+            <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-300">Leave any field blank to keep each scholar&apos;s current value.</p>
+
+            @error('bulkUpdate')
+                <p role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+            @enderror
+
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="bulk-year-level" class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Year Level</label>
+                    <select id="bulk-year-level" wire:model="bulkYearLevel" class="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                        <option value="">No change</option>
+                        @foreach ($yearLevelOptions as $option)<option value="{{ $option }}">{{ $option }}</option>@endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label for="bulk-department" class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Department</label>
+                    <select id="bulk-department" wire:model="bulkDepartmentId" class="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                        <option value="">No change</option>
+                        @foreach ($departmentOptions as $dept)<option value="{{ $dept->id }}">{{ $dept->name }}</option>@endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label for="bulk-scholarship-type" class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Scholarship Type</label>
+                    <input id="bulk-scholarship-type" type="text" wire:model="bulkScholarshipType" placeholder="No change" class="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                </div>
+
+                <div>
+                    <label for="bulk-scholarship-value" class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Scholarship Value</label>
+                    <input id="bulk-scholarship-value" type="text" wire:model="bulkScholarshipValue" placeholder="No change" class="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                </div>
+
+                <div>
+                    <label for="bulk-duty-type" class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Duty Type</label>
+                    <input id="bulk-duty-type" type="text" wire:model="bulkDutyType" placeholder="No change" class="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                </div>
+
+                <div>
+                    <label for="bulk-faction" class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Faction</label>
+                    <select id="bulk-faction" wire:model="bulkFaction" class="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                        <option value="">No change</option>
+                        @foreach ($factionOptions as $option)<option value="{{ $option }}">{{ $option }}</option>@endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-5 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" x-on:click="showBulkUpdateModal = false" wire:click="cancelBulkUpdate">Cancel</flux:button>
+                <flux:button type="button" variant="primary" wire:click="confirmBulkUpdate">Apply Updates</flux:button>
+            </div>
+        </div>
+    </div>
+
+    @if ($showBulkTeamModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-scholar-team-title" x-on:keydown.escape.window="$wire.cancelBulkTeam()" x-on:click.self="$wire.cancelBulkTeam()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="bulk-scholar-team-title">Assign Scholars to Team ({{ count($selectedScholarIds) }})</h3>
+                <form wire:submit="confirmBulkTeam" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkTeamId" label="Team" required>
+                            <option value="">Select team</option>
+                            @foreach ($teamOptions as $teamOpt)
+                                <option value="{{ $teamOpt->id }}">{{ $teamOpt->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkTeamId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkTeam">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkTeam">Assign to Team</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    <x-confirm-modal
+        :show="$showBulkEnrollModal"
+        title="Enroll Scholars in Active Term"
+        confirm-label="Enroll Selected"
+        confirm-action="confirmBulkEnroll"
+        cancel-action="cancelBulkEnroll"
+        variant="primary"
+    >
+        Enroll <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedScholarIds) }}</strong> selected scholar(s) in <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $activeTermLabel }}</strong>?
+    </x-confirm-modal>
+
+    <x-confirm-modal
+        :show="$showBulkDeactivateModal"
+        title="Deactivate Selected Scholars"
+        confirm-label="Deactivate"
+        confirm-action="confirmBulkDeactivate"
+        cancel-action="cancelBulkDeactivate"
+        variant="danger"
+    >
+        You are about to deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedScholarIds) }}</strong> selected scholar(s). They will lose active scholar status until reactivated.
+    </x-confirm-modal>
+
     <div x-show="showResetScholarPasswordModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="reset-scholar-password-title">
         <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
             <h2 id="reset-scholar-password-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Scholar Password</h2>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the scholar&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the scholar&apos;s last name and ID/code (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showResetScholarPasswordModal = false" wire:click="cancelResetScholarPassword">Cancel</flux:button>
                 <flux:button type="button" variant="primary" wire:click="proceedResetScholarPassword">Reset Password</flux:button>
@@ -795,6 +951,85 @@
         @endif
     </flux:modal>
 
+    <div x-show="showCommunityServiceModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="community-service-title">
+        <div class="grc-modal-shell max-w-lg" x-on:click.stop>
+            <h2 id="community-service-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Assign Community Service</h2>
+            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $communityServiceStudentLabel ?: 'Selected scholar' }} · {{ $activeTermLabel }}</p>
+            <p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">While this assignment is active, the Gratis scanner will record this scholar&apos;s time in/out as Community Service.</p>
+
+            @error('communityService')
+                <p role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+            @enderror
+
+            <div class="mt-5 space-y-4">
+                <flux:input wire:model="communityServiceHours" type="number" min="0.01" max="10000" step="0.01" label="Required CS hours" required />
+                <flux:input
+                    id="cs-reason"
+                    wire:model="communityServiceReason"
+                    list="cs-reason-presets"
+                    label="Reason"
+                    maxlength="2000"
+                    placeholder="Choose a preset or type your own reason"
+                    autocomplete="off"
+                    required
+                />
+                <datalist id="cs-reason-presets">
+                    @foreach (\App\Support\ReviewPresets::forWorkflow('community_service') as $preset)
+                        <option value="{{ $preset }}"></option>
+                    @endforeach
+                </datalist>
+                <flux:error name="communityServiceHours" />
+                <flux:error name="communityServiceReason" />
+                <flux:error name="student" />
+            </div>
+
+            <div class="mt-6 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" x-on:click="showCommunityServiceModal = false" wire:click="closeCommunityServiceModal">Cancel</flux:button>
+                <flux:button type="button" variant="primary" wire:click="saveCommunityService" wire:loading.attr="disabled" wire:target="saveCommunityService">Save Community Service</flux:button>
+            </div>
+        </div>
+    </div>
+
+    <div x-show="showBulkCommunityServiceModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="bulk-community-service-title">
+        <div class="grc-modal-shell max-w-lg" x-on:click.stop>
+            <h2 id="bulk-community-service-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Assign Community Service to {{ count($selectedScholarIds) }} Scholar(s)</h2>
+            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">This uses the active academic term. Existing active CS assignments will be updated instead of duplicated.</p>
+            <p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">Selected scholars will use CS mode automatically on the existing Gratis scanner.</p>
+
+            @error('bulk')
+                <p role="alert" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+            @enderror
+
+            <div class="mt-5 space-y-4">
+                <flux:input wire:model="bulkCommunityServiceHours" type="number" min="0.01" max="10000" step="0.01" label="Required CS hours" required />
+                <flux:input
+                    id="bulk-cs-reason"
+                    wire:model="bulkCommunityServiceReason"
+                    list="bulk-cs-reason-presets"
+                    label="Reason"
+                    maxlength="2000"
+                    placeholder="Choose a preset or type your own reason"
+                    autocomplete="off"
+                    required
+                />
+                <datalist id="bulk-cs-reason-presets">
+                    @foreach (\App\Support\ReviewPresets::forWorkflow('community_service') as $preset)
+                        <option value="{{ $preset }}"></option>
+                    @endforeach
+                </datalist>
+                <flux:error name="bulkCommunityServiceHours" />
+                <flux:error name="bulkCommunityServiceReason" />
+                <flux:error name="students" />
+                <flux:error name="student" />
+            </div>
+
+            <div class="mt-6 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" x-on:click="showBulkCommunityServiceModal = false" wire:click="closeBulkCommunityServiceModal">Cancel</flux:button>
+                <flux:button type="button" variant="primary" wire:click="saveBulkCommunityService" wire:loading.attr="disabled" wire:target="saveBulkCommunityService">Assign to Scholars</flux:button>
+            </div>
+        </div>
+    </div>
+
     <div x-show="showAttendanceOverrideModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="attendance-override-title">
         <div class="grc-modal-shell max-w-xl">
             <div class="flex items-start justify-between gap-4">
@@ -837,7 +1072,7 @@
             </div>
 
             <div class="mt-5 grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-                <flux:input wire:model="studentId" label="Student ID" />
+                <flux:input wire:model="studentId" label="Student ID" :required="$studentIdRequired" />
                 <flux:select wire:model="status" label="Status" required>
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>

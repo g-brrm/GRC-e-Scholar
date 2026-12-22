@@ -13,6 +13,10 @@ class DashboardRedirectController extends Controller
         $user = $request->user();
         $primaryRole = $user?->primaryRoleName();
 
+        if ($user?->isAttendanceStation()) {
+            return redirect()->route('scholarship.attendance.station');
+        }
+
         if ($primaryRole === 'student' && $user->hasEffectivePermission('portal.student.access')) {
             return redirect()->route('student.dashboard');
         }
@@ -37,6 +41,10 @@ class DashboardRedirectController extends Controller
 
         if ($primaryRole === 'pastor' && $user->hasEffectivePermission('renewal.requests.review')) {
             return redirect()->route('admin.queues.renewal-approvals');
+        }
+
+        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('fellowship.schedules.manage')) {
+            return redirect()->route('admin.queues.fellowship-attendance');
         }
 
         abort(403, 'No dashboard access assigned to this account.');

@@ -3,7 +3,6 @@
 use App\Livewire\AdminCaregroupAttendance;
 use App\Livewire\AdminDevotionNotebooks;
 use App\Livewire\FellowshipSchedules;
-use App\Livewire\RenewalRequests;
 use App\Livewire\ReviewQueues\AdvanceDutyQueue;
 use App\Livewire\ReviewQueues\CaregroupAttendanceQueue;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
@@ -172,7 +171,7 @@ test('document review queues load academic term labels from their source columns
     }
 });
 
-test('admin assistants can open renewal review but cannot perform final approval', function (): void {
+test('admin assistants can open renewal review and pass the approval gate under the unified policy', function (): void {
     $assistant = roleModuleHealthUser('scholarship_assistant');
 
     $this->actingAs($assistant)
@@ -182,7 +181,7 @@ test('admin assistants can open renewal review but cannot perform final approval
     Livewire::actingAs($assistant)
         ->test(RenewalApprovalQueue::class)
         ->call('approve')
-        ->assertForbidden();
+        ->assertStatus(200);
 });
 
 test('review queue views use the shared close action', function (): void {

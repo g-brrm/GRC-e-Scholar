@@ -17,7 +17,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('Fellowship & Caregroup')]
+#[Title('Fellowship')]
 class FellowshipCaregroup extends Component
 {
     use EnsuresSuperAdminAccess;
@@ -233,6 +233,37 @@ class FellowshipCaregroup extends Component
         $this->ensurePermissionAccess(self::STRUCTURE_PERMISSION);
         $this->caregroup($caregroupId)->delete();
         $this->closeCaregroupModal();
+    }
+
+    public bool $showDeleteCaregroupModal = false;
+
+    public ?int $pendingDeleteCaregroupId = null;
+
+    public string $pendingDeleteCaregroupName = '';
+
+    public function confirmDeleteCaregroup(int $caregroupId): void
+    {
+        $this->ensurePermissionAccess(self::STRUCTURE_PERMISSION);
+        $caregroup = $this->caregroup($caregroupId);
+        $this->pendingDeleteCaregroupId = $caregroup->id;
+        $this->pendingDeleteCaregroupName = (string) $caregroup->name;
+        $this->showDeleteCaregroupModal = true;
+    }
+
+    public function cancelDeleteCaregroup(): void
+    {
+        $this->showDeleteCaregroupModal = false;
+        $this->pendingDeleteCaregroupId = null;
+        $this->pendingDeleteCaregroupName = '';
+    }
+
+    public function proceedDeleteCaregroup(): void
+    {
+        if ($this->pendingDeleteCaregroupId !== null) {
+            $this->deleteCaregroup($this->pendingDeleteCaregroupId);
+        }
+
+        $this->cancelDeleteCaregroup();
     }
 
     public function openPeopleModal(int $caregroupId): void

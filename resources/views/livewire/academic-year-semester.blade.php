@@ -352,7 +352,21 @@
                     </label>
                     <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedTermIds) }} selected</span>
                 </div>
-                <flux:button type="button" size="xs" variant="danger" icon="trash" wire:click="confirmDeleteSelectedTerms" :disabled="$selectedTermIds === []">Delete Selected</flux:button>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedTermIds)"
+                    selected-label="academic terms"
+                    single-selection-message="Select at least one more academic term to open bulk actions."
+                >
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
+                        wire:click="confirmDeleteSelectedTerms"
+                    >
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
             </div>
             <div class="overflow-x-auto scrollbar-hide">
                 <flux:table class="min-w-[650px] sm:min-w-0">
@@ -397,7 +411,7 @@
                                         <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                         <flux:menu>
                                             @if (! $term->is_active)
-                                                <flux:menu.item wire:click="setActiveTerm({{ $term->id }})" icon="check-circle">Set Active</flux:menu.item>
+                                                <flux:menu.item wire:click="confirmActivateTerm({{ $term->id }})" icon="check-circle">Set Active</flux:menu.item>
                                             @endif
                                             <flux:menu.item
                                                 wire:click="openEditModal({{ $term->id }})"
@@ -512,29 +526,41 @@
             </div>
         </div>
     </div>
-    <div x-show="$wire.showDeleteSelectedTermsModal" x-cloak class="grc-modal-backdrop z-[80]" role="dialog" aria-modal="true" aria-label="Delete selected academic terms">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Academic Terms</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedTermIds) }} selected inactive academic term(s)? Active terms are never deleted.</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" wire:click="cancelDeleteSelectedTerms">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedTerms">Delete Selected</flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        :show="$showActivateTermModal"
+        title="Switch Active Academic Term"
+        confirm-label="Set Active Term"
+        confirm-action="proceedActivateTerm"
+        cancel-action="cancelActivateTerm"
+        variant="primary"
+        z-index="z-[80]"
+    >
+        Set <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingActivateTermLabel }}</strong> as the global active academic term? Default queues, student portals, and attendance scopes will switch to this term.
+    </x-confirm-modal>
 
-    <div x-show="showDeleteTermModal" x-cloak class="grc-modal-backdrop z-[80]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Academic Term</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this academic term?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeleteTermModal = false" wire:click="cancelDeleteTerm">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteTerm">
-                    <span>Delete</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showDeleteSelectedTermsModal"
+        title="Delete Selected Academic Terms"
+        confirm-label="Delete Selected"
+        confirm-action="proceedDeleteSelectedTerms"
+        cancel-action="cancelDeleteSelectedTerms"
+        variant="danger"
+        z-index="z-[80]"
+    >
+        Delete {{ count($selectedTermIds) }} selected inactive academic term(s)? Active terms are never deleted.
+    </x-confirm-modal>
+
+    <x-confirm-modal
+        show-entangle="showDeleteTermModal"
+        title="Delete Academic Term"
+        confirm-label="Delete"
+        confirm-action="proceedDeleteTerm"
+        cancel-action="cancelDeleteTerm"
+        variant="danger"
+        z-index="z-[80]"
+    >
+        Are you sure you want to delete this academic term?
+    </x-confirm-modal>
     @elseif ($activeTab === 'updating-periods')
         <livewire:scholarship-periods :embedded="true" :key="'ay-updating-periods'" />
     @elseif ($activeTab === 'renewal-windows')

@@ -76,6 +76,28 @@ test('superadmins can access the Gratis Duty planning module', function (): void
         ->assertStatus(200);
 });
 
+test('duty track required fields are validated against their modal bindings', function (): void {
+    $superAdmin = dutySchedulesUiUser('superadmin');
+    $student = dutySchedulesUiUser('student');
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+
+    $component = Livewire::actingAs($superAdmin)
+        ->test(DutySchedules::class)
+        ->set('filterTermId', (string) $term->id)
+        ->call('openTrackModal', $student->id)
+        ->set('trackDutyType', 'regular_duty')
+        ->set('trackBatchId', '')
+        ->call('saveTrack')
+        ->assertHasErrors(['trackBatchId' => 'required']);
+
+    $component
+        ->set('trackDutyType', 'advance_duty')
+        ->set('trackPaperReference', '')
+        ->call('saveTrack')
+        ->assertHasErrors(['trackPaperReference' => 'required']);
+});
+
 test('advance duty requests render inline inside the unified Gratis Duty table', function (): void {
     $superAdmin = dutySchedulesUiUser('superadmin');
     $department = Department::query()->create(['name' => 'Unified Duty', 'code' => 'UNI-DUTY']);
@@ -248,4 +270,78 @@ test('students cannot open the duty scheduling management screen', function (): 
     $this->actingAs($student)
         ->get(route('duty-schedules'))
         ->assertForbidden();
+});
+
+test('row action cell keeps approve, verify, and add shift inside the dropdown menu', function (): void {
+    $superAdmin = dutySchedulesUiUser('superadmin');
+    $department = Department::query()->create(['name' => 'Quick Actions', 'code' => 'QUICK-ACT']);
+    $employee = dutySchedulesUiUser('employee', ['department_id' => $department->id]);
+    $student = dutySchedulesUiUser('student', ['department_id' => $department->id]);
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+
+    $advanceEntry = GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'hours' => 3,
+        'duty_type' => 'advance_duty',
+        'description' => 'Pending advance duty',
+    ]);
+
+    $regularEntry = GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'hours' => 2,
+        'duty_type' => 'regular',
+        'description' => 'Pending regular gratis hour',
+    ]);
+
+    $schedule = EmployeeDutySchedule::query()->create([
+        'employee_id' => $employee->id,
+        'student_id' => $student->id,
+        'department_id' => $department->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => now()->addDay()->setTime(9, 0),
+        'ends_at' => now()->addDay()->setTime(12, 0),
+        'status' => 'scheduled',
+        'created_by' => $superAdmin->id,
+    ]);
+
+    $component = Livewire::actingAs($superAdmin)->test(DutySchedules::class);
+    $html = $component->html();
+
+    // Extract the actions cell for this row and split before the dropdown menu
+    $actionsPos = strpos($html, 'data-col="actions"');
+    expect($actionsPos)->not->toBeFalse();
+
+    $actionsCell = substr($html, $actionsPos);
+    $menuPos = strpos($actionsCell, 'data-flux-menu');
+    expect($menuPos)->not->toBeFalse();
+
+    $beforeMenu = substr($actionsCell, 0, $menuPos);
+    $insideMenu = substr($actionsCell, $menuPos);
+
+    expect($beforeMenu)
+        ->toContain('Actions')
+        ->not->toContain('wire:click="approveAdvanceDuty('.$advanceEntry->id.')"')
+        ->not->toContain('Approve')
+        ->not->toContain('wire:click="verifyGratisHour('.$regularEntry->id.')"')
+        ->not->toContain('Verify')
+        ->not->toContain('wire:click="openCreateShiftForStudent('.$student->id.')"')
+        ->not->toContain('Add Shift');
+
+    expect($insideMenu)
+        ->toContain('data-flux-menu-item')
+        ->toContain('wire:click="openScholarDrawer('.$student->id.')"')
+        ->toContain('wire:click="openCreateShiftForStudent('.$student->id.')"')
+        ->toContain('Add shift')
+        ->toContain('wire:click="openTrackModal('.$student->id.')"')
+        ->toContain('wire:click="approveAdvanceDuty('.$advanceEntry->id.')"')
+        ->toContain('Approve advance duty')
+        ->toContain('wire:click="rejectAdvanceDuty('.$advanceEntry->id.')"')
+        ->toContain('wire:click="verifyGratisHour('.$regularEntry->id.')"')
+        ->toContain('Verify hours')
+        ->toContain('wire:click="openViewModal('.$schedule->id.')"')
+        ->toContain('wire:click="openEditModal('.$schedule->id.')"')
+        ->toContain('wire:click="cancelSchedule('.$schedule->id.')"');
 });

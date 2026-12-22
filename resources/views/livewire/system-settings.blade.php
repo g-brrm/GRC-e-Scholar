@@ -3,14 +3,21 @@
 
     <flux:heading class="sr-only">{{ __('System Settings') }}</flux:heading>
 
-    <x-pages::settings.layout :heading="__('System Settings')" :subheading="__('Manage global behavior used by attendance and admin modules.')" :wide="true">
-        <div class="space-y-5">
+    <x-pages::settings.layout
+        :heading="__('System Settings')"
+        :subheading="$canManageFullSystemSettings ? __('Manage global behavior used by attendance and admin modules.') : __('Manage scholarship requirement rules and active rule-set versions.')"
+        :wide="true"
+    >
+        <form wire:submit="save" class="space-y-5">
             <div class="flex flex-wrap items-center justify-end gap-2">
                 @if (auth()->user()?->hasRole('superadmin'))
-                    <flux:button type="button" wire:click="openActivityLogs" size="sm" variant="outline" icon="clipboard-document-list">Activity Logs</flux:button>
+                    <flux:button :href="route('admin.activity-logs')" wire:navigate size="sm" variant="outline" icon="clipboard-document-list">Activity Logs</flux:button>
                 @endif
-                <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="resetToDefaults">Reset Form</flux:button>
-                <flux:button type="button" size="sm" variant="primary" icon="check" wire:click="save">Save Changes</flux:button>
+                <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="confirmResetToDefaults">Reset Form</flux:button>
+                <flux:button type="submit" size="sm" variant="primary" icon="check" wire:loading.attr="disabled" wire:target="save">
+                    <span wire:loading.remove wire:target="save">Save Changes</span>
+                    <span wire:loading wire:target="save">Saving…</span>
+                </flux:button>
             </div>
 
     @if ($notice)
@@ -23,6 +30,7 @@
         </div>
     @endif
 
+    @if ($canManageFullSystemSettings)
     <section class="admin-card">
         <header class="admin-card-head">
             <h2 class="admin-card-title">Application & Interface Configuration</h2>
@@ -116,6 +124,7 @@
             @endif
         </div>
     </section>
+    @endif
 
     <section class="admin-card">
         <header class="admin-card-head flex flex-wrap items-start justify-between gap-3">
@@ -158,17 +167,18 @@
             </div>
         </div>
     </section>
-        </div>
+        </form>
     </x-pages::settings.layout>
-    <flux:modal :closable="false" wire:model.self="showActivityLogsModal" class="w-[95vw] max-w-7xl">
-        @if ($showActivityLogsModal)
-            <div class="max-h-[82vh] overflow-y-auto">
-                <div class="mb-4 flex justify-end">
-                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeActivityLogs">Close</flux:button>
-                </div>
-                <livewire:activity-logs :key="'activity-logs-inline'" />
-            </div>
-        @endif
-    </flux:modal>
+
+    <x-confirm-modal
+        :show="$showResetDefaultsModal"
+        title="Reset Settings Form"
+        confirm-label="Reset Form"
+        confirm-action="proceedResetToDefaults"
+        cancel-action="cancelResetToDefaults"
+        variant="warning"
+    >
+        Reset all form fields back to default configuration values? Changes will not be saved until you click <strong class="font-semibold text-zinc-900 dark:text-zinc-100">Save Changes</strong>.
+    </x-confirm-modal>
 </section>
 

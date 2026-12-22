@@ -7,6 +7,7 @@ use App\Models\CaregroupAttendance;
 use App\Models\DevotionVerification;
 use App\Models\FellowshipAttendance;
 use App\Models\FellowshipSchedule;
+use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
@@ -149,6 +150,16 @@ test('complete Updating evidence is automatically categorized as ready', functio
             'source' => 'cell_leader',
         ]);
     }
+
+    GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $termId,
+        'submission_date' => now()->toDateString(),
+        'status' => 'verified',
+        'verified_by' => $verifier->id,
+        'verified_at' => now(),
+        'gwa' => 2.50,
+    ]);
 
     $result = app(ScholarshipApplicationReadinessService::class)->evaluate($application->fresh());
 

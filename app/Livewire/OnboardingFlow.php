@@ -344,7 +344,9 @@ class OnboardingFlow extends Component
             return;
         }
 
-        if ($user->hasRole('student') && $user->can('portal.student.access')) {
+        if ($user->isAttendanceStation()) {
+            $this->redirect(route('scholarship.attendance.station', absolute: false));
+        } elseif ($user->hasRole('student') && $user->can('portal.student.access')) {
             $this->redirect(route('student.dashboard', absolute: false));
         } elseif ($user->hasRole('employee') && $user->can('portal.employee.access')) {
             $this->redirect(route('employee.dashboard', absolute: false));

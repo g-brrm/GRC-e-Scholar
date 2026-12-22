@@ -5,9 +5,11 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AttendanceLog;
+use App\Models\CommunityServiceSession;
 use App\Services\AttendanceTerminalService;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -40,18 +42,12 @@ class AttendanceTerminal extends Component
     {
         $this->manualOnly = request()->routeIs('scholarship.attendance.station');
 
-        $this->ensureAnyPermissionAccess([
-            'attendance_terminal.manage',
-            'attendance.terminal.use',
-        ]);
+        $this->ensureTerminalAccess();
     }
 
     public function processEntry(AttendanceTerminalService $attendanceTerminalService): void
     {
-        $this->ensureAnyPermissionAccess([
-            'attendance_terminal.manage',
-            'attendance.terminal.use',
-        ]);
+        $this->ensureTerminalAccess();
 
         $code = trim($this->userCode);
 
@@ -64,15 +60,26 @@ class AttendanceTerminal extends Component
 
         try {
             $result = $attendanceTerminalService->recordByEntry($code, (int) auth()->id(), $this->manualOnly);
-            $attendanceLog = $result['attendance_log'];
+            $attendanceLog = $result['attendance_log'] ?? null;
+            $communityServiceSession = $result['community_service_session'] ?? null;
 
-            $this->lookup = $this->formatLookup($attendanceLog, $result['action'] ?? null);
+            $this->lookup = $communityServiceSession instanceof CommunityServiceSession
+                ? $this->formatCommunityServiceLookup(
+                    $communityServiceSession,
+                    (string) ($result['action'] ?? ''),
+                    (float) ($result['rendered_hours'] ?? 0),
+                    (float) ($result['remaining_hours'] ?? 0),
+                )
+                : $this->formatLookup($attendanceLog, $result['action'] ?? null);
             $this->flashMessage('success', $result['message']);
             $this->userCode = '';
             $this->resetPage();
             $this->dispatch('terminal-focus');
         } catch (RuntimeException $exception) {
             $this->flashMessage('danger', $exception->getMessage());
+            $this->dispatch('terminal-focus');
+        } catch (ValidationException $exception) {
+            $this->flashMessage('danger', $exception->validator->errors()->first() ?: 'The scan could not be recorded.');
             $this->dispatch('terminal-focus');
         } catch (Throwable) {
             $this->flashMessage('danger', 'Unable to record attendance right now. Please try again.');
@@ -105,7 +112,21 @@ class AttendanceTerminal extends Component
     public function render()
     {
         return view($this->manualOnly ? 'livewire.attendance-station' : 'livewire.attendance-terminal')
-            ->layout('layouts.terminal');
+            ->layout($this->manualOnly ? 'layouts.station' : 'layouts.terminal');
+    }
+
+    private function ensureTerminalAccess(): void
+    {
+        $permissions = [
+            'attendance_terminal.manage',
+            'attendance.terminal.use',
+        ];
+
+        if ($this->manualOnly) {
+            $permissions[] = 'attendance.station.use';
+        }
+
+        $this->ensureAnyPermissionAccess($permissions);
     }
 
     private function formatLookup(AttendanceLog $attendanceLog, ?string $action = null): array
@@ -122,6 +143,36 @@ class AttendanceTerminal extends Component
             'time_in' => $this->formatLocalTime($attendanceLog->time_in),
             'time_out' => $this->formatLocalTime($attendanceLog->time_out),
             'log_date' => $attendanceLog->log_date?->format('M d, Y') ?? '-',
+            'mode' => 'Gratis Duty',
+            'rendered_hours' => null,
+            'remaining_hours' => null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatCommunityServiceLookup(
+        CommunityServiceSession $session,
+        string $action,
+        float $renderedHours,
+        float $remainingHours,
+    ): array {
+        $user = $session->assignment?->student;
+
+        return [
+            'user_code' => (string) ($user?->user_code ?? '-'),
+            'name' => (string) ($user?->name ?? '-'),
+            'role' => $user?->getRoleNames()->join(', ') ?: '-',
+            'department' => (string) ($user?->department?->name ?? '-'),
+            'status' => (string) ($user?->status ?? '-'),
+            'action' => $action,
+            'time_in' => $this->formatLocalTime($session->time_in),
+            'time_out' => $this->formatLocalTime($session->time_out),
+            'log_date' => $session->time_in?->copy()->setTimezone($this->displayTimezone())->format('M d, Y') ?? '-',
+            'mode' => 'Community Service',
+            'rendered_hours' => $renderedHours,
+            'remaining_hours' => $remainingHours,
         ];
     }
 

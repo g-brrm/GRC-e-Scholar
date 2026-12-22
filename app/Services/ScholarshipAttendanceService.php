@@ -203,6 +203,73 @@ class ScholarshipAttendanceService
                 ['context' => $session->context, 'student_id' => $student->id],
             );
 
+            $studentId = $student->id;
+            $academicTermId = (int) $session->academic_term_id;
+            DB::afterCommit(static function () use ($studentId, $academicTermId): void {
+                app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor($studentId, $academicTermId);
+            });
+
+            return $attendance;
+        });
+    }
+
+    public function recordCaregroupDirect(string $qrPayload, User $scanner): CaregroupAttendance
+    {
+        return DB::transaction(function () use ($qrPayload, $scanner): CaregroupAttendance {
+            $lockedScanner = User::query()->whereKey($scanner->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $lockedScanner->isActive() || (! $lockedScanner->isSuperAdmin() && ! $lockedScanner->hasRole('cell_group_leader') && ! $lockedScanner->hasEffectivePermission('caregroup.attendance.verify'))) {
+                abort(403);
+            }
+
+            $termId = AcademicTerm::activeId();
+            if ($termId === null) {
+                throw ValidationException::withMessages(['session' => 'No active academic term is configured.']);
+            }
+
+            $student = $this->resolveStudent($qrPayload);
+
+            if (! $student->academicTerms()->whereKey($termId)->exists()) {
+                throw ValidationException::withMessages(['scan' => 'The student is not enrolled in this academic term.']);
+            }
+
+            $now = now('Asia/Manila');
+            $meetingDate = $now->toDateString();
+            $weekStart = $now->copy()->startOfWeek()->toDateString();
+            $weekEnd = $now->copy()->endOfWeek()->toDateString();
+
+            if (CaregroupAttendance::query()
+                ->where('user_id', $student->id)
+                ->where('academic_term_id', $termId)
+                ->whereBetween('meeting_date', [$weekStart, $weekEnd])
+                ->lockForUpdate()
+                ->exists()) {
+                throw ValidationException::withMessages(['scan' => 'This student already has Caregroup attendance recorded for this week.']);
+            }
+
+            $attendance = CaregroupAttendance::query()->create([
+                'user_id' => $student->id,
+                'academic_term_id' => $termId,
+                'meeting_date' => $meetingDate,
+                'attended' => true,
+                'verified_by' => $lockedScanner->id,
+                'verified_at' => now(),
+            ]);
+
+            app(SecurityAuditService::class)->recordRequired(
+                'scholarship',
+                'caregroup_direct_scan_recorded',
+                $lockedScanner,
+                $attendance,
+                ['student_id' => $student->id, 'meeting_date' => $meetingDate],
+            );
+
+            $studentId = $student->id;
+            $academicTermId = (int) $termId;
+            DB::afterCommit(static function () use ($studentId, $academicTermId): void {
+                app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor($studentId, $academicTermId);
+            });
+
             return $attendance;
         });
     }
@@ -226,10 +293,18 @@ class ScholarshipAttendanceService
 
     private function recordCaregroup(User $student, ScholarshipAttendanceSession $session, User $scanner): void
     {
-        $meetingDate = $session->meeting_date?->toDateString() ?? now('Asia/Manila')->toDateString();
+        $meetingCarbon = $session->meeting_date?->copy() ?? now('Asia/Manila');
+        $meetingDate = $meetingCarbon->toDateString();
+        $weekStart = $meetingCarbon->copy()->startOfWeek()->toDateString();
+        $weekEnd = $meetingCarbon->copy()->endOfWeek()->toDateString();
 
-        if (CaregroupAttendance::query()->where('user_id', $student->id)->where('meeting_date', $meetingDate)->lockForUpdate()->exists()) {
-            throw ValidationException::withMessages(['scan' => 'This student already has Caregroup attendance for this date.']);
+        if (CaregroupAttendance::query()
+            ->where('user_id', $student->id)
+            ->where('academic_term_id', $session->academic_term_id)
+            ->whereBetween('meeting_date', [$weekStart, $weekEnd])
+            ->lockForUpdate()
+            ->exists()) {
+            throw ValidationException::withMessages(['scan' => 'This student already has Caregroup attendance recorded for this week.']);
         }
 
         CaregroupAttendance::query()->create([

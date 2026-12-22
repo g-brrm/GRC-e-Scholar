@@ -44,4 +44,16 @@ return [
         'token_url' => env('GOOGLE_DRIVE_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
     ],
 
+    'groq' => [
+        'enabled' => (bool) env('GROQ_AI_ENABLED', false),
+        'api_key' => env('GROQ_API_KEY'),
+        'model' => env('GROQ_MODEL', 'qwen/qwen3.8-27b'),
+        'base_url' => env('GROQ_BASE_URL', 'https://api.groq.com/openai/v1'),
+        'connect_timeout' => (int) env('GROQ_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('GROQ_TIMEOUT', 20),
+        'max_tokens' => (int) env('GROQ_MAX_TOKENS', 300),
+        'batch_limit' => (int) env('GROQ_TRIAGE_BATCH_LIMIT', 50),
+        'scan_limit' => (int) env('GROQ_TRIAGE_SCAN_LIMIT', 500),
+    ],
+
 ];

@@ -8,7 +8,7 @@
     class="admin-page min-w-0"
 >
     <x-admin-module-header
-        title="Fellowship & Caregroup"
+        title="Fellowship"
         icon="heart"
         description="Connect pastors, caregroups, cell leaders, and scholars under each fellowship."
         management-title="Attendance Records"
@@ -16,9 +16,9 @@
     >
         @if (! $embedded)
             <x-slot:actions>
-                @if (auth()->user()?->can('fellowship.schedules.manage') || auth()->user()?->can('fellowship.structure.manage'))
+                @can('fellowship.schedules.manage')
                     <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="$dispatch('attendance-review-open-schedule')">Add Schedule</flux:button>
-                @endif
+                @endcan
                 @can('scholarship.attendance.sessions.manage')
                     <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="$dispatch('attendance-review-open-session')">Add session</flux:button>
                 @endcan
@@ -110,7 +110,7 @@
                                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" aria-label="Caregroup actions" />
                                                     <flux:menu>
                                                         <flux:menu.item wire:click="openEditCaregroup({{ $caregroup->id }})" icon="pencil-square">Edit name</flux:menu.item>
-                                                        <flux:menu.item wire:click="deleteCaregroup({{ $caregroup->id }})" wire:confirm="Delete this caregroup and its assignments?" icon="trash" variant="danger">Delete</flux:menu.item>
+                                                        <flux:menu.item wire:click="confirmDeleteCaregroup({{ $caregroup->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
                                                     </flux:menu>
                                                 </flux:dropdown>
                                             </div>
@@ -221,10 +221,21 @@
                 </div>
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="ghost" wire:click="closePeopleModal">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" wire:click="savePeople">Save Assignments</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="savePeople" wire:loading.attr="disabled" wire:target="savePeople">Save Assignments</flux:button>
                 </div>
             </div>
         </div>
     </div>
+
+    <x-confirm-modal
+        :show="$showDeleteCaregroupModal"
+        title="Delete Caregroup"
+        confirm-label="Delete Caregroup"
+        confirm-action="proceedDeleteCaregroup"
+        cancel-action="cancelDeleteCaregroup"
+        variant="danger"
+    >
+        Delete caregroup <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $pendingDeleteCaregroupName }}</strong> and all of its leader and scholar assignments? This action cannot be undone.
+    </x-confirm-modal>
 
 </div>

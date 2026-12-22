@@ -1,12 +1,13 @@
 <?php
 
+use App\Livewire\AttendanceReviewTable;
 use App\Livewire\FellowshipCaregroup;
 use App\Livewire\FellowshipSchedules;
 use App\Models\AcademicTerm;
 use App\Models\Caregroup;
 use App\Models\CaregroupAttendance;
-use App\Models\FellowshipSchedule;
 use App\Models\FellowshipAttendance;
+use App\Models\FellowshipSchedule;
 use App\Models\User;
 use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -61,16 +62,16 @@ test('scholarship administrators and superadmins can open the unified structure 
     $this->actingAs($head)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship & Caregroup')
-        ->assertSee('wire:click="$dispatch(\'attendance-review-context\', { context: \'fellowship\' })"', false)
-        ->assertSee('wire:click="$dispatch(\'attendance-review-context\', { context: \'caregroup\' })"', false);
+        ->assertSee('Fellowship')
+        ->assertSee('Add Schedule')
+        ->assertSee('Add session');
 
     $superAdmin = fellowshipCaregroupUser('superadmin', 'Structure Superadmin');
 
     $this->actingAs($superAdmin)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertSee('Fellowship', false)
         ->assertSee('Attendance Records');
 });
 
@@ -114,7 +115,7 @@ test('one attendance table lists fellowship and caregroup records and verifies t
     ]);
 
     Livewire::actingAs($superAdmin)
-        ->test(\App\Livewire\AttendanceReviewTable::class)
+        ->test(AttendanceReviewTable::class)
         ->assertSee('Pending Attendance Student')
         ->assertSee('Fellowship')
         ->assertSee('Caregroup')
@@ -240,7 +241,7 @@ test('scholarship assistants keep the compact menu and can open their operationa
     $this->actingAs($operator)
         ->get(route('admin.fellowship-caregroup'))
         ->assertOk()
-        ->assertSee('Fellowship & Caregroup');
+        ->assertSee('Fellowship');
 });
 
 test('management roles expose one fellowship and caregroup module', function (): void {

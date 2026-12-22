@@ -9,11 +9,15 @@ use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
 use App\Services\ImportTemplateService;
+use App\Services\SecurityAuditService;
 use App\Services\TeamRosterImportService;
+use App\Support\CsvSanitizer;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
@@ -22,6 +26,7 @@ use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use PhpOffice\PhpSpreadsheet\Reader\Exception as SpreadsheetReaderException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Title('Teams')]
 class Teams extends Component
@@ -51,6 +56,14 @@ class Teams extends Component
     public ?int $editingTeamId = null;
 
     public string $teamName = '';
+
+    public mixed $teamLogo = null;
+
+    public ?string $existingTeamLogoUrl = null;
+
+    public bool $removeTeamLogo = false;
+
+    public string $teamLeaderId = '';
 
     public ?int $selectedTeamId = null;
 
@@ -87,6 +100,7 @@ class Teams extends Component
         $memberSearch = trim($this->memberSearch);
         $teamMembersQuery = $selectedTeam?->members()
             ->visibleTo(auth()->user())
+            ->with('department:id,name')
             ->when($memberSearch !== '', function ($query) use ($memberSearch): void {
                 $search = '%'.$memberSearch.'%';
                 $query->where(function (Builder $memberQuery) use ($search): void {
@@ -97,14 +111,14 @@ class Teams extends Component
             })
             ->when(
                 $this->memberRoleFilter !== 'all',
-                fn ($query) => $query->wherePivot('role', $this->memberRoleFilter),
+                fn (Builder $query) => $query->where('team_members.role', $this->memberRoleFilter),
             )
             ->orderBy('users.name')
             ->orderBy('users.id');
 
         $teamMembers = $teamMembersQuery?->paginate(
-            10,
-            ['users.id', 'users.name', 'users.email', 'users.user_code'],
+            5,
+            ['users.id', 'users.name', 'users.email', 'users.user_code', 'users.department_id'],
             pageName: 'teamMembersPage',
         );
 
@@ -140,6 +154,8 @@ class Teams extends Component
             'availableMembers' => $availableMembers,
             'selectedMember' => $selectedMember,
             'selectedTeamMemberCount' => $selectedTeam?->members()->visibleTo(auth()->user())->count() ?? 0,
+            'selectedTeamAdminCount' => $selectedTeam?->members()->visibleTo(auth()->user())->whereIn('team_members.role', [TeamRole::Owner->value, TeamRole::Admin->value])->count() ?? 0,
+            'selectedTeamRegularCount' => $selectedTeam?->members()->visibleTo(auth()->user())->where('team_members.role', TeamRole::Member->value)->count() ?? 0,
             'memberRoles' => TeamRole::assignable(),
             'teamStats' => [
                 ['label' => 'Total Teams', 'value' => $this->visibleTeamsQuery()->count(), 'icon' => 'user-group', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
@@ -150,6 +166,15 @@ class Teams extends Component
                     ->distinct()
                     ->count('user_id'), 'icon' => 'users', 'iconClass' => 'bg-red-500/15 text-red-600 dark:text-red-400'],
             ],
+            'leaderOptions' => $this->showTeamModal
+                ? User::query()
+                    ->where('status', 'active')
+                    ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'admin'))
+                    ->whereIn('scholarship_position', ['scholar_head', 'assistant', 'scholar_assistant'])
+                    ->visibleTo(auth()->user())
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'user_code', 'email', 'scholarship_position'])
+                : collect(),
             'userTeamIds' => $this->visibleUserTeams()->pluck('teams.id')->map(fn (mixed $id): int => (int) $id)->all(),
         ]);
     }
@@ -195,6 +220,77 @@ class Teams extends Component
     public function cancelDeleteSelectedTeams(): void
     {
         $this->showDeleteSelectedTeamsModal = false;
+    }
+
+    public bool $showDeleteTeamModal = false;
+
+    public ?int $pendingDeleteTeamId = null;
+
+    public string $pendingDeleteTeamName = '';
+
+    public bool $showRemoveMemberModal = false;
+
+    public ?int $pendingRemoveMemberId = null;
+
+    public string $pendingRemoveMemberName = '';
+
+    public function confirmDeleteTeam(int $teamId): void
+    {
+        $this->ensureAccess();
+        $team = Team::query()->findOrFail($teamId);
+        $this->ensureVisibleTeam($team);
+        if ($team->slug === Team::SUPER_ADMIN_TEAM_SLUG) {
+            $this->dispatch('toast', message: 'System teams cannot be deleted.', type: 'error');
+
+            return;
+        }
+
+        $this->pendingDeleteTeamId = $team->id;
+        $this->pendingDeleteTeamName = (string) $team->name;
+        $this->showDeleteTeamModal = true;
+    }
+
+    public function cancelDeleteTeam(): void
+    {
+        $this->showDeleteTeamModal = false;
+        $this->pendingDeleteTeamId = null;
+        $this->pendingDeleteTeamName = '';
+    }
+
+    public function proceedDeleteTeam(): void
+    {
+        if ($this->pendingDeleteTeamId !== null) {
+            $this->selectedTeamIds = [$this->pendingDeleteTeamId];
+            $this->proceedDeleteSelectedTeams();
+        }
+
+        $this->cancelDeleteTeam();
+    }
+
+    public function confirmRemoveMember(int $userId): void
+    {
+        $this->ensureAccess();
+        $this->selectedTeamOrFail();
+        $member = User::query()->visibleTo(auth()->user())->findOrFail($userId);
+        $this->pendingRemoveMemberId = $member->id;
+        $this->pendingRemoveMemberName = (string) $member->name;
+        $this->showRemoveMemberModal = true;
+    }
+
+    public function cancelRemoveMember(): void
+    {
+        $this->showRemoveMemberModal = false;
+        $this->pendingRemoveMemberId = null;
+        $this->pendingRemoveMemberName = '';
+    }
+
+    public function proceedRemoveMember(): void
+    {
+        if ($this->pendingRemoveMemberId !== null) {
+            $this->removeMember($this->pendingRemoveMemberId);
+        }
+
+        $this->cancelRemoveMember();
     }
 
     public function proceedDeleteSelectedTeams(): void
@@ -334,6 +430,7 @@ class Teams extends Component
 
         $this->closeTeamImportModal();
         $this->resetPage();
+        $this->resetPage('teamMembersPage');
         $this->dispatch('toast', message: 'Team roster import completed.', type: 'success');
     }
 
@@ -346,8 +443,19 @@ class Teams extends Component
 
         $this->editingTeamId = $team->id;
         $this->teamName = $team->name;
+        $this->teamLogo = null;
+        $this->existingTeamLogoUrl = $team->logoUrl();
+        $this->removeTeamLogo = false;
+        $this->teamLeaderId = (string) ($team->owner()->value('users.id') ?? '');
         $this->isEditing = true;
         $this->showTeamModal = true;
+    }
+
+    public function clearTeamLogo(): void
+    {
+        $this->teamLogo = null;
+        $this->existingTeamLogoUrl = null;
+        $this->removeTeamLogo = true;
     }
 
     public function closeTeamModal(): void
@@ -374,21 +482,102 @@ class Teams extends Component
     {
         $this->ensureAccess();
         $wasEditing = $this->isEditing;
-        $validated = $this->validate($this->teamRules());
+        $validated = $this->validate([
+            ...$this->teamRules(),
+            'teamLogo' => ['nullable', 'image', 'max:2048'],
+            'teamLeaderId' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $leader = filled($validated['teamLeaderId'] ?? null)
+            ? User::query()
+                ->where('status', 'active')
+                ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'admin'))
+                ->whereIn('scholarship_position', ['scholar_head', 'assistant', 'scholar_assistant'])
+                ->visibleTo(auth()->user())
+                ->findOrFail((int) $validated['teamLeaderId'])
+            : null;
+
+        if ($leader !== null) {
+            $this->ensureVisibleTeamUser($leader);
+        }
 
         if ($this->editingTeamId === null) {
-            app(CreateTeam::class)->handle(auth()->user(), trim($validated['teamName']));
+            $owner = $leader ?? auth()->user();
+            $team = app(CreateTeam::class)->handle($owner, trim($validated['teamName']));
+
+            if ($this->teamLogo instanceof UploadedFile) {
+                $team->update([
+                    'logo_path' => $this->teamLogo->store('team-logos', 'public'),
+                ]);
+            }
         } else {
             $team = Team::query()->findOrFail($this->editingTeamId);
             $this->ensureVisibleTeam($team);
-            $team->update([
-                'name' => trim($validated['teamName']),
-            ]);
+
+            $updates = ['name' => trim($validated['teamName'])];
+
+            if ($this->teamLogo instanceof UploadedFile) {
+                if (filled($team->logo_path)) {
+                    Storage::disk('public')->delete($team->logo_path);
+                }
+                $updates['logo_path'] = $this->teamLogo->store('team-logos', 'public');
+            } elseif ($this->removeTeamLogo && filled($team->logo_path)) {
+                Storage::disk('public')->delete($team->logo_path);
+                $updates['logo_path'] = null;
+            }
+
+            DB::transaction(function () use ($team, $updates, $leader): void {
+                $team->update($updates);
+
+                if ($leader !== null) {
+                    $team->memberships()
+                        ->where('role', TeamRole::Owner->value)
+                        ->where('user_id', '!=', $leader->id)
+                        ->update(['role' => TeamRole::Member->value]);
+
+                    TeamMembership::query()->updateOrCreate(
+                        ['team_id' => $team->id, 'user_id' => $leader->id],
+                        ['role' => TeamRole::Owner->value],
+                    );
+                }
+            });
         }
 
         $this->closeTeamModal();
         $this->resetPage();
         $this->dispatch('toast', message: $wasEditing ? 'Team updated successfully.' : 'Team created successfully.', type: 'success');
+    }
+
+    public function exportTeamMembers(): StreamedResponse
+    {
+        $this->ensureAccess();
+        $team = $this->selectedTeamOrFail();
+        $members = $team->members()
+            ->visibleTo(auth()->user())
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.user_code', 'users.email']);
+
+        $filename = str($team->slug ?: $team->name)->slug()->append('-members.csv')->toString();
+
+        return response()->streamDownload(function () use ($members): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Name', 'User Code', 'Email', 'Role']);
+
+            foreach ($members as $member) {
+                $role = $member->pivot->role instanceof TeamRole
+                    ? $member->pivot->role->value
+                    : (string) $member->pivot->role;
+
+                fputcsv($stream, CsvSanitizer::row([
+                    $member->name,
+                    $member->user_code,
+                    $member->email,
+                    $role === 'owner' ? 'Leader' : 'Member',
+                ]));
+            }
+
+            fclose($stream);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function manageMembers(int $teamId): void
@@ -482,6 +671,13 @@ class Teams extends Component
         $this->memberId = '';
         $this->memberSearch = '';
         $this->resetPage('teamMembersPage');
+        app(SecurityAuditService::class)->record(
+            'teams',
+            'team_member_added',
+            auth()->user(),
+            $team,
+            ['member_id' => $member->id, 'role' => $memberRole->value],
+        );
         $this->dispatch('toast', message: 'Team member added.', type: 'success');
     }
 
@@ -522,6 +718,13 @@ class Teams extends Component
             'current_team_id' => null,
         ]);
         $membership->delete();
+        app(SecurityAuditService::class)->record(
+            'teams',
+            'team_member_removed',
+            auth()->user(),
+            $team,
+            ['member_id' => $userId],
+        );
         $this->resetPage('teamMembersPage');
         $this->dispatch('toast', message: 'Team member removed.', type: 'success');
     }
@@ -649,5 +852,9 @@ class Teams extends Component
         $this->isEditing = false;
         $this->editingTeamId = null;
         $this->teamName = '';
+        $this->teamLogo = null;
+        $this->existingTeamLogoUrl = null;
+        $this->removeTeamLogo = false;
+        $this->teamLeaderId = '';
     }
 }

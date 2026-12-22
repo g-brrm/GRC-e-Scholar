@@ -51,6 +51,14 @@ class Dashboard extends Component
 
     public int $todayAttendanceLogs = 0;
 
+    public int $pendingUpdatingCount = 0;
+
+    public int $pendingRenewalCount = 0;
+
+    public int $autoApprovedUpdatingCount = 0;
+
+    public int $pendingDocsAndGratisCount = 0;
+
     public int $maxSeriesValue = 1;
 
     public bool $hasAttendanceLogs = false;
@@ -58,6 +66,11 @@ class Dashboard extends Component
     public function mount(): void
     {
         $this->authorizeDashboardAccess();
+
+        if (auth()->user()?->isSuperAdmin()) {
+            return;
+        }
+
         $this->refreshDashboardData();
     }
 
@@ -72,12 +85,17 @@ class Dashboard extends Component
         $this->loadAcademicTerms();
         $this->syncTermSelection();
         $this->loadOverviewStats();
+        $this->loadScholarshipSummary();
         $this->loadTrendSeries();
         $this->loadRecentActivities();
     }
 
     public function render()
     {
+        if (auth()->user()?->isSuperAdmin()) {
+            return view('livewire.dashboard-superadmin');
+        }
+
         return view('livewire.dashboard');
     }
 
@@ -193,6 +211,54 @@ class Dashboard extends Component
         $this->todayAttendanceLogs = (clone $attendanceQuery)
             ->whereDate(DB::raw($dateExpression), now()->toDateString())
             ->count();
+    }
+
+    private function loadScholarshipSummary(): void
+    {
+        $termId = $this->resolveScopedTermId();
+
+        $this->pendingUpdatingCount = $this->tableExists('updating_applications')
+            ? DB::table('updating_applications')
+                ->when($termId !== null, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                ->whereIn('status', ['submitted', 'pending_review'])
+                ->count()
+            : 0;
+
+        $this->autoApprovedUpdatingCount = $this->tableExists('updating_applications')
+            ? DB::table('updating_applications')
+                ->when($termId !== null, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                ->where('status', 'approved')
+                ->where('approval_source', 'system_auto')
+                ->count()
+            : 0;
+
+        $this->pendingRenewalCount = $this->tableExists('renewal_requests')
+            ? DB::table('renewal_requests')
+                ->when($termId !== null, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                ->whereIn('status', ['submitted', 'pending_review'])
+                ->count()
+            : 0;
+
+        $pendingDocs = ($this->tableExists('grade_slip_submissions')
+            ? DB::table('grade_slip_submissions')
+                ->when($termId !== null, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                ->where('status', 'pending')
+                ->count()
+            : 0)
+            + ($this->tableExists('devotion_notebooks')
+                ? DB::table('devotion_notebooks')
+                    ->when($termId !== null, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                    ->where('status', 'pending')
+                    ->count()
+                : 0)
+            + ($this->tableExists('gratis_hours')
+                ? DB::table('gratis_hours')
+                    ->when($termId !== null, fn (Builder $query): Builder => $query->where('academic_term_id', $termId))
+                    ->whereNull('verified_at')
+                    ->count()
+                : 0);
+
+        $this->pendingDocsAndGratisCount = $pendingDocs;
     }
 
     private function loadTrendSeries(): void

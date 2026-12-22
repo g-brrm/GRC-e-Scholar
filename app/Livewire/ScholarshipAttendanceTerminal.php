@@ -14,7 +14,7 @@ class ScholarshipAttendanceTerminal extends Component
 {
     use EnsuresSuperAdminAccess;
 
-    public ?int $sessionId = null;
+    public int|string|null $sessionId = null;
 
     public string $qrPayload = '';
 
@@ -25,21 +25,29 @@ class ScholarshipAttendanceTerminal extends Component
     public function mount(): void
     {
         $this->ensureAnyPermissionAccess(['scholarship.attendance.scan']);
+        if ($this->canUseDirectCaregroupScan()) {
+            $this->sessionId = 'caregroup-direct';
+        }
     }
 
     public function scan(ScholarshipAttendanceService $attendanceService): void
     {
         $this->ensureAnyPermissionAccess(['scholarship.attendance.scan']);
         $this->validate([
-            'sessionId' => ['required', 'integer'],
+            'sessionId' => ['required'],
             'qrPayload' => ['required', 'string', 'max:2000'],
         ]);
 
-        $session = ScholarshipAttendanceSession::query()->findOrFail($this->sessionId);
-
         try {
-            $attendanceService->record($this->qrPayload, $session, auth()->user());
-            $this->message = 'Attendance recorded.';
+            if ((string) $this->sessionId === 'caregroup-direct') {
+                $attendanceService->recordCaregroupDirect($this->qrPayload, auth()->user());
+                $this->message = 'Caregroup attendance recorded and verified.';
+            } else {
+                $session = ScholarshipAttendanceSession::query()->findOrFail((int) $this->sessionId);
+                $attendanceService->record($this->qrPayload, $session, auth()->user());
+                $this->message = 'Attendance recorded.';
+            }
+
             $this->messageType = 'success';
             $this->qrPayload = '';
         } catch (ValidationException $exception) {
@@ -53,11 +61,19 @@ class ScholarshipAttendanceTerminal extends Component
         $this->ensureAnyPermissionAccess(['scholarship.attendance.scan']);
 
         return view('livewire.scholarship-attendance-terminal', [
+            'canUseDirectCaregroup' => $this->canUseDirectCaregroupScan(),
             'sessions' => ScholarshipAttendanceSession::query()
                 ->whereHas('scanners', fn ($query) => $query->where('user_id', auth()->id()))
                 ->where('status', 'open')
                 ->orderBy('opens_at')
                 ->get(),
         ])->layout('layouts.terminal');
+    }
+
+    private function canUseDirectCaregroupScan(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->isSuperAdmin() || $user->hasRole('cell_group_leader') || $user->hasEffectivePermission('caregroup.attendance.verify'));
     }
 }

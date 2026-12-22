@@ -72,13 +72,13 @@ test('scholarship head can reset a scholar password from student management', fu
         ->call('proceedResetUserPassword')
         ->assertSee('Temporary Password')
         ->assertSet('showGeneratedPasswordModal', true)
-        ->assertSet('generatedPassword', 'delacruzGRC102')
+        ->assertSet('generatedPassword', 'DelacruzGRC102')
         ->assertSet('showResetUserPasswordModal', false)
         ->call('closeGeneratedPasswordModal')
         ->assertSet('showGeneratedPasswordModal', false);
 
     expect(Hash::check('old-scholar-password', $scholar->fresh()->password))->toBeFalse()
-        ->and(Hash::check('delacruzGRC102', $scholar->fresh()->password))->toBeTrue();
+        ->and(Hash::check('DelacruzGRC102', $scholar->fresh()->password))->toBeTrue();
 });
 
 test('superadmin can access student account management without resetting a password on page load', function (): void {
@@ -145,6 +145,35 @@ test('scholarship staff can update scholarship fields without account controls',
     expect($scholar->fresh()->year_level)->toBe('2nd Year')
         ->and($scholar->fresh()->scholarship_type)->toBe('MLALAF')
         ->and($scholar->fresh()->email)->toBe('scholar@example.test');
+});
+
+test('scholar edit modal validates an existing student ID as required', function (): void {
+    $head = scholarshipWorkspaceUser('scholarship_head');
+    $scholar = scholarshipWorkspaceStudent(['user_code' => 'SCH-EDIT-001']);
+
+    Livewire::actingAs($head)
+        ->test(ScholarshipScholars::class)
+        ->call('openEditModal', $scholar->id)
+        ->assertSet('studentIdRequired', true)
+        ->set('studentId', '')
+        ->call('saveScholar')
+        ->assertHasErrors(['studentId' => 'required']);
+});
+
+test('scholars community service modals validate required hours and reason', function (): void {
+    $manager = scholarshipWorkspaceUser('scholarship_head');
+    $scholar = scholarshipWorkspaceStudent(['user_code' => 'SCH-CS-001']);
+
+    Livewire::actingAs($manager)
+        ->test(ScholarshipScholars::class)
+        ->call('openCommunityServiceModal', $scholar->id)
+        ->set('communityServiceHours', '')
+        ->set('communityServiceReason', '')
+        ->call('saveCommunityService')
+        ->assertHasErrors([
+            'communityServiceHours' => 'required',
+            'communityServiceReason' => 'required',
+        ]);
 });
 
 test('scholarship dashboard shows current term pending work counts', function (): void {

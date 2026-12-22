@@ -63,6 +63,16 @@ test('attendance logs date range shortcuts and clear filters work', function () 
         ->assertSet('toDate', '');
 });
 
+test('attendance logs expose manual date fields only for a custom range', function (): void {
+    $view = file_get_contents(resource_path('views/livewire/attendance-logs.blade.php'));
+
+    expect($view)
+        ->toContain('<option value="custom">Custom range</option>')
+        ->toContain('@if ($datePreset === \'custom\' || $fromDate !== \'\' || $toDate !== \'\')')
+        ->toContain('aria-label="Start date"')
+        ->toContain('aria-label="End date"');
+});
+
 test('attendance logs show scanner type and filter by assigned area', function (): void {
     $superAdmin = createAttendanceModuleSuperAdmin();
     $termId = AcademicTerm::activeId();

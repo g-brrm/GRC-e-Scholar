@@ -4,6 +4,7 @@
         selectedRole: $wire.entangle('selectedRole').live,
         showDeleteAdministratorModal: $wire.entangle('showDeleteAdministratorModal'),
         showResetAdministratorPasswordModal: $wire.entangle('showResetAdministratorPasswordModal'),
+        showResetAdministratorEmailModal: $wire.entangle('showResetAdministratorEmailModal'),
         showDeleteSelectedAdministratorsModal: $wire.entangle('showDeleteSelectedAdministratorsModal'),
     }"
     class="{{ $actionsOnly ? 'contents [&>ui-modal]:contents' : 'flex w-full flex-1 flex-col gap-4 rounded-xl' }}"
@@ -125,18 +126,6 @@
                     <flux:button type="button" size="sm" variant="filled" icon="x-mark" :loading="false" wire:click="clearFilters">Clear Filters</flux:button>
                 @endunless
 
-                @if (! $actionsOnly && $selectedAdministratorIds !== [])
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        icon="trash"
-                        x-on:click="showDeleteSelectedAdministratorsModal = true"
-                        wire:click="confirmDeleteSelectedAdministrators"
-                    >
-                        Delete Selected ({{ count($selectedAdministratorIds) }})
-                    </flux:button>
-                @endif
                 <flux:button
                     type="button"
                     size="sm"
@@ -194,15 +183,50 @@
         </section>
 
         <div class="admin-card admin-table-panel mt-4">
-            <div class="w-full overflow-x-auto scrollbar-hide">
+            <div class="reference-table-toolbar" data-table-selection-toolbar>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select administrators on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedAdministratorIds) }} selected</span>
+                    @if ($selectedAdministratorIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedAdministratorIds)"
+                    selected-label="administrators"
+                    single-selection-message="Select at least one more administrator to open bulk actions."
+                >
+                    @if ($this->selectedHasInactive())
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetAdministratorStatus('active')">Activate</flux:menu.item>
+                    @endif
+                    @if ($this->selectedHasActive())
+                        <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateAdministrators">Deactivate</flux:menu.item>
+                    @endif
+                    <flux:menu.item as="button" type="button" icon="building-office-2" class="w-full cursor-pointer" wire:click="openBulkDepartmentModal">Assign department</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelectedAdministrators" wire:loading.attr="disabled" wire:target="exportSelectedAdministrators">Export selected</flux:menu.item>
+                    <flux:menu.separator />
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
+                        x-on:click="showDeleteSelectedAdministratorsModal = true"
+                        wire:click="confirmDeleteSelectedAdministrators"
+                    >
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
+            @error('bulk')
+                <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
+            @enderror
+            <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Administrators table" tabindex="0">
                 <flux:table id="administrators-table" class="w-full min-w-full text-sm">
                 <flux:table.columns>
-                    <flux:table.column wire:click="sortBy('name')" class="cursor-pointer">
-                        <div class="flex items-center gap-2">
-                            <input type="checkbox" wire:model.live="selectPage" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700" aria-label="Select all administrators on this page">
-                            <span>Name</span>
-                        </div>
-                    </flux:table.column>
+                    <flux:table.column wire:click="sortBy('name')" class="cursor-pointer">Name</flux:table.column>
                     <flux:table.column wire:click="sortBy('email')" class="cursor-pointer">Email</flux:table.column>
                     <flux:table.column>Employee ID</flux:table.column>
                     <flux:table.column>Role &amp; Scholarship Position</flux:table.column>
@@ -274,6 +298,12 @@
                                             x-on:click="showResetAdministratorPasswordModal = true"
                                             icon="key"
                                         >Reset Password</flux:menu.item>
+                                        @unless ($administrator->isProtectedSuperAdmin())
+                                            <flux:menu.item
+                                                wire:click="confirmResetAdministratorEmail({{ $administrator->id }})"
+                                                icon="envelope"
+                                            >Reset Email</flux:menu.item>
+                                        @endunless
                                         <flux:menu.item
                                             wire:click="confirmDeleteAdministrator({{ $administrator->id }})"
                                             x-on:click="showDeleteAdministratorModal = true"
@@ -436,11 +466,24 @@
     <div x-show="showResetAdministratorPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
             <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
                 <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Administrator Password</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the administrator&apos;s last name and employee ID (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the administrator&apos;s last name and employee ID (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorPasswordModal = false" wire:click="cancelResetAdministratorPassword">Cancel</flux:button>
                     <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorPassword">
                         <span>Reset Password</span>
+                    </flux:button>
+                </div>
+            </div>
+    </div>
+
+    <div x-show="showResetAdministratorEmailModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="reset-administrator-email-title">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+                <h3 id="reset-administrator-email-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Administrator Email</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">This clears the user&apos;s email and verification state. They will be asked to set and verify a new email address on their next login. Continue?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorEmailModal = false" wire:click="cancelResetAdministratorEmail">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorEmail">
+                        <span>Reset Email</span>
                     </flux:button>
                 </div>
             </div>
@@ -459,9 +502,43 @@
             </div>
     </div>
 
+    <x-confirm-modal
+        :show="$showBulkDeactivateAdministratorsModal"
+        title="Deactivate Selected Administrators"
+        confirm-label="Deactivate"
+        confirm-action="proceedBulkDeactivateAdministrators"
+        cancel-action="cancelBulkDeactivateAdministrators"
+        variant="danger"
+    >
+        Deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedAdministratorIds) }}</strong> selected administrator(s)? Protected superadmin and your own account are skipped automatically.
+    </x-confirm-modal>
+
+    @if ($showBulkDepartmentModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="admin-bulk-dept-title" x-on:keydown.escape.window="$wire.cancelBulkDepartment()" x-on:click.self="$wire.cancelBulkDepartment()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="admin-bulk-dept-title">Assign Department ({{ count($selectedAdministratorIds) }})</h3>
+                <form wire:submit="confirmBulkDepartment" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkDepartmentId" label="Department" required>
+                            <option value="">Select department</option>
+                            @foreach ($departmentOptions as $deptId => $deptName)
+                                <option value="{{ $deptId }}">{{ $deptName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkDepartmentId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkDepartment">Assign Department</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <x-temp-password-modal :password="$generatedPassword" />
 
-    <flux:modal :closable="false" wire:model.self="showUserManagementModal" class="w-[95vw] max-w-7xl">
+    <flux:modal :closable="false" wire:model.self="showUserManagementModal" class="grc-modal-shell w-[95vw] max-w-7xl">
         @if ($showUserManagementModal)
             <div class="max-h-[82vh] overflow-y-auto">
                 <div class="mb-4 flex justify-end">

@@ -83,6 +83,7 @@ class AttendanceLogPrintController extends Controller
             ->orderByDesc('log_date')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
+            ->limit(2000)
             ->get();
 
         return view('exports.attendance-logs-print', [
@@ -145,6 +146,15 @@ class AttendanceLogPrintController extends Controller
 
     private function applyAcademicTermScope(Builder $query, string $termScope): void
     {
+        $user = auth()->user();
+        $canViewAllTerms = $user?->hasAnyRole(['superadmin', 'admin'])
+            || $user?->can('attendance.logs.view.all')
+            || $user?->can('attendance_logs.manage');
+
+        if (! $canViewAllTerms) {
+            $termScope = 'active';
+        }
+
         if ($termScope === 'all') {
             return;
         }

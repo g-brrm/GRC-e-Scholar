@@ -2,9 +2,9 @@
 
 namespace App\Livewire;
 
+use App\Enums\ScholarshipApplicationPurpose;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
-use App\Enums\ScholarshipApplicationPurpose;
 use App\Models\AcademicTerm;
 use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
@@ -12,6 +12,7 @@ use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
 use App\Support\SystemSettings as SystemSettingsStore;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -49,7 +50,7 @@ class SystemSettings extends Component
 
     public function mount(): void
     {
-        $this->ensurePermissionAccess('system_settings.manage');
+        $this->ensureAnyPermissionAccess(['system_settings.manage', 'scholarship.rules.manage']);
         $this->loadSettings();
     }
 
@@ -66,22 +67,37 @@ class SystemSettings extends Component
 
     public function save(): void
     {
-        $this->ensurePermissionAccess('system_settings.manage');
+        $this->ensureAnyPermissionAccess(['system_settings.manage', 'scholarship.rules.manage']);
 
-        $validated = $this->validate([
-            'applicationName' => ['required', 'string', 'max:120'],
-            'displayTimezone' => ['required', 'string', 'timezone'],
-            'tablePollingIntervalSeconds' => ['required', 'integer', 'min:5', 'max:300'],
-            'departmentTerminalDelegateLimit' => ['required', 'integer', 'min:1', 'max:20'],
+        $canManageFull = $this->canManageFullSystemSettings();
+
+        $rules = [
             'gratisRequiredHours' => ['required', 'integer', 'min:1', 'max:1000'],
             'fellowshipRequiredCount' => ['required', 'integer', 'min:1', 'max:100'],
             'caregroupRequiredCount' => ['required', 'integer', 'min:1', 'max:100'],
             'devotionRequiredMonths' => ['required', 'integer', 'min:1', 'max:24'],
             'maximumGwa' => ['required', 'numeric', 'between:1,5'],
-        ]);
+        ];
+
+        if ($canManageFull) {
+            $rules = [
+                ...$rules,
+                'applicationName' => ['required', 'string', 'max:120'],
+                'displayTimezone' => ['required', 'string', 'timezone'],
+                'tablePollingIntervalSeconds' => ['required', 'integer', 'min:5', 'max:300'],
+                'departmentTerminalDelegateLimit' => ['required', 'integer', 'min:1', 'max:20'],
+            ];
+        }
+
+        $validated = $this->validate($rules);
 
         $updatedBy = auth()->id();
-        $previousRuleSet = ScholarshipRuleSet::current();
+        $previousRuleSet = ScholarshipRuleSet::query()
+            ->active()
+            ->whereNull('academic_term_id')
+            ->whereNull('purpose')
+            ->orderByDesc('version')
+            ->first();
 
         $ruleSet = ScholarshipRuleSet::createVersion([
             'gratis_required_hours' => (int) $validated['gratisRequiredHours'],
@@ -91,7 +107,7 @@ class SystemSettings extends Component
             'maximum_gwa' => (float) $validated['maximumGwa'],
         ], $updatedBy);
 
-        if ($ruleSet->version !== $previousRuleSet->version) {
+        if ($previousRuleSet === null || $ruleSet->version !== $previousRuleSet->version) {
             app(SecurityAuditService::class)->recordRequired(
                 'scholarship',
                 'rule_set_published',
@@ -99,12 +115,19 @@ class SystemSettings extends Component
                 $ruleSet,
                 [
                     'version' => $ruleSet->version,
-                    'previous_version' => $previousRuleSet->version,
+                    'previous_version' => $previousRuleSet?->version,
                 ],
             );
         }
 
         $this->ruleSetVersion = $ruleSet->version;
+
+        if (! $canManageFull) {
+            $this->noticeType = 'success';
+            $this->notice = 'Scholarship requirement rules updated successfully.';
+
+            return;
+        }
 
         SystemSettingsStore::set(
             'app.name',
@@ -142,18 +165,52 @@ class SystemSettings extends Component
             updatedBy: $updatedBy,
         );
 
+        app(SecurityAuditService::class)->record(
+            'system_settings',
+            'system_settings_updated',
+            auth()->user(),
+            null,
+            [
+                'app.name' => trim((string) $validated['applicationName']),
+                'app.display_timezone' => (string) $validated['displayTimezone'],
+                'app.table_polling_interval_seconds' => (int) $validated['tablePollingIntervalSeconds'],
+                'app.department_terminal_delegate_limit' => (int) $validated['departmentTerminalDelegateLimit'],
+            ],
+        );
+
         $this->noticeType = 'success';
         $this->notice = 'System settings updated successfully.';
     }
 
+    public bool $showResetDefaultsModal = false;
+
+    public function confirmResetToDefaults(): void
+    {
+        $this->ensureAnyPermissionAccess(['system_settings.manage', 'scholarship.rules.manage']);
+        $this->showResetDefaultsModal = true;
+    }
+
+    public function cancelResetToDefaults(): void
+    {
+        $this->showResetDefaultsModal = false;
+    }
+
+    public function proceedResetToDefaults(): void
+    {
+        $this->showResetDefaultsModal = false;
+        $this->resetToDefaults();
+    }
+
     public function resetToDefaults(): void
     {
-        $this->ensurePermissionAccess('system_settings.manage');
+        $this->ensureAnyPermissionAccess(['system_settings.manage', 'scholarship.rules.manage']);
 
-        $this->applicationName = (string) config('app.name', 'Laravel');
-        $this->displayTimezone = (string) config('app.display_timezone', 'Asia/Manila');
-        $this->tablePollingIntervalSeconds = max((int) config('app.table_polling_interval_seconds', 10), 5);
-        $this->departmentTerminalDelegateLimit = max((int) config('app.department_terminal_delegate_limit', 2), 1);
+        if ($this->canManageFullSystemSettings()) {
+            $this->applicationName = (string) config('app.name', 'Laravel');
+            $this->displayTimezone = (string) config('app.display_timezone', 'Asia/Manila');
+            $this->tablePollingIntervalSeconds = max((int) config('app.table_polling_interval_seconds', 10), 5);
+            $this->departmentTerminalDelegateLimit = max((int) config('app.department_terminal_delegate_limit', 2), 1);
+        }
         $this->gratisRequiredHours = StudentComplianceService::MIN_GRATIS_HOURS;
         $this->fellowshipRequiredCount = StudentComplianceService::MIN_FELLOWSHIP_COUNT;
         $this->caregroupRequiredCount = StudentComplianceService::MIN_CAREGROUP_COUNT;
@@ -177,13 +234,19 @@ class SystemSettings extends Component
     public function render(): View
     {
         return view('livewire.system-settings', [
+            'canManageFullSystemSettings' => $this->canManageFullSystemSettings(),
             'timezoneOptions' => $this->timezoneOptions(),
             'updatingPeriodCount' => $this->updatingPeriodCount(),
-            'gratisQrStatus' => \Illuminate\Support\Facades\Route::has('attendance-terminal')
+            'gratisQrStatus' => Route::has('attendance-terminal')
                 ? 'Existing terminal route available'
                 : 'Terminal route unavailable',
             'googleDriveStatus' => $this->googleDriveStatus(),
         ]);
+    }
+
+    private function canManageFullSystemSettings(): bool
+    {
+        return $this->canAccessPermission('system_settings.manage');
     }
 
     private function loadSettings(): void
@@ -210,13 +273,18 @@ class SystemSettings extends Component
             1
         );
 
-        $rules = ScholarshipRuleSet::current();
-        $this->gratisRequiredHours = $rules->gratis_required_hours;
-        $this->fellowshipRequiredCount = $rules->fellowship_required_count;
-        $this->caregroupRequiredCount = $rules->caregroup_required_count;
-        $this->devotionRequiredMonths = $rules->devotion_required_months;
-        $this->maximumGwa = $rules->maximum_gwa;
-        $this->ruleSetVersion = $rules->version;
+        $rules = ScholarshipRuleSet::query()
+            ->active()
+            ->whereNull('academic_term_id')
+            ->whereNull('purpose')
+            ->orderByDesc('version')
+            ->first();
+        $this->gratisRequiredHours = $rules?->gratis_required_hours ?? StudentComplianceService::MIN_GRATIS_HOURS;
+        $this->fellowshipRequiredCount = $rules?->fellowship_required_count ?? StudentComplianceService::MIN_FELLOWSHIP_COUNT;
+        $this->caregroupRequiredCount = $rules?->caregroup_required_count ?? StudentComplianceService::MIN_CAREGROUP_COUNT;
+        $this->devotionRequiredMonths = $rules?->devotion_required_months ?? StudentComplianceService::MAX_DEVOTION_MONTHS;
+        $this->maximumGwa = $rules?->maximum_gwa ?? StudentComplianceService::MIN_GWA;
+        $this->ruleSetVersion = $rules?->version ?? 0;
     }
 
     /**

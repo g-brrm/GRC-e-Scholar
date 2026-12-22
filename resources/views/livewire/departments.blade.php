@@ -6,49 +6,21 @@
     }"
     class="flex w-full flex-1 flex-col gap-4 rounded-xl"
 >
-    <div>
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>Super Admin</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>Departments</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4 flex items-center gap-3">
-            <div class="neu-content-icon flex size-10 items-center justify-center rounded-lg">
-                <flux:icon name="building-office-2" class="size-5" />
-            </div>
-            <flux:heading size="xl">Departments</flux:heading>
-        </div>
-        <flux:text class="mt-2 max-w-3xl">Configure department queues, prefixes, limits, and operational status.</flux:text>
-    </div>
-
-    <div class="admin-page">
-    <div class="admin-header">
-        <div>
-            <flux:heading>Manage Departments</flux:heading>
-            <flux:subheading>Manage departments, assign staff, and configure operating hours.</flux:subheading>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
+    <x-admin-module-header
+        section="Super Admin"
+        title="Departments"
+        icon="building-office-2"
+        description="Configure department queues, prefixes, limits, and operational status."
+    >
+        <x-slot:actions>
             <flux:input
                 wire:model.live.debounce.300ms="search"
                 size="sm"
                 placeholder="Search departments..."
-                class="w-full sm:w-[150px]"
+                class="w-full sm:w-[170px]"
                 aria-label="Search departments"
             />
-            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="w-full shrink-0 justify-center sm:w-auto">Refresh</flux:button>
-            @if (! $terminalAccessOnly && $selectedDepartmentIds !== [])
-                <flux:button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    icon="trash"
-                    x-on:click="showDeleteSelectedDepartmentsModal = true"
-                    wire:click="confirmDeleteSelectedDepartments"
-                >
-                    Delete Selected ({{ count($selectedDepartmentIds) }})
-                </flux:button>
-            @endif
+            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="shrink-0">Refresh</flux:button>
             @unless ($terminalAccessOnly)
                 <flux:button
                     type="button"
@@ -57,15 +29,15 @@
                     icon="plus"
                     x-on:click="showDepartmentModal = true"
                     wire:click="openCreateModal"
-                    class="w-full shrink-0 justify-center sm:w-auto"
+                    class="shrink-0"
                 >
                     Add Department
                 </flux:button>
             @endunless
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin-module-header>
 
-    <flux:separator class="mb-6" />
+    <div class="admin-page">
 
     <div class="grid gap-4 md:grid-cols-4">
         @foreach ($departmentStats as $stat)
@@ -123,16 +95,41 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
-        <div class="overflow-x-auto scrollbar-hide">
+        @unless ($terminalAccessOnly)
+            <div class="reference-table-toolbar" data-table-selection-toolbar>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                        <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select departments on this page">
+                        Select page
+                    </label>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedDepartmentIds) }} selected</span>
+                    @if ($selectedDepartmentIds !== [])
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                    @endif
+                </div>
+                <x-bulk-action-menu
+                    :selected-count="count($selectedDepartmentIds)"
+                    selected-label="departments"
+                    single-selection-message="Select at least one more department to open bulk actions."
+                >
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="trash"
+                        class="w-full cursor-pointer text-rose-600"
+                        x-on:click="showDeleteSelectedDepartmentsModal = true"
+                        wire:click="confirmDeleteSelectedDepartments"
+                    >
+                        Delete selected
+                    </flux:menu.item>
+                </x-bulk-action-menu>
+            </div>
+        @endunless
+        <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Departments table" tabindex="0">
             <flux:table class="min-w-[600px] sm:min-w-0">
                 <flux:table.columns>
                     @unless ($terminalAccessOnly)
-                        <flux:table.column>
-                            <div class="flex items-center gap-2">
-                                <input type="checkbox" aria-label="Select all departments on this page" wire:model.live="selectPage" class="size-3.5 rounded border-zinc-300 text-red-600 focus:ring-red-500 dark:border-zinc-700">
-                                <span>Code</span>
-                            </div>
-                        </flux:table.column>
+                        <flux:table.column>Code</flux:table.column>
                     @endunless
                     <flux:table.column>Department</flux:table.column>
                     @unless ($terminalAccessOnly)
@@ -191,7 +188,8 @@
                                     <flux:menu>
                                         @can('attendance.terminal.assign.department')
                                             <flux:menu.item
-                                                wire:click="openTerminalAccess({{ $department->id }})"
+                                                :href="route('attendance-terminals', ['department' => $department->id])"
+                                                wire:navigate
                                                 icon="key"
                                             >Manage Terminal Access</flux:menu.item>
                                         @endcan
@@ -277,41 +275,26 @@
             </div>
     </div>
 
-    <div x-show="showDeleteDepartmentModal" x-cloak class="grc-modal-backdrop z-[60]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Department</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this department?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeleteDepartmentModal = false" wire:click="cancelDeleteDepartment">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteDepartment">
-                    <span>Delete</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
+    <x-confirm-modal
+        show-entangle="showDeleteDepartmentModal"
+        title="Delete Department"
+        confirm-label="Delete"
+        confirm-action="proceedDeleteDepartment"
+        cancel-action="cancelDeleteDepartment"
+        variant="danger"
+    >
+        Are you sure you want to delete this department?
+    </x-confirm-modal>
 
-    <div x-show="showDeleteSelectedDepartmentsModal" x-cloak class="grc-modal-backdrop z-[60]">
-        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Delete Selected Departments</h3>
-            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedDepartmentIds) }} selected department records?</p>
-            <div class="mt-4 flex items-center justify-end gap-2">
-                <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedDepartmentsModal = false" wire:click="cancelDeleteSelectedDepartments">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedDepartments">
-                    <span>Delete Selected</span>
-                </flux:button>
-            </div>
-        </div>
-    </div>
-
-    <flux:modal :closable="false" wire:model.self="showTerminalAccessModal" class="w-[95vw] max-w-6xl">
-        @if ($showTerminalAccessModal && $terminalAccessDepartmentId !== null)
-            <div class="max-h-[82vh] overflow-y-auto">
-                <div class="mb-4 flex justify-end">
-                    <flux:button type="button" size="sm" variant="ghost" wire:click="closeTerminalAccess">Close</flux:button>
-                </div>
-                @livewire('department-terminal-access', ['departmentFilter' => (string) $terminalAccessDepartmentId], key('department-terminal-access-'.$terminalAccessDepartmentId))
-            </div>
-        @endif
-    </flux:modal>
+    <x-confirm-modal
+        show-entangle="showDeleteSelectedDepartmentsModal"
+        title="Delete Selected Departments"
+        confirm-label="Delete Selected"
+        confirm-action="proceedDeleteSelectedDepartments"
+        cancel-action="cancelDeleteSelectedDepartments"
+        variant="danger"
+    >
+        Delete {{ count($selectedDepartmentIds) }} selected department records?
+    </x-confirm-modal>
 </div>
 

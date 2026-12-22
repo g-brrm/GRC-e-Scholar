@@ -211,7 +211,7 @@
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell>
-                                @if ($submission->file_path)
+                                @if ($submission->file_path || $submission->studentDocument)
                                     <a
                                         href="{{ route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $submission->id]) }}"
                                         target="_blank"
@@ -285,10 +285,11 @@
                     <div class="space-y-3">
                         <p class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">File Preview</p>
 
-                        @if ($submission && $submission->file_path)
+                        @if ($submission && ($submission->file_path || $submission->studentDocument))
                             @php
                                 $fileUrl = route('scholarship.documents.file', ['type' => 'grade-slip', 'document' => $submission->id]);
-                                $extension = strtolower(pathinfo($submission->file_path, PATHINFO_EXTENSION));
+                                $fileName = $submission->studentDocument?->original_name ?? $submission->file_path;
+                                $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
                                 $isImage = in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true);
                                 $isPdf = $extension === 'pdf';
                             @endphp

@@ -15,11 +15,14 @@ use App\Services\DepartmentDirectory;
 use App\Services\PrimaryRoleService;
 use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
+use App\Services\UserEmailResetService;
 use App\Services\UserPasswordResetService;
+use App\Support\CsvSanitizer;
 use App\Support\UserPasswordGenerator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -46,6 +49,8 @@ abstract class ManagedRoleUsers extends Component
     public bool $actionsOnly = false;
 
     public bool $hideAddButton = false;
+
+    public bool $compactImportActions = false;
 
     public string $search = '';
 
@@ -106,7 +111,17 @@ abstract class ManagedRoleUsers extends Component
 
     public ?int $pendingResetUserPasswordId = null;
 
+    public bool $showResetUserEmailModal = false;
+
+    public ?int $pendingResetUserEmailId = null;
+
     public bool $showDeleteSelectedUsersModal = false;
+
+    public bool $showBulkDeactivateUsersModal = false;
+
+    public bool $showBulkDepartmentModal = false;
+
+    public string $bulkDepartmentId = '';
 
     public bool $showUserModal = false;
 
@@ -249,6 +264,10 @@ abstract class ManagedRoleUsers extends Component
                 $this->confirmResetUserPassword($userId);
 
                 return;
+            case 'reset-email':
+                $this->confirmResetUserEmail($userId);
+
+                return;
             case 'delete':
                 $this->confirmDeleteUser($userId);
 
@@ -326,7 +345,9 @@ abstract class ManagedRoleUsers extends Component
                 trim($validated['lastName']),
             ]))),
             'email' => $this->nullableString($validated['email']),
-            'user_code' => trim($validated['userCode']),
+            'user_code' => $this->usesEmailOnlyIdentifier()
+                ? null
+                : $this->nullableString($validated['userCode'] ?? ''),
             'department_id' => $departmentId,
             'added_academic_term_id' => $addedAcademicTermId,
             'status' => $validated['status'],
@@ -342,7 +363,9 @@ abstract class ManagedRoleUsers extends Component
         }
 
         if ($password === null && ! $this->isEditing) {
-            $password = UserPasswordGenerator::generate($validated['lastName'], $validated['userCode']);
+            $password = $this->usesEmailOnlyIdentifier()
+                ? UserPasswordGenerator::generateForEmailOnlyRole($validated['lastName'])
+                : UserPasswordGenerator::generate($validated['lastName'], $validated['userCode'] ?? null);
         }
 
         if ($password !== null) {
@@ -464,6 +487,46 @@ abstract class ManagedRoleUsers extends Component
         $this->revealGeneratedPassword($temporaryPassword);
     }
 
+    public function confirmResetUserEmail(int $userId): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+        $user = $this->baseQuery()->with('roles:id,name')->findOrFail($userId);
+
+        if ($user->isProtectedSuperAdmin()) {
+            throw ValidationException::withMessages([
+                'user' => 'The protected superadmin email cannot be reset here.',
+            ]);
+        }
+
+        $this->pendingResetUserEmailId = $userId;
+        $this->showOnlyModal('showResetUserEmailModal');
+    }
+
+    public function cancelResetUserEmail(): void
+    {
+        $this->showResetUserEmailModal = false;
+        $this->pendingResetUserEmailId = null;
+    }
+
+    public function proceedResetUserEmail(UserEmailResetService $emailResetService): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->pendingResetUserEmailId === null) {
+            $this->cancelResetUserEmail();
+
+            return;
+        }
+
+        $user = $this->baseQuery()->with('roles:id,name')->findOrFail($this->pendingResetUserEmailId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $emailResetService->reset($user, $actor);
+
+        $this->cancelResetUserEmail();
+        $this->dispatch('toast', message: "Email reset for {$user->name}. They will be prompted to set and verify a new email on next login.", type: 'success');
+    }
+
     public function confirmDeleteUser(int $userId): void
     {
         $this->ensurePermissionAccess($this->requiredPermission());
@@ -536,6 +599,197 @@ abstract class ManagedRoleUsers extends Component
         $this->clearSelection();
         $this->cancelDeleteSelectedUsers();
         $this->resetPage();
+    }
+
+    public function selectedHasActive(): bool
+    {
+        if ($this->selectedUserIds === []) {
+            return false;
+        }
+
+        return $this->baseQuery()
+            ->whereKey($this->selectedUserIds)
+            ->where('status', 'active')
+            ->exists();
+    }
+
+    public function selectedHasInactive(): bool
+    {
+        if ($this->selectedUserIds === []) {
+            return false;
+        }
+
+        return $this->baseQuery()
+            ->whereKey($this->selectedUserIds)
+            ->where('status', '!=', 'active')
+            ->exists();
+    }
+
+    public function confirmBulkDeactivateUsers(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $this->resetValidation('bulk');
+        $this->showBulkDeactivateUsersModal = true;
+    }
+
+    public function cancelBulkDeactivateUsers(): void
+    {
+        $this->showBulkDeactivateUsersModal = false;
+    }
+
+    public function proceedBulkDeactivateUsers(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+        $this->showBulkDeactivateUsersModal = false;
+        $this->bulkSetUserStatus('inactive');
+    }
+
+    public function bulkSetUserStatus(string $status): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if (! in_array($status, ['active', 'inactive'], true)) {
+            return;
+        }
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($ids === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $users = $this->baseQuery()
+            ->whereKey($ids)
+            ->whereKeyNot(auth()->id())
+            ->get()
+            ->reject(fn (User $user): bool => $user->isProtectedSuperAdmin());
+
+        if ($users->isEmpty()) {
+            $this->addError('bulk', 'No eligible accounts selected.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($users, $status): void {
+            foreach ($users as $user) {
+                $user->update(['status' => $status]);
+                app(SecurityAuditService::class)->record(
+                    'user_management',
+                    'user_bulk_status_updated',
+                    auth()->user(),
+                    $user,
+                    ['status' => $status, 'role' => $this->roleName()],
+                );
+            }
+        });
+
+        $count = $users->count();
+        $skipped = count($ids) - $count;
+        $this->clearSelection();
+        $this->resetValidation('bulk');
+        $verb = $status === 'active' ? 'activated' : 'deactivated';
+        $suffix = $skipped > 0 ? " ({$skipped} skipped)" : '';
+        $this->dispatch('toast', message: "{$count} account(s) {$verb}{$suffix}.", type: 'success');
+    }
+
+    public function openBulkDepartmentModal(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        if ($this->selectedUserIds === []) {
+            $this->addError('bulk', 'Select at least one user account.');
+
+            return;
+        }
+
+        $this->bulkDepartmentId = '';
+        $this->resetValidation(['bulk', 'bulkDepartmentId']);
+        $this->showBulkDepartmentModal = true;
+    }
+
+    public function cancelBulkDepartment(): void
+    {
+        $this->showBulkDepartmentModal = false;
+        $this->bulkDepartmentId = '';
+    }
+
+    public function confirmBulkDepartment(): void
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        $validated = $this->validate([
+            'bulkDepartmentId' => ['required', 'integer', 'exists:departments,id'],
+        ]);
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->baseQuery()
+            ->whereKey($ids)
+            ->get()
+            ->reject(fn (User $user): bool => $user->isProtectedSuperAdmin());
+
+        if ($users->isEmpty()) {
+            $this->cancelBulkDepartment();
+            $this->addError('bulk', 'No eligible accounts selected.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($users, $validated): void {
+            foreach ($users as $user) {
+                $user->update(['department_id' => (int) $validated['bulkDepartmentId']]);
+            }
+        });
+
+        $count = $users->count();
+        app(SecurityAuditService::class)->record(
+            'user_management',
+            'users_bulk_department_updated',
+            auth()->user(),
+            null,
+            ['count' => $count, 'department_id' => (int) $validated['bulkDepartmentId'], 'role' => $this->roleName()],
+        );
+
+        $this->cancelBulkDepartment();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Department updated for {$count} account(s).", type: 'success');
+    }
+
+    public function exportSelectedUsers(): StreamedResponse
+    {
+        $this->ensurePermissionAccess($this->requiredPermission());
+
+        $ids = collect($this->selectedUserIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
+        $users = $this->filteredQuery()
+            ->when($ids !== [], fn (Builder $query): Builder => $query->whereKey($ids))
+            ->get();
+
+        $emailOnly = $this->usesEmailOnlyIdentifier();
+        $idHeader = $this->roleName() === 'student' ? 'Student Number' : 'Employee ID';
+        $filename = sprintf('%s-selected.csv', str($this->roleName())->plural()->slug());
+
+        return response()->streamDownload(function () use ($users, $idHeader, $emailOnly): void {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, $emailOnly
+                ? ['Name', 'Email', 'Department', 'Status']
+                : [$idHeader, 'Name', 'Email', 'Department', 'Status']);
+
+            foreach ($users as $u) {
+                $row = $emailOnly
+                    ? [$u->name, $u->email, $u->department?->name ?? '', $u->status]
+                    : [$u->user_code, $u->name, $u->email, $u->department?->name ?? '', $u->status];
+                fputcsv($stream, CsvSanitizer::row($row));
+            }
+
+            fclose($stream);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function importUsers(): void
@@ -1034,17 +1288,24 @@ abstract class ManagedRoleUsers extends Component
         return [...$options, ...$termOptions];
     }
 
+    protected function usesEmailOnlyIdentifier(): bool
+    {
+        return in_array($this->roleName(), ['cell_group_leader', 'pastor'], true);
+    }
+
     /**
      * @return array<string, mixed>
      */
     private function rules(): array
     {
+        $emailOnly = $this->usesEmailOnlyIdentifier();
+
         return [
             'firstName' => ['required', 'string', 'max:255'],
             'middleName' => ['nullable', 'string', 'max:255'],
             'lastName' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->editingUserId)],
-            'userCode' => ['required', 'string', 'max:255', Rule::unique('users', 'user_code')->ignore($this->editingUserId)],
+            'email' => [$emailOnly ? 'required' : 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->editingUserId)],
+            'userCode' => [$emailOnly ? 'nullable' : 'required', 'string', 'max:255', Rule::unique('users', 'user_code')->ignore($this->editingUserId)],
             'departmentId' => ['nullable', Rule::exists('departments', 'id')],
             'addedAcademicTermId' => ['nullable', Rule::exists('academic_terms', 'id')],
             'status' => ['required', Rule::in(['active', 'inactive'])],

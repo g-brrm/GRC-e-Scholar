@@ -1,9 +1,9 @@
 @php
     $stats = [
-        ['label' => 'Total Scholars', 'value' => $totalScholars, 'caption' => 'Scholar accounts in scope', 'accent' => '#3b82f6', 'badge' => 'Scope', 'badgeClass' => 'dash-badge-maroon'],
-        ['label' => 'Active Scholars', 'value' => $activeScholars, 'caption' => 'Accounts currently active', 'accent' => '#10b981', 'badge' => 'Healthy', 'badgeClass' => 'dash-badge-green'],
-        ['label' => 'Inactive Scholars', 'value' => $inactiveScholars, 'caption' => 'Accounts needing review', 'accent' => '#ef4444', 'badge' => 'Review', 'badgeClass' => 'dash-badge-red'],
-        ['label' => 'Pending Scholarship Reviews', 'value' => $pendingReviewCount, 'caption' => 'Updating, renewals, documents, and Gratis records', 'accent' => '#AB0A0A', 'badge' => 'Queue', 'badgeClass' => 'dash-badge-maroon'],
+        ['label' => 'Total Scholars', 'value' => $totalScholars, 'caption' => 'Scholar accounts in scope', 'accent' => '#3b82f6', 'badge' => 'Scope', 'badgeClass' => 'dash-badge-maroon', 'url' => auth()->user()?->can('scholarship.scholars.view') ? route('scholarship.scholars') : null],
+        ['label' => 'Active Scholars', 'value' => $activeScholars, 'caption' => 'Accounts currently active', 'accent' => '#10b981', 'badge' => 'Healthy', 'badgeClass' => 'dash-badge-green', 'url' => auth()->user()?->can('scholarship.scholars.view') ? route('scholarship.scholars') : null],
+        ['label' => 'Inactive Scholars', 'value' => $inactiveScholars, 'caption' => 'Accounts needing review', 'accent' => '#ef4444', 'badge' => 'Review', 'badgeClass' => 'dash-badge-red', 'url' => auth()->user()?->can('scholarship.scholars.view') ? route('scholarship.scholars') : null],
+        ['label' => 'Pending Scholarship Reviews', 'value' => $pendingReviewCount, 'caption' => 'Updating, renewals, documents, and Gratis records', 'accent' => '#AB0A0A', 'badge' => 'Queue', 'badgeClass' => 'dash-badge-maroon', 'url' => auth()->user()?->can('scholarship.applications.review') ? route('admin.queues.updating-approvals') : null],
     ];
 @endphp
 
@@ -17,7 +17,12 @@
         <div class="flex flex-wrap items-center justify-end gap-2">
             <span class="dash-freshness" aria-live="polite"><span class="dash-freshness-dot"></span>Live dashboard</span>
 
-            <details class="group relative w-56">
+            <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="refreshDashboard" wire:loading.attr="disabled" wire:target="refreshDashboard">
+                <span wire:loading.remove wire:target="refreshDashboard">Refresh</span>
+                <span wire:loading wire:target="refreshDashboard">Refreshing…</span>
+            </flux:button>
+
+            <details class="group relative z-40 w-56">
                 <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
                     <span class="truncate">{{ $selectedTermLabel }}</span>
                     <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
@@ -55,17 +60,33 @@
 
     <div class="dash-stats">
         @foreach ($stats as $stat)
-            <flux:card class="dash-stat !p-0" wire:key="scholarship-stat-{{ $stat['label'] }}">
-                <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
-                <div class="dash-stat-body">
-                    <div>
-                        <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
-                        <div class="dash-stat-label">{{ $stat['label'] }}</div>
-                        <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+            @if ($stat['url'])
+                <a href="{{ $stat['url'] }}" wire:navigate class="block transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/40 rounded-xl" wire:key="scholarship-stat-{{ $stat['label'] }}">
+                    <flux:card class="dash-stat !p-0 h-full hover:border-[var(--admin-link)]">
+                        <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
+                        <div class="dash-stat-body">
+                            <div>
+                                <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
+                                <div class="dash-stat-label">{{ $stat['label'] }}</div>
+                                <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+                            </div>
+                            <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
+                        </div>
+                    </flux:card>
+                </a>
+            @else
+                <flux:card class="dash-stat !p-0" wire:key="scholarship-stat-{{ $stat['label'] }}">
+                    <div class="dash-stat-accent" style="background-color: {{ $stat['accent'] }}"></div>
+                    <div class="dash-stat-body">
+                        <div>
+                            <div class="dash-stat-value">{{ number_format($stat['value']) }}</div>
+                            <div class="dash-stat-label">{{ $stat['label'] }}</div>
+                            <span class="dash-stat-caption block">{{ $stat['caption'] }}</span>
+                        </div>
+                        <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
                     </div>
-                    <flux:badge class="grc-tag dash-badge {{ $stat['badgeClass'] }}" size="sm">{{ $stat['badge'] }}</flux:badge>
-                </div>
-            </flux:card>
+                </flux:card>
+            @endif
         @endforeach
     </div>
 
@@ -119,7 +140,7 @@
 
             @can('grade.slips.verify')
                 <a
-                    href="{{ route('admin.grade-slips') }}"
+                    href="{{ route('admin.queues.grade-slips') }}"
                     wire:navigate
                     data-action-card="documents"
                     aria-label="Open documents to verify"
@@ -137,7 +158,7 @@
 
             @can('gratis.hours.verify')
                 <a
-                    href="{{ route('admin.gratis-hours') }}"
+                    href="{{ route('duty-schedules', ['panel' => 'attendance-records']) }}"
                     wire:navigate
                     data-action-card="gratis"
                     aria-label="Open Gratis exceptions"
@@ -155,7 +176,7 @@
 
             @can('scholarship.scholars.view')
                 <a
-                    href="{{ route('scholarship.scholars') }}"
+                    href="{{ route('admin.reports', ['tab' => 'at_risk']) }}"
                     wire:navigate
                     data-action-card="compliance"
                     aria-label="Open incomplete compliance scholars"
@@ -171,6 +192,44 @@
                 </a>
             @endcan
         </div>
+
+        <div class="grid gap-3 border-t border-[var(--admin-border)] bg-[var(--admin-surface)] px-4 py-3 sm:grid-cols-3" data-triage-strip>
+            <a href="{{ route('admin.queues.updating-approvals') }}" wire:navigate class="flex items-center justify-between rounded-lg border border-[var(--admin-border)] px-3 py-2 transition hover:border-[var(--admin-link)]">
+                <span class="text-xs text-[var(--admin-text-muted)]">Waiting &gt; 3 days</span>
+                <span class="text-sm font-semibold {{ $waitingOver3DaysCount > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-[var(--admin-text)]' }}">{{ number_format($waitingOver3DaysCount) }}</span>
+            </a>
+            <a href="{{ route('admin.queues.grade-slips') }}" wire:navigate class="flex items-center justify-between rounded-lg border border-[var(--admin-border)] px-3 py-2 transition hover:border-[var(--admin-link)]">
+                <span class="text-xs text-[var(--admin-text-muted)]">Rejected docs (needs re-upload)</span>
+                <span class="text-sm font-semibold {{ $rejectedDocsCount > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-[var(--admin-text)]' }}">{{ number_format($rejectedDocsCount) }}</span>
+            </a>
+            <a href="{{ route('admin.queues.updating-approvals', ['applicationFilter' => 'auto_approved']) }}" wire:navigate class="flex items-center justify-between rounded-lg border border-[var(--admin-border)] px-3 py-2 transition hover:border-[var(--admin-link)]">
+                <span class="text-xs text-[var(--admin-text-muted)]">Updating auto-approved</span>
+                <span class="text-sm font-semibold text-emerald-600 dark:text-emerald-300">{{ number_format($autoApprovedCount) }}</span>
+            </a>
+        </div>
+
+        @if ($recentBulkRuns->isNotEmpty())
+            <div class="space-y-2 border-t border-[var(--admin-border)] px-4 py-3" data-bulk-runs-strip>
+                <p class="text-xs font-semibold uppercase tracking-wide text-[var(--admin-text-subtle)]">Recent bulk approval runs</p>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach ($recentBulkRuns as $run)
+                        <div class="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] px-3 py-2 text-xs" wire:key="bulk-run-{{ $run->id }}">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-semibold text-[var(--admin-text)]">{{ ucfirst($run->workflow) }}</span>
+                                <flux:badge size="sm" :color="$run->status === 'completed' ? 'green' : ($run->status === 'failed' ? 'red' : 'amber')">{{ ucfirst($run->status) }}</flux:badge>
+                            </div>
+                            <div class="mt-1 flex items-center justify-between text-[var(--admin-text-muted)]">
+                                <span>{{ number_format($run->processed_count) }} / {{ number_format($run->requested_count) }} processed</span>
+                                <span>{{ number_format($run->approved_count) }} ok · {{ number_format($run->skipped_count) }} skip</span>
+                            </div>
+                            <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+                                <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: {{ $run->progressPercent() }}%"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         @if ($pendingReviewCount === 0)
             <div class="mx-4 mb-4 flex items-start gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/8 p-3 text-sm text-emerald-700 dark:text-emerald-300" role="status">
@@ -206,25 +265,6 @@
                     </div>
                 </div>
             @endforeach
-
-            <div class="dash-queue-wrap">
-                <h3 class="dash-queue-title">Recent Activity</h3>
-                @forelse ($recentActivities as $activity)
-                    <div class="dash-queue-item" wire:key="scholarship-activity-{{ $activity['id'] }}">
-                        <div class="admin-user-cell">
-                            <span class="size-2 shrink-0 rounded-full" style="background: {{ $activity['status_tone'] === 'success' ? '#10b981' : ($activity['status_tone'] === 'danger' ? '#dc2626' : '#f59e0b') }}"></span>
-                            <div>
-                                <div class="admin-user-name" style="font-size:0.72rem;">{{ $activity['user'] }}</div>
-                                <div class="admin-user-meta">{{ $activity['category'] }} · {{ $activity['status'] }}</div>
-                            </div>
-                        </div>
-                        <span class="dash-badge {{ $activity['status_tone'] === 'success' ? 'dash-badge-green' : ($activity['status_tone'] === 'danger' ? 'dash-badge-red' : 'dash-badge-amber') }}">{{ $activity['recorded'] }}</span>
-                    </div>
-                @empty
-                    <div class="dash-queue-item"><span class="admin-user-meta">No scholarship activity yet.</span></div>
-                @endforelse
-            </div>
-
         </section>
 
         <div class="dash-right scholarship-dash-right">
@@ -328,31 +368,51 @@
                     @can('scholarship.scholars.view')
                         <a href="{{ route('scholarship.scholars') }}" class="dash-action-btn" wire:navigate><flux:icon.users class="size-4" /><span>Review scholars</span></a>
                     @endcan
+                    @can('scholarship.applications.review')
+                        <a href="{{ route('admin.queues.updating-approvals') }}" class="dash-action-btn" wire:navigate><flux:icon.bolt class="size-4" /><span>Updating queue</span></a>
+                    @endcan
                     @can('renewal.requests.review')
-                        <a href="{{ route('admin.renewal-requests') }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review renewals</span></a>
+                        <a href="{{ route('admin.queues.renewal-approvals', ['panel' => 'history']) }}" class="dash-action-btn" wire:navigate><flux:icon.clipboard-document-list class="size-4" /><span>Review renewals</span></a>
                     @endcan
                     @can('grade.slips.verify')
-                        <a href="{{ route('admin.grade-slips') }}" class="dash-action-btn" wire:navigate><flux:icon.document-text class="size-4" /><span>Review grade slips</span></a>
+                        <a href="{{ route('admin.queues.grade-slips') }}" class="dash-action-btn" wire:navigate><flux:icon.document-text class="size-4" /><span>Review grade slips</span></a>
                     @endcan
                     @can('devotion.notebooks.review')
-                        <a href="{{ route('admin.devotion-notebooks') }}" class="dash-action-btn" wire:navigate><flux:icon.book-open class="size-4" /><span>Review devotion</span></a>
+                        <a href="{{ route('admin.queues.devotion-notebooks') }}" class="dash-action-btn" wire:navigate><flux:icon.book-open class="size-4" /><span>Review devotion</span></a>
                     @endcan
+                    @canany(['gratis.hours.manage', 'gratis.hours.verify'])
+                        <a href="{{ route('duty-schedules', ['panel' => 'attendance-records']) }}" class="dash-action-btn" wire:navigate><flux:icon.clock class="size-4" /><span>Duty schedules</span></a>
+                    @endcanany
+                    @canany(['renewal.requests.review', 'renewal.requests.approve'])
+                        <a href="{{ route('scholarship.vouchers') }}" class="dash-action-btn" wire:navigate><flux:icon.ticket class="size-4" /><span>Vouchers</span></a>
+                    @endcanany
                 </div>
             </section>
 
             <section class="dash-card dash-pad scholarship-upcoming-card">
                 <div class="dash-card-head dash-card-head-compact">
                     <h2 class="dash-card-title">Upcoming Activities</h2>
-                    <span class="dash-freshness"><span class="dash-freshness-dot"></span>Next</span>
+                    @can('fellowship.schedules.manage')
+                        <a href="{{ route('admin.fellowship-caregroup') }}" wire:navigate class="text-xs font-medium text-[var(--admin-link)] hover:underline">Manage →</a>
+                    @else
+                        <span class="dash-freshness"><span class="dash-freshness-dot"></span>Next</span>
+                    @endcan
                 </div>
                 <p class="admin-user-meta" style="margin-top:0.2rem;">Scheduled fellowship activities · {{ $selectedTermLabel }}</p>
 
                 <div class="dash-upcoming-list">
                     @forelse ($upcomingActivities as $activity)
-                        <div class="dash-queue-item" wire:key="scholarship-upcoming-{{ $activity->id }}">
-                            <span class="admin-user-name" style="font-size:0.72rem;">{{ $activity->title }}</span>
-                            <span class="admin-user-meta">{{ $activity->scheduled_date?->format('M d') }}</span>
-                        </div>
+                        @can('fellowship.schedules.manage')
+                            <a href="{{ route('admin.fellowship-caregroup') }}" wire:navigate class="dash-queue-item transition hover:bg-[var(--admin-action-hover)]" wire:key="scholarship-upcoming-{{ $activity->id }}">
+                                <span class="admin-user-name" style="font-size:0.72rem;">{{ $activity->title }}</span>
+                                <span class="admin-user-meta">{{ $activity->scheduled_date?->format('M d') }}</span>
+                            </a>
+                        @else
+                            <div class="dash-queue-item" wire:key="scholarship-upcoming-{{ $activity->id }}">
+                                <span class="admin-user-name" style="font-size:0.72rem;">{{ $activity->title }}</span>
+                                <span class="admin-user-meta">{{ $activity->scheduled_date?->format('M d') }}</span>
+                            </div>
+                        @endcan
                     @empty
                         <div class="dash-queue-item"><span class="admin-user-meta">No upcoming fellowship activities.</span></div>
                     @endforelse
@@ -367,7 +427,11 @@
                 <flux:heading level="2" size="lg" class="dash-card-title">Recent Activities</flux:heading>
                 <flux:subheading size="sm" class="admin-user-meta">Latest scholarship records in the selected term scope</flux:subheading>
             </div>
-            <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+            @if (auth()->user()?->isSuperAdmin())
+                <flux:button size="xs" variant="ghost" icon="clipboard-document-list" :href="route('admin.activity-logs')" wire:navigate>Activity Logs</flux:button>
+            @else
+                <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
+            @endif
         </header>
 
         <div class="overflow-x-auto">
@@ -392,7 +456,13 @@
                         <flux:table.row wire:key="scholarship-table-activity-{{ $activity['id'] }}">
                             <flux:table.cell>{{ $activity['recorded'] }}</flux:table.cell>
                             <flux:table.cell><span class="admin-user-name">{{ $activity['user'] }}</span></flux:table.cell>
-                            <flux:table.cell>{{ $activity['category'] }}</flux:table.cell>
+                            <flux:table.cell>
+                                @if (! empty($activity['url']))
+                                    <a href="{{ $activity['url'] }}" wire:navigate class="font-medium text-[var(--admin-link)] hover:underline">{{ $activity['category'] }}</a>
+                                @else
+                                    {{ $activity['category'] }}
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell><flux:badge class="grc-tag dash-badge {{ $badgeClass }}" size="sm">{{ $activity['status'] }}</flux:badge></flux:table.cell>
                             <flux:table.cell>{{ $activity['activity_date'] }}</flux:table.cell>
                             <flux:table.cell>{{ $activity['term'] }}</flux:table.cell>

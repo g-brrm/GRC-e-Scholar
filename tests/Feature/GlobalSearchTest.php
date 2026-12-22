@@ -46,7 +46,7 @@ test('global search returns every authorized navigation module for superadmins',
         ->test(GlobalSearch::class)
         ->call('toggle')
         ->set('query', 'fellowship')
-        ->assertSee('Fellowship &amp; Caregroup', false)
+        ->assertSee('Fellowship', false)
         ->set('query', 'roles')
         ->assertSee('Roles')
         ->set('query', 'advance duty')

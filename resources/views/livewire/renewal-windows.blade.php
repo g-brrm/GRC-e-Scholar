@@ -79,6 +79,10 @@
                                                 icon="pencil-square"
                                             >Edit</flux:menu.item>
                                             <flux:menu.item
+                                                wire:click="toggleWindowStatus({{ $window->id }})"
+                                                :icon="$window->is_active ? 'pause-circle' : 'check-circle'"
+                                            >{{ $window->is_active ? 'Deactivate' : 'Activate' }}</flux:menu.item>
+                                            <flux:menu.item
                                                 wire:click="confirmDelete({{ $window->id }})"
                                                 x-on:click="showDeleteModal = true"
                                                 icon="trash"

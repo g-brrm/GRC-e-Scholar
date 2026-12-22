@@ -183,14 +183,13 @@ test('scholarship scanner roles can discover a camera-capable session terminal',
         $this->actingAs($user)
             ->get(route('scholarship.attendance.terminal'))
             ->assertOk()
-            ->assertSee('Start camera scanner')
+            ->assertSee('Start Scanner')
             ->assertSee('Camera access requires HTTPS or localhost.')
-            ->assertSee('Manual Student ID input')
+            ->assertSee('Manual entry available')
             ->assertSee('Student ID')
             ->assertSee('Enter student ID')
             ->assertSee('id="scholarship-attendance-session"', false)
-            ->assertSee('id="scholarship-attendance-camera"', false)
-            ->assertSee('h-11 w-full');
+            ->assertSee('id="scholarship-attendance-camera"', false);
 
         $labels = sessionNavigationLabels(collect(app(NavigationService::class)->menuFor($user))
             ->flatMap(fn (array $group): array => $group['items'])

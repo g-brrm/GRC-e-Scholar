@@ -111,17 +111,44 @@ test('managed user dropdown can reset a student password with the generated temp
         ->assertSet('showResetUserPasswordModal', true)
         ->call('proceedResetUserPassword')
         ->assertSee('Temporary Password')
-        ->assertSee('data-temporary-password="delacruzGRC101"', false)
+        ->assertSee('data-temporary-password="DelacruzGRC101"', false)
         ->assertSee("navigator.clipboard.writeText(\$el.closest('[data-temporary-password]')?.dataset.temporaryPassword ?? '')", false)
         ->assertSet('showGeneratedPasswordModal', true)
-        ->assertSet('generatedPassword', 'delacruzGRC101')
+        ->assertSet('generatedPassword', 'DelacruzGRC101')
         ->assertSet('showResetUserPasswordModal', false)
         ->call('closeGeneratedPasswordModal')
         ->assertSet('showGeneratedPasswordModal', false)
         ->assertSet('generatedPassword', '');
 
     expect(Hash::check('old-student-password', $student->fresh()->password))->toBeFalse()
-        ->and(Hash::check('delacruzGRC101', $student->fresh()->password))->toBeTrue();
+        ->and(Hash::check('DelacruzGRC101', $student->fresh()->password))->toBeTrue();
+});
+
+test('managed user action dropdown can reset a user email for re-onboarding', function (): void {
+    $superAdmin = createSuperAdmin();
+
+    $student = User::factory()->create([
+        'email' => 'student@example.test',
+        'email_verified_at' => now(),
+        'onboarding_completed_at' => now(),
+        'status' => 'active',
+        'user_code' => 'GRC-EMAIL-101',
+    ]);
+    $student->assignRole('student');
+    $student->academicTerms()->attach(AcademicTerm::activeId());
+
+    Livewire::actingAs($superAdmin)
+        ->test(Students::class)
+        ->assertSee('Reset Email')
+        ->call('confirmResetUserEmail', $student->id)
+        ->assertSet('showResetUserEmailModal', true)
+        ->call('proceedResetUserEmail')
+        ->assertHasNoErrors()
+        ->assertSet('showResetUserEmailModal', false);
+
+    expect($student->fresh()->email)->toBeNull()
+        ->and($student->fresh()->email_verified_at)->toBeNull()
+        ->and($student->fresh()->onboarding_completed_at)->toBeNull();
 });
 
 test('students template downloads support excel and csv fallback', function (): void {

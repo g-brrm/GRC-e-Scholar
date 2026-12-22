@@ -163,6 +163,69 @@ class RoleUserImportService
     }
 
     /**
+     * Import users from a single spreadsheet across multiple allowed roles
+     * (cell_group_leader, pastor, department_head, admin, etc.).
+     *
+     * @return array{created: int, updated: int, skipped: int, failed: int, errors: array<int, string>}
+     */
+    public function importUsers(UploadedFile $importFile, ?string $defaultRole = null, bool $allowAttendanceStation = false): array
+    {
+        [$headers, $rows] = $this->parseSpreadsheet($importFile, 'users');
+        $excludedRoles = ['student', 'employee', 'superadmin'];
+        if (! $allowAttendanceStation) {
+            $excludedRoles[] = 'attendance_station';
+        }
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
+        $normalizedDefault = $defaultRole !== null
+            ? (string) Str::of($defaultRole)->trim()->lower()->replace([' ', '-'], '_')
+            : '';
+
+        $groupedRows = [];
+        $errors = [];
+        $failed = 0;
+
+        foreach ($rows as $row) {
+            $assoc = $this->rowToAssociativeData($headers, $row['values']);
+            $rawRole = trim((string) ($assoc['role'] ?? ''));
+            $resolvedRole = $rawRole !== ''
+                ? (string) Str::of($rawRole)->lower()->replace([' ', '-'], '_')
+                : $normalizedDefault;
+
+            if ($resolvedRole === '' || ! in_array($resolvedRole, $allowedRoles, true)) {
+                $failed++;
+                $errors[] = $this->formatError(
+                    $row['line'],
+                    'role',
+                    'Invalid or missing role. Allowed: '.implode(', ', $allowedRoles).'.'
+                );
+
+                continue;
+            }
+
+            $groupedRows[$resolvedRole][] = $row;
+        }
+
+        $summary = [
+            'created' => 0,
+            'updated' => 0,
+            'skipped' => 0,
+            'failed' => $failed,
+            'errors' => $errors,
+        ];
+
+        foreach ($groupedRows as $roleName => $roleRows) {
+            $groupSummary = $this->importRows($roleName, $headers, $roleRows);
+            $summary['created'] += $groupSummary['created'];
+            $summary['updated'] += $groupSummary['updated'];
+            $summary['skipped'] += $groupSummary['skipped'];
+            $summary['failed'] += $groupSummary['failed'];
+            $summary['errors'] = [...$summary['errors'], ...$groupSummary['errors']];
+        }
+
+        return $summary;
+    }
+
+    /**
      * @return array{0: array<int, string>, 1: array<int, array{line: int, values: array<int, string>}>}
      */
     private function parseSpreadsheet(UploadedFile $importFile, ?string $roleName = null): array
@@ -386,7 +449,8 @@ class RoleUserImportService
             }
         }
 
-        // Check department exists (from pre-fetched cache)
+        // Check department exists (from pre-fetched cache). Attendance stations
+        // are intentionally global fallback accounts, so their department is optional.
         $department = $data['department'] ?? null;
         if ($department !== null && $department !== '') {
             $loweredDept = DepartmentDirectory::normalizeName($department);
@@ -519,6 +583,7 @@ class RoleUserImportService
                             'email' => $data['email'],
                             'user_code' => $data['user_code'],
                             'department_id' => $departmentId,
+                            'church' => $data['church'] ?? $user->church,
                             'status' => $data['status'],
                             'year_level' => $data['year_level'] ?? null,
                             'scholarship_type' => $data['scholarship_type'] ?? null,
@@ -757,6 +822,8 @@ class RoleUserImportService
             'email' => $this->nullableString((string) ($data['email'] ?? '')),
             'user_code' => trim((string) ($data['user_code'] ?? '')),
             'department' => $this->nullableString((string) ($data['department'] ?? '')),
+            'church' => $this->nullableString((string) ($data['church'] ?? '')),
+            'role' => $this->nullableString((string) ($data['role'] ?? '')),
             'status' => $status === '' ? 'active' : $status,
             'password' => $this->nullableString((string) ($data['password'] ?? '')),
             'year_level' => null,

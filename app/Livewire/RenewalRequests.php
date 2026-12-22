@@ -165,8 +165,7 @@ class RenewalRequests extends Component
 
     public function canApprove(): bool
     {
-        return auth()->user()?->isScholarshipHead() === true
-            && $this->canAccessPermission('renewal.requests.approve');
+        return $this->canAccessPermission('renewal.requests.approve');
     }
 
     public function render(): View

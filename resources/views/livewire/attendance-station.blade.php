@@ -1,41 +1,40 @@
-@php
-    $displayTimezone = \App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila');
-    $timezoneLabel = match ($displayTimezone) {
-        'Asia/Manila', 'Asia/Singapore' => 'Philippine Standard Time',
-        default => $displayTimezone,
-    };
-@endphp
-
 <div
-    x-data
-    x-on:terminal-focus.window="$nextTick(() => $refs.userCodeInput?.focus())"
-    class="attendance-terminal-page min-h-screen bg-[var(--kiosk-surface-sunken)] text-[var(--kiosk-text)]"
->
-    <div class="mx-auto flex min-h-screen w-full max-w-2xl items-center justify-center px-4 py-8 sm:px-6">
-        <main class="w-full rounded-[22px] border bg-[var(--kiosk-surface)] p-6 shadow-xl sm:p-10" style="border-color: var(--kiosk-border);">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <p class="text-xs font-bold uppercase tracking-[0.16em] text-[var(--kiosk-accent)]">Scholarship Office</p>
-                    <h1 class="mt-2 text-3xl font-bold tracking-tight text-[var(--kiosk-text)]">Scholarship Attendance Station</h1>
-                    <p class="mt-2 text-sm text-[var(--kiosk-text-muted)]">Enter the student ID to record attendance when the department scanner is unavailable.</p>
-                </div>
-                <a href="{{ route('dashboard') }}" class="shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold text-[var(--kiosk-text-muted)] transition hover:border-[var(--kiosk-accent)] hover:text-[var(--kiosk-accent)]" style="border-color: var(--kiosk-border);">Dashboard</a>
-            </div>
+    x-data="{
+        formatStudentId(value) {
+            const digits = value.replace(/\D/g, '').slice(0, 11);
+            let formatted = digits.slice(0, 4);
 
-            @if ($message)
-                @php
-                    $messageClasses = match ($messageType) {
-                        'success' => 'border-emerald-300/70 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-                        'danger' => 'border-rose-300/70 bg-rose-500/10 text-rose-700 dark:text-rose-300',
-                        default => 'border-zinc-300/70 bg-zinc-500/10 text-zinc-700 dark:text-zinc-200',
-                    };
-                @endphp
-                <div role="status" class="mt-6 rounded-xl border px-4 py-3 text-sm font-semibold {{ $messageClasses }}">{{ $message }}</div>
-            @endif
+            if (digits.length > 4) {
+                formatted += `-${digits.slice(4, 6)}`;
+            }
+
+            if (digits.length > 6) {
+                formatted += `-${digits.slice(6, 11)}`;
+            }
+
+            return formatted;
+        },
+        formatStudentIdInput(event) {
+            const formatted = this.formatStudentId(event.target.value);
+            event.target.value = formatted;
+            $wire.set('userCode', formatted, true);
+        },
+    }"
+    x-on:terminal-focus.window="$nextTick(() => $refs.userCodeInput?.focus())"
+    class="attendance-terminal-page flex min-h-full flex-1 bg-[var(--kiosk-surface-sunken)] text-[var(--kiosk-text)]"
+>
+    <div class="mx-auto flex min-h-full w-full max-w-2xl items-center justify-center px-4 py-8 sm:px-6">
+        <main class="relative w-full">
+            <div>
+                <div>
+                    <h1 class="text-3xl font-bold tracking-tight text-[var(--kiosk-text)]">Scholarship Attendance Station</h1>
+                    <p class="mt-2 text-sm text-[var(--kiosk-text-muted)]">Enter a student ID when the department scanner is unavailable. The first entry records time in; the second records time out. Active Community Service assignments are credited as CS automatically.</p>
+                </div>
+            </div>
 
             <form wire:submit.prevent="processEntry" class="mt-8">
                 <label for="station-student-id" class="text-sm font-semibold text-[var(--kiosk-text)]">Student ID</label>
-                <div class="mt-2 flex flex-col gap-3 sm:flex-row">
+                <div class="mt-2 flex flex-col gap-3">
                     <input
                         id="station-student-id"
                         x-ref="userCodeInput"
@@ -43,36 +42,48 @@
                         wire:model.defer="userCode"
                         autocomplete="off"
                         autofocus
+                        inputmode="numeric"
+                        maxlength="13"
+                        x-on:input="formatStudentIdInput($event)"
+                        x-on:keydown.enter.prevent="$refs.submitButton.click()"
                         placeholder="Enter student ID"
                         class="h-12 w-full rounded-xl border bg-[var(--kiosk-surface-muted)] px-4 text-base font-semibold text-[var(--kiosk-text)] placeholder:text-[var(--kiosk-text-muted)] focus:border-[var(--kiosk-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--kiosk-accent)]/25"
                         style="border-color: var(--kiosk-border);"
                     >
                     <button
                         type="submit"
+                        x-ref="submitButton"
                         wire:loading.attr="disabled"
                         wire:target="processEntry"
-                        class="inline-flex h-12 w-full items-center justify-center rounded-xl px-6 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                        class="inline-flex h-12 w-full items-center justify-center rounded-xl px-6 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
                         style="background-color: var(--kiosk-accent);"
                     >
                         <span wire:loading wire:target="processEntry" class="mr-2"><flux:icon.loading class="size-4 animate-spin" /></span>
                         Submit
                     </button>
                 </div>
-                <p class="mt-3 text-xs text-[var(--kiosk-text-muted)]">First entry records TIME IN. The next entry records TIME OUT. {{ $timezoneLabel }}.</p>
             </form>
 
-            @if ($lookup)
-                <section class="mt-8 rounded-2xl border border-dashed p-5" style="border-color: var(--kiosk-border);">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-[0.14em] text-[var(--kiosk-text-muted)]">Latest entry</p>
-                            <h2 class="mt-1 text-xl font-bold text-[var(--kiosk-text)]">{{ $lookup['name'] }}</h2>
-                            <p class="mt-1 text-sm text-[var(--kiosk-text-muted)]">{{ $lookup['user_code'] }}</p>
+            @if ($message)
+                <div class="absolute inset-x-0 top-full mt-4">
+                    @if ($messageType === 'success' && $lookup)
+                        <div role="status" class="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-emerald-200">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-bold">{{ $lookup['name'] }}</p>
+                                <p class="mt-0.5 text-xs text-emerald-200/70">{{ $lookup['user_code'] }}</p>
+                            </div>
+                            <span class="shrink-0 rounded-full bg-emerald-500/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-emerald-300">{{ $lookup['action'] }}</span>
                         </div>
-                        <span class="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">{{ $lookup['action'] }}</span>
-                    </div>
-                    <p class="mt-4 text-sm text-[var(--kiosk-text-muted)]">{{ $lookup['log_date'] }} · {{ $lookup['action'] === 'TIME OUT' ? $lookup['time_out'] : $lookup['time_in'] }}</p>
-                </section>
+                    @else
+                        @php
+                            $messageClasses = match ($messageType) {
+                                'danger' => 'border-rose-300/70 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+                                default => 'border-zinc-300/70 bg-zinc-500/10 text-zinc-700 dark:text-zinc-200',
+                            };
+                        @endphp
+                        <div role="status" class="rounded-xl border px-4 py-3 text-sm font-semibold {{ $messageClasses }}">{{ $message }}</div>
+                    @endif
+                </div>
             @endif
         </main>
     </div>

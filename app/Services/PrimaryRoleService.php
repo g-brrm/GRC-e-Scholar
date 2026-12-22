@@ -18,6 +18,7 @@ class PrimaryRoleService
         'cell_group_leader',
         'pastor',
         'employee',
+        'attendance_station',
         'student',
     ];
 

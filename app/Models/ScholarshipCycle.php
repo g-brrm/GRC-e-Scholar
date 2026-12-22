@@ -20,6 +20,8 @@ class ScholarshipCycle extends Model
         'opens_at',
         'closes_at',
         'is_active',
+        'auto_approve_updating',
+        'auto_approve_renewal',
         'created_by',
     ];
 
@@ -31,6 +33,8 @@ class ScholarshipCycle extends Model
             'opens_at' => 'datetime',
             'closes_at' => 'datetime',
             'is_active' => 'boolean',
+            'auto_approve_updating' => 'boolean',
+            'auto_approve_renewal' => 'boolean',
         ];
     }
 
@@ -60,6 +64,11 @@ class ScholarshipCycle extends Model
             ScholarshipApplicationPurpose::UpdatingMidterm->value,
             ScholarshipApplicationPurpose::UpdatingFinals->value,
         ], true);
+    }
+
+    public function isRenewal(): bool
+    {
+        return $this->purpose === ScholarshipApplicationPurpose::Renewal->value;
     }
 
     public function isOpen(CarbonInterface $at): bool

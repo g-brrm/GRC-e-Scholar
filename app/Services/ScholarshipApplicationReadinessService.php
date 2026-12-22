@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\RenewalRequest;
 use App\Models\AcademicTerm;
+use App\Models\RenewalRequest;
 use App\Models\ScholarshipRuleSet;
 use App\Models\UpdatingApplication;
 
@@ -96,7 +96,7 @@ class ScholarshipApplicationReadinessService
 
         if (($currentSnapshot['policy_pending'] ?? true) === true) {
             $needsAttention = true;
-            $reasons[] = 'The approval policy for this rule version is awaiting confirmation.';
+            $reasons[] = 'The approval policy reference is missing for this rule version. Publish a referenced policy before approval.';
         }
 
         if ($snapshotIntegrity !== 'valid') {

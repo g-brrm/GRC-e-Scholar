@@ -11,6 +11,12 @@
             <flux:button type="button" size="sm" variant="filled" icon="key" x-on:click="showPermissionsModal = true">
                 Permission Catalog
             </flux:button>
+            <flux:button type="button" size="sm" variant="filled" icon="arrow-down-tray" x-on:click="Livewire.dispatch('export-rbac-matrix')">
+                Export Matrix
+            </flux:button>
+            <flux:button type="button" size="sm" variant="primary" icon="plus" x-on:click="Livewire.dispatch('open-create-role-modal')">
+                New Role
+            </flux:button>
         </x-slot:actions>
     </x-admin-module-header>
 

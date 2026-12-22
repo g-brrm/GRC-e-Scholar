@@ -4,6 +4,7 @@ x-data="{
         showImportModal: $wire.entangle('showImportModal'),
         showDeleteUserModal: $wire.entangle('showDeleteUserModal'),
         showResetUserPasswordModal: $wire.entangle('showResetUserPasswordModal'),
+        showResetUserEmailModal: $wire.entangle('showResetUserEmailModal'),
         showDeleteSelectedUsersModal: $wire.entangle('showDeleteSelectedUsersModal'),
         showImportProgressModal: $wire.entangle('showImportProgressModal'),
     }"
@@ -25,18 +26,6 @@ x-data="{
         @endunless
         <div class="{{ $actionsOnly ? 'contents' : 'w-full sm:w-auto' }}">
             <div class="{{ $actionsOnly ? 'contents' : 'flex w-full flex-nowrap items-center justify-start gap-2 overflow-x-auto pb-1 sm:w-auto sm:justify-end' }}">
-                @if (! $actionsOnly && $selectedUserIds !== [])
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        icon="trash"
-                        x-on:click="showDeleteSelectedUsersModal = true"
-                        wire:click="confirmDeleteSelectedUsers"
-                    >
-                        <span>Delete Selected ({{ count($selectedUserIds) }})</span>
-                    </flux:button>
-                @endif
                 @unless ($hideAddButton)
                 <flux:button
                     type="button"
@@ -60,6 +49,7 @@ x-data="{
                 >
                     Import {{ $moduleTitle }}
                 </flux:button>
+                @unless ($compactImportActions)
                 <flux:button
                     type="button"
                     size="sm"
@@ -80,6 +70,7 @@ x-data="{
                 >
                     Download Guide
                 </flux:button>
+                @endunless
                 @if (! $actionsOnly)
                     <flux:button
                         type="button"
@@ -264,7 +255,7 @@ x-data="{
         name="managed-role-user-form-{{ $this->getId() }}"
         wire:model="showUserModal"
         :closable="false"
-        class="w-[95vw] max-w-3xl"
+        class="grc-modal-shell w-[95vw] max-w-3xl"
         aria-labelledby="managed-role-user-form-title-{{ $this->getId() }}"
     >
         <div class="space-y-4">
@@ -294,17 +285,22 @@ x-data="{
                         </div>
                     </div>
 
-                    <div class="grid gap-4 md:grid-cols-2">
+                    @php
+                        $emailOnly = in_array($roleName, ['cell_group_leader', 'pastor'], true);
+                    @endphp
+                    <div class="grid gap-4 {{ $emailOnly ? '' : 'md:grid-cols-2' }}">
                         <div>
                             <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Email</label>
-                            <input type="email" maxlength="255" wire:model.defer="email" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                            <input type="email" {{ $emailOnly ? 'required' : '' }} maxlength="255" wire:model.defer="email" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                             @error('email') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                         </div>
-                        <div>
-                            <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</label>
-                            <input type="text" required maxlength="255" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-                            @error('userCode') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
-                        </div>
+                        @unless ($emailOnly)
+                            <div>
+                                <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</label>
+                                <input type="text" required maxlength="255" wire:model.defer="userCode" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                                @error('userCode') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+                        @endunless
                     </div>
 
                     <div class="grid gap-4 md:grid-cols-2">
@@ -701,7 +697,7 @@ x-data="{
     <div x-show="showResetUserPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
             <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
                 <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset {{ rtrim($moduleTitle, 's') }} Password</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showResetUserPasswordModal = false" wire:click="cancelResetUserPassword">Cancel</flux:button>
                     <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword">
@@ -709,6 +705,19 @@ x-data="{
                     </flux:button>
                 </div>
             </div>
+    </div>
+
+    <div x-show="showResetUserEmailModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="reset-user-email-title">
+        <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+            <h3 id="reset-user-email-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset User Email</h3>
+            <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">This clears the user&apos;s email and verification state. They will be asked to set and verify a new email address on their next login. Continue?</p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <flux:button type="button" variant="ghost" x-on:click="showResetUserEmailModal = false" wire:click="cancelResetUserEmail">Cancel</flux:button>
+                <flux:button type="button" variant="primary" wire:click="proceedResetUserEmail">
+                    <span>Reset Email</span>
+                </flux:button>
+            </div>
+        </div>
     </div>
 
     <div x-show="showDeleteSelectedUsersModal" x-cloak class="grc-modal-backdrop z-[60]">
@@ -723,6 +732,40 @@ x-data="{
                 </div>
             </div>
     </div>
+
+    <x-confirm-modal
+        :show="$showBulkDeactivateUsersModal"
+        title="Deactivate Selected {{ $moduleTitle }}"
+        confirm-label="Deactivate"
+        confirm-action="proceedBulkDeactivateUsers"
+        cancel-action="cancelBulkDeactivateUsers"
+        variant="danger"
+    >
+        Deactivate <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedUserIds) }}</strong> selected {{ strtolower($moduleTitle) }}? They will not be able to sign in until reactivated.
+    </x-confirm-modal>
+
+    @if ($showBulkDepartmentModal)
+        <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="managed-bulk-dept-title" x-on:keydown.escape.window="$wire.cancelBulkDepartment()" x-on:click.self="$wire.cancelBulkDepartment()">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md" x-on:click.stop>
+                <h3 id="managed-bulk-dept-title">Assign Department ({{ count($selectedUserIds) }})</h3>
+                <form wire:submit="confirmBulkDepartment" class="mt-4 space-y-4">
+                    <div>
+                        <flux:select wire:model="bulkDepartmentId" label="Department" required>
+                            <option value="">Select department</option>
+                            @foreach ($departmentOptions as $deptId => $deptName)
+                                <option value="{{ $deptId }}">{{ $deptName }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="bulkDepartmentId" />
+                    </div>
+                    <div class="grc-modal-footer">
+                        <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="confirmBulkDepartment">Assign Department</flux:button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     <x-temp-password-modal :password="$generatedPassword" />
 </div>

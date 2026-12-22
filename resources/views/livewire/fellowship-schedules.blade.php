@@ -17,7 +17,7 @@
 
         <div class="flex items-center justify-between gap-4">
             <div>
-                <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ auth()->user()?->hasRole('superadmin') ? 'Fellowship & Caregroup' : 'Fellowship Schedules' }}</h1>
+                <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ auth()->user()?->hasRole('superadmin') ? 'Fellowship' : 'Fellowship Schedules' }}</h1>
                 <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Manage fellowship schedules and attendance records.</p>
             </div>
         </div>
@@ -252,7 +252,7 @@
             </div>
         </div>
     </div>
-    <flux:modal :closable="false" wire:model.self="showSupportingModuleModal" class="w-[95vw] max-w-7xl">
+    <flux:modal :closable="false" wire:model.self="showSupportingModuleModal" class="grc-modal-shell w-[95vw] max-w-7xl">
         @if ($showSupportingModuleModal)
             <div class="max-h-[82vh] overflow-y-auto">
                 <div class="mb-4 flex justify-end">
