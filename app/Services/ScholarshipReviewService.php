@@ -137,7 +137,9 @@ class ScholarshipReviewService
 
     public function autoApproveRenewal(RenewalRequest $request): RenewalRequest
     {
-        return $this->approveRenewalForActor($request, null, 'system_auto');
+        throw ValidationException::withMessages([
+            'renewal' => 'Renewal requests cannot be auto-approved. Manual review is required before voucher issuance.',
+        ]);
     }
 
     private function approveRenewalForActor(
@@ -160,35 +162,12 @@ class ScholarshipReviewService
             );
 
             if ($source === 'system_auto') {
-                if ($locked->scholarshipCycle?->auto_approve_renewal !== true
-                    || ! $locked->scholarshipCycle->isRenewal()) {
-                    throw ValidationException::withMessages([
-                        'renewal' => 'System auto-approval is not enabled for this Renewal cycle.',
-                    ]);
-                }
-
-                if ($locked->renewalDocuments->contains(fn ($doc): bool => in_array($doc->status, ['pending', 'rejected'], true))) {
-                    throw ValidationException::withMessages([
-                        'renewal' => 'Pending or rejected documents require manual review before approval.',
-                    ]);
-                }
+                throw ValidationException::withMessages([
+                    'renewal' => 'Renewal requests cannot be auto-approved. Manual review is required before voucher issuance.',
+                ]);
             }
 
             $currentSnapshot = $this->assertRenewalReadyForFinalization($locked);
-
-            if ($source === 'system_auto') {
-                if (($currentSnapshot['policy_pending'] ?? true) === true) {
-                    throw ValidationException::withMessages([
-                        'renewal' => 'The approval policy reference is missing for this rule version.',
-                    ]);
-                }
-
-                if (! ($currentSnapshot['requirements_complete'] ?? false)) {
-                    throw ValidationException::withMessages([
-                        'renewal' => 'Current requirements are incomplete; this renewal must remain pending review.',
-                    ]);
-                }
-            }
 
             $locked->forceFill([
                 'status' => 'approved',
@@ -357,8 +336,7 @@ class ScholarshipReviewService
         array $requestIds,
         User $actor,
         bool $autoVerifyPendingDocuments = false,
-    ): array
-    {
+    ): array {
         $this->ensureRenewalApprovalAccess($actor);
         $normalizedIds = $this->normalizeIds($requestIds);
         $items = RenewalRequest::query()

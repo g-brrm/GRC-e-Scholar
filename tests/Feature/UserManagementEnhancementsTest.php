@@ -70,6 +70,28 @@ it('removes per-user access editing in favor of role presets', function (): void
         ->assertDontSee('wire:click="openEditModal('.$staff->id.')"', false);
 });
 
+it('includes employee accounts in the Staff and Employees directory', function (): void {
+    $superAdmin = User::factory()->create([
+        'user_code' => 'GRC-SA-0004',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $employee = User::factory()->create([
+        'name' => 'Redencio Balanay',
+        'user_code' => 'GRC-EMP-RED',
+        'status' => 'active',
+        'onboarding_completed_at' => now(),
+    ]);
+    $employee->assignRole('employee');
+
+    Livewire::actingAs($superAdmin)
+        ->test(UserAccess::class, ['embedded' => true])
+        ->assertSee($employee->name)
+        ->assertSee($employee->user_code);
+});
+
 it('shows role-specific account fields in the edit user modal', function (): void {
     $superAdmin = User::factory()->create([
         'user_code' => 'GRC-SA-0003',
@@ -292,19 +314,19 @@ it('creates users with queueing employee id format and resets user email for re-
         ->set('createFirstName', 'Juan')
         ->set('createLastName', 'Dela Cruz')
         ->set('createCode', 'INVALID-123')
-        ->set('createRole', 'pastor')
+        ->set('createRole', 'admin')
         ->call('createUser')
         ->assertHasErrors('createCode');
 
     $component
         ->set('createCode', $expectedPrefix.'001')
         ->set('createEmail', 'juan@grc.local')
-        ->set('createRole', 'pastor')
+        ->set('createRole', 'admin')
         ->call('createUser')
         ->assertHasNoErrors();
 
     $created = User::query()->where('user_code', $expectedPrefix.'001')->firstOrFail();
-    expect($created->hasRole('pastor'))->toBeTrue()
+    expect($created->hasRole('admin'))->toBeTrue()
         ->and($created->email)->toBe('juan@grc.local');
 
     Livewire::actingAs($superAdmin)

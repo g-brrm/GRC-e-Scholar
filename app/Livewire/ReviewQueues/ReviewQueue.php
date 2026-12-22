@@ -164,17 +164,29 @@ abstract class ReviewQueue extends Component
                 ->map(static fn (mixed $id): int => (int) $id)
                 ->values()
                 ->all();
+            $this->selectPage = $this->selectedItemIds !== [];
 
             return;
         }
 
-        if (! $this->canBulkApprove()) {
+        if (! $this->canBulkApprove()
+            && ! $this->canAccessAnyPermission($this->rejectPermissions())) {
+            $this->selectPage = false;
             $this->selectedItemIds = [];
 
             return;
         }
 
-        $this->selectedItemIds = $this->readyIdsForCurrentPage();
+        $pageItems = $this->filteredPendingQuery($this->resolveTermId())
+            ->paginate($this->perPage)
+            ->getCollection();
+
+        $this->selectedItemIds = $pageItems
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+        $this->selectPage = $this->selectedItemIds !== [];
     }
 
     public function updatedSelectedItemIds(): void
@@ -244,7 +256,7 @@ abstract class ReviewQueue extends Component
         }
 
         if ($this->selectedItemIds === [] && $this->bulkSelectionMode !== 'filtered') {
-            $this->addError('bulk', 'Select at least one ready application.');
+            $this->addError('bulk', 'Select at least one application.');
 
             return;
         }
@@ -391,7 +403,7 @@ abstract class ReviewQueue extends Component
                 ->values();
 
             if ($selectedIds->isEmpty()) {
-                $this->addError('bulk', 'Select at least one ready application.');
+                $this->addError('bulk', 'Select at least one application.');
 
                 return;
             }
@@ -1201,25 +1213,6 @@ abstract class ReviewQueue extends Component
             }, 'id');
 
         return $readyIds;
-    }
-
-    /**
-     * @return array<int, int>
-     */
-    protected function readyIdsForCurrentPage(): array
-    {
-        [$items, $readinessById] = $this->scopedReadiness();
-
-        $pageItems = $this->readinessFilter === 'all'
-            ? $items
-            : $items->forPage($this->getPage(), $this->perPage);
-
-        return $pageItems
-            ->filter(fn (Model $item): bool => $this->isItemBulkReady($item, $readinessById[$item->getKey()] ?? []))
-            ->pluck('id')
-            ->map(fn (mixed $id): int => (int) $id)
-            ->values()
-            ->all();
     }
 
     protected function recordBulkSkipAudit(?Model $item, int $id, string $reason): void

@@ -26,7 +26,7 @@ class UserManagement extends Component
     {
         $nonStudentUsers = User::query()
             ->visibleTo(auth()->user())
-            ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery->whereIn('name', ['student', 'employee']));
+            ->whereDoesntHave('roles', fn ($roleQuery) => $roleQuery->where('name', 'student'));
 
         return view('livewire.user-management', [
             'totalUsers' => (clone $nonStudentUsers)->count(),

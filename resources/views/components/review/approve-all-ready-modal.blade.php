@@ -2,6 +2,7 @@
     'show' => false,
     'count' => 0,
     'entityLabel' => 'items',
+    'actionLabel' => 'Approve',
     'confirmAction' => 'approveAllReady',
     'cancelAction' => 'cancelApproveAllReady',
     'description' => null,
@@ -9,12 +10,12 @@
 
 <x-confirm-modal
     :show="$show"
-    :title="'Approve all '.$count.' ready '.$entityLabel.'?'"
-    :confirm-label="'Approve '.$count.' Ready'"
+    :title="$actionLabel.' '.$count.' '.$entityLabel.'?'"
+    :confirm-label="$actionLabel.' '.$count"
     cancel-label="Cancel"
     :confirm-action="$confirmAction"
     :cancel-action="$cancelAction"
     variant="primary"
 >
-    {{ $description ?? 'Each ready record will be re-evaluated live against current compliance rules in batches of 25. Any record that is no longer eligible will be skipped and reported.' }}
+    {{ $description ?? 'This is a manual fallback. Each selected record will be rechecked before it is finalized; records that are no longer eligible will remain pending.' }}
 </x-confirm-modal>

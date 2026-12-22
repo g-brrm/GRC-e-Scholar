@@ -279,11 +279,11 @@ class SystemSettings extends Component
             ->whereNull('purpose')
             ->orderByDesc('version')
             ->first();
-        $this->gratisRequiredHours = $rules?->gratis_required_hours ?? 15;
-        $this->fellowshipRequiredCount = $rules?->fellowship_required_count ?? 12;
-        $this->caregroupRequiredCount = $rules?->caregroup_required_count ?? 12;
-        $this->devotionRequiredMonths = $rules?->devotion_required_months ?? 4;
-        $this->maximumGwa = $rules?->maximum_gwa ?? 2.25;
+        $this->gratisRequiredHours = $rules?->gratis_required_hours ?? StudentComplianceService::MIN_GRATIS_HOURS;
+        $this->fellowshipRequiredCount = $rules?->fellowship_required_count ?? StudentComplianceService::MIN_FELLOWSHIP_COUNT;
+        $this->caregroupRequiredCount = $rules?->caregroup_required_count ?? StudentComplianceService::MIN_CAREGROUP_COUNT;
+        $this->devotionRequiredMonths = $rules?->devotion_required_months ?? StudentComplianceService::MAX_DEVOTION_MONTHS;
+        $this->maximumGwa = $rules?->maximum_gwa ?? StudentComplianceService::MIN_GWA;
         $this->ruleSetVersion = $rules?->version ?? 0;
     }
 

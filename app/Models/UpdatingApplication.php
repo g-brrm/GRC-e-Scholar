@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class UpdatingApplication extends Model
 {
@@ -73,5 +74,10 @@ class UpdatingApplication extends Model
     {
         return $this->hasOne(UpdatingApplicationAttempt::class)
             ->where('attempt_number', $this->attempt_number);
+    }
+
+    public function aiReviews(): MorphMany
+    {
+        return $this->morphMany(ScholarshipAiReview::class, 'reviewable');
     }
 }

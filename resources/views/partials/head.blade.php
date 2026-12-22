@@ -17,8 +17,6 @@
     $themeStorageKey = $themeStorageKey ?? 'app-theme';
 @endphp
 
-@fonts
-
 <script>
     window.appThemeStorageKey = {{ \Illuminate\Support\Js::from($themeStorageKey) }};
 

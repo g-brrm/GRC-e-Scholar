@@ -203,6 +203,12 @@ class ScholarshipAttendanceService
                 ['context' => $session->context, 'student_id' => $student->id],
             );
 
+            $studentId = $student->id;
+            $academicTermId = (int) $session->academic_term_id;
+            DB::afterCommit(static function () use ($studentId, $academicTermId): void {
+                app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor($studentId, $academicTermId);
+            });
+
             return $attendance;
         });
     }
@@ -257,6 +263,12 @@ class ScholarshipAttendanceService
                 $attendance,
                 ['student_id' => $student->id, 'meeting_date' => $meetingDate],
             );
+
+            $studentId = $student->id;
+            $academicTermId = (int) $termId;
+            DB::afterCommit(static function () use ($studentId, $academicTermId): void {
+                app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor($studentId, $academicTermId);
+            });
 
             return $attendance;
         });

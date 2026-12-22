@@ -302,6 +302,7 @@ class RenewalApprovalQueue extends ReviewQueue
             'renewalDocuments',
             'renewalDocuments.versions.studentDocument',
             'overrideDecisions.approver:id,name',
+            'aiReviews:id,reviewable_type,reviewable_id,status,recommendation,confidence,summary,reviewed_at',
         ];
     }
 

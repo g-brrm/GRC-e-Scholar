@@ -5,6 +5,7 @@ namespace App\Livewire\ReviewQueues;
 use App\Models\GratisHour;
 use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
+use App\Services\ScholarshipAutomationService;
 use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\SecurityAuditService;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,6 +70,10 @@ class AdvanceDutyQueue extends ReviewQueue
         parent::approve();
 
         if ($item instanceof GratisHour && $item->user !== null) {
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user->notify(new StudentPortalNotification(
                 'Advance Duty Approved',
                 'Your advance duty request has been approved.',

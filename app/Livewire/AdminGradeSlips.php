@@ -6,6 +6,7 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\GradeSlipSubmission;
+use App\Services\ScholarshipAutomationService;
 use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
 use Illuminate\Contracts\View\View;
@@ -152,6 +153,11 @@ class AdminGradeSlips extends Component
 
             return $submission;
         });
+
+        app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+            (int) $submission->user_id,
+            (int) $submission->academic_term_id,
+        );
 
         $this->closeReviewModal();
         $this->dispatch('toast', message: 'Grade slip verified successfully.', type: 'success');

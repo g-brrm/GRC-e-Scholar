@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Enums\ScholarshipApplicationPurpose;
+use App\Models\DevotionNotebook;
+use App\Models\GradeSlipSubmission;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipCycle;
 use App\Models\User;
@@ -134,6 +136,28 @@ class NudgeIncompleteScholarsCommand extends Command
 
             if ($hasRejectedDoc) {
                 $missing[] = 'Rejected renewal document needs re-upload';
+            }
+        }
+
+        $hasRejectedGradeSlip = GradeSlipSubmission::query()
+            ->where('user_id', $student->id)
+            ->where('academic_term_id', $cycle->academic_term_id)
+            ->where('status', 'rejected')
+            ->exists();
+
+        if ($hasRejectedGradeSlip) {
+            $missing[] = 'Rejected grade slip needs re-upload';
+        }
+
+        if ($cycle->isUpdating()) {
+            $hasRejectedDevotion = DevotionNotebook::query()
+                ->where('user_id', $student->id)
+                ->where('academic_term_id', $cycle->academic_term_id)
+                ->where('status', 'rejected')
+                ->exists();
+
+            if ($hasRejectedDevotion) {
+                $missing[] = 'Rejected devotion notebook needs re-upload';
             }
         }
 

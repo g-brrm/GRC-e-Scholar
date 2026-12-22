@@ -152,7 +152,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:attendance_terminal.manage|attendance.terminal.use')
         ->name('attendance-terminal');
     Route::livewire('scholarship/attendance-station', AttendanceTerminal::class)
-        ->middleware('permission:attendance_terminal.manage|attendance.terminal.use')
+        ->middleware('permission:attendance_terminal.manage|attendance.terminal.use|attendance.station.use')
         ->name('scholarship.attendance.station');
     Route::livewire('attendance-logs', AttendanceLogs::class)
         ->middleware('permission:attendance_logs.manage|attendance.logs.view.all|attendance.logs.view.department')

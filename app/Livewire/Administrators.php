@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\DepartmentDirectory;
 use App\Services\PrimaryRoleService;
 use App\Services\SecurityAuditService;
+use App\Services\UserEmailResetService;
 use App\Services\UserPasswordResetService;
 use App\Support\CsvSanitizer;
 use App\Support\UserPasswordGenerator;
@@ -96,6 +97,10 @@ class Administrators extends Component
     public bool $showResetAdministratorPasswordModal = false;
 
     public ?int $pendingResetAdministratorPasswordId = null;
+
+    public bool $showResetAdministratorEmailModal = false;
+
+    public ?int $pendingResetAdministratorEmailId = null;
 
     public bool $showBulkDeactivateAdministratorsModal = false;
 
@@ -425,6 +430,46 @@ class Administrators extends Component
 
         $this->cancelResetAdministratorPassword();
         $this->revealGeneratedPassword($temporaryPassword);
+    }
+
+    public function confirmResetAdministratorEmail(int $userId): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+        $administrator = $this->administratorQuery()->with('roles:id,name')->findOrFail($userId);
+
+        if ($administrator->isProtectedSuperAdmin()) {
+            throw ValidationException::withMessages([
+                'user' => 'The protected superadmin email cannot be reset here.',
+            ]);
+        }
+
+        $this->pendingResetAdministratorEmailId = $userId;
+        $this->showOnlyModal('showResetAdministratorEmailModal');
+    }
+
+    public function cancelResetAdministratorEmail(): void
+    {
+        $this->showResetAdministratorEmailModal = false;
+        $this->pendingResetAdministratorEmailId = null;
+    }
+
+    public function proceedResetAdministratorEmail(UserEmailResetService $emailResetService): void
+    {
+        $this->ensurePermissionAccess('users.admins.manage');
+
+        if ($this->pendingResetAdministratorEmailId === null) {
+            $this->cancelResetAdministratorEmail();
+
+            return;
+        }
+
+        $administrator = $this->administratorQuery()->with('roles:id,name')->findOrFail($this->pendingResetAdministratorEmailId);
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $emailResetService->reset($administrator, $actor);
+
+        $this->cancelResetAdministratorEmail();
+        $this->dispatch('toast', message: "Email reset for {$administrator->name}. They will be prompted to set and verify a new email on next login.", type: 'success');
     }
 
     public function deleteAdministrator(int $userId): void

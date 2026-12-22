@@ -10,6 +10,7 @@ use App\Models\AcademicTerm;
 use App\Models\GratisHour;
 use App\Models\StudentDutyAssignment;
 use App\Models\User;
+use App\Services\ScholarshipAutomationService;
 use App\Services\ScholarshipBulkApprovalDispatcher;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -416,6 +417,11 @@ class AdminGratisHours extends Component
             'verified_by' => auth()->id(),
             'verified_at' => now(),
         ]);
+
+        app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+            (int) $entry->user_id,
+            (int) $entry->academic_term_id,
+        );
 
         $this->dispatch('toast', message: 'Entry verified successfully.', type: 'success');
     }

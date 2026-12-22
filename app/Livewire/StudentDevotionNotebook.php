@@ -89,6 +89,30 @@ class StudentDevotionNotebook extends StudentBaseComponent
             ]);
         }
 
+        $uploadedPath = $this->file->getRealPath();
+        if (is_string($uploadedPath) && is_file($uploadedPath)) {
+            $uploadedHash = hash_file('sha256', $uploadedPath);
+            $disk = \Illuminate\Support\Facades\Storage::disk('local');
+            $previousNotebooks = DevotionNotebook::query()
+                ->where('user_id', $user->id)
+                ->whereNotNull('file_path')
+                ->get(['id', 'file_path']);
+
+            foreach ($previousNotebooks as $previous) {
+                $previousPath = (string) $previous->file_path;
+                if ($previousPath === '' || ! $disk->exists($previousPath)) {
+                    continue;
+                }
+
+                $fullPreviousPath = $disk->path($previousPath);
+                if (is_file($fullPreviousPath) && hash_equals($uploadedHash, (string) hash_file('sha256', $fullPreviousPath))) {
+                    throw ValidationException::withMessages([
+                        'file' => 'This exact devotion notebook file has already been uploaded. Please upload a different photo or document.',
+                    ]);
+                }
+            }
+        }
+
         if ($existingNotebook !== null) {
             $this->deleteOldStudentFile($existingNotebook->file_path);
         }

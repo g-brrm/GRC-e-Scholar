@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\RenewalDocument;
 use App\Models\RenewalRequest;
+use App\Models\ScholarshipAiReview;
 use App\Models\UpdatingApplication;
 use App\Models\User;
 use App\Notifications\StudentPortalNotification;
@@ -20,7 +21,7 @@ class ScholarshipReviewDigestService
         'renewal.requests.approve',
     ];
 
-    /** @return array{updating: int, documents: int, renewals_ready: int, overdue: int, reviewers: int} */
+    /** @return array{updating: int, documents: int, renewals_ready: int, overdue: int, ai_failed: int, reviewers: int} */
     public function send(): array
     {
         $updating = UpdatingApplication::query()
@@ -38,6 +39,10 @@ class ScholarshipReviewDigestService
         $overdue = $metrics->overdue(UpdatingApplication::query(), $cutoff)->count()
             + $metrics->overdue(RenewalRequest::query(), $cutoff)->count();
 
+        $aiFailed = ScholarshipAiReview::query()
+            ->where('status', 'failed')
+            ->count();
+
         $reviewers = $this->reviewers();
         $message = sprintf(
             'Pending Updating applications: %d. Renewal documents to verify: %d. Renewals ready for approval: %d. Overdue items (3+ days): %d.',
@@ -46,6 +51,10 @@ class ScholarshipReviewDigestService
             $renewalsReady,
             $overdue,
         );
+
+        if ($aiFailed > 0) {
+            $message .= sprintf(' Failed AI triage reviews: %d.', $aiFailed);
+        }
 
         foreach ($reviewers as $reviewer) {
             $url = $reviewer->hasEffectivePermission('scholarship.applications.review')
@@ -66,6 +75,7 @@ class ScholarshipReviewDigestService
             'documents' => $documents,
             'renewals_ready' => $renewalsReady,
             'overdue' => $overdue,
+            'ai_failed' => $aiFailed,
             'reviewers' => $reviewers->count(),
         ];
     }

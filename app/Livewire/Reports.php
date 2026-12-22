@@ -141,8 +141,9 @@ class Reports extends Component
             return null;
         }
 
-        if ($user->hasRole('department_head') && $user->department_id !== null) {
-            return (int) $user->department_id;
+        if ($user->hasRole('department_head')) {
+            // Return 0 sentinel when unassigned so DepartmentDirectory::departmentIdsFor(0) returns [] (fail closed).
+            return $user->department_id !== null ? (int) $user->department_id : 0;
         }
 
         return null;

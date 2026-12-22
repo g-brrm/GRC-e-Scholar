@@ -50,11 +50,16 @@
                     aria-label="Search staff"
                     class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 lg:col-span-2"
                 >
-                <select wire:model.live="departmentFilter" aria-label="Filter by department" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-                    <option value="all">All Departments</option>
+                <select wire:model.live="departmentFilter" aria-label="Filter by department" @disabled($isDepartmentScoped ?? false) class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm disabled:opacity-70 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    @if (! ($isDepartmentScoped ?? false))
+                        <option value="all">All Departments</option>
+                    @endif
                     @foreach ($departmentOptions as $deptId => $deptName)
                         <option value="{{ $deptId }}">{{ $deptName }}</option>
                     @endforeach
+                    @if (($isDepartmentScoped ?? false) && empty($departmentOptions))
+                        <option value="">No department assigned</option>
+                    @endif
                 </select>
                 <select wire:model.live="terminalTypeFilter" aria-label="Filter by terminal type" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                     <option value="all">All Terminal Types</option>
@@ -95,7 +100,7 @@
                             @endphp
                             <flux:table.row wire:key="terminal-staff-{{ $staff->id }}">
                                 <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $staff->name }}</flux:table.cell>
-                                <flux:table.cell class="font-mono text-xs">{{ $staff->user_code ?? '—' }}</flux:table.cell>
+                                <flux:table.cell>{{ $staff->user_code ?? '—' }}</flux:table.cell>
                                 <flux:table.cell>{{ $staff->department?->name ?? '—' }}</flux:table.cell>
                                 <flux:table.cell>
                                     <flux:badge class="grc-tag" size="sm" color="zinc">{{ str($staff->primaryRoleName() ?? 'staff')->headline() }}</flux:badge>

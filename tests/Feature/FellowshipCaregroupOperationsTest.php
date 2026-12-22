@@ -1,12 +1,13 @@
 <?php
 
+use App\Livewire\AttendanceReviewTable;
 use App\Livewire\FellowshipCaregroup;
 use App\Livewire\FellowshipSchedules;
 use App\Models\AcademicTerm;
 use App\Models\Caregroup;
 use App\Models\CaregroupAttendance;
-use App\Models\FellowshipSchedule;
 use App\Models\FellowshipAttendance;
+use App\Models\FellowshipSchedule;
 use App\Models\User;
 use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -114,7 +115,7 @@ test('one attendance table lists fellowship and caregroup records and verifies t
     ]);
 
     Livewire::actingAs($superAdmin)
-        ->test(\App\Livewire\AttendanceReviewTable::class)
+        ->test(AttendanceReviewTable::class)
         ->assertSee('Pending Attendance Student')
         ->assertSee('Fellowship')
         ->assertSee('Caregroup')

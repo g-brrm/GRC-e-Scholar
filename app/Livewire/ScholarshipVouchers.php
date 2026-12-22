@@ -8,6 +8,7 @@ use App\Livewire\Concerns\HasBulkSelection;
 use App\Models\AcademicTerm;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipVoucherIssue;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\ScholarshipVoucherService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -199,7 +200,7 @@ class ScholarshipVouchers extends Component
         $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
 
         if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
-            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
                 workflow: 'voucher_redeem',
                 recordIds: $ids,
                 actor: $actor,
@@ -266,7 +267,7 @@ class ScholarshipVouchers extends Component
         $ids = collect($this->selectedVoucherIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
 
         if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
-            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
                 workflow: 'voucher_void',
                 recordIds: $ids,
                 actor: $actor,

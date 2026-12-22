@@ -26,7 +26,9 @@ class ScholarshipVoucherService
 
     public function issueForSystemAuto(RenewalRequest $request): ScholarshipVoucher
     {
-        return $this->issueForActor($request, null, 'system_auto');
+        throw ValidationException::withMessages([
+            'voucher' => 'Vouchers can only be issued manually after a reviewer approves the Renewal request.',
+        ]);
     }
 
     private function issueForActor(RenewalRequest $request, ?User $actor, string $source): ScholarshipVoucher
@@ -45,21 +47,9 @@ class ScholarshipVoucherService
             }
 
             if ($source === 'system_auto') {
-                if ($lockedRequest->scholarshipCycle?->isRenewal() !== true
-                    || $lockedRequest->scholarshipCycle->auto_approve_renewal !== true
-                    || $lockedRequest->approval_source !== 'system_auto') {
-                    throw ValidationException::withMessages([
-                        'voucher' => 'System voucher issuance is not enabled for this Renewal cycle.',
-                    ]);
-                }
-
-                if ($lockedRequest->renewalDocuments->contains(
-                    fn (RenewalDocument $document): bool => in_array($document->status, ['pending', 'rejected'], true),
-                )) {
-                    throw ValidationException::withMessages([
-                        'voucher' => 'Pending or rejected documents require manual review before system voucher issuance.',
-                    ]);
-                }
+                throw ValidationException::withMessages([
+                    'voucher' => 'Vouchers can only be issued manually after a reviewer approves the Renewal request.',
+                ]);
             }
 
             app(ScholarshipReviewService::class)->assertRenewalReadyForFinalization($lockedRequest);

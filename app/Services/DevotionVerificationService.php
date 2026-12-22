@@ -26,7 +26,7 @@ class DevotionVerificationService
         }
 
         try {
-            return DB::transaction(function () use ($student, $term, $month, $cellLeader, $note): DevotionVerification {
+            $verification = DB::transaction(function () use ($student, $term, $month, $cellLeader, $note): DevotionVerification {
                 $verification = DevotionVerification::query()
                     ->where('user_id', $student->id)
                     ->where('academic_term_id', $term->id)
@@ -72,6 +72,10 @@ class DevotionVerificationService
 
                 return $verification;
             });
+
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor($student->id, $term->id);
+
+            return $verification;
         } catch (QueryException $exception) {
             if ($exception->getCode() !== '23000') {
                 throw $exception;

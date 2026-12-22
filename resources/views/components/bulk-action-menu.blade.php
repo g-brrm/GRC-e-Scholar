@@ -3,12 +3,13 @@
     'selectedLabel' => 'records',
     'deselectAction' => 'updatedSelectPage(false)',
     'singleSelectionMessage' => null,
+    'bare' => false,
 ])
 
 @if ($selectedCount > 0)
     <div
         data-bulk-action-surface
-        class="sticky bottom-3 z-30 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/90 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-white/85 dark:border-zinc-700/80 dark:bg-zinc-900/95 dark:supports-[backdrop-filter]:bg-zinc-900/85"
+        class="{{ $bare ? 'mt-3 flex flex-wrap items-center justify-between gap-2' : 'sticky bottom-3 z-30 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/90 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-white/85 dark:border-zinc-700/80 dark:bg-zinc-900/95 dark:supports-[backdrop-filter]:bg-zinc-900/85' }}"
     >
         @if ($selectedCount === 1)
             <div data-bulk-single-selection class="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200" role="status">

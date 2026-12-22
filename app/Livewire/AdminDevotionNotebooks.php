@@ -176,6 +176,11 @@ class AdminDevotionNotebooks extends Component
             return $notebook;
         });
 
+        app(\App\Services\ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+            (int) $notebook->user_id,
+            (int) $notebook->academic_term_id,
+        );
+
         $this->resetReviewAction();
         $this->refreshModalData();
     }

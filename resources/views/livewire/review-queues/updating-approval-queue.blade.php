@@ -141,8 +141,8 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex flex-wrap items-center gap-2">
                         <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
-                            <input type="checkbox" wire:model.live="selectPage" @disabled($bulkApprovalInProgress) class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select ready applications on this page">
-                            Select ready on page
+                            <input type="checkbox" wire:model.live="selectPage" @disabled($bulkApprovalInProgress) class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select applications on this page">
+                            Select page
                         </label>
                         <span data-bulk-selected-count class="text-xs text-zinc-500 dark:text-zinc-400">
                             @if ($bulkApprovalInProgress)
@@ -165,7 +165,7 @@
                                     <flux:menu.item as="button" type="button" icon="x-mark" class="w-full cursor-pointer" wire:click="clearBulkSelection">Deselect all</flux:menu.item>
                                     <flux:menu.separator />
                                     <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="prepareBulkApproval" wire:loading.attr="disabled" wire:target="prepareBulkApproval">Approve selected</flux:menu.item>
-                                    <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
+                                    <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-manual-bulk-approval>Manual bulk approval (matching filters)</flux:menu.item>
                                     @if ($bulkSelectionMode !== 'filtered')
                                         <flux:menu.item as="button" type="button" icon="bell-alert" class="w-full cursor-pointer" wire:click="nudgeIncompleteSelected" wire:loading.attr="disabled" wire:target="nudgeIncompleteSelected">Nudge incomplete</flux:menu.item>
                                     @endif
@@ -191,7 +191,7 @@
                     </div>
                 @elseif ($selectPage && $bulkSelectedCount > 0)
                     <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/20 dark:text-sky-200" role="status">
-                        All {{ $bulkSelectedCount }} ready applications on this page are selected.
+                        All {{ $bulkSelectedCount }} applications on this page are selected.
                         <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="selectAllFiltered" wire:loading.attr="disabled" wire:target="selectAllFiltered">Select all matching</button>
                         <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="clearBulkSelection">Deselect</button>
                     </div>
@@ -247,6 +247,10 @@
                                 default => 'rose',
                             };
                             $waitingDays = $this->waitingDays($item);
+                            $aiReview = $item->aiReviews
+                                ->where('status', 'completed')
+                                ->sortByDesc('id')
+                                ->first();
                             $rawName = $item->user?->name;
                             $displayName = $rawName
                                 ? ($rawName === mb_strtoupper($rawName) ? Str::title(Str::lower($rawName)) : $rawName)
@@ -300,6 +304,11 @@
                                 <flux:badge size="sm" :color="$statusColor">{{ str($item->status)->replace('_', ' ')->title() }}</flux:badge>
                                 @if ($item->approval_source === 'system_auto')
                                     <div class="mt-1"><flux:badge size="sm" color="blue">Auto-approved by system</flux:badge></div>
+                                @endif
+                                @if ($aiReview)
+                                    <div class="mt-1">
+                                        <x-review.ai-triage-badge :review="$aiReview" />
+                                    </div>
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell>
@@ -371,14 +380,14 @@
 
     <x-confirm-modal
         :show="$showBulkApprovalModal"
-        :title="$approveAllReadyCount > 0 ? 'Approve all '.$approveAllReadyCount.' ready Updating applications?' : 'Approve selected Updating applications?'"
-        :confirm-label="$approveAllReadyCount > 0 ? 'Approve all ready' : 'Confirm approval'"
+        :title="$approveAllReadyCount > 0 ? 'Manually approve '.$approveAllReadyCount.' ready Updating applications?' : 'Approve selected Updating applications?'"
+        :confirm-label="$approveAllReadyCount > 0 ? 'Confirm manual approval' : 'Confirm approval'"
         confirm-action="bulkApprove"
         cancel-action="cancelBulkApproval"
         variant="primary"
     >
         @if ($approveAllReadyCount > 0)
-            {{ $approveAllReadyCount }} ready application(s) match the current filters. Each is rechecked against current compliance before approval. Processing runs in batches of 25; records that are no longer ready stay pending.
+            Automation normally handles eligible applications. This is a manual fallback for {{ $approveAllReadyCount }} ready application(s); each is rechecked before approval and records that are no longer ready stay pending.
         @else
             Each selected record will be rechecked against its immutable rule version and current verified evidence. Records that fail will remain pending and be reported individually.
         @endif

@@ -873,7 +873,7 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
  * existing Flux/Tailwind component styles inherit one coherent visual system. */
 :root,
 .light {
-    --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     --color-accent: #AB0A0A;
     --color-accent-content: #AB0A0A;
     --color-accent-foreground: #ffffff;
@@ -943,6 +943,19 @@ html.dark [data-flux-main] {
 ui-sidebar[data-flux-sidebar] {
     background: #fafafa !important;
     border-color: var(--admin-border) !important;
+    font-family: var(--font-sans) !important;
+    font-weight: 500;
+}
+
+[data-shell="admin"] :is(a, button, [role='button'], [data-flux-sidebar-item], [data-flux-label], [data-flux-heading]),
+ui-sidebar[data-flux-sidebar] :is(a, button, [role='button'], [data-flux-sidebar-item], [data-flux-label], [data-flux-heading]) {
+    font-family: inherit !important;
+    font-weight: 600 !important;
+}
+
+[data-shell="admin"] .font-medium,
+ui-sidebar[data-flux-sidebar] .font-medium {
+    font-weight: 600 !important;
 }
 
 .dark [data-shell="admin"],
@@ -1081,7 +1094,7 @@ input,
 select,
 optgroup,
 textarea {
-    font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 
 .admin-page .admin-table-panel [data-flux-table] {
@@ -1208,6 +1221,25 @@ textarea {
 @media (min-width: 64rem) and (min-height: 56.25rem) {
     [data-flux-modal] > dialog.grc-modal-shell.grc-user-info-modal {
         overflow-y: hidden;
+    }
+}
+
+/* Devotion review stays compact: full files open separately so the review
+ * modal can keep its actions visible without an internal scroll area. */
+[data-flux-modal] > dialog.grc-modal-shell.grc-devotion-review-modal {
+    display: flex !important;
+    width: min(56rem, calc(100vw - 2rem));
+    max-width: min(56rem, calc(100vw - 2rem)) !important;
+    height: auto !important;
+    max-height: calc(100dvh - 2rem) !important;
+    flex-direction: column;
+    overflow: hidden !important;
+}
+
+@media (max-width: 40rem) {
+    [data-flux-modal] > dialog.grc-modal-shell.grc-devotion-review-modal {
+        width: calc(100vw - 1rem);
+        max-width: calc(100vw - 1rem) !important;
     }
 }
 
@@ -1856,4 +1888,56 @@ textarea {
 .light .admin-page .neu-content-icon {
     background: #f4f4f5 !important;
     border: 1px solid #e4e4e7 !important;
+}
+
+/* Final modal polish: every shared shell uses the same quiet, layered surface. */
+.grc-modal-backdrop,
+[data-flux-modal] > dialog::backdrop {
+    background: rgb(0 0 0 / 55%) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+}
+
+.grc-modal-shell,
+[data-flux-modal] > dialog.grc-modal-shell {
+    border: 1px solid #e4e4e7 !important;
+    border-radius: 0.75rem !important;
+    background: #ffffff !important;
+    color: #18181b !important;
+    box-shadow: 0 18px 45px -24px rgb(24 24 27 / 35%), 0 0 0 1px rgb(24 24 27 / 5%);
+}
+
+.dark .grc-modal-shell,
+.dark [data-flux-modal] > dialog.grc-modal-shell {
+    border-color: #3f3f46 !important;
+    background: #262626 !important;
+    color: #f4f4f5 !important;
+    box-shadow: 0 22px 55px -24px rgb(0 0 0 / 75%), 0 0 0 1px rgb(255 255 255 / 7%);
+}
+
+.grc-modal-shell > .grc-modal-header,
+.grc-modal-shell > form > .grc-modal-header {
+    border-bottom: 1px solid #e4e4e7 !important;
+    margin-bottom: 1rem !important;
+    padding-bottom: 0.875rem !important;
+}
+
+.dark .grc-modal-shell > .grc-modal-header,
+.dark .grc-modal-shell > form > .grc-modal-header {
+    border-bottom-color: #3f3f46 !important;
+}
+
+.grc-modal-shell > [data-flux-heading] + [data-flux-subheading],
+[data-flux-modal] > dialog.grc-modal-shell > [data-flux-heading] + [data-flux-subheading] {
+    margin-top: 0.25rem !important;
+}
+
+.grc-modal-footer {
+    border-top: 1px solid #e4e4e7 !important;
+    margin-top: 1.25rem !important;
+    padding-top: 0.875rem !important;
+}
+
+.dark .grc-modal-footer {
+    border-top-color: #3f3f46 !important;
 }

@@ -53,5 +53,4 @@ class StudentDutyAssignmentFactory extends Factory
             'paper_reference' => $paperReference ?? fake()->bothify('ADV-####'),
         ]);
     }
-
 }

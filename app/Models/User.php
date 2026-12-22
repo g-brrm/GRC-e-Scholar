@@ -125,7 +125,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
      */
     public function needsOnboarding(): bool
     {
-        if (in_array($this->primaryRoleName(), ['superadmin', 'admin'], true)) {
+        if (in_array($this->primaryRoleName(), ['superadmin', 'admin', 'attendance_station'], true)) {
             return false;
         }
 
@@ -185,6 +185,12 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function isSuperAdmin(): bool
     {
         return $this->primaryRoleName() === 'superadmin';
+    }
+
+    public function isAttendanceStation(): bool
+    {
+        return $this->primaryRoleName() === 'attendance_station'
+            && $this->hasEffectivePermission('attendance.station.use');
     }
 
     public function canOverrideScholarshipDecisions(): bool
@@ -333,6 +339,21 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function gratisHours(): HasMany
     {
         return $this->hasMany(GratisHour::class);
+    }
+
+    public function communityServiceAssignments(): HasMany
+    {
+        return $this->hasMany(CommunityServiceAssignment::class, 'student_id');
+    }
+
+    public function communityServiceSessionsAsTimeInScanner(): HasMany
+    {
+        return $this->hasMany(CommunityServiceSession::class, 'time_in_scanner_id');
+    }
+
+    public function communityServiceSessionsAsTimeOutScanner(): HasMany
+    {
+        return $this->hasMany(CommunityServiceSession::class, 'time_out_scanner_id');
     }
 
     public function studentDutyAssignments(): HasMany

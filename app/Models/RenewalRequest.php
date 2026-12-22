@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class RenewalRequest extends Model
 {
@@ -97,6 +98,11 @@ class RenewalRequest extends Model
     public function overrideDecisions(): HasMany
     {
         return $this->hasMany(ScholarshipOverrideDecision::class);
+    }
+
+    public function aiReviews(): MorphMany
+    {
+        return $this->morphMany(ScholarshipAiReview::class, 'reviewable');
     }
 
     public function isApproved(): bool

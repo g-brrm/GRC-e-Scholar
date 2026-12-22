@@ -414,7 +414,8 @@ test('bulk selection and bulkApprove auto-verify awaiting_verification renewals 
         ->test(RenewalApprovalQueue::class)
         ->set('selectPage', true);
 
-    expect($component->get('selectedItemIds'))->toBe([$reqPendingDocs->id]);
+    expect($component->get('selectedItemIds'))
+        ->toEqualCanonicalizing([$reqPendingDocs->id, $reqIncomplete->id]);
 
     // Test selectAllFiltered with awaiting_verification filter + bulkApprove
     $component

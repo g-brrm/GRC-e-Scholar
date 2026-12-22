@@ -231,6 +231,18 @@ test('confirm modals and status pills stay text-only', function (): void {
     }
 });
 
+test('managed user form uses the shared modal shell for required field markers', function (): void {
+    $managedUsers = file_get_contents(resource_path('views/livewire/user-management/managed-role-users.blade.php'));
+
+    expect($managedUsers)
+        ->toContain('class="grc-modal-shell w-[95vw] max-w-3xl"')
+        ->toContain('<label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">First Name</label>')
+        ->toContain('<input type="text" required maxlength="255" wire:model.defer="firstName"')
+        ->toContain('<label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Last Name</label>')
+        ->toContain('<input type="text" required maxlength="255" wire:model.defer="lastName"')
+        ->toContain('wire:model.defer="userCode"');
+});
+
 test('password modal fields use viewable inputs and shared required markers', function (): void {
     $managedUsers = file_get_contents(resource_path('views/livewire/user-management/managed-role-users.blade.php'));
     $administrators = file_get_contents(resource_path('views/livewire/administrators.blade.php'));

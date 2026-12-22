@@ -355,12 +355,14 @@ class AttendanceLogs extends Component
 
     public function updatedFromDate(): void
     {
+        $this->datePreset = 'custom';
         $this->normalizeDateRange();
         $this->resetPage();
     }
 
     public function updatedToDate(): void
     {
+        $this->datePreset = 'custom';
         $this->normalizeDateRange();
         $this->resetPage();
     }
@@ -403,6 +405,8 @@ class AttendanceLogs extends Component
     {
         if (in_array($value, ['today', '7days', '30days'], true)) {
             $this->setDateRange($value);
+        } elseif ($value === 'custom') {
+            $this->resetPage();
         } else {
             $this->fromDate = '';
             $this->toDate = '';

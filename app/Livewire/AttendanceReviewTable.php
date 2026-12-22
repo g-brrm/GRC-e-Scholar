@@ -13,6 +13,7 @@ use App\Models\ScholarshipScannerAssignment;
 use App\Models\User;
 use App\Notifications\StudentPortalNotification;
 use App\Services\ScholarshipAttendanceService;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\SecurityAuditService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -285,7 +286,7 @@ class AttendanceReviewTable extends Component
                 }, 'id');
 
             if (count($fellowshipIds) > $threshold) {
-                $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
                     workflow: 'fellowship_attendance',
                     recordIds: $fellowshipIds,
                     actor: auth()->user(),
@@ -313,7 +314,12 @@ class AttendanceReviewTable extends Component
                                 $approved++;
                             }
                         });
+                        $automation = app(\App\Services\ScholarshipAutomationService::class);
                         foreach ($items as $item) {
+                            $termId = (int) ($item->fellowshipSchedule?->academic_term_id ?? 0);
+                            if ($termId > 0) {
+                                $automation->tryAutoApprovePendingUpdatingFor((int) $item->user_id, $termId);
+                            }
                             $item->user?->notify(new StudentPortalNotification(
                                 'Fellowship Attendance Verified',
                                 'Your fellowship attendance record has been verified.',
@@ -337,7 +343,7 @@ class AttendanceReviewTable extends Component
                 }, 'id');
 
             if (count($caregroupIds) > $threshold) {
-                $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+                $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
                     workflow: 'caregroup_attendance',
                     recordIds: $caregroupIds,
                     actor: auth()->user(),
@@ -365,7 +371,12 @@ class AttendanceReviewTable extends Component
                                 $approved++;
                             }
                         });
+                        $automation = app(\App\Services\ScholarshipAutomationService::class);
                         foreach ($items as $item) {
+                            $automation->tryAutoApprovePendingUpdatingFor(
+                                (int) $item->user_id,
+                                (int) $item->academic_term_id,
+                            );
                             $item->user?->notify(new StudentPortalNotification(
                                 'Caregroup Attendance Verified',
                                 'Your caregroup attendance record has been verified.',
@@ -651,6 +662,17 @@ class AttendanceReviewTable extends Component
         });
 
         if ($record !== null && $record->user !== null) {
+            if ($approved) {
+                $termId = $kind === 'fellowship'
+                    ? (int) ($record->fellowshipSchedule?->academic_term_id ?? 0)
+                    : (int) ($record->academic_term_id ?? 0);
+                if ($termId > 0) {
+                    app(\App\Services\ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                        (int) $record->user_id,
+                        $termId,
+                    );
+                }
+            }
             $route = $kind === 'fellowship' ? route('student.fellowships') : route('student.caregroup');
             $label = $kind === 'fellowship' ? 'Fellowship' : 'Caregroup';
             $record->user->notify(new StudentPortalNotification(
@@ -964,6 +986,14 @@ class AttendanceReviewTable extends Component
             'verified_by' => auth()->id(),
             'verified_at' => now(),
         ]);
+
+        $scheduleTermId = (int) ($attendance->fellowshipSchedule?->academic_term_id ?? 0);
+        if ($scheduleTermId > 0) {
+            app(\App\Services\ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $attendance->user_id,
+                $scheduleTermId,
+            );
+        }
 
         foreach ($this->scheduleAttendanceRecords as $index => $record) {
             if ($record['id'] === $attendanceId) {

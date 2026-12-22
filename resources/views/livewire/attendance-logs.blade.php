@@ -98,9 +98,12 @@
                 <option value="today">Today</option>
                 <option value="7days">Last 7 Days</option>
                 <option value="30days">Last 30 Days</option>
+                <option value="custom">Custom range</option>
             </select>
-            <input type="date" wire:model.live="fromDate" aria-label="Start date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-            <input type="date" wire:model.live="toDate" aria-label="End date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+            @if ($datePreset === 'custom' || $fromDate !== '' || $toDate !== '')
+                <input type="date" wire:model.live="fromDate" aria-label="Start date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <input type="date" wire:model.live="toDate" aria-label="End date" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+            @endif
         </div>
     </section>
 

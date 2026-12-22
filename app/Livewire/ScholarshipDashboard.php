@@ -217,17 +217,21 @@ class ScholarshipDashboard extends Component
         $this->rejectedDocsCount = RenewalDocument::query()
             ->where('status', 'rejected')
             ->whereIn('renewal_request_id', $renewalRequestIds)
-            ->count();
-
-        $this->autoApprovedCount =
-            $this->applyTermFilter(RenewalRequest::query()->whereIn('user_id', $scholarIds))
-                ->where('status', 'approved')
-                ->where('approval_source', 'system_auto')
+            ->count()
+            + $this->applyTermFilter(GradeSlipSubmission::query()->whereIn('user_id', $scholarIds))
+                ->where('status', 'rejected')
                 ->count()
-            + $this->applyTermFilter(UpdatingApplication::query()->whereIn('user_id', $scholarIds))
-                ->where('status', 'approved')
-                ->where('approval_source', 'system_auto')
+            + $this->applyTermFilter(DevotionNotebook::query()->whereIn('user_id', $scholarIds))
+                ->where('status', 'rejected')
                 ->count();
+
+        // Renewal is strictly manual-only; only Updating applications are auto-approved.
+        $this->autoApprovedCount = $this->applyTermFilter(
+            UpdatingApplication::query()->whereIn('user_id', $scholarIds),
+        )
+            ->where('status', 'approved')
+            ->where('approval_source', 'system_auto')
+            ->count();
     }
 
     private function loadActivitySeries(): void
@@ -246,7 +250,7 @@ class ScholarshipDashboard extends Component
 
         $scholarIds = $this->scholarQuery($this->selectedTermId())->select('users.id');
 
-        foreach ([RenewalRequest::class, GradeSlipSubmission::class, DevotionNotebook::class, GratisHour::class] as $modelClass) {
+        foreach ([UpdatingApplication::class, RenewalRequest::class, GradeSlipSubmission::class, DevotionNotebook::class, GratisHour::class] as $modelClass) {
             $query = $modelClass::query()
                 ->whereIn('user_id', $scholarIds)
                 ->whereBetween('created_at', [$dates->first(), $dates->last()->copy()->endOfDay()]);
@@ -273,6 +277,25 @@ class ScholarshipDashboard extends Component
         $activities = collect();
 
         $activities = $activities->merge(
+            $this->applyTermFilter(UpdatingApplication::query()->whereIn('user_id', $scholarIds))
+                ->with(['user:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
+                ->latest('created_at')
+                ->limit(5)
+                ->get()
+                ->map(fn (UpdatingApplication $application): array => $this->activityEntry(
+                    'updating-'.$application->id,
+                    $application->created_at,
+                    $application->user?->name ?? 'Unknown scholar',
+                    'Updating',
+                    $application->approval_source === 'system_auto'
+                        ? 'Auto-approved'
+                        : str_replace('_', ' ', ucfirst((string) $application->status)),
+                    $application->academicTerm?->label ?? 'No term',
+                    route('admin.queues.updating-approvals', $application->approval_source === 'system_auto' ? ['applicationFilter' => 'auto_approved'] : []),
+                )),
+        );
+
+        $activities = $activities->merge(
             $this->applyTermFilter(RenewalRequest::query()->whereIn('user_id', $scholarIds))
                 ->with(['user:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
                 ->latest('created_at')
@@ -285,14 +308,15 @@ class ScholarshipDashboard extends Component
                     'Renewal',
                     $request->statusLabel(),
                     $request->academicTerm?->label ?? 'No term',
+                    route('admin.queues.renewal-approvals'),
                 )),
         );
 
         foreach ([
-            [GradeSlipSubmission::class, 'Grade Slip'],
-            [DevotionNotebook::class, 'Devotion Notebook'],
-            [GratisHour::class, 'Gratis Hours'],
-        ] as [$modelClass, $category]) {
+            [GradeSlipSubmission::class, 'Grade Slip', route('admin.queues.grade-slips')],
+            [DevotionNotebook::class, 'Devotion Notebook', route('admin.queues.devotion-notebooks')],
+            [GratisHour::class, 'Gratis Hours', route('duty-schedules', ['panel' => 'attendance-records'])],
+        ] as [$modelClass, $category, $url]) {
             $activities = $activities->merge(
                 $this->applyTermFilter($modelClass::query()->whereIn('user_id', $scholarIds))
                     ->with(['user:id,name', 'academicTerm:id,academic_year_start,academic_year_end,semester'])
@@ -306,6 +330,7 @@ class ScholarshipDashboard extends Component
                         $category,
                         $this->recordStatus($record),
                         $record->academicTerm?->label ?? 'No term',
+                        $url,
                     )),
             );
         }
@@ -431,7 +456,7 @@ class ScholarshipDashboard extends Component
     }
 
     /**
-     * @return array{id: string, recorded: string, user: string, activity_date: string, category: string, status: string, status_tone: string, term: string, sort_at: CarbonInterface}
+     * @return array{id: string, recorded: string, user: string, activity_date: string, category: string, status: string, status_tone: string, term: string, url: string|null, sort_at: CarbonInterface}
      */
     private function activityEntry(
         string $id,
@@ -440,6 +465,7 @@ class ScholarshipDashboard extends Component
         string $category,
         string $status,
         string $term,
+        ?string $url = null,
     ): array {
         return [
             'id' => $id,
@@ -450,6 +476,7 @@ class ScholarshipDashboard extends Component
             'status' => $status,
             'status_tone' => $this->statusTone($status),
             'term' => $term,
+            'url' => $url,
             'sort_at' => $createdAt,
         ];
     }

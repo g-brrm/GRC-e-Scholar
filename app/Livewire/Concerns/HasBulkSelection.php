@@ -67,7 +67,8 @@ trait HasBulkSelection
         $this->bulkSelectionCursor = null;
         $this->bulkSelectionTotal = 0;
 
-        if (! $selected) {
+        if (! $selected || $pageIds === []) {
+            $this->selectPage = false;
             $this->selectedItemIds = [];
 
             return;
@@ -79,6 +80,7 @@ trait HasBulkSelection
             ->unique()
             ->values()
             ->all();
+        $this->selectPage = true;
     }
 
     /**

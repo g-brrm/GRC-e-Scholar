@@ -91,6 +91,17 @@ class StudentGradeSlip extends StudentBaseComponent
         $documentService = app(ScholarshipStudentDocumentService::class);
         $stored = $documentService->storeUpload($this->file, $user, $termId, 'gradeslip');
 
+        if ($stored->checksum !== '' && \App\Models\ScholarshipStudentDocument::query()
+            ->where('user_id', $user->id)
+            ->where('type', 'gradeslip')
+            ->where('checksum', $stored->checksum)
+            ->exists()) {
+            app(PrivateDocumentStorage::class)->delete($stored->providerKey);
+            throw ValidationException::withMessages([
+                'file' => 'This exact grade slip file has already been uploaded. Please upload a new, valid file.',
+            ]);
+        }
+
         try {
             DB::transaction(function () use ($documentService, $stored, $user, $termId): void {
                 $studentDocument = $documentService->createFromUpload(
@@ -167,6 +178,17 @@ class StudentGradeSlip extends StudentBaseComponent
         $documentService = app(ScholarshipStudentDocumentService::class);
         $previousDocument = $documentService->bridgeGradeSlip($existingSubmission, verifiedOnly: false);
         $stored = $documentService->storeUpload($this->file, $user, $termId, 'gradeslip');
+
+        if ($stored->checksum !== '' && \App\Models\ScholarshipStudentDocument::query()
+            ->where('user_id', $user->id)
+            ->where('type', 'gradeslip')
+            ->where('checksum', $stored->checksum)
+            ->exists()) {
+            app(PrivateDocumentStorage::class)->delete($stored->providerKey);
+            throw ValidationException::withMessages([
+                'file' => 'This exact grade slip file has already been uploaded. Please upload a new replacement file.',
+            ]);
+        }
 
         try {
             DB::transaction(function () use ($documentService, $existingSubmission, $previousDocument, $stored, $user, $termId): void {

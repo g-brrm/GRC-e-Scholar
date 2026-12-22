@@ -752,14 +752,7 @@ class StudentComplianceService
             fn (array $item): bool => $item['key'] !== 'devotion_notebook',
         ));
 
-        $verifiedGradeSlipExists = GradeSlipSubmission::query()
-            ->where('user_id', $user->id)
-            ->where('academic_term_id', $termId)
-            ->where('status', 'verified')
-            ->where('gwa', '<=', $this->maximumGwa($rules))
-            ->exists();
-
-        $renewalGradeslipComplete = $verifiedGradeSlipExists || ($request !== null
+        $renewalGradeslipComplete = $request !== null
             ? $request->renewalDocuments()
                 ->where('type', 'gradeslip')
                 ->where('status', 'verified')
@@ -772,7 +765,7 @@ class StudentComplianceService
                         ->where('type', 'gradeslip')
                         ->where('status', 'verified');
                 })
-                ->exists());
+                ->exists();
 
         $checklist = array_map(function (array $item) use ($renewalGradeslipComplete): array {
             if ($item['key'] !== 'grade_slip') {

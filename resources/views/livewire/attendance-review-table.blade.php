@@ -32,7 +32,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 @if (($canReviewFellowship || $canReviewCaregroup) && in_array($context, ['all', 'fellowship', 'caregroup'], true))
                     <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
-                        <span wire:loading.remove wire:target="prepareApproveAllReady">Approve All Ready</span>
+                        <span wire:loading.remove wire:target="prepareApproveAllReady">Verify pending attendance</span>
                         <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
                     </flux:button>
                 @endif
@@ -483,6 +483,7 @@
         :show="$showApproveAllReadyModal"
         :count="$approveAllReadyCount"
         entity-label="pending attendance records"
+        action-label="Verify"
         confirm-action="approveAllReady"
         cancel-action="cancelApproveAllReady"
     />

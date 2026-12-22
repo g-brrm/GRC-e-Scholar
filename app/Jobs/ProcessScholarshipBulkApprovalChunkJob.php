@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\CaregroupAttendance;
-use App\Models\DevotionNotebookSubmission;
+use App\Models\DevotionNotebook;
 use App\Models\FellowshipAttendance;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
@@ -11,6 +11,7 @@ use App\Models\ScholarshipBulkRun;
 use App\Models\ScholarshipVoucherIssue;
 use App\Models\User;
 use App\Notifications\StudentPortalNotification;
+use App\Services\ScholarshipAutomationService;
 use App\Services\ScholarshipReviewService;
 use App\Services\ScholarshipVoucherService;
 use App\Services\SecurityAuditService;
@@ -179,7 +180,9 @@ class ProcessScholarshipBulkApprovalChunkJob implements ShouldQueue
             }
         });
 
+        $automation = app(ScholarshipAutomationService::class);
         foreach ($items as $item) {
+            $automation->tryAutoApprovePendingUpdatingFor((int) $item->user_id, (int) $item->academic_term_id);
             $item->user?->notify(new StudentPortalNotification('Grade Slip Verified', 'Your submitted grade slip has been verified.', route('student.grade-slip'), 'check-circle'));
         }
 
@@ -195,19 +198,26 @@ class ProcessScholarshipBulkApprovalChunkJob implements ShouldQueue
             return $this->permissionDeniedResult('Actor no longer holds devotion review permission.');
         }
 
-        $items = DevotionNotebookSubmission::query()->with('user')->whereIn('id', $this->recordIds)->where('status', 'pending')->get();
+        $items = DevotionNotebook::query()->with('user')->whereIn('id', $this->recordIds)->where('status', 'pending')->get();
         $approved = [];
         $audit = app(SecurityAuditService::class);
 
         DB::transaction(function () use ($items, $actor, $audit, &$approved): void {
             foreach ($items as $item) {
-                $item->update(['status' => 'approved', 'reviewed_by' => $actor->id, 'reviewed_at' => now()]);
+                $item->update([
+                    'status' => 'approved',
+                    'verified_by' => $actor->id,
+                    'verified_at' => now(),
+                    'rejection_reason' => null,
+                ]);
                 $audit->record('review_queue', 'devotion_notebook_bulk_approved', $actor, $item);
                 $approved[] = ['id' => (int) $item->id, 'student' => $item->user?->name ?? "Record #{$item->id}"];
             }
         });
 
+        $automation = app(ScholarshipAutomationService::class);
         foreach ($items as $item) {
+            $automation->tryAutoApprovePendingUpdatingFor((int) $item->user_id, (int) $item->academic_term_id);
             $item->user?->notify(new StudentPortalNotification('Devotion Notebook Approved', "Your Month {$item->month_number} devotion notebook has been approved.", route('student.devotion-notebook'), 'check-circle'));
         }
 
@@ -252,7 +262,9 @@ class ProcessScholarshipBulkApprovalChunkJob implements ShouldQueue
         });
 
         $approvedIds = array_column($approved, 'id');
+        $automation = app(ScholarshipAutomationService::class);
         foreach ($items->whereIn('id', $approvedIds) as $entry) {
+            $automation->tryAutoApprovePendingUpdatingFor((int) $entry->user_id, (int) $entry->academic_term_id);
             $entry->user?->notify(new StudentPortalNotification(
                 $entry->duty_type === 'advance_duty' ? 'Advance Duty Approved' : 'Gratis Hours Verified',
                 number_format((float) $entry->hours, 1).' duty hour(s) have been verified.',
@@ -286,7 +298,14 @@ class ProcessScholarshipBulkApprovalChunkJob implements ShouldQueue
             }
         });
 
+        $automation = app(ScholarshipAutomationService::class);
         foreach ($items as $item) {
+            $termId = $item instanceof FellowshipAttendance
+                ? (int) ($item->fellowshipSchedule?->academic_term_id ?? 0)
+                : (int) ($item->academic_term_id ?? 0);
+            if ($termId > 0) {
+                $automation->tryAutoApprovePendingUpdatingFor((int) $item->user_id, $termId);
+            }
             $item->user?->notify(new StudentPortalNotification($title, $message, route($routeName), 'check-circle'));
         }
 
@@ -374,8 +393,7 @@ class ProcessScholarshipBulkApprovalChunkJob implements ShouldQueue
         int $skippedCount,
         array $skipped,
         string $chunkKey,
-    ): void
-    {
+    ): void {
         DB::transaction(function () use ($bulkRunId, $approvedCount, $skippedCount, $skipped, $chunkKey): void {
             $run = ScholarshipBulkRun::query()->whereKey($bulkRunId)->lockForUpdate()->first();
 

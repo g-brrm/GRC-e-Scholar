@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Contracts\PrivateDocumentStorage;
+use App\Contracts\ScholarshipAiTriageClient;
 use App\Services\FilesystemPrivateDocumentStorage;
 use App\Services\GoogleDrivePrivateDocumentStorage;
+use App\Services\GroqScholarshipAiTriageClient;
 use App\Support\ViteHotFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -21,12 +23,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->singleton(ScholarshipAiTriageClient::class, function (): ScholarshipAiTriageClient {
+            return new GroqScholarshipAiTriageClient(config('services.groq'));
+        });
+
         $this->app->singleton(PrivateDocumentStorage::class, function (): PrivateDocumentStorage {
             if (config('services.google_drive.enabled')) {
                 return new GoogleDrivePrivateDocumentStorage(config('services.google_drive'));
             }
 
-            if (app()->environment('testing')) {
+            if (app()->environment(['local', 'testing'])) {
                 return new FilesystemPrivateDocumentStorage;
             }
 

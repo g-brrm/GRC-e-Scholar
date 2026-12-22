@@ -82,8 +82,8 @@
 
     <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/25 bg-sky-500/8 px-3.5 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-950/25 dark:text-sky-200">
         <div class="flex items-center gap-2">
-            <flux:badge size="sm" color="sky">Manual Gate · Bulk Ready</flux:badge>
-            <span>Voucher issuance requires verified compliance and documents. Use <strong>Approve all ready</strong> for fast batch processing.</span>
+            <flux:badge size="sm" color="sky">Automation + Manual Fallback</flux:badge>
+            <span>Eligible Renewals are verified automatically. Manual bulk approval is only a fallback for records that remain pending or when automation is disabled.</span>
         </div>
     </div>
 
@@ -156,8 +156,8 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex flex-wrap items-center gap-2">
                         <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
-                            <input type="checkbox" wire:model.live="selectPage" @disabled($bulkApprovalInProgress) class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select ready Renewals on this page">
-                            Select ready on page
+                            <input type="checkbox" wire:model.live="selectPage" @disabled($bulkApprovalInProgress) class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select Renewals on this page">
+                            Select page
                         </label>
                         <span data-bulk-selected-count class="text-xs text-zinc-500 dark:text-zinc-400">
                             @if ($bulkApprovalInProgress)
@@ -182,7 +182,7 @@
                                     <flux:menu.separator />
                                     @if ($this->canBulkApprove())
                                         <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="prepareBulkApproval" wire:loading.attr="disabled" wire:target="prepareBulkApproval">Approve selected</flux:menu.item>
-                                        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
+                                        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-manual-bulk-approval>Manual bulk approval (matching filters)</flux:menu.item>
                                     @endif
                                     @if ($bulkSelectionMode !== 'filtered' && (auth()->user()?->hasEffectivePermission('scholarship.documents.review') || $canBulkReject))
                                         <flux:menu.separator />
@@ -212,7 +212,7 @@
                     </div>
                 @elseif ($selectPage && $bulkSelectedCount > 0)
                     <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/20 dark:text-sky-200" role="status">
-                        All {{ $bulkSelectedCount }} ready Renewals on this page are selected.
+                        All {{ $bulkSelectedCount }} Renewals on this page are selected.
                         <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="selectAllFiltered" wire:loading.attr="disabled" wire:target="selectAllFiltered">Select all matching</button>
                         <button type="button" class="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600" wire:click="clearBulkSelection">Deselect</button>
                     </div>
@@ -271,6 +271,10 @@
                                 'reversed' => 'zinc',
                                 default => 'amber',
                             };
+                            $aiReview = $item->aiReviews
+                                ->where('status', 'completed')
+                                ->sortByDesc('id')
+                                ->first();
                         @endphp
                         <flux:table.row wire:key="raq-row-{{ $item->id }}" class="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/35">
                             <flux:table.cell>
@@ -315,6 +319,9 @@
                                             :approver-name="$latestOverride?->approver?->name"
                                             :created-at="$latestOverride?->created_at"
                                         />
+                                    @endif
+                                    @if ($aiReview)
+                                        <x-review.ai-triage-badge :review="$aiReview" />
                                     @endif
                                 </div>
                             </flux:table.cell>
@@ -488,7 +495,8 @@
     <x-review.approve-all-ready-modal
         :show="$showApproveAllReadyModal"
         :count="$approveAllReadyCount"
-        entity-label="renewals"
+        entity-label="pending renewals"
+        action-label="Approve"
         confirm-action="approveAllReady"
         cancel-action="cancelApproveAllReady"
     />
@@ -858,6 +866,9 @@
                             </div>
                         @endif
                     @else
+                        @php
+                            $canApproveItem = $canApprove && $this->isItemBulkReady($reviewingItem, $readiness);
+                        @endphp
                         <div
                             x-show="$wire.action === 'reject'"
                             x-cloak
@@ -903,9 +914,6 @@
                                     @endif
                                 @endif
                                 @if ($canApprove)
-                                    @php
-                                        $canApproveItem = $this->isItemBulkReady($reviewingItem, $readiness);
-                                    @endphp
                                     <flux:button
                                         variant="outline"
                                         size="sm"

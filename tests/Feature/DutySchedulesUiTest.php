@@ -76,6 +76,28 @@ test('superadmins can access the Gratis Duty planning module', function (): void
         ->assertStatus(200);
 });
 
+test('duty track required fields are validated against their modal bindings', function (): void {
+    $superAdmin = dutySchedulesUiUser('superadmin');
+    $student = dutySchedulesUiUser('student');
+    $term = AcademicTerm::active();
+    $student->academicTerms()->attach($term->id);
+
+    $component = Livewire::actingAs($superAdmin)
+        ->test(DutySchedules::class)
+        ->set('filterTermId', (string) $term->id)
+        ->call('openTrackModal', $student->id)
+        ->set('trackDutyType', 'regular_duty')
+        ->set('trackBatchId', '')
+        ->call('saveTrack')
+        ->assertHasErrors(['trackBatchId' => 'required']);
+
+    $component
+        ->set('trackDutyType', 'advance_duty')
+        ->set('trackPaperReference', '')
+        ->call('saveTrack')
+        ->assertHasErrors(['trackPaperReference' => 'required']);
+});
+
 test('advance duty requests render inline inside the unified Gratis Duty table', function (): void {
     $superAdmin = dutySchedulesUiUser('superadmin');
     $department = Department::query()->create(['name' => 'Unified Duty', 'code' => 'UNI-DUTY']);

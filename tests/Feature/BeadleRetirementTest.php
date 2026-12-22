@@ -1,8 +1,8 @@
 <?php
 
+use App\Enums\ScholarshipApplicationPurpose;
 use App\Livewire\AdminGratisHours;
 use App\Livewire\StudentDutyAssignments;
-use App\Enums\ScholarshipApplicationPurpose;
 use App\Models\AcademicTerm;
 use App\Models\CaregroupAttendance;
 use App\Models\FellowshipAttendance;

@@ -3,7 +3,7 @@
 ])
 
 {{-- Copied from the queueing system: resources/views/livewire/super-admin/users.blade.php --}}
-<flux:modal wire:model="showGeneratedPasswordModal" :closable="false" class="w-full max-w-[95vw] sm:max-w-md">
+<flux:modal wire:model="showGeneratedPasswordModal" :closable="false" class="grc-modal-shell w-full max-w-[95vw] sm:max-w-md">
     <flux:heading size="lg">Temporary Password</flux:heading>
     <flux:subheading class="mt-2">Save this password and give it to the user securely. It will only be shown once.</flux:subheading>
 

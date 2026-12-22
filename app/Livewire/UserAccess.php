@@ -8,7 +8,6 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\Department;
-use App\Models\EmailOtp;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
@@ -18,6 +17,7 @@ use App\Services\ImportTemplateService;
 use App\Services\PrimaryRoleService;
 use App\Services\RoleUserImportService;
 use App\Services\SecurityAuditService;
+use App\Services\UserEmailResetService;
 use App\Services\UserPasswordResetService;
 use App\Support\CsvSanitizer;
 use App\Support\UserPasswordGenerator;
@@ -321,7 +321,11 @@ class UserAccess extends Component
     public function confirmBulkRole(): void
     {
         $this->ensureUserDirectoryAccess();
-        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
+        $excludedRoles = ['student', 'employee', 'superadmin'];
+        if (! $this->isSuperAdmin()) {
+            $excludedRoles[] = 'attendance_station';
+        }
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
         $validated = $this->validate([
             'bulkRoleName' => ['required', 'string', 'in:'.implode(',', $allowedRoles)],
         ]);
@@ -445,7 +449,11 @@ class UserAccess extends Component
     public function confirmBulkRemoveRole(): void
     {
         $this->ensureUserDirectoryAccess();
-        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'superadmin']));
+        $excludedRoles = ['student', 'superadmin'];
+        if (! $this->isSuperAdmin()) {
+            $excludedRoles[] = 'attendance_station';
+        }
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
         $validated = $this->validate([
             'bulkRemoveRoleName' => ['required', 'string', 'in:'.implode(',', $allowedRoles)],
         ]);
@@ -854,7 +862,7 @@ class UserAccess extends Component
         $this->pendingResetUserEmailId = null;
     }
 
-    public function proceedResetUserEmail(): void
+    public function proceedResetUserEmail(UserEmailResetService $emailResetService): void
     {
         $this->ensureUserDirectoryAccess();
 
@@ -872,31 +880,9 @@ class UserAccess extends Component
             ]);
         }
 
-        DB::transaction(function () use ($user): void {
-            $user->forceFill([
-                'email' => null,
-                'email_verified_at' => null,
-                'onboarding_completed_at' => null,
-            ])->save();
-
-            EmailOtp::query()
-                ->where('user_id', $user->id)
-                ->whereNull('used_at')
-                ->update(['used_at' => now()]);
-
-            if (config('session.driver') === 'database') {
-                DB::table(config('session.table', 'sessions'))
-                    ->where('user_id', $user->getAuthIdentifier())
-                    ->delete();
-            }
-        });
-
-        app(SecurityAuditService::class)->record(
-            'user_management',
-            'email_reset',
-            auth()->user(),
-            $user,
-        );
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        $emailResetService->reset($user, $actor);
 
         $this->cancelResetUserEmail();
         $this->dispatch('toast', message: "Email reset for {$user->name}. They will be prompted to set and verify a new email on next login.", type: 'success');
@@ -912,6 +898,17 @@ class UserAccess extends Component
         $this->showOnlyModal('showCreateUserModal');
     }
 
+    public function updatedCreateRole(string $value): void
+    {
+        if (in_array($value, ['cell_group_leader', 'pastor'], true)) {
+            $this->createCode = '';
+            $this->resetValidation('createCode');
+        } elseif (trim($this->createCode) === '') {
+            $this->createCode = User::generateEmployeeCode();
+            $this->resetValidation('createEmail');
+        }
+    }
+
     public function closeCreateUserModal(): void
     {
         $this->showCreateUserModal = false;
@@ -925,22 +922,34 @@ class UserAccess extends Component
 
         $excludedRoles = $this->isSuperAdmin()
             ? ['student', 'employee']
-            : ['student', 'employee', 'superadmin'];
+            : ['student', 'employee', 'superadmin', 'attendance_station'];
         $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
+        $emailOnly = in_array($this->createRole, ['cell_group_leader', 'pastor'], true);
 
         $validated = $this->validate([
             'createFirstName' => ['required', 'string', 'max:255'],
             'createMiddleName' => ['nullable', 'string', 'max:255'],
             'createLastName' => ['required', 'string', 'max:255'],
-            'createEmail' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')],
-            'createCode' => [
-                'required',
-                'string',
-                'max:50',
-                'regex:/^GRC(0[1-9]|1[0-2])\d{2}-\d{3}$/i',
-                Rule::unique('users', 'user_code'),
+            'createEmail' => [
+                $emailOnly ? 'required' : 'nullable',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email'),
             ],
-            'createDepartmentId' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'createCode' => $emailOnly
+                ? ['nullable', 'string', 'max:50']
+                : [
+                    'required',
+                    'string',
+                    'max:50',
+                    'regex:/^GRC(0[1-9]|1[0-2])\d{2}-\d{3}$/i',
+                    Rule::unique('users', 'user_code'),
+                ],
+            'createDepartmentId' => [
+                'nullable',
+                'integer',
+                Rule::exists('departments', 'id'),
+            ],
             'createChurch' => ['nullable', 'string', 'max:255'],
             'createStatus' => ['required', Rule::in(['active', 'inactive'])],
             'createRole' => ['required', Rule::in($allowedRoles)],
@@ -948,6 +957,7 @@ class UserAccess extends Component
             'createPassword' => ['nullable', 'string', Password::default(), 'same:createPasswordConfirmation'],
             'createPasswordConfirmation' => ['nullable', 'string', 'min:8'],
         ], [
+            'createEmail.required' => 'Email is required for Cell Group Leaders and Pastors.',
             'createCode.regex' => 'Invalid employee ID format. Expected: GRCMMYY-XXX (e.g., GRC1226-001).',
             'createRole.required' => 'Select a primary role.',
             'createPassword.same' => 'Password confirmation does not match.',
@@ -965,11 +975,13 @@ class UserAccess extends Component
             ]);
         }
 
-        $normalizedCode = strtoupper(trim($validated['createCode']));
+        $normalizedCode = $emailOnly ? null : strtoupper(trim((string) $validated['createCode']));
         $middle = filled($validated['createMiddleName']) ? trim($validated['createMiddleName']) : null;
         $rawPassword = filled($validated['createPassword'])
             ? (string) $validated['createPassword']
-            : UserPasswordGenerator::generate($validated['createLastName'], $normalizedCode);
+            : ($emailOnly
+                ? UserPasswordGenerator::generateForEmailOnlyRole($validated['createLastName'])
+                : UserPasswordGenerator::generate($validated['createLastName'], $normalizedCode));
 
         $user = new User;
         $user->fill([
@@ -1174,7 +1186,11 @@ class UserAccess extends Component
             ->findOrFail($this->accountUserId);
         $this->ensureUserIsEditable($user);
 
-        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
+        $excludedRoles = ['student', 'employee', 'superadmin'];
+        if (! $this->isSuperAdmin() && ! $user->hasRole('attendance_station')) {
+            $excludedRoles[] = 'attendance_station';
+        }
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
 
         $validated = $this->validate([
             'accountFirstName' => ['required', 'string', 'max:255'],
@@ -1182,7 +1198,11 @@ class UserAccess extends Component
             'accountLastName' => ['required', 'string', 'max:255'],
             'accountEmail' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'accountCode' => ['required', 'string', 'max:50', Rule::unique('users', 'user_code')->ignore($user->id)],
-            'accountDepartmentId' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'accountDepartmentId' => [
+                'nullable',
+                'integer',
+                Rule::exists('departments', 'id'),
+            ],
             'accountChurch' => ['nullable', 'string', 'max:255'],
             'accountRole' => $user->hasRole('superadmin') ? ['nullable', 'string'] : ['required', Rule::in($allowedRoles)],
             'accountStatus' => ['required', Rule::in(['active', 'inactive'])],
@@ -1273,7 +1293,11 @@ class UserAccess extends Component
     {
         $this->ensureUserDirectoryAccess();
 
-        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
+        $excludedRoles = ['student', 'employee', 'superadmin'];
+        if (! $this->isSuperAdmin()) {
+            $excludedRoles[] = 'attendance_station';
+        }
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
 
         $validated = $this->validate([
             'importDefaultRole' => ['nullable', Rule::in($allowedRoles)],
@@ -1285,7 +1309,8 @@ class UserAccess extends Component
             $file = $validated['importFile'];
             $summary = $importService->importUsers(
                 $file,
-                filled($validated['importDefaultRole']) ? (string) $validated['importDefaultRole'] : null
+                filled($validated['importDefaultRole']) ? (string) $validated['importDefaultRole'] : null,
+                $this->isSuperAdmin(),
             );
 
             $this->importErrors = $summary['errors'];
@@ -1364,7 +1389,7 @@ class UserAccess extends Component
     {
         $excludedRoles = $this->isSuperAdmin()
             ? ['student', 'employee']
-            : ['student', 'employee', 'superadmin'];
+            : ['student', 'employee', 'superadmin', 'attendance_station'];
 
         $roles = Role::query()
             ->whereIn('name', array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles)))
@@ -1399,7 +1424,7 @@ class UserAccess extends Component
     {
         return User::query()
             ->visibleTo(auth()->user())
-            ->whereDoesntHave('roles', fn (Builder $roleQuery): Builder => $roleQuery->whereIn('name', ['student', 'employee']))
+            ->whereDoesntHave('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'student'))
             ->with(['department:id,name', 'roles:id,name'])
             ->when(
                 $this->search !== '',

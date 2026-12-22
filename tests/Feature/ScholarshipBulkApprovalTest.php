@@ -365,7 +365,7 @@ test('Renewal bulk controls are hidden from Assistant and visible to the final a
     $headComponent
         ->assertSee('Bulk action', false)
         ->assertSee('wire:click="prepareBulkApproval"', false)
-        ->assertSee('Approve all ready (matching filters)', false)
+        ->assertSee('Manual bulk approval (matching filters)', false)
         ->assertDontSee('Approve All Ready', false);
 });
 
@@ -373,11 +373,15 @@ test('existing approval-ready actions live inside the review queue bulk menus', 
     $reviewer = bulkApprovalUser('superadmin', 'BULK-READY-MENU-REVIEWER');
 
     foreach ([GradeSlipQueue::class, DevotionNotebookQueue::class] as $queue) {
+        $bulkLabel = $queue === GradeSlipQueue::class
+            ? 'Verify pending (matching filters)'
+            : 'Approve pending (matching filters)';
+
         Livewire::actingAs($reviewer)
             ->test($queue)
             ->set('selectedItemIds', [101, 102])
             ->assertSee('Bulk action', false)
-            ->assertSee('Approve all ready (matching filters)', false)
+            ->assertSee($bulkLabel, false)
             ->assertDontSee('Approve All Ready', false);
     }
 });
@@ -403,7 +407,7 @@ test('bulk action dropdown opens only after two records are selected', function 
         ->assertSee('Bulk action', false)
         ->assertSee('Deselect all', false)
         ->assertSee('Approve selected', false)
-        ->assertSee('Approve all ready (matching filters)', false);
+        ->assertSee('Manual bulk approval (matching filters)', false);
 });
 
 test('filtered bulk approval honors the active readiness filter', function (): void {

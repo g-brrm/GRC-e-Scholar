@@ -98,7 +98,7 @@
                     single-selection-message="Select at least one more devotion submission to open bulk actions."
                 >
                     <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openBulkApproveModal">Approve selected</flux:menu.item>
-                    <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
+                    <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-manual-bulk-approval>Approve pending (matching filters)</flux:menu.item>
                     <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkReject">Reject selected</flux:menu.item>
                 </x-bulk-action-menu>
             </div>
@@ -112,7 +112,7 @@
                     <flux:table.column class="w-10"></flux:table.column>
                     <flux:table.column>Student Name</flux:table.column>
                     <flux:table.column>Code</flux:table.column>
-                    <flux:table.column>Department</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
                     <flux:table.column align="center">Month</flux:table.column>
                     <flux:table.column class="w-28 text-right">Actions</flux:table.column>
                 </flux:table.columns>
@@ -136,7 +136,19 @@
                                 {{ $item->user?->user_code ?? '—' }}
                             </flux:table.cell>
                             <flux:table.cell>
-                                {{ $item->user?->department?->name ?? '—' }}
+                                <flux:badge class="grc-tag" size="sm" :color="match ($item->status) {
+                                    'approved' => 'emerald',
+                                    'rejected' => 'rose',
+                                    'pending' => 'amber',
+                                    default => 'zinc',
+                                }">
+                                    {{ match ($item->status) {
+                                        'approved' => 'Approved',
+                                        'rejected' => 'Rejected',
+                                        'pending' => 'Pending',
+                                        default => ucfirst((string) $item->status),
+                                    } }}
+                                </flux:badge>
                             </flux:table.cell>
                             <flux:table.cell align="center">
                                 @if ($item->status === 'pending')
@@ -186,7 +198,7 @@
     </div>
 
     {{-- Review Modal --}}
-    <flux:modal :closable="false" wire:model.self="showMonthlyRequirementsModal" class="w-[95vw] max-w-7xl">
+    <flux:modal :closable="false" wire:model.self="showMonthlyRequirementsModal" class="grc-modal-shell w-[95vw] max-w-7xl">
         @if ($showMonthlyRequirementsModal)
             <div class="max-h-[82vh] overflow-y-auto">
                 <div class="mb-4 flex justify-end">
@@ -197,196 +209,290 @@
         @endif
     </flux:modal>
 
-    <flux:modal name="devotion-notebook-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell grc-user-info-modal w-full">
+    <flux:modal name="devotion-notebook-review" wire:model="showReviewModal" :closable="false" focusable class="grc-modal-shell grc-devotion-review-modal w-full">
         @if ($reviewingItem)
-            <div class="space-y-6">
+            <div class="flex min-h-0 flex-col">
                 {{-- Modal Header --}}
-                <div>
+                <div class="shrink-0 border-b border-zinc-200 pb-4 dark:border-zinc-700">
                     <flux:heading size="lg">Review Devotion Notebook — {{ $reviewingItem->user?->name ?? '—' }}</flux:heading>
                     <flux:subheading>
                         Review and verify monthly devotion notebook submissions.
                     </flux:subheading>
                 </div>
 
-                {{-- Student Info --}}
-                <x-detail-card title="Student" icon="user" accent="sky">
-                    <x-detail-row label="Name" :value="$reviewingItem->user?->name ?? '—'" long />
-                    <x-detail-row label="Student ID" :value="$reviewingItem->user?->user_code ?? '—'" />
-                    <x-detail-row label="Department" :value="$reviewingItem->user?->department?->name ?? '—'" long />
-                </x-detail-card>
-
-                {{-- Month Cards --}}
-                @if (empty($studentMonths))
-                    <p class="py-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                        No devotion notebook data available.
-                    </p>
-                @else
-                    @foreach ($studentMonths as $monthData)
-                        @php
-                            $submission = $monthData['submission'];
-                            $status = $monthData['status'];
-                            $isReviewed = in_array($status, ['approved', 'rejected']);
-                        @endphp
-                        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700/80 dark:bg-zinc-900">
-                            <div class="flex items-start justify-between">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                                        Month {{ $monthData['month'] }}
-                                    </span>
-                                    <flux:badge class="grc-tag" size="sm" :color="match($status) {
-                                        'approved' => 'emerald',
-                                        'rejected' => 'rose',
-                                        'pending' => 'amber',
-                                        default => 'zinc',
-                                    }">
-                                        {{ match($status) {
-                                            'approved' => 'Approved',
-                                            'rejected' => 'Rejected',
-                                            'pending' => 'Pending',
-                                            'not_started' => 'Not Started',
-                                            default => ucfirst($status),
-                                        } }}
-                                    </flux:badge>
-                                </div>
+                <div class="pt-4">
+                    <div class="space-y-4">
+                        {{-- Student Info --}}
+                        <div class="grid gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-900 sm:grid-cols-3">
+                            <div class="min-w-0">
+                                <p class="text-[0.625rem] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Name</p>
+                                <p class="mt-0.5 break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $reviewingItem->user?->name ?? '—' }}</p>
                             </div>
+                            <div class="min-w-0">
+                                <p class="text-[0.625rem] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Student ID</p>
+                                <p class="mt-0.5 truncate text-sm font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $reviewingItem->user?->user_code ?? '—' }}</p>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-[0.625rem] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Status</p>
+                                <flux:badge class="grc-tag mt-1" size="sm" :color="match ($reviewingItem->status) {
+                                    'approved' => 'emerald',
+                                    'rejected' => 'rose',
+                                    'pending' => 'amber',
+                                    default => 'zinc',
+                                }">
+                                    {{ match ($reviewingItem->status) {
+                                        'approved' => 'Approved',
+                                        'rejected' => 'Rejected',
+                                        'pending' => 'Pending',
+                                        default => ucfirst((string) $reviewingItem->status),
+                                    } }}
+                                </flux:badge>
+                            </div>
+                        </div>
 
-                            {{-- File inline preview --}}
-                            @if ($submission)
+                        {{-- Month Cards --}}
+                        @if (empty($studentMonths))
+                            <p class="py-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                                No devotion notebook data available.
+                            </p>
+                        @else
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                @foreach ($studentMonths as $monthData)
                                 @php
-                                    $subFilePath = (string) ($submission->file_path ?? '');
-                                    $subAvailable = $this->fileAvailable($subFilePath);
-                                    $subExt = strtolower(pathinfo($subFilePath, PATHINFO_EXTENSION));
-                                    $subIsImage = in_array($subExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
-                                    $subUrl = $subFilePath !== '' ? route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $submission->id]) : '';
+                                    $submission = $monthData['submission'];
+                                    $status = $monthData['status'];
                                 @endphp
-                                <div class="mt-3 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
-                                    <x-review.document-preview
-                                        :url="$subUrl"
-                                        :label="'Month '.$monthData['month'].' Devotion'"
-                                        :is-image="$subIsImage"
-                                        :unavailable="! $subAvailable"
-                                        :unavailable-reason="$subFilePath !== '' ? 'The devotion file could not be found in storage.' : 'No file was attached to this submission.'"
-                                        :document-id="$submission->id"
-                                        :can-request-reupload="$status === 'pending'"
-                                        :request-reupload-action="'requestSubmissionReupload('.$submission->id.')'"
-                                        :can-override="$status === 'pending' && (auth()->user()?->canOverrideScholarshipDecisions() ?? false)"
-                                        override-action="overrideApproveSubmission"
-                                        min-height="min-h-[200px]"
-                                    />
-                                </div>
-                            @endif
-
-                            {{-- Rejection reason --}}
-                            @if ($status === 'rejected' && $monthData['rejection_reason'])
-                                <div class="devotion-rejection-box">
-                                    <div class="flex items-start gap-2">
-                                        <svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-                                        </svg>
-                                        <span>{{ $monthData['rejection_reason'] }}</span>
-                                    </div>
-                                </div>
-                            @endif
-
-                            {{-- Action buttons for pending months --}}
-                            @if ($status === 'pending' && $submission)
-                                {{-- Rejection form --}}
-                                @if ($action === 'reject' && $reviewingItemId === $submission->id)
-                                    <div class="mt-4 w-full space-y-2">
-                                        <x-review.reject-reason-presets
-                                            :presets="\App\Support\ReviewPresets::forWorkflow('devotion')"
-                                            model="rejectionReason"
-                                        />
-                                        <textarea
-                                            wire:model="rejectionReason"
-                                            placeholder="Enter rejection reason..."
-                                            rows="2"
-                                            required
-                                            maxlength="1000"
-                                            class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                        ></textarea>
-                                        @error('rejectionReason')
-                                            <p class="text-xs text-rose-500">{{ $message }}</p>
-                                        @enderror
+                                <div
+                                    x-data="{ showOverrideForm: false, overrideReason: '' }"
+                                    class="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900"
+                                >
+                                    <div class="flex items-start justify-between">
                                         <div class="flex items-center gap-2">
-                                            <flux:button
-                                                size="xs"
-                                                variant="danger"
-                                                type="button"
-                                                wire:click="reject"
-                                                wire:loading.attr="disabled"
-                                                wire:target="reject"
-                                            >
-                                                <span wire:loading.remove wire:target="reject">Confirm</span>
-                                                <span wire:loading wire:target="reject">Rejecting…</span>
-                                            </flux:button>
-                                            <flux:button
-                                                size="xs"
-                                                variant="outline"
-                                                type="button"
-                                                wire:click="cancelAction"
-                                            >
-                                                Cancel
-                                            </flux:button>
+                                            <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                                                Month {{ $monthData['month'] }}
+                                            </span>
+                                            <flux:badge class="grc-tag" size="sm" :color="match($status) {
+                                                'approved' => 'emerald',
+                                                'rejected' => 'rose',
+                                                'pending' => 'amber',
+                                                default => 'zinc',
+                                            }">
+                                                {{ match($status) {
+                                                    'approved' => 'Approved',
+                                                    'rejected' => 'Rejected',
+                                                    'pending' => 'Pending',
+                                                    'not_started' => 'Not Started',
+                                                    default => ucfirst($status),
+                                                } }}
+                                            </flux:badge>
                                         </div>
                                     </div>
-                                @else
-                                    <div class="mt-4 flex items-center gap-2">
-                                        <flux:button
-                                            size="xs"
-                                            variant="primary"
-                                            type="button"
-                                            wire:click="approveSubmission({{ $submission->id }})"
-                                            wire:loading.attr="disabled"
-                                            wire:target="approveSubmission"
-                                        >
 
-                                            <span>Approve</span>
-                                        </flux:button>
-                                        <flux:button
-                                            size="xs"
-                                            variant="danger"
-                                            type="button"
-                                            wire:click="prepareRejectionForSubmission({{ $submission->id }})"
-                                            wire:loading.attr="disabled"
-                                            wire:target="prepareRejectionForSubmission"
-                                        >
+                                    @php
+                                        $subFilePath = (string) ($submission?->file_path ?? '');
+                                        $subAvailable = $submission ? $this->fileAvailable($subFilePath) : false;
+                                        $subUrl = $submission && $subFilePath !== ''
+                                            ? route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $submission->id])
+                                            : '';
+                                    @endphp
 
-                                            <span>Reject</span>
-                                        </flux:button>
-                                    </div>
-                                @endif
-                            @elseif ($isReviewed)
-                                {{-- Already reviewed — read-only badge --}}
-                                <div class="mt-4 flex items-center gap-2">
-                                    @if ($status === 'approved')
-                                        <span class="grc-tag inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                                            Reviewed
-                                        </span>
+                                    {{-- File access --}}
+                                    @if ($submission)
+                                        <div class="mt-2 flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+                                            <span class="min-w-0 truncate text-xs text-zinc-600 dark:text-zinc-400">
+                                                @if ($subFilePath === '')
+                                                    No file attached
+                                                @elseif ($subAvailable)
+                                                    File attached
+                                                @else
+                                                    File unavailable
+                                                @endif
+                                            </span>
+                                            @if ($subAvailable && $subUrl !== '')
+                                                <a
+                                                    href="{{ $subUrl }}"
+                                                    target="_blank"
+                                                    rel="noopener"
+                                                    class="shrink-0 rounded-md px-2 py-1 text-[0.6875rem] font-semibold text-sky-700 transition hover:bg-sky-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-300"
+                                                >
+                                                    View file
+                                                </a>
+                                            @endif
+                                        </div>
                                     @else
-                                        <span class="grc-tag inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                                            Reviewed
-                                        </span>
+                                        <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">No submission yet.</p>
+                                    @endif
+
+                                    @if ($status === 'pending' && $submission && ! $subAvailable)
+                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                            <flux:button
+                                                type="button"
+                                                size="xs"
+                                                variant="filled"
+                                                icon="arrow-up-tray"
+                                                wire:click="requestSubmissionReupload({{ $submission->id }})"
+                                                wire:loading.attr="disabled"
+                                                wire:target="requestSubmissionReupload"
+                                            >
+                                                Request re-upload
+                                            </flux:button>
+                                            @if (auth()->user()?->canOverrideScholarshipDecisions() ?? false)
+                                                <flux:button
+                                                    type="button"
+                                                    size="xs"
+                                                    variant="outline"
+                                                    icon="shield-exclamation"
+                                                    x-on:click="showOverrideForm = !showOverrideForm"
+                                                >
+                                                    Approve anyway
+                                                </flux:button>
+                                            @endif
+                                        </div>
+
+                                        @if (auth()->user()?->canOverrideScholarshipDecisions() ?? false)
+                                            <div
+                                                x-show="showOverrideForm"
+                                                x-cloak
+                                                class="mt-2 space-y-2 rounded-md border border-purple-200 bg-purple-50/70 p-2.5 dark:border-purple-900/60 dark:bg-purple-950/30"
+                                            >
+                                                <label class="block text-xs font-semibold text-purple-900 dark:text-purple-200">
+                                                    Override reason <span class="text-rose-500">*</span>
+                                                </label>
+                                                <textarea
+                                                    x-model="overrideReason"
+                                                    rows="2"
+                                                    maxlength="1000"
+                                                    placeholder="Explain why this missing file can be approved..."
+                                                    class="w-full rounded-md border border-purple-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/30 dark:border-purple-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                                ></textarea>
+                                                @error('overrideReason')
+                                                    <p role="alert" class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                                                @enderror
+                                                <div class="flex items-center justify-end gap-2">
+                                                    <flux:button
+                                                        type="button"
+                                                        size="xs"
+                                                        variant="ghost"
+                                                        x-on:click="showOverrideForm = false; overrideReason = ''"
+                                                    >
+                                                        Cancel
+                                                    </flux:button>
+                                                    <flux:button
+                                                        type="button"
+                                                        size="xs"
+                                                        variant="primary"
+                                                        x-on:click="$wire.call('overrideApproveSubmission', {{ $submission->id }}, overrideReason)"
+                                                        wire:loading.attr="disabled"
+                                                        wire:target="overrideApproveSubmission"
+                                                    >
+                                                        Confirm override
+                                                    </flux:button>
+                                                </div>
+                                            </div>
+                                        @endif
+                                    @endif
+
+                                    {{-- Rejection reason --}}
+                                    @if ($status === 'rejected' && $monthData['rejection_reason'])
+                                        <div class="devotion-rejection-box">
+                                            <div class="flex items-start gap-2">
+                                                <svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                                                </svg>
+                                                <span>{{ $monthData['rejection_reason'] }}</span>
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    {{-- Action buttons for pending months --}}
+                                    @if ($status === 'pending' && $submission)
+                                        {{-- Rejection form --}}
+                                        @if ($action === 'reject' && $reviewingItemId === $submission->id)
+                                            <div class="mt-3 w-full space-y-2">
+                                                <x-review.reject-reason-presets
+                                                    :presets="\App\Support\ReviewPresets::forWorkflow('devotion')"
+                                                    model="rejectionReason"
+                                                />
+                                                <textarea
+                                                    wire:model="rejectionReason"
+                                                    placeholder="Enter rejection reason..."
+                                                    rows="2"
+                                                    required
+                                                    maxlength="1000"
+                                                    class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                                ></textarea>
+                                                @error('rejectionReason')
+                                                    <p class="text-xs text-rose-500">{{ $message }}</p>
+                                                @enderror
+                                                <div class="flex items-center gap-2">
+                                                    <flux:button
+                                                        size="xs"
+                                                        variant="danger"
+                                                        type="button"
+                                                        wire:click="reject"
+                                                        wire:loading.attr="disabled"
+                                                        wire:target="reject"
+                                                    >
+                                                        <span wire:loading.remove wire:target="reject">Confirm</span>
+                                                        <span wire:loading wire:target="reject">Rejecting…</span>
+                                                    </flux:button>
+                                                    <flux:button
+                                                        size="xs"
+                                                        variant="outline"
+                                                        type="button"
+                                                        wire:click="cancelAction"
+                                                    >
+                                                        Cancel
+                                                    </flux:button>
+                                                </div>
+                                            </div>
+                                        @else
+                                            <div class="mt-3 flex flex-wrap items-center gap-2">
+                                                <flux:button
+                                                    size="xs"
+                                                    variant="primary"
+                                                    type="button"
+                                                    wire:click="approveSubmission({{ $submission->id }})"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="approveSubmission"
+                                                >
+
+                                                    <span>Approve</span>
+                                                </flux:button>
+                                                <flux:button
+                                                    size="xs"
+                                                    variant="danger"
+                                                    type="button"
+                                                    wire:click="prepareRejectionForSubmission({{ $submission->id }})"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="prepareRejectionForSubmission"
+                                                >
+
+                                                    <span>Reject</span>
+                                                </flux:button>
+                                            </div>
+                                        @endif
                                     @endif
                                 </div>
-                            @endif
-                        </div>
-                    @endforeach
-                @endif
-            </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </div>
 
-            <div class="mt-6 flex flex-wrap items-center justify-end gap-2">
-                @if ($reviewingItem->status === 'pending')
-                    <flux:button variant="primary" size="sm" type="button" icon="forward" wire:click="approveAndNext" wire:loading.attr="disabled" wire:target="approveAndNext">
-                        <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
-                        <span wire:loading wire:target="approveAndNext">Approving…</span>
-                    </flux:button>
-                @endif
-                <flux:modal.close>
-                    <flux:button variant="filled" type="button" wire:click="closeReview">
-                        Close
-                    </flux:button>
-                </flux:modal.close>
+                <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+                    @if ($reviewingItem->status === 'pending')
+                        <flux:button variant="primary" size="sm" type="button" icon="forward" wire:click="approveAndNext" wire:loading.attr="disabled" wire:target="approveAndNext">
+                            <span wire:loading.remove wire:target="approveAndNext">Approve &amp; Next</span>
+                            <span wire:loading wire:target="approveAndNext">Approving…</span>
+                        </flux:button>
+                    @endif
+                    <flux:modal.close>
+                        <flux:button variant="filled" type="button" wire:click="closeReview">
+                            Close
+                        </flux:button>
+                    </flux:modal.close>
+                </div>
             </div>
         @endif
     </flux:modal>
@@ -394,7 +500,8 @@
     <x-review.approve-all-ready-modal
         :show="$showApproveAllReadyModal"
         :count="$approveAllReadyCount"
-        entity-label="devotion submissions"
+        entity-label="pending devotion submissions"
+        action-label="Approve"
         confirm-action="approveAllReady"
         cancel-action="cancelApproveAllReady"
     />

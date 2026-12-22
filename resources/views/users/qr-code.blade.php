@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $targetUser->name }} QR Code</title>
-    @fonts
     @vite(['resources/css/app.css'])
     <script>
         (() => {
@@ -25,7 +24,7 @@
             --surface: #fafaf9;
             --primary: #ab0a0a;
             --primary-hover: #8a0707;
-            font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             color-scheme: light;
         }
 
@@ -505,16 +504,21 @@
             </div>
 
             <div class="user-code-block">
-                <div class="user-code-label">
-                    @if ($targetUser->hasRole('student'))
-                        Student ID
-                    @elseif ($targetUser->hasRole('employee'))
-                        Employee ID
-                    @else
-                        User ID
-                    @endif
-                </div>
-                <div class="user-code-value">{{ $targetUser->user_code ?: 'USR-UNKNOWN' }}</div>
+                @if (blank($targetUser->user_code))
+                    <div class="user-code-label">Email</div>
+                    <div class="user-code-value">{{ $targetUser->email ?: '—' }}</div>
+                @else
+                    <div class="user-code-label">
+                        @if ($targetUser->hasRole('student'))
+                            Student ID
+                        @elseif ($targetUser->hasRole('employee'))
+                            Employee ID
+                        @else
+                            User ID
+                        @endif
+                    </div>
+                    <div class="user-code-value">{{ $targetUser->user_code }}</div>
+                @endif
             </div>
 
             <hr class="qr-divider">

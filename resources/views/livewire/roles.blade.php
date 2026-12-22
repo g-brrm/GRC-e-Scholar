@@ -150,7 +150,7 @@
             <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Roles table" tabindex="0">
                 <flux:table class="min-w-full !table-fixed text-sm" data-role-table>
                 <flux:table.columns>
-                        <flux:table.column data-col="select" class="w-10 [&>div]:!justify-start"></flux:table.column>
+                        <flux:table.column data-col="select" class="w-14 [&>div]:!justify-start"></flux:table.column>
                         <flux:table.column data-col="role" class="w-64 [&>div]:!justify-start">Role</flux:table.column>
                         <flux:table.column data-col="guard" class="w-24 [&>div]:!justify-start">Guard</flux:table.column>
                         <flux:table.column data-col="permissions" class="w-[24rem] [&>div]:!justify-start">Permissions</flux:table.column>
@@ -175,7 +175,7 @@
                                 $isCorePrimaryRole = in_array($role->name, \App\Services\PrimaryRoleService::PRIMARY_ROLES, true);
                                 $isProtectedRole = $isCorePrimaryRole || in_array($role->name, ['scholarship_head', 'scholarship_assistant'], true);
                             @endphp
-                            <flux:table.cell data-col="select">
+                            <flux:table.cell data-col="select" class="w-14">
                                 <input
                                     type="checkbox"
                                     value="{{ $role->id }}"

@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
+use App\Models\CommunityServiceSession;
+use App\Models\GratisHour;
+use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use App\Support\SystemSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +22,8 @@ class AttendanceTerminalService
     private const DOUBLE_SCAN_GUARD_SECONDS = 3;
 
     private const DEFAULT_DISPLAY_TIMEZONE = 'Asia/Manila';
+
+    public function __construct(private readonly CommunityServiceService $communityService) {}
 
     public function lookupUser(string $userCode): ?User
     {
@@ -51,7 +56,7 @@ class AttendanceTerminalService
     }
 
     /**
-     * @return array{action: string, message: string, attendance_log: AttendanceLog}
+     * @return array{action: string, message: string, attendance_log: ?AttendanceLog, community_service_session?: CommunityServiceSession, record_type?: string, rendered_hours?: float, remaining_hours?: float}
      */
     public function recordByEntry(string $userCode, int $recordedBy, bool $studentsOnly = false): array
     {
@@ -62,6 +67,22 @@ class AttendanceTerminalService
         $now = now();
         $logDate = $now->copy()->setTimezone($this->displayTimezone())->toDateString();
         $academicTermId = AcademicTerm::activeId();
+
+        if ($academicTermId !== null) {
+            $communityService = $this->communityService->recordScan($user, $recorder, $academicTermId, $logDate);
+
+            if ($communityService !== null) {
+                return [
+                    'action' => $communityService['action'],
+                    'message' => $communityService['message'],
+                    'attendance_log' => null,
+                    'community_service_session' => $communityService['session'],
+                    'record_type' => 'community_service',
+                    'rendered_hours' => $communityService['rendered_hours'],
+                    'remaining_hours' => $communityService['remaining_hours'],
+                ];
+            }
+        }
 
         return DB::transaction(function () use ($user, $recorder, $now, $logDate, $academicTermId): array {
             $attendanceLog = $this->dailyAttendanceLogQuery($user->id, $logDate, $academicTermId)
@@ -116,12 +137,29 @@ class AttendanceTerminalService
                 $attendanceLog->method = self::METHOD;
                 $attendanceLog->save();
 
+                $gratisResult = $this->recordTerminalGratisHour($user, $recorder, $attendanceLog, $academicTermId, $logDate);
+
+                if ($gratisResult['credited'] && $academicTermId !== null) {
+                    $studentId = $user->id;
+                    DB::afterCommit(static function () use ($studentId, $academicTermId): void {
+                        app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor($studentId, $academicTermId);
+                    });
+                }
+
                 $freshAttendanceLog = $attendanceLog->fresh(['user.department', 'user.roles', 'recorder']);
+                $statusSuffix = match ($gratisResult['reason']) {
+                    'credited' => sprintf('Credited %s gratis hr(s) (auto-verified).', rtrim(rtrim(number_format($gratisResult['hours'], 2, '.', ''), '0'), '.')),
+                    'missing_duty_assignment' => 'No active duty assignment found; gratis hours were not credited.',
+                    'zero_duration' => 'Duration was 0 hours; gratis hours were not credited.',
+                    'no_active_term' => 'No active academic term; gratis hours were not credited.',
+                    default => 'Status: '.($freshAttendanceLog->status ?: 'Complete').'.',
+                };
 
                 return [
                     'action' => 'TIME OUT',
-                    'message' => "TIME OUT: {$user->name} at {$this->formatLocalTime($now)}. Status: ".($freshAttendanceLog->status ?: 'Complete').'.',
+                    'message' => "TIME OUT: {$user->name} at {$this->formatLocalTime($now)}. {$statusSuffix}",
                     'attendance_log' => $freshAttendanceLog,
+                    'gratis_hours_credited' => $gratisResult['hours'],
                 ];
             }
 
@@ -155,11 +193,67 @@ class AttendanceTerminalService
         return $paginator;
     }
 
+    /**
+     * @return array{credited: bool, hours: float, reason: string}
+     */
+    private function recordTerminalGratisHour(User $user, User $recorder, AttendanceLog $attendanceLog, ?int $academicTermId, string $logDate): array
+    {
+        if (! $user->hasRole('student') || $attendanceLog->time_in === null || $attendanceLog->time_out === null) {
+            return ['credited' => false, 'hours' => 0.0, 'reason' => 'not_applicable'];
+        }
+
+        if ($academicTermId === null) {
+            return ['credited' => false, 'hours' => 0.0, 'reason' => 'no_active_term'];
+        }
+
+        $assignment = StudentDutyAssignment::query()
+            ->where('student_id', $user->id)
+            ->where('academic_term_id', $academicTermId)
+            ->whereIn('duty_type', StudentDutyAssignment::TYPES)
+            ->latest('id')
+            ->first();
+
+        if ($assignment === null) {
+            return ['credited' => false, 'hours' => 0.0, 'reason' => 'missing_duty_assignment'];
+        }
+
+        $hours = round(max(0, $attendanceLog->time_in->diffInSeconds($attendanceLog->time_out)) / 3600, 2);
+
+        if ($hours <= 0) {
+            return ['credited' => false, 'hours' => 0.0, 'reason' => 'zero_duration'];
+        }
+
+        $marker = "attendance_log_id:{$attendanceLog->id}";
+        $alreadyLogged = GratisHour::query()
+            ->where('user_id', $user->id)
+            ->where('academic_term_id', $academicTermId)
+            ->where('student_duty_assignment_id', $assignment->id)
+            ->where('description', 'like', "%{$marker}%")
+            ->exists();
+
+        if ($alreadyLogged) {
+            return ['credited' => false, 'hours' => 0.0, 'reason' => 'already_logged'];
+        }
+
+        GratisHour::query()->create([
+            'user_id' => $user->id,
+            'academic_term_id' => $academicTermId,
+            'student_duty_assignment_id' => $assignment->id,
+            'duty_type' => $assignment->hourEntryType(),
+            'hours' => $hours,
+            'description' => "Terminal attendance {$logDate} ({$marker})",
+            'verified_by' => $recorder->id,
+            'verified_at' => $attendanceLog->time_out,
+        ]);
+
+        return ['credited' => true, 'hours' => $hours, 'reason' => 'credited'];
+    }
+
     private function dailyAttendanceLogQuery(int $userId, string $logDate, ?int $academicTermId): Builder
     {
         return AttendanceLog::query()
             ->where('user_id', $userId)
-            ->where('log_date', $logDate)
+            ->whereDate('log_date', $logDate)
             ->when(
                 $academicTermId !== null,
                 fn (Builder $query): Builder => $query->where('academic_term_id', $academicTermId),
@@ -207,6 +301,14 @@ class AttendanceTerminalService
             return $recorder;
         }
 
+        if ($recorder->hasRole('attendance_station')) {
+            if (! $recorder->can('attendance.station.use')) {
+                throw new RuntimeException('You are not allowed to use the attendance station.');
+            }
+
+            return $recorder;
+        }
+
         if (! $recorder->hasRole('employee')) {
             throw new RuntimeException('Only employees can be delegated for attendance terminal access.');
         }
@@ -224,10 +326,15 @@ class AttendanceTerminalService
             return;
         }
 
+        if ($recorder->hasRole('attendance_station') && $recorder->can('attendance.station.use')) {
+            return;
+        }
+
         if (
             $recorder->can('attendance.logs.view.department')
             || $recorder->hasRole('department_head')
             || $recorder->can('attendance.terminal.use')
+            || $recorder->can('attendance.station.use')
         ) {
             if ($recorder->department_id === null) {
                 throw new RuntimeException('Your account has no department assignment for terminal scope.');
@@ -255,10 +362,15 @@ class AttendanceTerminalService
             return;
         }
 
+        if ($recorder->hasRole('attendance_station') && $recorder->can('attendance.station.use')) {
+            return;
+        }
+
         if (
             $recorder->can('attendance.logs.view.department')
             || $recorder->hasRole('department_head')
             || $recorder->can('attendance.terminal.use')
+            || $recorder->can('attendance.station.use')
         ) {
             if ($recorder->department_id === null) {
                 $query->whereRaw('1 = 0');

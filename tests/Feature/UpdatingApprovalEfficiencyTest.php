@@ -120,7 +120,7 @@ test('Approve all ready previews the current filtered count and processes bounde
         ->call('prepareApproveAllReady')
         ->assertSet('approveAllReadyCount', 26)
         ->assertSet('showBulkApprovalModal', true)
-        ->assertSee('Approve all 26 ready');
+        ->assertSee('Manually approve 26 ready');
 
     $component->call('bulkApprove')
         ->assertSet('bulkResult.pending', 1)
@@ -140,7 +140,7 @@ test('Approve all ready lives inside the hidden Bulk action menu instead of a st
     $component = Livewire::actingAs($reviewer)->test(UpdatingApprovalQueue::class)
         ->assertDontSee('Approve all ready')
         ->set('selectedItemIds', $applications->take(2)->pluck('id')->map(fn ($id): int => (int) $id)->all())
-        ->assertSee('Approve all ready (matching filters)');
+        ->assertSee('Manual bulk approval (matching filters)');
 
     expect($component->html())->toMatch('/<ui-dropdown[^>]*data-bulk-action-dropdown.*?wire:click="prepareApproveAllReady".*?<\/ui-dropdown>/s');
 });
@@ -165,7 +165,35 @@ test('Updating queue uses the shared three day overdue rule and shows days waiti
     Livewire::actingAs($reviewer)->test(UpdatingApprovalQueue::class)
         ->set('overdueFilter', 'overdue')
         ->assertSee('4d waiting')
-        ->assertSee('Overdue · 3 days or more');
+        ->assertSee('View: Waiting > 3d');
+});
+
+test('page selection includes applications even when they are incomplete', function (): void {
+    ['reviewer' => $reviewer, 'applications' => $applications] = updatingEfficiencyFixtures(2);
+    $readiness = $this->mock(ScholarshipApplicationReadinessService::class);
+    $readiness->shouldReceive('evaluate')->andReturn(readyStateForUpdatingBulkTest(false));
+
+    $component = Livewire::actingAs($reviewer)
+        ->test(UpdatingApprovalQueue::class)
+        ->set('selectPage', true)
+        ->assertSet('selectPage', true);
+
+    expect($component->get('selectedItemIds'))
+        ->toEqualCanonicalizing($applications->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+});
+
+test('ready page selection includes every ready application on the current page', function (): void {
+    ['reviewer' => $reviewer, 'applications' => $applications] = updatingEfficiencyFixtures(2);
+    $readiness = $this->mock(ScholarshipApplicationReadinessService::class);
+    $readiness->shouldReceive('evaluate')->andReturn(readyStateForUpdatingBulkTest());
+
+    $component = Livewire::actingAs($reviewer)
+        ->test(UpdatingApprovalQueue::class)
+        ->set('selectPage', true)
+        ->assertSet('selectPage', true);
+
+    expect($component->get('selectedItemIds'))
+        ->toEqualCanonicalizing($applications->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
 });
 
 test('a readiness change after the preview skips that row and records the skip', function (): void {

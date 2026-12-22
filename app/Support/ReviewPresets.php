@@ -55,6 +55,12 @@ final class ReviewPresets
                 'Student was not present for the full session.',
                 'Duplicate or mismatched attendance record.',
             ],
+            'community_service' => [
+                'Missed required duty hours.',
+                'Unexcused duty absence.',
+                'Repeated late or incomplete duty attendance.',
+                'Scholarship policy violation.',
+            ],
             default => [
                 'Submission is incomplete or unreadable.',
                 'Record does not meet scholarship requirements.',

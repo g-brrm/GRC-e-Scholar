@@ -13,6 +13,10 @@ class DashboardRedirectController extends Controller
         $user = $request->user();
         $primaryRole = $user?->primaryRoleName();
 
+        if ($user?->isAttendanceStation()) {
+            return redirect()->route('scholarship.attendance.station');
+        }
+
         if ($primaryRole === 'student' && $user->hasEffectivePermission('portal.student.access')) {
             return redirect()->route('student.dashboard');
         }

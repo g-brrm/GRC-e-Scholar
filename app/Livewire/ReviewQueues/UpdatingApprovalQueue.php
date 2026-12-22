@@ -11,10 +11,12 @@ use App\Services\ScholarshipReviewService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 
 #[Title('Updating Approval Queue')]
 class UpdatingApprovalQueue extends ReviewQueue
 {
+    #[Url(except: 'pending')]
     public string $applicationFilter = 'pending';
 
     public string $overdueFilter = 'all';
@@ -37,6 +39,10 @@ class UpdatingApprovalQueue extends ReviewQueue
 
         if (request()->query('panel') === 'periods') {
             $this->openPeriodsModal();
+        }
+
+        if (! in_array($this->applicationFilter, ['pending', 'auto_approved', 'approved', 'rejected', 'reversed'], true)) {
+            $this->applicationFilter = 'pending';
         }
     }
 
@@ -413,6 +419,7 @@ class UpdatingApprovalQueue extends ReviewQueue
             'academicTerm:id,academic_year_start,academic_year_end,semester',
             'scholarshipCycle:id,purpose,opens_at,closes_at',
             'scholarshipRuleSet',
+            'aiReviews:id,reviewable_type,reviewable_id,status,recommendation,confidence,summary,reviewed_at',
         ];
     }
 

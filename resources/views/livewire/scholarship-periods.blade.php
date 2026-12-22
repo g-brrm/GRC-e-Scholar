@@ -71,7 +71,7 @@
                                 @if ($cycle->isUpdating())
                                     <flux:badge size="sm" :color="$cycle->auto_approve_updating ? 'amber' : 'zinc'">{{ $cycle->auto_approve_updating ? 'Enabled' : 'Off' }}</flux:badge>
                                 @elseif ($cycle->isRenewal())
-                                    <flux:badge size="sm" :color="$cycle->auto_approve_renewal ? 'amber' : 'zinc'">{{ $cycle->auto_approve_renewal ? 'Enabled' : 'Off' }}</flux:badge>
+                                    <flux:badge size="sm" color="zinc">Manual only</flux:badge>
                                 @else
                                     <span class="text-zinc-500 dark:text-zinc-400">Manual only</span>
                                 @endif
@@ -83,10 +83,9 @@
                                         <flux:menu.item wire:click="toggleCycleStatus({{ $cycle->id }})" :icon="$cycle->is_active ? 'pause-circle' : 'check-circle'">
                                             {{ $cycle->is_active ? 'Deactivate' : 'Activate' }}
                                         </flux:menu.item>
-                                        @if ($cycle->isUpdating() || $cycle->isRenewal())
-                                            @php $autoEnabled = $cycle->isRenewal() ? $cycle->auto_approve_renewal : $cycle->auto_approve_updating; @endphp
+                                        @if ($cycle->isUpdating())
                                             <flux:menu.item wire:click="toggleCycleAutoApproval({{ $cycle->id }})" icon="bolt">
-                                                {{ $autoEnabled ? 'Disable auto approval' : 'Enable auto approval' }}
+                                                {{ $cycle->auto_approve_updating ? 'Disable auto approval' : 'Enable auto approval' }}
                                             </flux:menu.item>
                                         @endif
                                         <flux:menu.item wire:click="confirmDeleteCycle({{ $cycle->id }})" icon="trash" variant="danger">Delete</flux:menu.item>

@@ -89,10 +89,10 @@ class ScholarshipPeriods extends Component
             $cycle = ScholarshipCycle::query()->whereKey($cycleId)->lockForUpdate()->firstOrFail();
 
             if ($cycle->isRenewal()) {
-                $cycle->forceFill(['auto_approve_renewal' => ! $cycle->auto_approve_renewal])->save();
-                $enabled = $cycle->auto_approve_renewal;
-                $label = 'Renewal';
-            } elseif ($cycle->isUpdating()) {
+                return [null, false, 'Renewal'];
+            }
+
+            if ($cycle->isUpdating()) {
                 $cycle->forceFill(['auto_approve_updating' => ! $cycle->auto_approve_updating])->save();
                 $enabled = $cycle->auto_approve_updating;
                 $label = 'Updating';
@@ -114,6 +114,16 @@ class ScholarshipPeriods extends Component
         });
 
         [$updatedCycle, $enabled, $label] = $cycle;
+
+        if ($updatedCycle === null) {
+            $this->dispatch(
+                'toast',
+                message: 'Renewal cycles require manual approval because voucher issuance is gated on human review.',
+                type: 'warning',
+            );
+
+            return;
+        }
 
         $this->dispatch(
             'toast',
@@ -309,7 +319,7 @@ class ScholarshipPeriods extends Component
                 'closes_at' => $closesAt,
                 'is_active' => (bool) $validated['cycleIsActive'],
                 'auto_approve_updating' => (bool) $validated['cycleAutoApproveUpdating'],
-                'auto_approve_renewal' => (bool) $validated['cycleAutoApproveRenewal'],
+                'auto_approve_renewal' => false,
             ], auth()->user());
 
             app(SecurityAuditService::class)->recordRequired(

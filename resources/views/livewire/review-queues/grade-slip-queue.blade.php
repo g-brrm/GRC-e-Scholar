@@ -176,7 +176,7 @@
                 >
                     @if ($this->canApprove())
                         <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="openSimpleBulkApproveModal">Verify selected</flux:menu.item>
-                        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-approve-all-ready>Approve all ready (matching filters)</flux:menu.item>
+                        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady" data-manual-bulk-approval>Verify pending (matching filters)</flux:menu.item>
                         <flux:menu.item as="button" type="button" icon="x-circle" class="w-full cursor-pointer text-rose-600" wire:click="openSimpleBulkRejectModal">Reject selected</flux:menu.item>
                     @endif
                 </x-bulk-action-menu>
@@ -464,7 +464,8 @@
     <x-review.approve-all-ready-modal
         :show="$showApproveAllReadyModal"
         :count="$approveAllReadyCount"
-        entity-label="grade slips"
+        entity-label="pending grade slips"
+        action-label="Verify"
         confirm-action="approveAllReady"
         cancel-action="cancelApproveAllReady"
     />

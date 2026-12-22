@@ -6,6 +6,8 @@ use App\Models\DevotionNotebook;
 use App\Models\ScholarshipOverrideDecision;
 use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
+use App\Services\ScholarshipAutomationService;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\SecurityAuditService;
 use App\Services\StudentComplianceService;
 use App\Support\ReviewPresets;
@@ -88,7 +90,7 @@ class DevotionNotebookQueue extends ReviewQueue
         }
 
         if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
-            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
                 workflow: 'devotion_notebook',
                 recordIds: $ids,
                 actor: auth()->user(),
@@ -148,6 +150,10 @@ class DevotionNotebookQueue extends ReviewQueue
         });
 
         if ($item instanceof DevotionNotebook && $item->user !== null) {
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user->notify(new StudentPortalNotification(
                 'Devotion Notebook Approved',
                 "Your Month {$item->month_number} devotion notebook has been approved.",
@@ -232,6 +238,11 @@ class DevotionNotebookQueue extends ReviewQueue
                 ['month' => $submission->month_number, 'reason' => $reason, 'previous_state' => $previousState],
             );
         });
+
+        app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+            (int) $submission->user_id,
+            (int) $submission->academic_term_id,
+        );
 
         $submission->user?->notify(new StudentPortalNotification(
             'Devotion Notebook Approved',
@@ -339,7 +350,12 @@ class DevotionNotebookQueue extends ReviewQueue
             }
         });
 
+        $automation = app(ScholarshipAutomationService::class);
         foreach ($items as $item) {
+            $automation->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user?->notify(new StudentPortalNotification(
                 'Devotion Notebook Approved',
                 "Your Month {$item->month_number} devotion notebook has been approved.",
@@ -489,6 +505,10 @@ class DevotionNotebookQueue extends ReviewQueue
         parent::approve();
 
         if ($item instanceof DevotionNotebook && $item->user !== null) {
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user->notify(new StudentPortalNotification(
                 'Devotion Notebook Approved',
                 "Your Month {$item->month_number} devotion notebook has been approved.",

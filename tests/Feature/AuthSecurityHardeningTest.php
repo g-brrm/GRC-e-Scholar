@@ -177,20 +177,20 @@ test('superadmin can reset an administrator password with a generated temporary 
     Livewire::actingAs($superAdmin)
         ->test(Administrators::class)
         ->assertSee('Reset Password')
-        ->assertSee('delacruzGRC100')
+        ->assertSee('DelacruzGRC100')
         ->call('confirmResetAdministratorPassword', $administrator->id)
         ->assertSet('showResetAdministratorPasswordModal', true)
         ->call('proceedResetAdministratorPassword')
         ->assertSee('Temporary Password')
         ->assertSet('showGeneratedPasswordModal', true)
-        ->assertSet('generatedPassword', 'delacruzGRC100')
+        ->assertSet('generatedPassword', 'DelacruzGRC100')
         ->assertSet('showResetAdministratorPasswordModal', false)
         ->call('closeGeneratedPasswordModal')
         ->assertSet('showGeneratedPasswordModal', false);
 
     expect(Hash::check('old-administrator-password', $administrator->fresh()->password))->toBeFalse();
 
-    expect(Hash::check('delacruzGRC100', $administrator->fresh()->password))->toBeTrue();
+    expect(Hash::check('DelacruzGRC100', $administrator->fresh()->password))->toBeTrue();
 
     $this->assertDatabaseHas('audit_logs', [
         'module' => 'user_management',
@@ -226,13 +226,13 @@ test('superadmin can reset a user password from user access with the generated t
         ->call('proceedResetUserPassword')
         ->assertSee('Temporary Password')
         ->assertSet('showGeneratedPasswordModal', true)
-        ->assertSet('generatedPassword', 'delacruzGRC101')
+        ->assertSet('generatedPassword', 'DelacruzGRC101')
         ->assertSet('showResetUserPasswordModal', false)
         ->call('closeGeneratedPasswordModal')
         ->assertSet('showGeneratedPasswordModal', false);
 
     expect(Hash::check('old-user-password', $user->fresh()->password))->toBeFalse()
-        ->and(Hash::check('delacruzGRC101', $user->fresh()->password))->toBeTrue();
+        ->and(Hash::check('DelacruzGRC101', $user->fresh()->password))->toBeTrue();
 
     $this->assertDatabaseHas('audit_logs', [
         'module' => 'user_management',
@@ -242,10 +242,43 @@ test('superadmin can reset a user password from user access with the generated t
     ]);
 });
 
+test('superadmin can reset an administrator email for re-onboarding', function (): void {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $superAdmin = User::factory()->create([
+        'user_code' => 'SAD-EMAIL-01',
+        'password' => 'superadmin-password',
+        'status' => 'active',
+    ]);
+    $superAdmin->assignRole('superadmin');
+
+    $administrator = User::factory()->create([
+        'email' => 'administrator@example.test',
+        'email_verified_at' => now(),
+        'onboarding_completed_at' => now(),
+        'user_code' => 'GRC-EMAIL-100',
+        'status' => 'active',
+    ]);
+    $administrator->assignRole('admin');
+
+    Livewire::actingAs($superAdmin)
+        ->test(Administrators::class)
+        ->assertSee('Reset Email')
+        ->call('confirmResetAdministratorEmail', $administrator->id)
+        ->assertSet('showResetAdministratorEmailModal', true)
+        ->call('proceedResetAdministratorEmail')
+        ->assertHasNoErrors()
+        ->assertSet('showResetAdministratorEmailModal', false);
+
+    expect($administrator->fresh()->email)->toBeNull()
+        ->and($administrator->fresh()->email_verified_at)->toBeNull()
+        ->and($administrator->fresh()->onboarding_completed_at)->toBeNull();
+});
+
 test('default passwords follow the queueing system format when identity fields exist', function (): void {
-    expect(UserPasswordGenerator::generate('Tongol', 'GRC100'))->toBe('tongolGRC100')
-        ->and(UserPasswordGenerator::generate('Dela Cruz', 'GRC-100'))->toBe('delacruzGRC100')
-        ->and(UserPasswordGenerator::generate('Li', 'E1'))->toBe('liE100000000');
+    expect(UserPasswordGenerator::generate('Tongol', 'GRC100'))->toBe('TongolGRC100')
+        ->and(UserPasswordGenerator::generate('Dela Cruz', 'GRC-100'))->toBe('DelacruzGRC100')
+        ->and(UserPasswordGenerator::generate('Li', 'E1'))->toBe('LiE100000000');
 });
 
 test('default password generation falls back to a high entropy password when identity fields are missing', function (): void {

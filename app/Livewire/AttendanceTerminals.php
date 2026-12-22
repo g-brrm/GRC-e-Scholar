@@ -41,6 +41,17 @@ class AttendanceTerminals extends Component
 
     public function mount(): void
     {
+        $scopedDepartmentIds = $this->scopedDepartmentIds();
+        if ($scopedDepartmentIds !== null) {
+            $ownDepartmentId = (int) (auth()->user()?->department_id ?? 0);
+            $canonicalId = $ownDepartmentId > 0
+                ? app(DepartmentDirectory::class)->canonicalDepartmentIdFor($ownDepartmentId)
+                : null;
+            $this->departmentFilter = $canonicalId !== null ? (string) $canonicalId : '';
+
+            return;
+        }
+
         $dept = (string) request()->query('department', '');
         if ($dept !== '' && is_numeric($dept)) {
             $canonicalId = app(DepartmentDirectory::class)->canonicalDepartmentIdFor((int) $dept);
@@ -70,8 +81,17 @@ class AttendanceTerminals extends Component
 
     public function clearFilters(): void
     {
+        $scopedDepartmentIds = $this->scopedDepartmentIds();
         $this->search = '';
-        $this->departmentFilter = 'all';
+        if ($scopedDepartmentIds !== null) {
+            $ownDepartmentId = (int) (auth()->user()?->department_id ?? 0);
+            $canonicalId = $ownDepartmentId > 0
+                ? app(DepartmentDirectory::class)->canonicalDepartmentIdFor($ownDepartmentId)
+                : null;
+            $this->departmentFilter = $canonicalId !== null ? (string) $canonicalId : '';
+        } else {
+            $this->departmentFilter = 'all';
+        }
         $this->terminalTypeFilter = 'all';
         $this->accessFilter = 'all';
         $this->resetPage();
@@ -190,6 +210,8 @@ class AttendanceTerminals extends Component
             return;
         }
 
+        $this->ensureWithinScopedDepartment($record);
+
         $record->revokePermissionTo('attendance.terminal.use');
 
         app(SecurityAuditService::class)->record(
@@ -303,6 +325,12 @@ class AttendanceTerminals extends Component
     {
         $canManageGratis = auth()->user()?->hasRole('superadmin') || auth()->user()?->can('attendance.terminal.assign.department');
         $canManageScanners = auth()->user()?->hasRole('superadmin') || auth()->user()?->can('scholarship.scanners.manage');
+        $scopedDepartmentIds = $this->scopedDepartmentIds();
+        $isDepartmentScoped = $scopedDepartmentIds !== null;
+        $directory = app(DepartmentDirectory::class);
+        $departmentOptions = $isDepartmentScoped
+            ? $directory->optionsForDepartmentId((int) (auth()->user()?->department_id ?? 0))
+            : $directory->options();
 
         return view('livewire.attendance-terminals', [
             'staffRecords' => ($canManageGratis || $canManageScanners)
@@ -310,7 +338,8 @@ class AttendanceTerminals extends Component
                 : null,
             'canManageGratis' => $canManageGratis,
             'canManageScanners' => $canManageScanners,
-            'departmentOptions' => app(DepartmentDirectory::class)->options(),
+            'isDepartmentScoped' => $isDepartmentScoped,
+            'departmentOptions' => $departmentOptions,
             'scannerAreas' => ScholarshipScannerAssignments::AREAS,
         ]);
     }
@@ -318,12 +347,20 @@ class AttendanceTerminals extends Component
     private function staffQuery(): Builder
     {
         $search = trim($this->search);
+        $scopedDepartmentIds = $this->scopedDepartmentIds();
 
         return User::query()
             ->visibleTo(auth()->user())
             ->where('status', 'active')
             ->whereHas('roles', fn (Builder $q): Builder => $q->whereIn('name', self::ELIGIBLE_ROLES))
             ->with(['department:id,name', 'roles:id,name', 'permissions:id,name', 'scholarshipScannerAssignments:id,user_id,area'])
+            ->when($scopedDepartmentIds !== null, function (Builder $query) use ($scopedDepartmentIds): void {
+                if ($scopedDepartmentIds === []) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->whereIn('department_id', $scopedDepartmentIds);
+                }
+            })
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $inner) use ($search): void {
                     $inner->where('name', 'like', "%{$search}%")
@@ -331,7 +368,7 @@ class AttendanceTerminals extends Component
                         ->orWhere('email', 'like', "%{$search}%");
                 });
             })
-            ->when($this->departmentFilter !== 'all' && is_numeric($this->departmentFilter), function (Builder $query): void {
+            ->when($scopedDepartmentIds === null && $this->departmentFilter !== 'all' && is_numeric($this->departmentFilter), function (Builder $query): void {
                 $query->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $this->departmentFilter));
             })
             ->when($this->terminalTypeFilter === 'gratis', function (Builder $query): void {
@@ -374,7 +411,53 @@ class AttendanceTerminals extends Component
             return null;
         }
 
+        $this->ensureWithinScopedDepartment($record);
+
         return $record;
+    }
+
+    /**
+     * Returns allowed department IDs when actor is restricted to their own department,
+     * or null when actor has global terminal management access.
+     *
+     * @return array<int, int>|null
+     */
+    private function scopedDepartmentIds(): ?array
+    {
+        $user = auth()->user();
+        if ($user === null) {
+            return [];
+        }
+
+        if (
+            $user->isSuperAdmin()
+            || $user->hasRole('admin')
+            || $user->can('attendance_terminal.manage')
+            || $user->can('departments.manage')
+            || $user->can('scholarship.scanners.manage')
+        ) {
+            return null;
+        }
+
+        if ($user->department_id === null) {
+            return [];
+        }
+
+        return app(DepartmentDirectory::class)->departmentIdsFor((int) $user->department_id);
+    }
+
+    private function ensureWithinScopedDepartment(User $record): void
+    {
+        $scopedDepartmentIds = $this->scopedDepartmentIds();
+        if ($scopedDepartmentIds === null) {
+            return;
+        }
+
+        abort_unless(
+            $record->department_id !== null && in_array((int) $record->department_id, $scopedDepartmentIds, true),
+            403,
+            'You can only manage terminal access for your own department.',
+        );
     }
 
     private function currentDepartmentDelegateCount(int $departmentId): int

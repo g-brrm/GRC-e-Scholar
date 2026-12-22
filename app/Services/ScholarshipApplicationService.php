@@ -308,8 +308,7 @@ class ScholarshipApplicationService
                 'is_active' => $attributes['is_active'] ?? true,
                 'auto_approve_updating' => $purpose !== ScholarshipApplicationPurpose::Renewal
                     && (bool) ($attributes['auto_approve_updating'] ?? true),
-                'auto_approve_renewal' => $purpose === ScholarshipApplicationPurpose::Renewal
-                    && (bool) ($attributes['auto_approve_renewal'] ?? false),
+                'auto_approve_renewal' => false,
                 'created_by' => $actor->id,
             ]);
 
@@ -422,7 +421,7 @@ class ScholarshipApplicationService
             throw ValidationException::withMessages(['cycle' => 'This cycle is not an Updating period.']);
         }
 
-        return DB::transaction(function () use ($student, $cycle): UpdatingApplication {
+        $application = DB::transaction(function () use ($student, $cycle): UpdatingApplication {
             $lockedCycle = ScholarshipCycle::query()->whereKey($cycle->getKey())->lockForUpdate()->firstOrFail();
             $this->assertCycleOpen($lockedCycle);
             $this->assertCycleTerm($student, $lockedCycle);
@@ -492,12 +491,6 @@ class ScholarshipApplicationService
                     ],
                 );
 
-                if ($lockedCycle->auto_approve_updating
-                    && ! ($snapshot['policy_pending'] ?? true)
-                    && ($snapshot['requirements_complete'] ?? false)) {
-                    return app(ScholarshipReviewService::class)->autoApproveUpdating($application);
-                }
-
                 return $application->fresh();
             } catch (QueryException $exception) {
                 if ($exception->getCode() !== '23000') {
@@ -507,6 +500,16 @@ class ScholarshipApplicationService
                 throw ValidationException::withMessages(['application' => 'You already submitted an application for this cycle.']);
             }
         });
+
+        $shouldAutoApprove = $application->scholarshipCycle?->auto_approve_updating === true
+            && ! ($application->evaluation_snapshot['policy_pending'] ?? true)
+            && ($application->evaluation_snapshot['requirements_complete'] ?? false);
+
+        if ($shouldAutoApprove) {
+            return app(ScholarshipReviewService::class)->autoApproveUpdating($application);
+        }
+
+        return $application;
     }
 
     public function submitRenewal(User $student, ScholarshipCycle $cycle, ?string $selectedDate = null): RenewalRequest
@@ -576,7 +579,7 @@ class ScholarshipApplicationService
                     ['rule_version' => $rules->version, 'attempt_number' => $attemptNumber, 'resubmission' => true],
                 );
 
-                return $this->maybeAutoApproveRenewal($request, $cycle);
+                return $existing->fresh();
             }
 
             $request = RenewalRequest::query()->create($attributes);
@@ -597,21 +600,8 @@ class ScholarshipApplicationService
                 ['rule_version' => $rules->version, 'attempt_number' => 1, 'resubmission' => false],
             );
 
-            return $this->maybeAutoApproveRenewal($request, $cycle);
-        });
-    }
-
-    private function maybeAutoApproveRenewal(RenewalRequest $request, ScholarshipCycle $cycle): RenewalRequest
-    {
-        if (! $cycle->auto_approve_renewal || ! $cycle->isRenewal()) {
             return $request;
-        }
-
-        try {
-            return app(ScholarshipReviewService::class)->autoApproveRenewal($request);
-        } catch (ValidationException) {
-            return $request->fresh();
-        }
+        });
     }
 
     private function attachReusableRenewalDocuments(

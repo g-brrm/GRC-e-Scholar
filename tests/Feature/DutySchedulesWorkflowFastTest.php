@@ -82,6 +82,60 @@ test('duty schedules supports approveAllReady and advance duty reject with reaso
     expect($reg->fresh()->verified_at)->not->toBeNull();
 });
 
+test('duty schedules bulk verification only processes selected scholars', function (): void {
+    Notification::fake();
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $term = AcademicTerm::factory()->create(['is_active' => true]);
+    $assistant = dutyFastUser('admin', 'assistant');
+    $selectedStudents = [dutyFastUser('student'), dutyFastUser('student')];
+    $unselectedStudent = dutyFastUser('student');
+
+    foreach ([...$selectedStudents, $unselectedStudent] as $student) {
+        $student->academicTerms()->syncWithoutDetaching([$term->id]);
+
+        GratisHour::query()->create([
+            'user_id' => $student->id,
+            'academic_term_id' => $term->id,
+            'duty_date' => now()->toDateString(),
+            'duty_type' => 'regular_duty',
+            'hours' => 2,
+        ]);
+    }
+
+    Livewire::actingAs($assistant)
+        ->test(DutySchedules::class)
+        ->set('selectedItemIds', array_map(static fn (User $student): int => $student->id, $selectedStudents))
+        ->assertSee('Bulk action')
+        ->assertSee('Verify selected pending duty')
+        ->assertSeeHtml('aria-label="Select '.$selectedStudents[0]->name.' for bulk duty verification"')
+        ->call('bulkVerifySelected')
+        ->assertHasNoErrors();
+
+    foreach ($selectedStudents as $student) {
+        expect($student->gratisHours()->first()->fresh()->verified_at)->not->toBeNull();
+    }
+
+    expect($unselectedStudent->gratisHours()->first()->fresh()->verified_at)->toBeNull();
+});
+
+test('duty schedules keeps page selection available without pending entries', function (): void {
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $term = AcademicTerm::factory()->create(['is_active' => true]);
+    $assistant = dutyFastUser('admin', 'assistant');
+    $student = dutyFastUser('student');
+    $student->academicTerms()->syncWithoutDetaching([$term->id]);
+
+    Livewire::actingAs($assistant)
+        ->test(DutySchedules::class)
+        ->assertSee('Select page')
+        ->assertSeeHtml('aria-label="Select '.$student->name.' for bulk duty verification"')
+        ->set('selectPage', true)
+        ->assertSet('selectPage', true)
+        ->assertSet('selectedItemIds', [$student->id]);
+});
+
 test('advance duty queue reject deletes unverified entry, audits, and notifies student', function (): void {
     Notification::fake();
     $this->seed(RolesAndPermissionsSeeder::class);

@@ -2,9 +2,12 @@
 
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
 use App\Livewire\ReviewQueues\UpdatingApprovalQueue;
+use App\Livewire\Roles;
 use App\Models\User;
+use App\Services\BulkPermissionService;
 use App\Services\NavigationService;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -63,21 +66,21 @@ test('superadmin can access the complete supported module set', function () {
     $this->actingAs($superAdmin)->get(route('dashboard'))->assertRedirect(route('dashboard.admin'));
 });
 
-test('superadmin may review scholarship queues but cannot perform Head-only final actions', function (): void {
+test('superadmin may review and access final actions on scholarship queues', function (): void {
     $superAdmin = createModuleAccessUser('Livewire SuperAdmin', 'ACC-0005', 'superadmin');
 
     Livewire::actingAs($superAdmin)
         ->test(RenewalApprovalQueue::class)
         ->assertStatus(200)
         ->call('approve')
-        ->assertForbidden();
+        ->assertStatus(200);
 
     Livewire::actingAs($superAdmin)
         ->test(UpdatingApprovalQueue::class)
         ->assertStatus(200);
 });
 
-test('superadmin role and stale direct grants cannot provide scholarship permissions', function (): void {
+test('superadmin role holds full authorized scholarship permissions without head-only gate', function (): void {
     $superAdmin = createModuleAccessUser('Stale Permission SuperAdmin', 'ACC-0006', 'superadmin');
 
     $superAdmin->givePermissionTo([
@@ -89,10 +92,10 @@ test('superadmin role and stale direct grants cannot provide scholarship permiss
     $superAdminRole = Role::query()->where('name', 'superadmin')->firstOrFail();
     $rolePermissionNames = $superAdminRole->permissions->pluck('name')->all();
 
-    expect($superAdmin->can('renewal.requests.approve'))->toBeFalse()
-        ->and($superAdmin->can('vouchers.manage'))->toBeFalse()
-        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeFalse()
-        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeFalse()
+    expect($superAdmin->can('renewal.requests.approve'))->toBeTrue()
+        ->and($superAdmin->can('vouchers.manage'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('renewal.requests.approve'))->toBeTrue()
+        ->and($superAdmin->hasEffectivePermission('vouchers.manage'))->toBeTrue()
         ->and($superAdmin->hasEffectivePermission('scholarship.documents.review'))->toBeTrue()
         ->and($superAdmin->roles)->toHaveCount(1)
         ->and($superAdmin->hasRole('superadmin'))->toBeTrue()
@@ -101,8 +104,12 @@ test('superadmin role and stale direct grants cannot provide scholarship permiss
         ->and($superAdmin->can('academic_terms.manage'))->toBeTrue()
         ->and($superAdmin->can('attendance.logs.view.all'))->toBeTrue();
 
-    expect($rolePermissionNames)->toContain('scholarship.documents.review', 'scholarship.applications.approve')
-        ->not->toContain('renewal.requests.approve', 'vouchers.manage');
+    expect($rolePermissionNames)->toContain(
+        'scholarship.documents.review',
+        'scholarship.applications.approve',
+        'renewal.requests.approve',
+        'vouchers.manage',
+    );
 
     $this->actingAs($superAdmin)
         ->get(route('admin.renewal-requests'))
@@ -116,7 +123,7 @@ test('superadmin role and stale direct grants cannot provide scholarship permiss
         'Dashboard', 'Scholars', 'Teams', 'Departments', 'Gratis Duty',
         'Fellowship', 'Attendance Terminals', 'Attendance Logs',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-        'Academic Year & Semester', 'User Management', 'Roles & Permissions',
+        'Academic Year & Semester', 'Staff & Employees', 'Roles & Permissions',
     );
 });
 
@@ -125,15 +132,15 @@ test('retired scholarship roles remain visible but cannot receive permissions or
     $legacyRole = Role::findOrCreate('scholarship_head', 'web');
 
     Livewire::actingAs($superAdmin)
-        ->test(\App\Livewire\Roles::class)
+        ->test(Roles::class)
         ->assertSee('scholarship_head')
         ->assertSee('Retired')
         ->call('openEditModal', $legacyRole->id)
         ->assertHasErrors('role');
 
-    expect(fn () => app(\App\Services\BulkPermissionService::class)
+    expect(fn () => app(BulkPermissionService::class)
         ->syncRolePermissions($legacyRole->id, []))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
 
     $legacyUser = User::factory()->create(['status' => 'active']);
     $legacyUser->assignRole($legacyRole);

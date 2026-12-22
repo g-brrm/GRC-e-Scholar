@@ -168,10 +168,14 @@ class RoleUserImportService
      *
      * @return array{created: int, updated: int, skipped: int, failed: int, errors: array<int, string>}
      */
-    public function importUsers(UploadedFile $importFile, ?string $defaultRole = null): array
+    public function importUsers(UploadedFile $importFile, ?string $defaultRole = null, bool $allowAttendanceStation = false): array
     {
         [$headers, $rows] = $this->parseSpreadsheet($importFile, 'users');
-        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, ['student', 'employee', 'superadmin']));
+        $excludedRoles = ['student', 'employee', 'superadmin'];
+        if (! $allowAttendanceStation) {
+            $excludedRoles[] = 'attendance_station';
+        }
+        $allowedRoles = array_values(array_diff(PrimaryRoleService::PRIMARY_ROLES, $excludedRoles));
         $normalizedDefault = $defaultRole !== null
             ? (string) Str::of($defaultRole)->trim()->lower()->replace([' ', '-'], '_')
             : '';
@@ -445,7 +449,8 @@ class RoleUserImportService
             }
         }
 
-        // Check department exists (from pre-fetched cache)
+        // Check department exists (from pre-fetched cache). Attendance stations
+        // are intentionally global fallback accounts, so their department is optional.
         $department = $data['department'] ?? null;
         if ($department !== null && $department !== '') {
             $loweredDept = DepartmentDirectory::normalizeName($department);

@@ -10,17 +10,15 @@ use App\Models\FellowshipSchedule;
 use App\Models\GradeSlipSubmission;
 use App\Models\GratisHour;
 use App\Models\RenewalDocument;
-use App\Models\RenewalRequest;
-use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
 use App\Models\StudentDutyAssignment;
 use App\Models\User;
 use App\Services\ScholarshipApplicationService;
+use App\Services\ScholarshipAutomationService;
 use App\Services\ScholarshipReviewService;
 use App\Services\ScholarshipVoucherService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -114,104 +112,65 @@ function fulfillRenewalCompliance(User $student, AcademicTerm $term, User $verif
     ]);
 }
 
-test('renewal cycle auto approval defaults off and can be toggled in ScholarshipPeriods', function (): void {
-    ['admin' => $admin, 'cycle' => $cycle] = renewalAutoScenario(false);
+function attachVerifiedRenewalDocuments($request, User $student, User $admin, string $prefix): void
+{
+    foreach (['old_cor', 'gradeslip'] as $idx => $type) {
+        RenewalDocument::query()->create([
+            'renewal_request_id' => $request->id,
+            'type' => $type,
+            'original_name' => "{$type}.pdf",
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 1024,
+            'checksum' => hash('sha256', "{$prefix}-{$idx}"),
+            'provider' => 'local',
+            'provider_key' => "renewals/{$prefix}-{$type}.pdf",
+            'status' => 'verified',
+            'submitted_by' => $student->id,
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+        ]);
+    }
+}
+
+test('renewal cycle forces auto_approve_renewal off and ScholarshipPeriods cannot enable it', function (): void {
+    ['admin' => $admin, 'cycle' => $cycle] = renewalAutoScenario(true);
 
     expect($cycle->fresh()->auto_approve_renewal)->toBeFalse();
 
     Livewire::actingAs($admin)
         ->test(ScholarshipPeriods::class)
+        ->assertSee('Manual only')
         ->call('toggleCycleAutoApproval', $cycle->id);
 
-    expect($cycle->fresh()->auto_approve_renewal)->toBeTrue();
+    expect($cycle->fresh()->auto_approve_renewal)->toBeFalse();
 });
 
-test('auto_approve_renewal stays pending when compliance is incomplete or a document is pending', function (): void {
-    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(true);
-
-    $request = app(ScholarshipApplicationService::class)->submitRenewal($student, $cycle);
-    expect($request->fresh()->status)->toBe('pending_review');
+test('fully compliant renewal remains manual-only even if auto_approve_renewal is forced true in DB', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(false);
+    $cycle->forceFill(['auto_approve_renewal' => true])->save();
 
     fulfillRenewalCompliance($student, $term, $admin);
-    RenewalDocument::query()->create([
-        'renewal_request_id' => $request->id,
-        'type' => 'cor',
-        'original_name' => 'cor.pdf',
-        'mime_type' => 'application/pdf',
-        'size_bytes' => 1024,
-        'checksum' => hash('sha256', 'cor-pending'),
-        'provider' => 'local',
-        'provider_key' => 'renewals/cor.pdf',
-        'status' => 'pending',
-        'submitted_by' => $student->id,
-    ]);
+    $request = app(ScholarshipApplicationService::class)->submitRenewal($student, $cycle);
+    attachVerifiedRenewalDocuments($request, $student, $admin, 'manual-only');
+
+    expect($request->fresh()->status)->toBe('pending_review');
+
+    $sweep = app(ScholarshipAutomationService::class)->sweep();
+    expect($sweep['renewal']['approved'])->toBe(0);
 
     Artisan::call('scholarship:auto-approve-ready');
-    expect($request->fresh()->status)->toBe('pending_review');
+    expect($request->fresh()->status)->toBe('pending_review')
+        ->and($request->fresh()->approval_source)->toBe('manual')
+        ->and($request->fresh()->scholarshipVoucher)->toBeNull();
 });
 
-test('auto_approve_renewal approves clean renewal, issues voucher, and records system_auto audit', function (): void {
-    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(true);
-
-    fulfillRenewalCompliance($student, $term, $admin);
-
-    $request = app(ScholarshipApplicationService::class)->submitRenewal($student, $cycle);
-    expect($request->fresh()->status)->toBe('pending_review');
-
-    foreach (['old_cor', 'gradeslip'] as $idx => $type) {
-        RenewalDocument::query()->create([
-            'renewal_request_id' => $request->id,
-            'type' => $type,
-            'original_name' => "{$type}.pdf",
-            'mime_type' => 'application/pdf',
-            'size_bytes' => 1024,
-            'checksum' => hash('sha256', "doc-{$idx}"),
-            'provider' => 'local',
-            'provider_key' => "renewals/{$type}.pdf",
-            'status' => 'verified',
-            'submitted_by' => $student->id,
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
-    }
-
-    Artisan::call('scholarship:auto-approve-ready');
-
-    expect($request->fresh()->status)->toBe('approved')
-        ->and($request->fresh()->approval_source)->toBe('system_auto')
-        ->and($request->fresh()->reviewed_by)->toBeNull();
-
-    $audit = DB::table('audit_logs')
-        ->where('action', 'renewal_approved')
-        ->where('target_id', $request->id)
-        ->latest('id')
-        ->first();
-
-    expect($audit)->not->toBeNull();
-});
-
-test('a clean Renewal resubmission still enters system auto approval', function (): void {
-    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(true);
+test('a clean Renewal resubmission remains manual-only and does not issue a voucher', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(false);
+    $cycle->forceFill(['auto_approve_renewal' => true])->save();
 
     fulfillRenewalCompliance($student, $term, $admin);
     $request = app(ScholarshipApplicationService::class)->submitRenewal($student, $cycle);
-
-    foreach (['old_cor', 'gradeslip'] as $idx => $type) {
-        RenewalDocument::query()->create([
-            'renewal_request_id' => $request->id,
-            'type' => $type,
-            'original_name' => "{$type}.pdf",
-            'mime_type' => 'application/pdf',
-            'size_bytes' => 1024,
-            'checksum' => hash('sha256', "resubmit-doc-{$idx}"),
-            'provider' => 'local',
-            'provider_key' => "renewals/resubmit-{$type}.pdf",
-            'status' => 'verified',
-            'submitted_by' => $student->id,
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
-    }
+    attachVerifiedRenewalDocuments($request, $student, $admin, 'resubmit-manual');
 
     $request->forceFill([
         'status' => 'draft',
@@ -222,37 +181,26 @@ test('a clean Renewal resubmission still enters system auto approval', function 
 
     $resubmitted = app(ScholarshipApplicationService::class)->submitRenewal($student, $cycle);
 
-    expect($resubmitted->fresh()->status)->toBe('approved')
-        ->and($resubmitted->fresh()->approval_source)->toBe('system_auto')
-        ->and($resubmitted->fresh()->scholarshipVoucher)->not->toBeNull();
+    expect($resubmitted->fresh()->status)->toBe('submitted')
+        ->and($resubmitted->fresh()->approval_source)->toBe('manual')
+        ->and($resubmitted->fresh()->scholarshipVoucher)->toBeNull();
 });
 
-test('system voucher issuance rejects an approved request without the system approval source', function (): void {
-    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(true);
+test('autoApproveRenewal and issueForSystemAuto always fail closed', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = renewalAutoScenario(false);
+    $cycle->forceFill(['auto_approve_renewal' => true])->save();
 
     fulfillRenewalCompliance($student, $term, $admin);
     $request = app(ScholarshipApplicationService::class)->submitRenewal($student, $cycle);
+    attachVerifiedRenewalDocuments($request, $student, $admin, 'guard-doc');
 
-    foreach (['old_cor', 'gradeslip'] as $idx => $type) {
-        RenewalDocument::query()->create([
-            'renewal_request_id' => $request->id,
-            'type' => $type,
-            'original_name' => "{$type}.pdf",
-            'mime_type' => 'application/pdf',
-            'size_bytes' => 1024,
-            'checksum' => hash('sha256', "source-guard-doc-{$idx}"),
-            'provider' => 'local',
-            'provider_key' => "renewals/source-guard-{$type}.pdf",
-            'status' => 'verified',
-            'submitted_by' => $student->id,
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
-    }
+    expect(fn () => app(ScholarshipReviewService::class)->autoApproveRenewal($request))
+        ->toThrow(ValidationException::class);
 
-    $approved = app(ScholarshipReviewService::class)->autoApproveRenewal($request);
-    $approved->forceFill(['approval_source' => 'manual'])->save();
+    $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $admin);
 
-    expect(fn () => app(ScholarshipVoucherService::class)->issueForSystemAuto($approved->fresh()))
+    expect($approved->status)->toBe('approved')
+        ->and($approved->approval_source)->toBe('manual')
+        ->and(fn () => app(ScholarshipVoucherService::class)->issueForSystemAuto($approved->fresh()))
         ->toThrow(ValidationException::class);
 });

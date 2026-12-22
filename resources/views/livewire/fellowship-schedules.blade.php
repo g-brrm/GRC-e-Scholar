@@ -252,7 +252,7 @@
             </div>
         </div>
     </div>
-    <flux:modal :closable="false" wire:model.self="showSupportingModuleModal" class="w-[95vw] max-w-7xl">
+    <flux:modal :closable="false" wire:model.self="showSupportingModuleModal" class="grc-modal-shell w-[95vw] max-w-7xl">
         @if ($showSupportingModuleModal)
             <div class="max-h-[82vh] overflow-y-auto">
                 <div class="mb-4 flex justify-end">

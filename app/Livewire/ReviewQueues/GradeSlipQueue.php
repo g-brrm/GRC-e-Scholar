@@ -7,6 +7,8 @@ use App\Models\GradeSlipSubmission;
 use App\Models\ScholarshipOverrideDecision;
 use App\Notifications\StudentPortalNotification;
 use App\Services\ReviewQueueService;
+use App\Services\ScholarshipAutomationService;
+use App\Services\ScholarshipBulkApprovalDispatcher;
 use App\Services\SecurityAuditService;
 use App\Support\ReviewPresets;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -79,6 +81,10 @@ class GradeSlipQueue extends ReviewQueue
         parent::approve();
 
         if ($item instanceof GradeSlipSubmission && $item->user !== null) {
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user->notify(new StudentPortalNotification(
                 'Grade Slip Verified',
                 'Your grade slip submission has been verified.',
@@ -104,6 +110,10 @@ class GradeSlipQueue extends ReviewQueue
         });
 
         if ($item instanceof GradeSlipSubmission && $item->user !== null) {
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user->notify(new StudentPortalNotification(
                 'Grade Slip Verified',
                 'Your grade slip submission has been verified.',
@@ -204,6 +214,10 @@ class GradeSlipQueue extends ReviewQueue
         });
 
         if ($item instanceof GradeSlipSubmission && $item->user !== null) {
+            app(ScholarshipAutomationService::class)->tryAutoApprovePendingUpdatingFor(
+                (int) $item->user_id,
+                (int) $item->academic_term_id,
+            );
             $item->user->notify(new StudentPortalNotification(
                 'Grade Slip Verified',
                 'Your grade slip submission has been verified by the Scholarship Office.',
@@ -256,7 +270,7 @@ class GradeSlipQueue extends ReviewQueue
         }
 
         if (count($ids) > (int) config('scholarship.bulk.sync_threshold', 50)) {
-            $dispatch = app(\App\Services\ScholarshipBulkApprovalDispatcher::class)->dispatch(
+            $dispatch = app(ScholarshipBulkApprovalDispatcher::class)->dispatch(
                 workflow: 'grade_slip',
                 recordIds: $ids,
                 actor: auth()->user(),

@@ -260,6 +260,7 @@ test('renewal queue supports approve and next, overdue filter, and approve all r
         'submitted_at' => now()->subDays(5),
     ]);
     RenewalDocument::query()->create(['renewal_request_id' => $reqA->id, 'type' => 'old_cor', 'original_name' => 'cor-a.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 10, 'checksum' => hash('sha256', 'a'), 'provider' => 'filesystem', 'provider_key' => 'renewal-documents/cor-a.pdf', 'status' => 'pending', 'submitted_by' => $studentA->id]);
+    RenewalDocument::query()->create(['renewal_request_id' => $reqA->id, 'type' => 'gradeslip', 'original_name' => 'gradeslip-a.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 10, 'checksum' => hash('sha256', 'gs-a'), 'provider' => 'filesystem', 'provider_key' => 'renewal-documents/gradeslip-a.pdf', 'status' => 'verified', 'submitted_by' => $studentA->id, 'reviewed_by' => $superadmin->id, 'reviewed_at' => now()]);
 
     $reqB = RenewalRequest::query()->create([
         'user_id' => $studentB->id,
@@ -273,6 +274,7 @@ test('renewal queue supports approve and next, overdue filter, and approve all r
         'submitted_at' => now(),
     ]);
     RenewalDocument::query()->create(['renewal_request_id' => $reqB->id, 'type' => 'old_cor', 'original_name' => 'cor-b.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 10, 'checksum' => hash('sha256', 'b'), 'provider' => 'filesystem', 'provider_key' => 'renewal-documents/cor-b.pdf', 'status' => 'pending', 'submitted_by' => $studentB->id]);
+    RenewalDocument::query()->create(['renewal_request_id' => $reqB->id, 'type' => 'gradeslip', 'original_name' => 'gradeslip-b.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 10, 'checksum' => hash('sha256', 'gs-b'), 'provider' => 'filesystem', 'provider_key' => 'renewal-documents/gradeslip-b.pdf', 'status' => 'verified', 'submitted_by' => $studentB->id, 'reviewed_by' => $superadmin->id, 'reviewed_at' => now()]);
 
     // Overdue filter shows reqA (5d) and hides reqB (today)
     Livewire::actingAs($superadmin)

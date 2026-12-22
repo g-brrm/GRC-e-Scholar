@@ -57,7 +57,7 @@
                 >
                     <option value="all">All Roles</option>
                     @foreach ($roleFilterOptions as $val => $label)
-                        <option value="{{ $val }}">{{ $label }}</option>
+                        <option value="{{ $val }}">{{ $val === 'superadmin' ? 'Super Admin' : str($label)->headline() }}</option>
                     @endforeach
                 </select>
             </div>
@@ -242,7 +242,7 @@
         cancel-action="cancelResetUserPassword"
         variant="primary"
     >
-        The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?
+        The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?
     </x-confirm-modal>
 
     <div x-show="$wire.showAccountModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Edit user account">
@@ -356,8 +356,17 @@
 
     <div x-show="$wire.showCreateUserModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Add user">
         <div class="grc-modal-shell w-full max-w-2xl" x-on:click.stop>
+            @php
+                $createEmailOnly = in_array($createRole, ['cell_group_leader', 'pastor'], true);
+            @endphp
             <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Add User</h3>
-            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Create a staff, employee, or admin account using the queueing employee ID format (<code class="font-mono">GRCMMYY-XXX</code>).</p>
+            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                @if ($createEmailOnly)
+                    Create a {{ str($createRole)->headline() }} account using their email address (no Employee ID required).
+                @else
+                    Create a staff, employee, admin, or attendance station account using the queueing employee ID format (<code class="font-mono">GRCMMYY-XXX</code>).
+                @endif
+            </p>
             <form wire:submit="createUser" class="mt-4 space-y-4">
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div>
@@ -373,14 +382,16 @@
                         <flux:error name="createLastName" />
                     </div>
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-4 {{ $createEmailOnly ? 'sm:grid-cols-1' : 'sm:grid-cols-2' }}">
+                    @unless ($createEmailOnly)
+                        <div>
+                            <flux:input wire:model="createCode" label="Employee ID" placeholder="GRC1226-001" maxlength="50" required />
+                            <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Format: <code class="font-mono">GRCMMYY-XXX</code> (e.g., GRC1226-001)</p>
+                            <flux:error name="createCode" />
+                        </div>
+                    @endunless
                     <div>
-                        <flux:input wire:model="createCode" label="Employee ID" placeholder="GRC1226-001" maxlength="50" required />
-                        <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Format: <code class="font-mono">GRCMMYY-XXX</code> (e.g., GRC1226-001)</p>
-                        <flux:error name="createCode" />
-                    </div>
-                    <div>
-                        <flux:input type="email" wire:model="createEmail" label="Email" maxlength="255" />
+                        <flux:input type="email" wire:model="createEmail" label="Email" maxlength="255" :required="$createEmailOnly" />
                         <flux:error name="createEmail" />
                     </div>
                 </div>
@@ -401,6 +412,9 @@
                                 <option value="{{ $deptId }}">{{ $deptName }}</option>
                             @endforeach
                         </flux:select>
+                        @if ($createRole === 'attendance_station')
+                            <p class="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">Optional. Attendance stations can record students from any department.</p>
+                        @endif
                         <flux:error name="createDepartmentId" />
                     </div>
                     <div>

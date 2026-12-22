@@ -34,6 +34,10 @@ class LoginResponse implements LoginResponseContract
         // That page is behind admin permissions, so a student/employee would
         // immediately hit a 403 Forbidden page instead of landing on their
         // portal dashboard.
+        if ($user?->isAttendanceStation()) {
+            return redirect()->to(route('scholarship.attendance.station', absolute: false));
+        }
+
         if ($primaryRole === 'student' && $user->hasEffectivePermission('portal.student.access')) {
             return redirect()->to(route('student.dashboard', absolute: false));
         }

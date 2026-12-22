@@ -223,3 +223,253 @@ test('auto approved applications have a dedicated filter and renewal cycles cann
     expect($application->approval_source)->toBe('system_auto')
         ->and($renewal->fresh()->auto_approve_updating)->toBeFalse();
 });
+
+test('terminal time-out credits verified gratis hours, reports missing duty assignment, and auto-approves pending Updating', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = autoApprovalScenario(true);
+    assignTestPrimaryRole($student, 'student');
+    $student->forceFill(['user_code' => 'STU-AUTO-100', 'status' => 'active'])->save();
+
+    // Missing duty assignment reports a clear skip message instead of silent no-op.
+    $terminal = app(\App\Services\AttendanceTerminalService::class);
+    $this->travelTo(now()->setTime(9, 0));
+    $terminal->recordByEntry('STU-AUTO-100', $admin->id, true);
+    $this->travelTo(now()->setTime(11, 0));
+    $skippedOut = $terminal->recordByEntry('STU-AUTO-100', $admin->id, true);
+    expect($skippedOut['message'])->toContain('No active duty assignment')
+        ->and($skippedOut['gratis_hours_credited'])->toBe(0.0);
+
+    // Fulfill all requirements except 2 gratis hours, submit Updating (stays pending).
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-TERM-100',
+    ]);
+    GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $assignment->id,
+        'hours' => 8,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'duty_type' => $assignment->hourEntryType(),
+    ]);
+    $schedule = FellowshipSchedule::query()->create([
+        'academic_term_id' => $term->id,
+        'title' => 'Terminal trigger fellowship',
+        'scheduled_date' => now()->subDay()->toDateString(),
+    ]);
+    FellowshipAttendance::query()->create([
+        'user_id' => $student->id,
+        'fellowship_schedule_id' => $schedule->id,
+        'attended' => true,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+    ]);
+    CaregroupAttendance::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'meeting_date' => now()->subDays(2)->toDateString(),
+        'attended' => true,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+    ]);
+    DevotionVerification::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'month_number' => 1,
+        'status' => 'verified',
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'source' => 'cell_leader',
+    ]);
+    GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'status' => 'verified',
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'gwa' => 2.00,
+    ]);
+
+    $application = app(ScholarshipApplicationService::class)->submitUpdating($student, $cycle);
+    expect($application->fresh()->status)->toBe('pending_review');
+
+    // Next day TIME IN + TIME OUT credits 2 verified gratis hrs and auto-approves Updating immediately.
+    $this->travelTo(now()->addDay()->setTime(9, 0));
+    $terminal->recordByEntry('STU-AUTO-100', $admin->id, true);
+    $this->travelTo(now()->setTime(11, 0));
+    $creditedOut = $terminal->recordByEntry('STU-AUTO-100', $admin->id, true);
+
+    expect($creditedOut['gratis_hours_credited'])->toBe(2.0)
+        ->and($creditedOut['message'])->toContain('Credited 2 gratis hr(s) (auto-verified)')
+        ->and($application->fresh()->status)->toBe('approved')
+        ->and($application->fresh()->approval_source)->toBe('system_auto');
+});
+
+test('direct caregroup QR scan auto-verifies and immediately auto-approves pending Updating', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = autoApprovalScenario(true);
+    assignTestPrimaryRole($student, 'student');
+    $student->forceFill(['user_code' => 'STU-CARE-200', 'status' => 'active'])->save();
+
+    $leader = User::factory()->create();
+    assignTestPrimaryRole($leader, 'cell_group_leader');
+
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-CARE-200',
+    ]);
+    GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $assignment->id,
+        'hours' => 10,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'duty_type' => $assignment->hourEntryType(),
+    ]);
+    $schedule = FellowshipSchedule::query()->create([
+        'academic_term_id' => $term->id,
+        'title' => 'Caregroup trigger fellowship',
+        'scheduled_date' => now()->subDay()->toDateString(),
+    ]);
+    FellowshipAttendance::query()->create([
+        'user_id' => $student->id,
+        'fellowship_schedule_id' => $schedule->id,
+        'attended' => true,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+    ]);
+    DevotionVerification::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'month_number' => 1,
+        'status' => 'verified',
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'source' => 'cell_leader',
+    ]);
+    GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'status' => 'verified',
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'gwa' => 2.00,
+    ]);
+
+    $application = app(ScholarshipApplicationService::class)->submitUpdating($student, $cycle);
+    expect($application->fresh()->status)->toBe('pending_review');
+
+    $attendance = app(\App\Services\ScholarshipAttendanceService::class)->recordCaregroupDirect('STU-CARE-200', $leader);
+
+    expect($attendance->verified_at)->not->toBeNull()
+        ->and($attendance->verified_by)->toBe($leader->id)
+        ->and($application->fresh()->status)->toBe('approved')
+        ->and($application->fresh()->approval_source)->toBe('system_auto');
+});
+
+test('verifying the last requirement auto-submits and auto-approves Updating without manual student submit', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = autoApprovalScenario(true);
+    assignTestPrimaryRole($student, 'student');
+    $student->forceFill(['status' => 'active'])->save();
+
+    $assignment = StudentDutyAssignment::query()->create([
+        'student_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'duty_type' => 'advance_duty',
+        'paper_reference' => 'ADV-AUTOSUB-100',
+    ]);
+    GratisHour::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'student_duty_assignment_id' => $assignment->id,
+        'hours' => 10,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'duty_type' => $assignment->hourEntryType(),
+    ]);
+    $schedule = FellowshipSchedule::query()->create([
+        'academic_term_id' => $term->id,
+        'title' => 'Auto-submit fellowship',
+        'scheduled_date' => now()->subDay()->toDateString(),
+    ]);
+    FellowshipAttendance::query()->create([
+        'user_id' => $student->id,
+        'fellowship_schedule_id' => $schedule->id,
+        'attended' => true,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+    ]);
+    CaregroupAttendance::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'meeting_date' => now()->subDays(2)->toDateString(),
+        'attended' => true,
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+    ]);
+    DevotionVerification::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'month_number' => 1,
+        'status' => 'verified',
+        'verified_by' => $admin->id,
+        'verified_at' => now(),
+        'source' => 'cell_leader',
+    ]);
+    $slip = GradeSlipSubmission::query()->create([
+        'user_id' => $student->id,
+        'academic_term_id' => $term->id,
+        'submission_date' => now()->toDateString(),
+        'status' => 'pending',
+        'gwa' => 2.00,
+    ]);
+
+    expect(\App\Models\UpdatingApplication::query()->where('user_id', $student->id)->where('scholarship_cycle_id', $cycle->id)->exists())->toBeFalse();
+
+    Livewire::actingAs($admin)
+        ->test(\App\Livewire\ReviewQueues\GradeSlipQueue::class)
+        ->call('openReview', $slip->id)
+        ->call('approve');
+
+    $application = \App\Models\UpdatingApplication::query()
+        ->where('user_id', $student->id)
+        ->where('scholarship_cycle_id', $cycle->id)
+        ->first();
+
+    expect($application)->not->toBeNull()
+        ->and($application->status)->toBe('approved')
+        ->and($application->approval_source)->toBe('system_auto');
+});
+
+test('automation sweep auto-submits compliant scholars but never overrides a human rejection', function (): void {
+    ['admin' => $admin, 'student' => $student, 'term' => $term, 'cycle' => $cycle] = autoApprovalScenario(true);
+    assignTestPrimaryRole($student, 'student');
+    $student->forceFill(['status' => 'active'])->save();
+    completeAutoApprovalEvidence($student, $term, $admin);
+
+    $rejectedStudent = User::factory()->create();
+    assignTestPrimaryRole($rejectedStudent, 'student');
+    $rejectedStudent->forceFill(['status' => 'active'])->save();
+    $rejectedStudent->academicTerms()->attach($term->id);
+    completeAutoApprovalEvidence($rejectedStudent, $term, $admin);
+
+    $rejectedApp = app(ScholarshipApplicationService::class)->submitUpdating($rejectedStudent, $cycle);
+    $rejectedApp->forceFill([
+        'status' => 'rejected',
+        'approval_source' => 'manual',
+        'reviewed_by' => $admin->id,
+        'reviewed_at' => now(),
+    ])->save();
+
+    $result = app(\App\Services\ScholarshipAutomationService::class)->sweep();
+
+    expect($result['updating']['approved'])->toBe(1)
+        ->and(\App\Models\UpdatingApplication::query()->where('user_id', $student->id)->where('scholarship_cycle_id', $cycle->id)->value('status'))->toBe('approved')
+        ->and($rejectedApp->fresh()->status)->toBe('rejected');
+});

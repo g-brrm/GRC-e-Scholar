@@ -21,6 +21,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'cell_group_leader',
             'pastor',
             'employee',
+            'attendance_station',
             'student',
         ];
 
@@ -40,6 +41,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'attendance.reports.view',
             'audit.logs.view',
             'attendance.terminal.use',
+            'attendance.station.use',
             'attendance.terminal.assign.department',
             'duty.schedules.manage.department',
             'portal.student.access',
@@ -109,7 +111,6 @@ class RolesAndPermissionsSeeder extends Seeder
             'qr.view.all',
             'attendance.logs.view.all',
             'attendance.reports.view',
-            'audit.logs.view',
             'attendance.terminal.use',
             'attendance.terminal.assign.department',
             'users.students.manage',
@@ -196,6 +197,9 @@ class RolesAndPermissionsSeeder extends Seeder
                 'qr.view.self',
                 'portal.employee.access',
                 'scholarship.attendance.scan',
+            ],
+            'attendance_station' => [
+                'attendance.station.use',
             ],
             'student' => [
                 'profile.manage.self',

@@ -8,10 +8,12 @@ use App\Livewire\Concerns\ExclusiveModalState;
 use App\Livewire\Concerns\RevealsGeneratedPassword;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
+use App\Models\CommunityServiceAssignment;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
 use App\Services\AttendanceOverrideService;
+use App\Services\CommunityServiceService;
 use App\Services\DepartmentDirectory;
 use App\Services\SecurityAuditService;
 use App\Services\UserPasswordResetService;
@@ -64,6 +66,10 @@ class ScholarshipScholars extends Component
 
     public bool $showBulkUpdateModal = false;
 
+    public bool $showCommunityServiceModal = false;
+
+    public bool $showBulkCommunityServiceModal = false;
+
     public bool $showBulkTeamModal = false;
 
     public string $bulkTeamId = '';
@@ -82,11 +88,25 @@ class ScholarshipScholars extends Component
 
     public string $bulkFaction = '';
 
+    public ?int $communityServiceStudentId = null;
+
+    public string $communityServiceStudentLabel = '';
+
+    public string $communityServiceHours = '';
+
+    public string $communityServiceReason = '';
+
+    public string $bulkCommunityServiceHours = '';
+
+    public string $bulkCommunityServiceReason = '';
+
     public ?int $pendingResetScholarPasswordId = null;
 
     public ?int $editingScholarId = null;
 
     public ?int $viewingScholarId = null;
+
+    public bool $studentIdRequired = false;
 
     public string $studentId = '';
 
@@ -281,6 +301,141 @@ class ScholarshipScholars extends Component
     {
         $this->showBulkDeactivateModal = false;
         $this->bulkSetStatus('inactive');
+    }
+
+    public function openCommunityServiceModal(int $scholarId): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        $term = AcademicTerm::active();
+        if ($term === null) {
+            $this->addError('communityService', 'No active academic term is configured.');
+
+            return;
+        }
+
+        $scholar = $this->studentQuery()->findOrFail($scholarId);
+        $assignment = CommunityServiceAssignment::query()
+            ->where('student_id', $scholar->id)
+            ->where('academic_term_id', $term->id)
+            ->where('status', CommunityServiceAssignment::STATUS_ACTIVE)
+            ->latest('id')
+            ->first();
+
+        $this->communityServiceStudentId = $scholar->id;
+        $this->communityServiceStudentLabel = trim((string) $scholar->name).' · '.($scholar->user_code ?: 'No student ID');
+        $this->communityServiceHours = $assignment === null ? '' : (string) $assignment->required_hours;
+        $this->communityServiceReason = $assignment === null ? '' : (string) $assignment->reason;
+        $this->resetValidation();
+        $this->showOnlyModal('showCommunityServiceModal');
+    }
+
+    public function closeCommunityServiceModal(): void
+    {
+        $this->showCommunityServiceModal = false;
+        $this->communityServiceStudentId = null;
+        $this->communityServiceStudentLabel = '';
+        $this->communityServiceHours = '';
+        $this->communityServiceReason = '';
+        $this->resetValidation();
+    }
+
+    public function saveCommunityService(CommunityServiceService $communityServiceService): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        $validated = $this->validate([
+            'communityServiceHours' => ['required', 'numeric', 'gt:0', 'max:10000'],
+            'communityServiceReason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        $term = AcademicTerm::active();
+        $student = $this->communityServiceStudentId === null
+            ? null
+            : $this->studentQuery()->findOrFail($this->communityServiceStudentId);
+
+        if ($term === null || $student === null) {
+            $this->addError('communityService', 'Select an active scholar and academic term before assigning Community Service.');
+
+            return;
+        }
+
+        $communityServiceService->assign(
+            $student,
+            $term,
+            (float) $validated['communityServiceHours'],
+            $validated['communityServiceReason'],
+            auth()->user(),
+        );
+
+        $this->closeCommunityServiceModal();
+        $this->dispatch('toast', message: 'Community Service assigned to the scholar.', type: 'success');
+    }
+
+    public function openBulkCommunityServiceModal(): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        if ($this->selectedScholarIds === []) {
+            $this->addError('bulk', 'Select at least one scholar.');
+
+            return;
+        }
+
+        if (AcademicTerm::active() === null) {
+            $this->addError('bulk', 'No active academic term is configured.');
+
+            return;
+        }
+
+        $this->bulkCommunityServiceHours = '';
+        $this->bulkCommunityServiceReason = '';
+        $this->resetValidation(['bulk', 'bulkCommunityServiceHours', 'bulkCommunityServiceReason']);
+        $this->showOnlyModal('showBulkCommunityServiceModal');
+    }
+
+    public function closeBulkCommunityServiceModal(): void
+    {
+        $this->showBulkCommunityServiceModal = false;
+        $this->bulkCommunityServiceHours = '';
+        $this->bulkCommunityServiceReason = '';
+        $this->resetValidation();
+    }
+
+    public function saveBulkCommunityService(CommunityServiceService $communityServiceService): void
+    {
+        $this->ensurePermissionAccess('scholarship.scholars.update');
+
+        $validated = $this->validate([
+            'bulkCommunityServiceHours' => ['required', 'numeric', 'gt:0', 'max:10000'],
+            'bulkCommunityServiceReason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        $term = AcademicTerm::active();
+        if ($term === null) {
+            $this->addError('bulk', 'No active academic term is configured.');
+
+            return;
+        }
+
+        $ids = collect($this->selectedScholarIds)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $count = $communityServiceService->assignBulk(
+            $ids,
+            $term,
+            (float) $validated['bulkCommunityServiceHours'],
+            $validated['bulkCommunityServiceReason'],
+            auth()->user(),
+        );
+
+        $this->closeBulkCommunityServiceModal();
+        $this->clearSelection();
+        $this->dispatch('toast', message: "Community Service assigned to {$count} scholar(s).", type: 'success');
     }
 
     public function openBulkTeamModal(): void
@@ -586,6 +741,7 @@ class ScholarshipScholars extends Component
 
         $this->editingScholarId = $scholar->id;
         $this->studentId = (string) ($scholar->user_code ?? '');
+        $this->studentIdRequired = filled($scholar->user_code);
         [$firstName, $middleName, $lastName] = $this->scholarNameParts($scholar);
         $this->firstName = $firstName;
         $this->middleName = $middleName;
@@ -625,6 +781,7 @@ class ScholarshipScholars extends Component
     {
         $this->showEditModal = false;
         $this->editingScholarId = null;
+        $this->studentIdRequired = false;
         $this->studentId = '';
         $this->firstName = '';
         $this->middleName = '';

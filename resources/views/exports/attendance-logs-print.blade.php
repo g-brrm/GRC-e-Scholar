@@ -17,7 +17,7 @@
         body {
             margin: 0;
             padding: 24px;
-            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             color: var(--text);
             background: #ffffff;
         }

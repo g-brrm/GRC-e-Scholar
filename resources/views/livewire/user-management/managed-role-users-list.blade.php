@@ -90,7 +90,9 @@
                 <flux:table.column class="w-10"></flux:table.column>
                 <flux:table.column>Name</flux:table.column>
                 <flux:table.column>Email</flux:table.column>
-                <flux:table.column>{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</flux:table.column>
+                @unless (in_array($roleName, ['cell_group_leader', 'pastor'], true))
+                    <flux:table.column>{{ $roleName === 'student' ? 'Student Number' : 'Employee ID' }}</flux:table.column>
+                @endunless
                 <flux:table.column>Department</flux:table.column>
                 <flux:table.column data-col="academic-term-added">Academic Term Added</flux:table.column>
                 <flux:table.column>Academic Term History</flux:table.column>
@@ -105,7 +107,9 @@
                         </flux:table.cell>
                         <flux:table.cell class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $record->name }}</flux:table.cell>
                         <flux:table.cell>{{ $record->email ?? '-' }}</flux:table.cell>
-                        <flux:table.cell>{{ $record->user_code }}</flux:table.cell>
+                        @unless (in_array($roleName, ['cell_group_leader', 'pastor'], true))
+                            <flux:table.cell>{{ $record->user_code }}</flux:table.cell>
+                        @endunless
                         <flux:table.cell>{{ $record->department?->name ?? '-' }}</flux:table.cell>
                         <flux:table.cell data-col="academic-term-added">
                             <span class="grc-tag grc-academic-term-badge">
@@ -135,6 +139,10 @@
                                         wire:click="confirmResetUserPassword({{ $record->id }})"
                                         icon="key"
                                     >Reset Password</flux:menu.item>
+                                    <flux:menu.item
+                                        wire:click="confirmResetUserEmail({{ $record->id }})"
+                                        icon="envelope"
+                                    >Reset Email</flux:menu.item>
                                     <flux:menu.item
                                         x-on:click="showDeleteUserModal = true"
                                         wire:click="confirmDeleteUser({{ $record->id }})"

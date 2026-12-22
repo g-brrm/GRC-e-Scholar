@@ -4,6 +4,7 @@
         selectedRole: $wire.entangle('selectedRole').live,
         showDeleteAdministratorModal: $wire.entangle('showDeleteAdministratorModal'),
         showResetAdministratorPasswordModal: $wire.entangle('showResetAdministratorPasswordModal'),
+        showResetAdministratorEmailModal: $wire.entangle('showResetAdministratorEmailModal'),
         showDeleteSelectedAdministratorsModal: $wire.entangle('showDeleteSelectedAdministratorsModal'),
     }"
     class="{{ $actionsOnly ? 'contents [&>ui-modal]:contents' : 'flex w-full flex-1 flex-col gap-4 rounded-xl' }}"
@@ -297,6 +298,12 @@
                                             x-on:click="showResetAdministratorPasswordModal = true"
                                             icon="key"
                                         >Reset Password</flux:menu.item>
+                                        @unless ($administrator->isProtectedSuperAdmin())
+                                            <flux:menu.item
+                                                wire:click="confirmResetAdministratorEmail({{ $administrator->id }})"
+                                                icon="envelope"
+                                            >Reset Email</flux:menu.item>
+                                        @endunless
                                         <flux:menu.item
                                             wire:click="confirmDeleteAdministrator({{ $administrator->id }})"
                                             x-on:click="showDeleteAdministratorModal = true"
@@ -459,11 +466,24 @@
     <div x-show="showResetAdministratorPasswordModal" x-cloak class="grc-modal-backdrop z-[60]">
             <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
                 <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Administrator Password</h3>
-                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the administrator&apos;s last name and employee ID (for example, <code class="font-mono">delacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the administrator&apos;s last name and employee ID (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorPasswordModal = false" wire:click="cancelResetAdministratorPassword">Cancel</flux:button>
                     <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorPassword">
                         <span>Reset Password</span>
+                    </flux:button>
+                </div>
+            </div>
+    </div>
+
+    <div x-show="showResetAdministratorEmailModal" x-cloak class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-labelledby="reset-administrator-email-title">
+            <div class="grc-modal-shell grc-modal-confirm-shell max-w-md">
+                <h3 id="reset-administrator-email-title" class="text-base font-bold text-zinc-900 dark:text-zinc-100">Reset Administrator Email</h3>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">This clears the user&apos;s email and verification state. They will be asked to set and verify a new email address on their next login. Continue?</p>
+                <div class="mt-4 flex items-center justify-end gap-2">
+                    <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorEmailModal = false" wire:click="cancelResetAdministratorEmail">Cancel</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorEmail">
+                        <span>Reset Email</span>
                     </flux:button>
                 </div>
             </div>
@@ -518,7 +538,7 @@
 
     <x-temp-password-modal :password="$generatedPassword" />
 
-    <flux:modal :closable="false" wire:model.self="showUserManagementModal" class="w-[95vw] max-w-7xl">
+    <flux:modal :closable="false" wire:model.self="showUserManagementModal" class="grc-modal-shell w-[95vw] max-w-7xl">
         @if ($showUserManagementModal)
             <div class="max-h-[82vh] overflow-y-auto">
                 <div class="mb-4 flex justify-end">
