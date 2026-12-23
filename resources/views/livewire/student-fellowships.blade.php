@@ -1,44 +1,48 @@
 @php use App\Enums\StudentStatus; @endphp
 
 <div class="admin-page">
-    {{-- Breadcrumb --}}
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Student</span>
-        <flux:icon.chevron-right class="size-4" />
-        <span class="text-zinc-900 dark:text-zinc-100">Fellowship Schedules</span>
-    </div>
+    @if (! $embedded)
+        {{-- Breadcrumb --}}
+        <div class="hidden items-center gap-2 text-sm text-zinc-400 lg:flex">
+            <span>Student</span>
+            <flux:icon.chevron-right class="size-4" />
+            <span class="text-zinc-900 dark:text-zinc-100">Fellowship Schedules</span>
+        </div>
 
-    <div class="mt-4">
-        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Fellowship Schedules</h1>
-        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
-    </div>
+        <div class="lg:mt-4">
+            <h2 class="text-xl font-bold tracking-tight text-zinc-900 dark:text-white lg:text-2xl">Fellowship Schedules</h2>
+            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
+        </div>
 
-    {{-- Progress Card --}}
-    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <flux:card class="p-6">
-            <div class="flex items-center gap-2">
-                <flux:icon.calendar class="size-5 text-zinc-500 dark:text-zinc-400" />
-                <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship Attendance</span>
-                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($fellowshipStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($fellowshipStatus)->label() }}</flux:badge>
-            </div>
-
-            <div class="mt-6">
-                <div class="flex items-baseline justify-between">
-                    <span class="text-4xl font-bold text-zinc-900 dark:text-white">{{ $attended }}</span>
-                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 4 required</span>
+        {{-- Progress Card --}}
+        <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <flux:card class="p-6">
+                <div class="flex items-center gap-2">
+                    <flux:icon.calendar class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship Attendance</span>
+                    <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($fellowshipStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($fellowshipStatus)->label() }}</flux:badge>
                 </div>
-                <div class="mt-3 h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div
-                        class="h-3 rounded-full {{ StudentStatus::fromOrDefault($fellowshipStatus)->progressColor() }}"
-                        style="width: {{ min(100, (($attended ?? 0) / 4) * 100) }}%"
-                    ></div>
+
+                <div class="mt-6">
+                    <div class="flex items-baseline justify-between">
+                        <span class="text-4xl font-bold text-zinc-900 dark:text-white">{{ $attended }}</span>
+                        <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 4 required</span>
+                    </div>
+                    <div class="mt-3 h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                        <div
+                            class="h-3 rounded-full {{ StudentStatus::fromOrDefault($fellowshipStatus)->progressColor() }}"
+                            style="width: {{ min(100, (($attended ?? 0) / 4) * 100) }}%"
+                        ></div>
+                    </div>
                 </div>
-            </div>
-        </flux:card>
-    </div>
+            </flux:card>
+        </div>
+    @else
+        <h3 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Fellowship Schedules</h3>
+    @endif
 
     {{-- Schedule List --}}
-    <div class="mt-6 space-y-3">
+    <div @class(['space-y-3', 'mt-6' => ! $embedded, 'mt-3' => $embedded])>
         @forelse ($schedules as $schedule)
             <flux:card class="flex items-center justify-between p-4">
                 <div class="flex items-center gap-3">

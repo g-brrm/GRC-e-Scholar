@@ -1,51 +1,55 @@
 @php use App\Enums\StudentStatus; @endphp
 
 <div class="admin-page">
-    {{-- Breadcrumb --}}
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Student</span>
-        <flux:icon.chevron-right class="size-4" />
-        <span class="text-zinc-900 dark:text-zinc-100">Grade Slip</span>
-    </div>
+    @if (! $embedded)
+        {{-- Breadcrumb --}}
+        <div class="hidden items-center gap-2 text-sm text-zinc-400 lg:flex">
+            <span>Student</span>
+            <flux:icon.chevron-right class="size-4" />
+            <span class="text-zinc-900 dark:text-zinc-100">Grade Slip</span>
+        </div>
 
-    <div class="mt-4">
-        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Grade Slip</h1>
-        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
-    </div>
+        <div class="lg:mt-4">
+            <h2 class="text-xl font-bold tracking-tight text-zinc-900 dark:text-white lg:text-2xl">Grade Slip</h2>
+            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
+        </div>
 
-    {{-- Section A: Status Summary Card --}}
-    <div class="mt-6">
-        <flux:card class="p-6">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <flux:icon.academic-cap class="size-6 text-zinc-500 dark:text-zinc-400" />
-                    <div>
-                        <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Grade Slip Submission</p>
-                        <p class="text-xs text-zinc-500 dark:text-zinc-400">Submit your grade slip for verification</p>
+        {{-- Section A: Status Summary Card --}}
+        <div class="mt-6">
+            <flux:card class="p-6">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <flux:icon.academic-cap class="size-6 text-zinc-500 dark:text-zinc-400" />
+                        <div>
+                            <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Grade Slip Submission</p>
+                            <p class="text-xs text-zinc-500 dark:text-zinc-400">Submit your grade slip for verification</p>
+                        </div>
                     </div>
+                    <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
+                        {{ StudentStatus::fromOrDefault($status)->label() }}
+                    </flux:badge>
                 </div>
-                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($status)->badgeColor()" size="sm">
-                    {{ StudentStatus::fromOrDefault($status)->label() }}
-                </flux:badge>
-            </div>
 
-            {{-- Status description --}}
-            <p class="mt-4 text-sm text-zinc-600 dark:text-zinc-300">{{ $description }}</p>
+                {{-- Status description --}}
+                <p class="mt-4 text-sm text-zinc-600 dark:text-zinc-300">{{ $description }}</p>
 
-            {{-- Current GWA when verified --}}
-            @if ($status === 'complete' && $existingSubmission && $existingSubmission->gwa)
-                <div class="mt-4 flex items-baseline gap-2">
-                    <span class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Current GWA:</span>
-                    <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ number_format($existingSubmission->gwa, 2) }}</span>
-                </div>
-            @endif
-        </flux:card>
-    </div>
+                {{-- Current GWA when verified --}}
+                @if ($status === 'complete' && $existingSubmission && $existingSubmission->gwa)
+                    <div class="mt-4 flex items-baseline gap-2">
+                        <span class="text-sm font-medium text-zinc-500 dark:text-zinc-400">Current GWA:</span>
+                        <span class="text-2xl font-bold text-zinc-900 dark:text-white">{{ number_format($existingSubmission->gwa, 2) }}</span>
+                    </div>
+                @endif
+            </flux:card>
+        </div>
+    @else
+        <h3 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Grade Slip Submission</h3>
+    @endif
 
     {{-- Section B: Submission Details Card --}}
     @if ($status !== 'not_started' && $existingSubmission)
-        <div class="mt-6">
-            <flux:card class="p-6">
+        <div @class(['mt-6' => ! $embedded, 'mt-3' => $embedded])>
+            <flux:card @class(['p-6' => ! $embedded, 'p-4' => $embedded])>
                 <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Submission Details</h3>
 
                 <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -95,8 +99,8 @@
     {{-- Section C: Upload / Resubmit Form Card --}}
     @if ($status === 'not_started' || $existingSubmission?->status === 'rejected')
         @php($isResubmitting = $existingSubmission?->status === 'rejected')
-        <div class="mt-6">
-            <flux:card class="p-6">
+        <div @class(['mt-6' => ! $embedded, 'mt-3' => $embedded])>
+            <flux:card @class(['p-6' => ! $embedded, 'p-4' => $embedded])>
                 <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {{ $isResubmitting ? 'Resubmit Grade Slip' : 'Upload Grade Slip' }}
                 </h3>

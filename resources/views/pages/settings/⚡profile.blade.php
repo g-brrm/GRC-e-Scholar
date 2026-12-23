@@ -34,9 +34,17 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
 
-        $validated = $this->validate($this->profileRules($user->id));
+        if ($user->hasRole('student')) {
+            $validated = $this->validate([
+                'email' => $this->emailRules($user->id),
+            ]);
 
-        $user->fill($validated);
+            $this->name = $user->name;
+            $user->fill(['email' => $validated['email']]);
+        } else {
+            $validated = $this->validate($this->profileRules($user->id));
+            $user->fill($validated);
+        }
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;
@@ -104,8 +112,18 @@ new #[Title('Profile settings')] class extends Component {
     }
 
     #[Computed]
+    public function isStudent(): bool
+    {
+        return (bool) Auth::user()?->hasRole('student');
+    }
+
+    #[Computed]
     public function showDeleteUser(): bool
     {
+        if ($this->isStudent) {
+            return false;
+        }
+
         return ! Auth::user() instanceof MustVerifyEmail
             || (Auth::user() instanceof MustVerifyEmail && Auth::user()->hasVerifiedEmail());
     }
@@ -122,76 +140,93 @@ new #[Title('Profile settings')] class extends Component {
 
     <flux:heading class="sr-only">{{ __('Profile settings') }}</flux:heading>
 
-    <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Update your name and email address')">
-        <div class="settings-surface my-6 flex flex-col gap-5 p-5 sm:p-6">
-            <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <div class="flex items-center gap-4">
-                    @if ($avatarFile)
-                        <flux:avatar :src="$avatarFile->temporaryUrl()" :name="$name" :initials="auth()->user()->initials()" size="lg" class="size-12 shrink-0 overflow-hidden" />
+    <x-pages::settings.layout
+        :heading="__('Profile')"
+        :subheading="$this->isStudent ? __('Update your profile picture and email address') : __('Update your name and email address')"
+    >
+        <div class="space-y-4">
+            <section class="admin-card p-4 sm:p-5">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+                    <div class="flex items-center gap-3.5">
+                        @if ($avatarFile)
+                            <flux:avatar :src="$avatarFile->temporaryUrl()" :name="$name" :initials="auth()->user()->initials()" size="lg" class="size-12 shrink-0 overflow-hidden" />
+                        @else
+                            <flux:avatar :src="$this->avatarUrl" :name="$name" :initials="auth()->user()->initials()" size="lg" class="size-12 shrink-0 overflow-hidden" />
+                        @endif
+
+                        <div>
+                            <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ __('Profile picture') }}</h3>
+                            <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ __('JPG, PNG, or WebP up to 2 MB.') }}</p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 sm:ms-auto">
+                        <label for="profile-avatar-upload" class="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-800 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700">
+                            {{ __('Choose image') }}
+                        </label>
+                        <input wire:model="avatarFile" id="profile-avatar-upload" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" />
+
+                        <flux:text wire:loading wire:target="avatarFile" class="text-xs">{{ __('Preparing image…') }}</flux:text>
+
+                        @if (auth()->user()->avatar)
+                            <flux:button type="button" size="sm" variant="ghost" wire:click="removeAvatar">{{ __('Remove') }}</flux:button>
+                        @endif
+
+                        @if ($avatarFile)
+                            <flux:button type="button" size="sm" variant="primary" wire:click="updateAvatar" wire:loading.attr="disabled" wire:target="updateAvatar">
+                                {{ __('Save picture') }}
+                            </flux:button>
+                        @endif
+                    </div>
+                </div>
+
+                @error('avatarFile')
+                    <flux:text class="mt-3 text-xs !text-red-600 dark:!text-red-400">{{ $message }}</flux:text>
+                @enderror
+            </section>
+
+            <section class="admin-card p-4 sm:p-5">
+                <form wire:submit="updateProfileInformation" class="w-full space-y-4">
+                    @if ($this->isStudent)
+                        <div>
+                            <flux:input :value="$name" :label="__('Name')" type="text" disabled readonly />
+                            <flux:text class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                {{ __('Your official name is managed by the Scholarship Office.') }}
+                            </flux:text>
+                        </div>
                     @else
-                        <flux:avatar :src="$this->avatarUrl" :name="$name" :initials="auth()->user()->initials()" size="lg" class="size-12 shrink-0 overflow-hidden" />
+                        <flux:input wire:model="name" :label="__('Name')" type="text" required autofocus autocomplete="name" />
                     @endif
 
                     <div>
-                        <flux:heading size="sm">{{ __('Profile picture') }}</flux:heading>
-                        <flux:text class="mt-1 text-sm">{{ __('JPG, PNG, or WebP up to 2 MB.') }}</flux:text>
+                        <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
+
+                        @if ($this->hasUnverifiedEmail)
+                            <div>
+                                <flux:text class="mt-3 text-xs">
+                                    {{ __('Your email address is unverified.') }}
+
+                                    <flux:link class="cursor-pointer text-xs" wire:click.prevent="resendVerificationNotification">
+                                        {{ __('Click here to re-send the verification email.') }}
+                                    </flux:link>
+                                </flux:text>
+                            </div>
+                        @endif
                     </div>
-                </div>
 
-                <div class="flex flex-wrap items-center gap-2 sm:ms-auto">
-                    <label for="profile-avatar-upload" class="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-zinc-800/5 px-4 text-sm font-medium text-zinc-800 transition hover:bg-zinc-800/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20">
-                        {{ __('Choose image') }}
-                    </label>
-                    <input wire:model="avatarFile" id="profile-avatar-upload" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" />
-
-                    <flux:text wire:loading wire:target="avatarFile" class="text-sm">{{ __('Preparing image…') }}</flux:text>
-
-                    @if (auth()->user()->avatar)
-                        <flux:button type="button" variant="ghost" wire:click="removeAvatar">{{ __('Remove') }}</flux:button>
-                    @endif
-
-                    @if ($avatarFile)
-                        <flux:button type="button" variant="primary" wire:click="updateAvatar" wire:loading.attr="disabled" wire:target="updateAvatar">
-                            {{ __('Save picture') }}
+                    <div class="flex items-center gap-3 pt-1">
+                        <flux:button variant="primary" type="submit" icon="check" data-test="update-profile-button">
+                            {{ __('Save') }}
                         </flux:button>
-                    @endif
-                </div>
-            </div>
-
-            @error('avatarFile')
-                <flux:text class="text-sm !text-red-600 dark:!text-red-400">{{ $message }}</flux:text>
-            @enderror
-        </div>
-
-        <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
-            <flux:input wire:model="name" :label="__('Name')" type="text" required autofocus autocomplete="name" />
-
-            <div>
-                <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
-
-                @if ($this->hasUnverifiedEmail)
-                    <div>
-                        <flux:text class="mt-4">
-                            {{ __('Your email address is unverified.') }}
-
-                            <flux:link class="text-sm cursor-pointer" wire:click.prevent="resendVerificationNotification">
-                                {{ __('Click here to re-send the verification email.') }}
-                            </flux:link>
-                        </flux:text>
-
                     </div>
-                @endif
-            </div>
+                </form>
+            </section>
 
-            <div class="flex items-center gap-4">
-                <flux:button variant="primary" type="submit" icon="check" data-test="update-profile-button">
-                    {{ __('Save') }}
-                </flux:button>
-            </div>
-        </form>
-
-        @if ($this->showDeleteUser)
-            <livewire:pages::settings.delete-user-form />
-        @endif
+            @if ($this->showDeleteUser)
+                <section class="admin-card p-4 sm:p-5">
+                    <livewire:pages::settings.delete-user-form />
+                </section>
+            @endif
+        </div>
     </x-pages::settings.layout>
 </section>

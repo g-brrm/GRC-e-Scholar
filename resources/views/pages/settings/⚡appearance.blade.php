@@ -13,7 +13,7 @@ new #[Title('Appearance settings')] class extends Component {
     <flux:heading class="sr-only">{{ __('Appearance settings') }}</flux:heading>
 
     <x-pages::settings.layout :heading="__('Appearance')" :subheading="__('Choose the interface theme for your workspace')" :wide="true">
-        <div x-data class="grid gap-4 sm:grid-cols-3" role="radiogroup" aria-label="{{ __('Theme preference') }}">
+        <div x-data class="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="{{ __('Theme preference') }}">
             @php
                 $themes = [
                     [

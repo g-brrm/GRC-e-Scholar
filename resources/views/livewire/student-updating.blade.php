@@ -1,16 +1,16 @@
 <div class="admin-page">
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
+    <div class="hidden items-center gap-2 text-sm text-zinc-400 lg:flex">
         <span>Student</span>
         <flux:icon.chevron-right class="size-4" />
         <span class="text-zinc-900 dark:text-zinc-100">Updating</span>
     </div>
 
-    <div class="mt-4">
+    <div class="hidden lg:mt-4 lg:block">
         <flux:heading>Scholarship Updating</flux:heading>
         <flux:subheading class="mt-1">{{ $currentTermLabel }} · Midterm and Finals application periods</flux:subheading>
     </div>
 
-    <div class="mt-6 space-y-5">
+    <div class="space-y-4 lg:mt-5">
         @forelse ($cycles as $cycle)
             @php
                 $application = $applications[$cycle->id] ?? null;
@@ -165,9 +165,18 @@
                 @enderror
             </flux:card>
         @empty
-            <flux:card>
-                <x-attendance-empty-state icon="calendar-days" title="No Updating period is currently open." />
-            </flux:card>
+            <section class="admin-card p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <flux:icon.calendar-days class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                        <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Scholarship Updating</h3>
+                    </div>
+                    <flux:badge class="grc-tag" color="zinc" size="sm">Closed</flux:badge>
+                </div>
+                <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    No Updating period is currently open for Midterm or Finals.
+                </p>
+            </section>
         @endforelse
     </div>
 </div>

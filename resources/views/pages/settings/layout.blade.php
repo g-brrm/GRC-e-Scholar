@@ -4,25 +4,29 @@
     'wide' => false,
 ])
 
-<div class="flex items-start max-md:flex-col">
-    <div class="me-10 w-full pb-4 md:w-[220px]">
-        <flux:navlist aria-label="{{ __('Settings') }}">
-            <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
-            @if (auth()->user()?->hasEffectivePermission('system_settings.manage') || auth()->user()?->hasEffectivePermission('scholarship.rules.manage'))
-                <flux:navlist.item :href="route('system-settings')" wire:navigate>{{ __('System Settings') }}</flux:navlist.item>
-            @endif
-        </flux:navlist>
+<div class="admin-page min-w-0 space-y-4">
+    <div>
+        <a
+            href="{{ route('settings.index') }}"
+            wire:navigate
+            class="inline-flex items-center gap-1.5 text-sm font-semibold text-red-600 transition hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+        >
+            <flux:icon.chevron-left class="size-4" />
+            <span>{{ __('Back to Settings') }}</span>
+        </a>
     </div>
 
-    <flux:separator class="md:hidden" />
+    <div class="w-full">
+        @if (filled($heading) || filled($subheading))
+            <div class="space-y-0.5">
+                <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">{{ $heading }}</h2>
+                @if (filled($subheading))
+                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ $subheading }}</p>
+                @endif
+            </div>
+        @endif
 
-    <div class="flex-1 self-stretch max-md:pt-6">
-        <flux:heading>{{ $heading }}</flux:heading>
-        <flux:subheading>{{ $subheading }}</flux:subheading>
-
-        <div class="mt-5 w-full {{ $wide ? 'max-w-5xl' : 'max-w-lg' }}">
+        <div class="mt-4 w-full {{ $wide ? 'max-w-5xl' : 'max-w-2xl' }}">
             {{ $slot }}
         </div>
     </div>

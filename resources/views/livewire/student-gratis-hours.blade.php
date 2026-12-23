@@ -1,47 +1,51 @@
 @php use App\Enums\StudentStatus; @endphp
 
 <div class="admin-page">
-    {{-- Breadcrumb --}}
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
-        <span>Student</span>
-        <flux:icon.chevron-right class="size-4" />
-        <span class="text-zinc-900 dark:text-zinc-100">Gratis Hours</span>
-    </div>
+    @if (! $embedded)
+        {{-- Breadcrumb --}}
+        <div class="hidden items-center gap-2 text-sm text-zinc-400 lg:flex">
+            <span>Student</span>
+            <flux:icon.chevron-right class="size-4" />
+            <span class="text-zinc-900 dark:text-zinc-100">Gratis Hours</span>
+        </div>
 
-    <div class="mt-4">
-        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">My Gratis Hours</h1>
-        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
-    </div>
+        <div class="lg:mt-4">
+            <h2 class="text-xl font-bold tracking-tight text-zinc-900 dark:text-white lg:text-2xl">My Gratis Hours</h2>
+            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
+        </div>
+    @endif
 
     {{-- Section A & B: Side-by-side cards --}}
-    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {{-- Section A: Summary Card --}}
-        <flux:card class="p-6">
-            <div class="flex items-center gap-2">
-                <flux:icon.clock class="size-5 text-zinc-500 dark:text-zinc-400" />
-                <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Total Submitted</span>
-                <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($gratisStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($gratisStatus)->label() }}</flux:badge>
-            </div>
+    <div @class(['grid grid-cols-1 gap-4', 'mt-6 lg:grid-cols-2' => ! $embedded])>
+        @if (! $embedded)
+            {{-- Section A: Summary Card --}}
+            <flux:card class="p-6">
+                <div class="flex items-center gap-2">
+                    <flux:icon.clock class="size-5 text-zinc-500 dark:text-zinc-400" />
+                    <span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Total Submitted</span>
+                    <flux:badge class="grc-tag" :color="StudentStatus::fromOrDefault($gratisStatus)->badgeColor()" size="sm">{{ StudentStatus::fromOrDefault($gratisStatus)->label() }}</flux:badge>
+                </div>
 
-            <div class="mt-6">
-                <div class="flex items-baseline justify-between">
-                    <span class="text-4xl font-bold text-zinc-900 dark:text-white">{{ $totalGratisHours }}</span>
-                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ $requiredHours }} hrs required</span>
+                <div class="mt-6">
+                    <div class="flex items-baseline justify-between">
+                        <span class="text-4xl font-bold text-zinc-900 dark:text-white">{{ $totalGratisHours }}</span>
+                        <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ $requiredHours }} hrs required</span>
+                    </div>
+                    <div class="mt-3 h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
+                        <div
+                            class="h-3 rounded-full {{ StudentStatus::fromOrDefault($gratisStatus)->progressColor() }}"
+                            style="width: {{ min(100, (($totalGratisHours ?? 0) / $requiredHours) * 100) }}%"
+                        ></div>
+                    </div>
+                    <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        {{ $verifiedHours }} hrs verified &middot; {{ max(0, $totalGratisHours - $verifiedHours) }} hrs pending verification
+                    </p>
                 </div>
-                <div class="mt-3 h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div
-                        class="h-3 rounded-full {{ StudentStatus::fromOrDefault($gratisStatus)->progressColor() }}"
-                        style="width: {{ min(100, (($totalGratisHours ?? 0) / $requiredHours) * 100) }}%"
-                    ></div>
-                </div>
-                <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                    {{ $verifiedHours }} hrs verified &middot; {{ max(0, $totalGratisHours - $verifiedHours) }} hrs pending verification
-                </p>
-            </div>
-        </flux:card>
+            </flux:card>
+        @endif
 
         {{-- Section B: Assigned duty track only --}}
-        <flux:card class="p-6">
+        <flux:card @class(['p-6' => ! $embedded, 'p-4' => $embedded])>
             <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Assigned Duty</h3>
             @if ($assignment)
                 @php
@@ -79,50 +83,58 @@
     </div>
 
     {{-- Section C: Entries Table --}}
-    <div class="mt-6">
-        <section class="admin-card admin-table-panel">
+    <div @class(['mt-6' => ! $embedded, 'mt-3' => $embedded])>
+        <section class="admin-card admin-table-panel overflow-hidden">
             <div class="admin-card-head">
                 <div>
-                    <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h2>
+                    <h3 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">Gratis Hours Entries</h3>
                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Only records linked to your assigned duty count toward this term.</p>
                 </div>
             </div>
 
-            <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll">
-                <flux:table class="min-w-[680px] text-sm">
-                    <flux:table.columns>
-                            <flux:table.column>Date</flux:table.column>
-                            <flux:table.column>Hours</flux:table.column>
-                            <flux:table.column>Duty Type</flux:table.column>
-                            <flux:table.column>Description</flux:table.column>
-                            <flux:table.column>Status</flux:table.column>
+            <div class="overflow-x-auto" data-responsive-table="scroll">
+                @if (count($entries) === 0)
+                    <div class="p-4">
+                        <x-attendance-empty-state icon="clock" title="No gratis hours entries yet." />
+                    </div>
+                @else
+                    <flux:table class="w-full text-sm">
+                        <flux:table.columns>
+                            <flux:table.column class="whitespace-nowrap">Date</flux:table.column>
+                            <flux:table.column class="whitespace-nowrap">Hours</flux:table.column>
+                            <flux:table.column class="hidden whitespace-nowrap md:table-cell">Duty Type</flux:table.column>
+                            <flux:table.column class="hidden whitespace-nowrap md:table-cell">Description</flux:table.column>
+                            <flux:table.column class="whitespace-nowrap text-right md:text-left">Status</flux:table.column>
                         </flux:table.columns>
-                    <flux:table.rows>
-                        @forelse ($entries as $entry)
-                            <flux:table.row>
-                                <flux:table.cell class="font-medium text-zinc-900 dark:text-zinc-100">{{ $entry->created_at->format('M d, Y') }}</flux:table.cell>
-                                <flux:table.cell class="text-zinc-600">{{ (int) $entry->hours }}</flux:table.cell>
-                                <flux:table.cell class="text-zinc-600">{{ $entry->dutyTypeLabel() }}</flux:table.cell>
-                                <flux:table.cell class="text-zinc-600">{{ $entry->description }}</flux:table.cell>
-                                <flux:table.cell>
-                                    @if ($assignment && (int) $entry->student_duty_assignment_id === (int) $assignment->id && $entry->verified_at)
-                                        <flux:badge class="grc-tag" color="emerald" size="sm">Verified</flux:badge>
-                                    @elseif ($assignment && (int) $entry->student_duty_assignment_id === (int) $assignment->id)
-                                        <flux:badge class="grc-tag" color="amber" size="sm">Pending</flux:badge>
-                                    @else
-                                        <flux:badge class="grc-tag" color="zinc" size="sm">Historical · not counted</flux:badge>
-                                    @endif
-                                </flux:table.cell>
-                            </flux:table.row>
-                        @empty
-                            <flux:table.row>
-                                <flux:table.cell colspan="5" class="py-0">
-                                    <x-attendance-empty-state icon="clock" title="No gratis hours entries yet." />
-                                </flux:table.cell>
-                            </flux:table.row>
-                        @endforelse
-                    </flux:table.rows>
-                </flux:table>
+                        <flux:table.rows>
+                            @foreach ($entries as $entry)
+                                <flux:table.row wire:key="gratis-entry-row-{{ $entry->id }}">
+                                    <flux:table.cell class="whitespace-nowrap font-medium text-zinc-900 dark:text-zinc-100">
+                                        <div>{{ $entry->created_at->format('M d, Y') }}</div>
+                                        <div class="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 md:hidden">{{ $entry->dutyTypeLabel() }}</div>
+                                    </flux:table.cell>
+                                    <flux:table.cell class="whitespace-nowrap text-zinc-600 dark:text-zinc-300">
+                                        <div>{{ (int) $entry->hours }} {{ (int) $entry->hours === 1 ? 'hr' : 'hrs' }}</div>
+                                        @if ($entry->description)
+                                            <div class="max-w-32 truncate text-[11px] text-zinc-500 dark:text-zinc-400 md:hidden">{{ $entry->description }}</div>
+                                        @endif
+                                    </flux:table.cell>
+                                    <flux:table.cell class="hidden whitespace-nowrap text-zinc-600 dark:text-zinc-300 md:table-cell">{{ $entry->dutyTypeLabel() }}</flux:table.cell>
+                                    <flux:table.cell class="hidden max-w-56 truncate text-zinc-600 dark:text-zinc-300 md:table-cell">{{ $entry->description ?: '—' }}</flux:table.cell>
+                                    <flux:table.cell class="whitespace-nowrap text-right md:text-left">
+                                        @if ($assignment && (int) $entry->student_duty_assignment_id === (int) $assignment->id && $entry->verified_at)
+                                            <flux:badge class="grc-tag" color="emerald" size="sm">Verified</flux:badge>
+                                        @elseif ($assignment && (int) $entry->student_duty_assignment_id === (int) $assignment->id)
+                                            <flux:badge class="grc-tag" color="amber" size="sm">Pending</flux:badge>
+                                        @else
+                                            <flux:badge class="grc-tag" color="zinc" size="sm">Historical</flux:badge>
+                                        @endif
+                                    </flux:table.cell>
+                                </flux:table.row>
+                            @endforeach
+                        </flux:table.rows>
+                    </flux:table>
+                @endif
             </div>
         </section>
     </div>

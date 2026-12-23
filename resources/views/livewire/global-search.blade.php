@@ -1,3 +1,40 @@
+@if ($embedded)
+    <div class="space-y-3" data-mobile-global-search>
+        <input
+            wire:model.live.debounce.300ms="query"
+            type="search"
+            placeholder="Jump to scholar, queue, or page..."
+            class="h-11 w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 text-base text-zinc-900 outline-none placeholder:text-zinc-500 focus:border-[#AB0A0A] focus:ring-1 focus:ring-[#AB0A0A] dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400"
+            autocomplete="off"
+            data-test="mobile-global-search-input"
+        />
+
+        @if (mb_strlen(trim($query)) < 2)
+            <p class="px-1 text-xs text-zinc-500 dark:text-zinc-400">Type at least 2 characters to search your available modules.</p>
+        @else
+            <div class="space-y-1.5">
+                @forelse ($results as $result)
+                    <a
+                        href="{{ $result['url'] }}"
+                        wire:navigate
+                        x-on:click="if (typeof mobileSheet !== 'undefined') mobileSheet = null; $wire.close()"
+                        class="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-left transition active:scale-[0.99] dark:border-zinc-800 dark:bg-zinc-900"
+                    >
+                        <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-[#AB0A0A] dark:bg-red-950/40 dark:text-red-400">
+                            <flux:icon :name="$result['icon']" class="size-4" />
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ $result['title'] }}</span>
+                            <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $result['subtitle'] }}</span>
+                        </span>
+                    </a>
+                @empty
+                    <p class="px-1 py-4 text-center text-xs text-zinc-500 dark:text-zinc-400">No matching modules found.</p>
+                @endforelse
+            </div>
+        @endif
+    </div>
+@else
 <div
     x-data
     x-on:keydown.escape.window="$wire.close()"
@@ -62,3 +99,4 @@
         </div>
     @endif
 </div>
+@endif

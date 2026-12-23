@@ -15,6 +15,8 @@ new class extends Component {
      */
     public function deleteUser(Logout $logout): void
     {
+        abort_if(Auth::user()?->hasRole('student'), 403, 'Students cannot delete their own account.');
+
         $this->validate([
             'password' => $this->currentPasswordRules(),
         ]);

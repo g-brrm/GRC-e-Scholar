@@ -1,11 +1,11 @@
 <div class="admin-page min-w-0">
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
+    <div class="hidden items-center gap-2 text-sm text-zinc-400 lg:flex">
         <span>Student</span>
         <flux:icon.chevron-right class="size-4" />
         <span class="text-zinc-900 dark:text-zinc-100">My Vouchers</span>
     </div>
 
-    <header>
+    <header class="hidden lg:block">
         <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">My Renewal Vouchers</h1>
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Present the QR code on your phone. No printed voucher is needed.</p>
     </header>

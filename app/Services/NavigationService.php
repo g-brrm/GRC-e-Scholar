@@ -35,6 +35,176 @@ class NavigationService
     }
 
     /**
+     * Get up to 5 role-aware bottom tab items for the mobile app shell,
+     * derived strictly from menuFor() so permissions stay single-source.
+     *
+     * @return list<array{label: string, route: ?string, routes: list<string>, icon: string, is_sheet?: bool}>
+     */
+    public function bottomTabsFor(?User $user): array
+    {
+        $menu = $this->menuFor($user);
+        $leaves = $this->flattenMenuItems($menu);
+
+        if ($leaves === []) {
+            return [];
+        }
+
+        $byRoute = collect($leaves)->keyBy('route');
+
+        $pick = function (array $specs) use ($byRoute): array {
+            $tabs = [];
+
+            foreach ($specs as $spec) {
+                $match = $byRoute->get($spec['route']);
+
+                if ($match === null) {
+                    continue;
+                }
+
+                $tabs[] = [
+                    'label' => $spec['label'],
+                    'route' => $match['route'],
+                    'routes' => array_values(array_unique([
+                        ...($match['routes'] ?? [$match['route']]),
+                        ...($spec['extra_routes'] ?? []),
+                    ])),
+                    'icon' => $spec['icon'] ?? $match['icon'],
+                ];
+            }
+
+            return $tabs;
+        };
+
+        $moreTab = [
+            'label' => 'More',
+            'route' => null,
+            'routes' => [],
+            'icon' => 'bars-3',
+            'is_sheet' => true,
+        ];
+
+        if ($user?->isSuperAdmin() || $user?->hasRole('admin')) {
+            $homeRoute = $byRoute->has('dashboard.admin')
+                ? 'dashboard.admin'
+                : ($byRoute->has('scholarship.dashboard') ? 'scholarship.dashboard' : 'dashboard');
+
+            $tabs = $pick([
+                ['route' => $homeRoute, 'label' => 'Home', 'icon' => 'home', 'extra_routes' => ['dashboard', 'dashboard.admin', 'scholarship.dashboard']],
+                ['route' => 'admin.queues.updating-approvals', 'label' => 'Queues', 'icon' => 'queue-list', 'extra_routes' => [
+                    'admin.queues.updating-approvals',
+                    'admin.queues.renewal-approvals',
+                    'admin.queues.devotion-notebooks',
+                    'admin.queues.advance-duty',
+                    'admin.queues.fellowship-attendance',
+                    'admin.queues.caregroup-attendance',
+                    'admin.queues.grade-slips',
+                ]],
+                ['route' => 'scholarship.scholars', 'label' => 'Scholars', 'icon' => 'users'],
+                ['route' => 'attendance-logs', 'label' => 'Logs', 'icon' => 'qr-code', 'extra_routes' => [
+                    'attendance-terminals',
+                    'attendance-terminal',
+                    'scholarship.attendance.terminal',
+                    'scholarship.attendance.station',
+                ]],
+            ]);
+
+            if (count($leaves) > count($tabs)) {
+                $tabs[] = $moreTab;
+            }
+
+            return array_slice($tabs, 0, 5);
+        }
+
+        if ($user?->hasRole('student')) {
+            $tabs = $pick([
+                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home', 'extra_routes' => ['student.dashboard']],
+                ['route' => 'student.compliance', 'label' => 'Compliance', 'icon' => 'clipboard-document-check'],
+                ['route' => 'student.applications', 'label' => 'Apply', 'icon' => 'document-check'],
+                ['route' => 'student.attendance-qr', 'label' => 'QR', 'icon' => 'qr-code'],
+                ['route' => 'student.vouchers', 'label' => 'Vouchers', 'icon' => 'ticket'],
+            ]);
+
+            return $tabs;
+        }
+
+        if ($user?->hasRole('cell_group_leader')) {
+            return $pick([
+                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home'],
+                ['route' => 'admin.queues.caregroup-attendance', 'label' => 'Caregroup', 'icon' => 'heart'],
+                ['route' => 'admin.queues.devotion-notebooks', 'label' => 'Devotion', 'icon' => 'book-open'],
+                ['route' => 'scholarship.attendance.terminal', 'label' => 'Scanner', 'icon' => 'qr-code'],
+            ]);
+        }
+
+        if ($user?->hasRole('pastor')) {
+            return $pick([
+                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home'],
+                ['route' => 'admin.queues.fellowship-attendance', 'label' => 'Fellowship', 'icon' => 'heart'],
+                ['route' => 'admin.fellowship-schedules', 'label' => 'Schedules', 'icon' => 'calendar-days'],
+                ['route' => 'scholarship.attendance.terminal', 'label' => 'Scanner', 'icon' => 'qr-code'],
+            ]);
+        }
+
+        $shortLabels = [
+            'Dashboard' => 'Home',
+            'Attendance Logs' => 'Logs',
+            'Attendance Terminals' => 'Terminals',
+            'Scholarship Attendance Terminal' => 'Scanner',
+            'Gratis Duty' => 'Duty',
+            'Reports & Exports' => 'Reports',
+            'My QR' => 'QR',
+        ];
+
+        $needsMore = count($leaves) > 5;
+        $limit = $needsMore ? 4 : 5;
+        $tabs = [];
+
+        foreach (array_slice($leaves, 0, $limit) as $item) {
+            $tabs[] = [
+                'label' => $shortLabels[$item['label']] ?? $item['label'],
+                'route' => $item['route'],
+                'routes' => $item['routes'] ?? [$item['route']],
+                'icon' => $item['icon'],
+            ];
+        }
+
+        if ($needsMore) {
+            $tabs[] = $moreTab;
+        }
+
+        return $tabs;
+    }
+
+    /**
+     * @param  array<int, array{heading: string, items: array}>  $menu
+     * @return list<array<string, mixed>>
+     */
+    private function flattenMenuItems(array $menu): array
+    {
+        $leaves = [];
+
+        $walk = function (array $items) use (&$walk, &$leaves): void {
+            foreach ($items as $item) {
+                if (! empty($item['children'])) {
+                    $walk($item['children']);
+
+                    continue;
+                }
+
+                if (! empty($item['route'])) {
+                    $leaves[] = $item;
+                }
+            }
+        };
+
+        foreach ($menu as $group) {
+            $walk($group['items'] ?? []);
+        }
+
+        return $leaves;
+    }
+
+    /**
      * @return array<int, array{heading: string, items: array<int, array<string, mixed>>}>
      */
     private function adminMenuItems(User $user): array

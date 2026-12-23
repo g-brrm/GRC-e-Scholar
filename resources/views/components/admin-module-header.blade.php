@@ -7,7 +7,7 @@
     'managementDescription' => null,
 ])
 
-<div class="space-y-1">
+<div class="hidden space-y-1 lg:block">
     <flux:breadcrumbs>
         <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ $section }}</flux:breadcrumbs.item>
         <flux:breadcrumbs.item>{{ $title }}</flux:breadcrumbs.item>
@@ -37,4 +37,10 @@
     </div>
 </div>
 
-<flux:separator class="my-3" />
+@if (isset($actions) && trim((string) $actions) !== '')
+    <div class="flex flex-wrap items-center gap-2 lg:hidden">
+        {{ $actions }}
+    </div>
+@endif
+
+<flux:separator class="my-3 hidden lg:block" />

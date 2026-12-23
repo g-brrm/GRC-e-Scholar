@@ -92,3 +92,42 @@ test('correct password must be provided to delete account', function () {
 
     expect($user->fresh())->not->toBeNull();
 });
+
+test('student cannot change their name or see delete account in profile settings', function () {
+    \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'student', 'guard_name' => 'web']);
+    $student = User::factory()->create(['name' => 'Official Student Name']);
+    $student->assignRole('student');
+
+    $this->actingAs($student);
+
+    $this->get(route('profile.edit'))
+        ->assertOk()
+        ->assertSee('Your official name is managed by the Scholarship Office.')
+        ->assertDontSee('data-test="delete-user-button"', false);
+
+    Livewire::test('pages::settings.profile')
+        ->set('name', 'Tampered Name')
+        ->set('email', 'updated-student@example.com')
+        ->call('updateProfileInformation')
+        ->assertHasNoErrors();
+
+    $student->refresh();
+
+    expect($student->name)->toEqual('Official Student Name');
+    expect($student->email)->toEqual('updated-student@example.com');
+});
+
+test('student cannot delete their own account even via direct Livewire call', function () {
+    \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'student', 'guard_name' => 'web']);
+    $student = User::factory()->create();
+    $student->assignRole('student');
+
+    $this->actingAs($student);
+
+    Livewire::test('pages::settings.delete-user-modal')
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertForbidden();
+
+    expect($student->fresh())->not->toBeNull();
+});

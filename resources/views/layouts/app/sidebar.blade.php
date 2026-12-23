@@ -3,14 +3,18 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="flex min-h-screen flex-col bg-transparent lg:flex-row">
+    <body class="flex min-h-dvh flex-col bg-transparent lg:flex-row">
         @php
             $user = auth()->user();
-            $navigation = app(\App\Services\NavigationService::class)->menuFor($user);
+            $navigationService = app(\App\Services\NavigationService::class);
+            $navigation = $navigationService->menuFor($user);
+            $bottomTabs = $navigationService->bottomTabsFor($user);
+            $hasMoreSheet = collect($bottomTabs)->contains(fn (array $tab): bool => (bool) ($tab['is_sheet'] ?? false));
             $activeTerm = \App\Models\AcademicTerm::query()->where('is_active', true)->first();
             $activeTermLabel = $activeTerm
                 ? sprintf('AY %d-%d · %s', $activeTerm->academic_year_start, $activeTerm->academic_year_end, $activeTerm->semester)
                 : null;
+            $mobilePageTitle = filled($title ?? null) ? $title : 'Dashboard';
             $isSuperAdmin = $user->isSuperAdmin();
             $useRegistrarHeadSpacing = ! $isSuperAdmin;
             $sidebarHeaderClass = $useRegistrarHeadSpacing ? 'pb-0 -mt-[20px]' : 'pb-0';
@@ -117,105 +121,189 @@
                 </div>
             </flux:sidebar>
 
-            <flux:header class="!pe-0 border-b border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 lg:hidden">
-                <flux:sidebar.toggle
-                    class="mr-2 lg:hidden !bg-transparent !shadow-none !border-none hover:!bg-zinc-200 dark:hover:!bg-zinc-700"
-                    icon="bars-2"
-                    inset="left"
-                />
+            <div
+                x-data="{ mobileSheet: null }"
+                x-on:keydown.escape.window="mobileSheet = null"
+                x-on:livewire:navigated.window="mobileSheet = null"
+                class="lg:hidden"
+            >
+                <header
+                    class="mobile-app-header sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5"
+                    data-mobile-app-header
+                >
+                    <div class="min-w-0 flex-1">
+                        @if ($activeTermLabel)
+                            <div class="truncate text-xs font-medium text-zinc-500 dark:text-zinc-400">{{ $activeTermLabel }}</div>
+                        @endif
+                        <div class="truncate text-base font-bold text-zinc-900 dark:text-zinc-100" data-mobile-page-title>{{ $mobilePageTitle }}</div>
+                    </div>
 
-                <flux:spacer />
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button
+                            type="button"
+                            x-on:click="mobileSheet = 'search'"
+                            class="mobile-icon-btn inline-flex size-9 items-center justify-center rounded-lg transition active:scale-95"
+                            aria-label="Quick search"
+                            data-mobile-sheet-trigger="search"
+                        >
+                            <flux:icon name="magnifying-glass" class="size-4" />
+                        </button>
 
-                <livewire:student-notification-bell key="mobile-notification-bell" class="me-1" />
+                        <livewire:student-notification-bell key="mobile-notification-bell" />
 
-                <flux:dropdown position="top" align="end">
-                    <flux:profile
-                        :avatar="auth()->user()->avatarUrl()"
-                        :initials="auth()->user()->initials()"
-                        icon-trailing="chevron-down"
-                    />
-                    <flux:menu>
-                        <flux:menu.radio.group>
-                            <div class="p-0 text-sm font-normal">
-                                <div class="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
-                                    <flux:avatar
-                                        :src="auth()->user()->avatarUrl()"
-                                        :name="auth()->user()->name"
-                                        :initials="auth()->user()->initials()"
-                                    />
-                                    <div class="grid flex-1 text-start text-sm leading-tight">
-                                        <flux:heading class="flex items-center gap-1.5 truncate">
-                                            {{ auth()->user()->name }}
-                                            @if(auth()->user()->hasRole('superadmin'))
-                                                <span class="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[0.55rem] font-semibold leading-none text-[#AB0A0A] dark:bg-red-900/30 dark:text-red-400">Protected</span>
+                        <flux:dropdown position="top" align="end">
+                            <flux:profile
+                                :avatar="auth()->user()->avatarUrl()"
+                                :initials="auth()->user()->initials()"
+                                icon-trailing="chevron-down"
+                                data-test="mobile-profile-trigger"
+                            />
+                            <flux:menu>
+                                <flux:menu.radio.group>
+                                    <div class="p-0 text-sm font-normal">
+                                        <div class="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
+                                            <flux:avatar
+                                                :src="auth()->user()->avatarUrl()"
+                                                :name="auth()->user()->name"
+                                                :initials="auth()->user()->initials()"
+                                            />
+                                            <div class="grid flex-1 text-start text-sm leading-tight">
+                                                <flux:heading class="flex items-center gap-1.5 truncate">
+                                                    {{ auth()->user()->name }}
+                                                    @if(auth()->user()->hasRole('superadmin'))
+                                                        <span class="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[0.55rem] font-semibold leading-none text-[#AB0A0A] dark:bg-red-900/30 dark:text-red-400">Protected</span>
+                                                    @endif
+                                                </flux:heading>
+                                                <flux:text class="truncate">{{ auth()->user()->email }}</flux:text>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </flux:menu.radio.group>
+                                <flux:menu.separator />
+                                <flux:menu.item :href="route('settings.index')" icon="cog" wire:navigate>{{ __('Settings') }}</flux:menu.item>
+                                <flux:menu.item as="button" type="button" icon="sun" x-on:click="$store.kioskTheme.toggle()" data-test="admin-theme-toggle">{{ __('Toggle theme') }}</flux:menu.item>
+                                <flux:menu.separator />
+                                <form method="POST" action="{{ route('logout') }}" class="w-full">
+                                    @csrf
+                                    <flux:menu.item as="button" type="submit" icon="arrow-right-start-on-rectangle" class="w-full cursor-pointer" data-test="logout-button">{{ __('Log out') }}</flux:menu.item>
+                                </form>
+                            </flux:menu>
+                        </flux:dropdown>
+                    </div>
+                </header>
+
+                @if ($bottomTabs !== [])
+                    <nav
+                        class="mobile-tab-bar fixed inset-x-0 bottom-0 z-30 grid px-1.5 pt-1.5"
+                        style="grid-template-columns: repeat({{ count($bottomTabs) }}, minmax(0, 1fr));"
+                        aria-label="{{ __('Primary mobile navigation') }}"
+                        data-mobile-tab-bar
+                    >
+                        @foreach ($bottomTabs as $tab)
+                            @if (! empty($tab['is_sheet']))
+                                <button
+                                    type="button"
+                                    x-on:click="mobileSheet = 'more'"
+                                    x-bind:data-current="mobileSheet === 'more' ? '' : null"
+                                    class="mobile-tab-item relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition active:scale-95"
+                                    aria-label="{{ __($tab['label']) }}"
+                                    data-mobile-sheet-trigger="more"
+                                >
+                                    <flux:icon :name="$tab['icon']" class="size-5 shrink-0" />
+                                    <span class="truncate text-[11px] font-medium leading-tight">{{ __($tab['label']) }}</span>
+                                </button>
+                            @else
+                                @php
+                                    $tabIsCurrent = request()->routeIs($tab['routes']);
+                                    $tabPaths = collect($tab['routes'])
+                                        ->map(fn (string $routeName): string => (string) parse_url(route($routeName), PHP_URL_PATH))
+                                        ->implode('|');
+                                @endphp
+                                <a
+                                    href="{{ route($tab['route']) }}"
+                                    wire:navigate
+                                    data-bottom-nav-paths="{{ $tabPaths }}"
+                                    @if ($tabIsCurrent) data-current @endif
+                                    class="mobile-tab-item relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition active:scale-95"
+                                    aria-label="{{ __($tab['label']) }}"
+                                >
+                                    <flux:icon :name="$tab['icon']" class="size-5 shrink-0" />
+                                    <span class="truncate text-[11px] font-medium leading-tight">{{ __($tab['label']) }}</span>
+                                </a>
+                            @endif
+                        @endforeach
+                    </nav>
+                @endif
+
+                <div
+                    x-cloak
+                    x-show="mobileSheet !== null"
+                    x-transition.opacity.duration.150ms
+                    x-on:click="mobileSheet = null"
+                    class="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]"
+                    aria-hidden="true"
+                ></div>
+
+                <div
+                    x-cloak
+                    x-show="mobileSheet !== null"
+                    x-transition:enter="ease-out duration-200"
+                    x-transition:enter-start="translate-y-full"
+                    x-transition:enter-end="translate-y-0"
+                    x-transition:leave="ease-in duration-150"
+                    x-transition:leave-start="translate-y-0"
+                    x-transition:leave-end="translate-y-full"
+                    class="mobile-sheet-panel fixed inset-x-0 bottom-0 z-50 max-h-[78dvh] overflow-y-auto rounded-t-3xl px-4 pt-3 shadow-2xl mobile-no-scrollbar"
+                    role="dialog"
+                    aria-modal="true"
+                    :aria-label="mobileSheet === 'search' ? 'Quick Search' : 'More Modules'"
+                >
+                    <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-400/50" aria-hidden="true"></div>
+
+                    <div class="mb-3 flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold text-zinc-900 dark:text-zinc-100" x-text="mobileSheet === 'search' ? 'Quick Search' : 'More Modules'"></h2>
+                        <button
+                            type="button"
+                            x-on:click="mobileSheet = null"
+                            class="mobile-icon-btn rounded-lg px-2.5 py-1 text-xs font-medium"
+                        >
+                            {{ __('Close') }}
+                        </button>
+                    </div>
+
+                    <div x-show="mobileSheet === 'search'">
+                        <livewire:global-search key="mobile-global-search" :embedded="true" />
+                    </div>
+
+                    @if ($hasMoreSheet)
+                        <div x-show="mobileSheet === 'more'" class="space-y-4">
+                            <livewire:team-switcher key="mobile-team-switcher" />
+
+                            @foreach ($navigation as $group)
+                                @continue(in_array($group['heading'], ['Overview', 'Platform'], true))
+                                <div class="space-y-2">
+                                    <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ __($group['heading']) }}</div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        @foreach ($group['items'] as $item)
+                                            @if (filled($item['route'] ?? null))
+                                                <a
+                                                    href="{{ route($item['route']) }}"
+                                                    wire:navigate
+                                                    x-on:click="mobileSheet = null"
+                                                    class="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-left text-xs font-medium text-zinc-900 transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                                                >
+                                                    <flux:icon :name="$item['icon']" class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                                                    <span class="min-w-0 truncate">{{ __($item['label']) }}</span>
+                                                </a>
                                             @endif
-                                        </flux:heading>
-                                        <flux:text class="truncate">{{ auth()->user()->email }}</flux:text>
+                                        @endforeach
                                     </div>
                                 </div>
-                            </div>
-                        </flux:menu.radio.group>
-                        <flux:menu.separator />
-                        <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate>{{ __('Settings') }}</flux:menu.item>
-                        <flux:menu.item as="button" type="button" icon="sun" x-on:click="$store.kioskTheme.toggle()" data-test="admin-theme-toggle">{{ __('Toggle theme') }}</flux:menu.item>
-                        <flux:menu.separator />
-                        <form method="POST" action="{{ route('logout') }}" class="w-full">
-                            @csrf
-                            <flux:menu.item as="button" type="submit" icon="arrow-right-start-on-rectangle" class="w-full cursor-pointer" data-test="logout-button">{{ __('Log out') }}</flux:menu.item>
-                        </form>
-                    </flux:menu>
-                </flux:dropdown>
-            </flux:header>
-
-            <flux:sidebar collapsible="mobile" sticky class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 lg:hidden">
-                <flux:sidebar.header class="{{ $sidebarHeaderClass }}" style="padding-top: 0; margin-top: {{ $useRegistrarHeadSpacing ? '-20px' : '-4px' }};">
-                    <div class="flex w-full items-center justify-center px-4">
-                        <x-app-logo :sidebar="true" />
-                    </div>
-                </flux:sidebar.header>
-
-                <div class="shrink-0">
-                    <div class="{{ $teamSwitcherWrapClass }} flex items-center gap-2" style="{{ $useRegistrarHeadSpacing ? 'margin-top: -18px;' : '' }}">
-                        <div class="min-w-0 flex-1">
-                            <livewire:team-switcher key="mobile-team-switcher" />
+                            @endforeach
                         </div>
-                    </div>
-
-                    <div class="mx-4 my-3 border-b border-zinc-200 dark:border-zinc-700" aria-hidden="true"></div>
+                    @endif
                 </div>
-
-                <div class="min-h-0 flex-1 overflow-y-auto">
-                    <flux:sidebar.nav>
-                        <div class="{{ $platformHeadingClass }}">
-                            <div class="text-xs font-medium leading-none text-zinc-400">{{ __('Platform') }}</div>
-                        </div>
-
-                        <flux:sidebar.item
-                            icon="layout-grid"
-                            :href="route('dashboard')"
-                            :current="request()->routeIs('dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard')"
-                            wire:navigate
-                            wire:current="is-current-sidebar-item"
-                            size="sm"
-                            class="neu-sidebar-item h-10"
-                        >
-                            {{ __('Dashboard') }}
-                        </flux:sidebar.item>
-
-                        @foreach ($navigation as $group)
-                            @continue(in_array($group['heading'], ['Overview', 'Platform'], true))
-                            <div class="{{ $groupHeadingClass }}">
-                                <div class="text-xs font-medium leading-none text-zinc-400">{{ __($group['heading']) }}</div>
-                            </div>
-                            <div class="{{ $groupItemsClass }}">
-                                @foreach ($group['items'] as $item)
-                                    @include('layouts.app.sidebar-navigation-item', ['item' => $item, 'mobile' => true, 'depth' => 0])
-                                @endforeach
-                            </div>
-                        @endforeach
-                    </flux:sidebar.nav>
-                </div>
-            </flux:sidebar>
+            </div>
         @endpersist
 
         <div class="flex-1 min-w-0" data-content-area>
@@ -254,6 +342,23 @@
 
                         item.toggleAttribute('data-current', paths.includes(currentPath));
                     });
+
+                    document.querySelectorAll('[data-bottom-nav-paths]').forEach((item) => {
+                        const paths = item
+                            .getAttribute('data-bottom-nav-paths')
+                            .split('|')
+                            .map(pathFrom);
+
+                        item.toggleAttribute('data-current', paths.includes(currentPath));
+                    });
+
+                    const mobileTitle = document.querySelector('[data-mobile-page-title]');
+                    if (mobileTitle) {
+                        const rawTitle = (document.title || '').split(' - ')[0].trim();
+                        if (rawTitle) {
+                            mobileTitle.textContent = rawTitle;
+                        }
+                    }
                 };
 
                 const restoreSidebar = () => {

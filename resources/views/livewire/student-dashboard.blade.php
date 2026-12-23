@@ -27,8 +27,182 @@
 
     <flux:separator variant="subtle" />
 
+    @php
+        $overallCompliancePct = (int) round(($gratisProgress + min(100, $fellowshipProgress) + min(100, $caregroupProgress)) / 3);
+    @endphp
+    <div class="space-y-4 lg:hidden" data-mobile-student-hero>
+        <div class="space-y-2.5 rounded-2xl p-4 text-white" style="background: linear-gradient(135deg, #AB0A0A 0%, #7f0707 100%);">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-red-100">Scholarship Status</span>
+                <span class="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold">{{ $isEligibleForRenewal ? 'Renewal Ready' : 'Active' }}</span>
+            </div>
+            <div class="text-lg font-bold leading-snug">{{ $student?->name ?: 'Scholar' }}</div>
+            <div class="h-2 w-full overflow-hidden rounded-full bg-black/25">
+                <div class="h-full rounded-full bg-white" style="width: {{ max(0, min(100, $overallCompliancePct)) }}%"></div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-red-100">
+                <span>Compliance: {{ $overallCompliancePct }}%</span>
+                <span>{{ $totalGratisHours ?? 0 }} / {{ $gratisRequiredHours }} Duty hrs</span>
+            </div>
+        </div>
+
+        @if ($approvedVoucherCode)
+            <a href="{{ route('student.vouchers') }}" wire:navigate class="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-left transition active:scale-[0.99]">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        <flux:icon.ticket class="size-4 shrink-0" />
+                        <span>Renewal Voucher Ready</span>
+                    </div>
+                    <div class="mt-0.5 truncate font-mono text-xs font-semibold text-emerald-800 dark:text-emerald-200">{{ $approvedVoucherCode }}</div>
+                </div>
+                <span class="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-300">View &rsaquo;</span>
+            </a>
+        @endif
+
+        <div class="grid grid-cols-2 gap-3">
+            <a href="{{ route('student.attendance-qr') }}" wire:navigate class="rounded-2xl border border-zinc-200 bg-white p-3.5 text-left transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900">
+                <div class="text-xs text-zinc-500 dark:text-zinc-400">Quick Action</div>
+                <div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">Show My QR</div>
+                <div class="mt-1 text-xs text-emerald-500">Ready to scan</div>
+            </a>
+            <a href="{{ route('student.applications') }}" wire:navigate class="rounded-2xl border border-zinc-200 bg-white p-3.5 text-left transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900">
+                <div class="text-xs text-zinc-500 dark:text-zinc-400">Applications</div>
+                <div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">Updating &amp; Renewal</div>
+                <div class="mt-1 text-xs text-amber-500">{{ $currentTermLabel ?: 'Current term' }}</div>
+            </a>
+        </div>
+    </div>
+
     <x-student-qr-panel :qr-svg="$qrSvg" :student="$student" />
 
+    {{-- Mobile Decluttered Home Summary (replaces 15+ duplicate desktop boxes on phones) --}}
+    <div class="space-y-4 lg:hidden" data-mobile-student-summary>
+        {{-- 1. My Requirements (1 unified card, 5 tappable rows -> My Compliance tabs) --}}
+        @php
+            $dotColor = static fn (string $status): string => match ($status) {
+                'complete', 'approved', 'verified' => 'bg-emerald-500',
+                'in_progress', 'pending' => 'bg-amber-500',
+                'rejected' => 'bg-red-500',
+                default => 'bg-zinc-400 dark:bg-zinc-600',
+            };
+        @endphp
+        <section class="admin-card overflow-hidden">
+            <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">My Requirements</h2>
+                <a href="{{ route('student.compliance') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
+            </div>
+            <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                <a href="{{ route('student.compliance', ['tab' => 'gratis']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="size-2 shrink-0 rounded-full {{ $dotColor($gratisStatus ?? 'not_started') }}"></span>
+                        <span class="font-medium text-zinc-900 dark:text-zinc-100">Gratis Hours</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span>{{ $totalGratisHours ?? 0 }} / {{ $gratisRequiredHours }} hrs</span>
+                        <flux:icon.chevron-right class="size-4 text-zinc-400" />
+                    </div>
+                </a>
+                <a href="{{ route('student.compliance', ['tab' => 'fellowships']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="size-2 shrink-0 rounded-full {{ $dotColor($fellowshipStatus ?? 'not_started') }}"></span>
+                        <span class="font-medium text-zinc-900 dark:text-zinc-100">Fellowship</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span>{{ $fellowshipAttended ?? 0 }} / {{ $fellowshipRequiredCount }}</span>
+                        <flux:icon.chevron-right class="size-4 text-zinc-400" />
+                    </div>
+                </a>
+                <a href="{{ route('student.compliance', ['tab' => 'caregroup']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="size-2 shrink-0 rounded-full {{ $dotColor($caregroupStatus ?? 'not_started') }}"></span>
+                        <span class="font-medium text-zinc-900 dark:text-zinc-100">Caregroup</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span>{{ $caregroupAttended ?? 0 }} / {{ $caregroupRequiredCount }}</span>
+                        <flux:icon.chevron-right class="size-4 text-zinc-400" />
+                    </div>
+                </a>
+                <a href="{{ route('student.compliance', ['tab' => 'devotion']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="size-2 shrink-0 rounded-full {{ $dotColor($devotionStatus ?? 'not_started') }}"></span>
+                        <span class="font-medium text-zinc-900 dark:text-zinc-100">Devotion Notebook</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span>{{ $devotionState->label() }}</span>
+                        <flux:icon.chevron-right class="size-4 text-zinc-400" />
+                    </div>
+                </a>
+                <a href="{{ route('student.compliance', ['tab' => 'grades']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div class="flex items-center gap-2.5">
+                        <span class="size-2 shrink-0 rounded-full {{ $dotColor($gradeSlipStatus ?? 'not_started') }}"></span>
+                        <span class="font-medium text-zinc-900 dark:text-zinc-100">Grade Slip</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <span>{{ $gradeSlipState->label() }}</span>
+                        <flux:icon.chevron-right class="size-4 text-zinc-400" />
+                    </div>
+                </a>
+            </div>
+        </section>
+
+        {{-- 2. Today & Upcoming (1 unified card replacing 4 empty boxes) --}}
+        @php
+            $upcomingFellowships = collect($upcomingFellowshipSchedules ?? []);
+            $upcomingDuties = collect($upcomingDutySchedules ?? []);
+        @endphp
+        <section class="admin-card overflow-hidden">
+            <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Today &amp; Upcoming</h2>
+                <a href="{{ route('student.attendance-qr') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">Logs &rsaquo;</a>
+            </div>
+            <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">Today's Attendance</p>
+                        <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                            Latest: {{ $latestLog?->log_date ? \Carbon\Carbon::parse($latestLog->log_date)->format('M d, Y') : 'No record yet' }} &middot; {{ $totalAttendanceDays }} {{ $totalAttendanceDays === 1 ? 'day' : 'days' }} total
+                        </p>
+                    </div>
+                    <flux:badge class="grc-tag shrink-0" :color="$todayLog ? 'emerald' : 'amber'" size="sm">
+                        {{ $todayLog ? 'Recorded' : 'Not recorded' }}
+                    </flux:badge>
+                </div>
+
+                @foreach ($upcomingFellowships->take(2) as $schedule)
+                    <div class="flex items-center justify-between gap-3 px-4 py-3">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $schedule->title }}</p>
+                            <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                Fellowship &middot; {{ \Carbon\Carbon::parse($schedule->scheduled_date)->format('M d, Y') }}
+                                @if ($schedule->start_time) &middot; {{ \Carbon\Carbon::parse($schedule->start_time)->format('g:i A') }} @endif
+                            </p>
+                        </div>
+                        <flux:badge class="grc-tag shrink-0" color="zinc" size="sm">Upcoming</flux:badge>
+                    </div>
+                @endforeach
+
+                @foreach ($upcomingDuties->take(2) as $dutySchedule)
+                    <div class="flex items-center justify-between gap-3 px-4 py-3">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $dutySchedule->notes ?: 'Scholarship duty shift' }}</p>
+                            <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                Duty &middot; {{ $dutySchedule->starts_at?->setTimezone('Asia/Manila')->format('M d, h:i A') }}
+                            </p>
+                        </div>
+                        <flux:badge class="grc-tag shrink-0" color="blue" size="sm">Scheduled</flux:badge>
+                    </div>
+                @endforeach
+
+                @if ($upcomingFellowships->isEmpty() && $upcomingDuties->isEmpty())
+                    <p class="px-4 py-3 text-xs text-zinc-500 dark:text-zinc-400">
+                        No upcoming fellowship or duty schedules right now.
+                    </p>
+                @endif
+            </div>
+        </section>
+    </div>
+
+    <div class="hidden space-y-6 lg:block">
     <section data-student-next-actions aria-labelledby="student-next-actions-title" class="space-y-3">
         <header class="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -66,7 +240,7 @@
         </p>
     </section>
 
-    <section aria-labelledby="student-voucher-title" @class(['dash-alert dash-alert-success' => $approvedVoucherCode, 'admin-card flex items-start gap-3'])>
+    <section aria-labelledby="student-voucher-title" @class(['dash-alert dash-alert-success' => $approvedVoucherCode, 'admin-card admin-card-pad flex items-start gap-3 p-4' => ! $approvedVoucherCode])>
         @if ($approvedVoucherCode)
             <flux:icon.ticket class="size-4 shrink-0" />
             <div class="min-w-0 flex-1">
@@ -235,49 +409,58 @@
         </div>
     </flux:card>
 
-    <section aria-labelledby="student-gratis-entries-title" class="admin-card admin-table-panel">
+    <section aria-labelledby="student-gratis-entries-title" class="admin-card admin-table-panel overflow-hidden">
         <header class="admin-card-head flex flex-wrap items-start justify-between gap-3">
             <div>
                 <flux:heading id="student-gratis-entries-title" level="2" size="lg" class="dash-card-title">Gratis Hours Entries</flux:heading>
                 <flux:subheading size="sm" class="admin-user-meta">Recent records for your assigned duty type.</flux:subheading>
             </div>
-            <flux:button variant="ghost" size="sm" icon="arrow-right" :href="route('student.gratis-hours')" wire:navigate>All records</flux:button>
         </header>
-        <div class="overflow-x-auto scrollbar-hide" data-responsive-table="scroll">
-            <flux:table class="min-w-[680px] text-sm">
-                <flux:table.columns>
-                    <flux:table.column>Date</flux:table.column>
-                    <flux:table.column>Hours</flux:table.column>
-                    <flux:table.column>Duty Type</flux:table.column>
-                    <flux:table.column>Description</flux:table.column>
-                    <flux:table.column>Status</flux:table.column>
-                </flux:table.columns>
-                <flux:table.rows>
-                    @forelse ($recentGratisHourEntries as $entry)
-                        <flux:table.row wire:key="dashboard-gratis-entry-{{ $entry->id }}">
-                            <flux:table.cell class="font-medium text-[var(--admin-text)]">{{ $entry->created_at?->format('M d, Y') ?? '—' }}</flux:table.cell>
-                            <flux:table.cell>{{ (int) $entry->hours }}</flux:table.cell>
-                            <flux:table.cell>{{ $entry->dutyTypeLabel() }}</flux:table.cell>
-                            <flux:table.cell class="max-w-64 truncate">{{ $entry->description ?: '—' }}</flux:table.cell>
-                            <flux:table.cell>
-                                @if ($entry->verified_at)
-                                    <flux:badge color="emerald" size="sm">Verified</flux:badge>
-                                @else
-                                    <flux:badge color="amber" size="sm">Pending</flux:badge>
-                                @endif
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @empty
-                        <flux:table.row>
-                            <flux:table.cell colspan="5" class="py-0">
-                                <x-attendance-empty-state icon="clock" title="No gratis hours entries yet." />
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @endforelse
-                </flux:table.rows>
-            </flux:table>
+
+        <div class="overflow-x-auto" data-responsive-table="scroll">
+            @if (count($recentGratisHourEntries) === 0)
+                <div class="p-4">
+                    <x-attendance-empty-state icon="clock" title="No gratis hours entries yet." />
+                </div>
+            @else
+                <flux:table class="w-full text-sm">
+                    <flux:table.columns>
+                        <flux:table.column class="whitespace-nowrap">Date</flux:table.column>
+                        <flux:table.column class="whitespace-nowrap">Hours</flux:table.column>
+                        <flux:table.column class="hidden whitespace-nowrap md:table-cell">Duty Type</flux:table.column>
+                        <flux:table.column class="hidden whitespace-nowrap md:table-cell">Description</flux:table.column>
+                        <flux:table.column class="whitespace-nowrap text-right md:text-left">Status</flux:table.column>
+                    </flux:table.columns>
+                    <flux:table.rows>
+                        @foreach ($recentGratisHourEntries as $entry)
+                            <flux:table.row wire:key="dashboard-gratis-entry-{{ $entry->id }}">
+                                <flux:table.cell class="whitespace-nowrap font-medium text-[var(--admin-text)]">
+                                    <div>{{ $entry->created_at?->format('M d, Y') ?? '—' }}</div>
+                                    <div class="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 md:hidden">{{ $entry->dutyTypeLabel() }}</div>
+                                </flux:table.cell>
+                                <flux:table.cell class="whitespace-nowrap text-zinc-600 dark:text-zinc-300">
+                                    <div>{{ (int) $entry->hours }} {{ (int) $entry->hours === 1 ? 'hr' : 'hrs' }}</div>
+                                    @if ($entry->description)
+                                        <div class="max-w-32 truncate text-[11px] text-zinc-500 dark:text-zinc-400 md:hidden">{{ $entry->description }}</div>
+                                    @endif
+                                </flux:table.cell>
+                                <flux:table.cell class="hidden whitespace-nowrap text-zinc-600 dark:text-zinc-300 md:table-cell">{{ $entry->dutyTypeLabel() }}</flux:table.cell>
+                                <flux:table.cell class="hidden max-w-56 truncate text-zinc-600 dark:text-zinc-300 md:table-cell">{{ $entry->description ?: '—' }}</flux:table.cell>
+                                <flux:table.cell class="whitespace-nowrap text-right md:text-left">
+                                    @if ($entry->verified_at)
+                                        <flux:badge color="emerald" size="sm">Verified</flux:badge>
+                                    @else
+                                        <flux:badge color="amber" size="sm">Pending</flux:badge>
+                                    @endif
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @endforeach
+                    </flux:table.rows>
+                </flux:table>
+            @endif
         </div>
     </section>
+    </div>
 
     <div x-cloak x-show="$wire.isEligibleForRenewal" class="dash-alert dash-alert-success">
         <flux:icon.sparkles class="size-4 shrink-0" />

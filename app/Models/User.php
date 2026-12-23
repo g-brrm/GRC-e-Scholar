@@ -89,6 +89,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'password',
         'current_team_id',
         'avatar',
+        'notification_preferences',
     ];
 
     protected $hidden = [
@@ -115,6 +116,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
             'locked_until' => 'datetime',
             'last_login_at' => 'datetime',
             'current_team_id' => 'integer',
+            'notification_preferences' => 'array',
         ];
     }
 

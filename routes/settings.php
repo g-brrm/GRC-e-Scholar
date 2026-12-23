@@ -4,10 +4,20 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 
 Route::middleware(['auth'])->group(function () {
-    Route::redirect('settings', 'settings/profile');
+    Route::livewire('settings', 'pages::settings.index')
+        ->name('settings.index');
 
     Route::livewire('settings/profile', 'pages::settings.profile')
         ->name('profile.edit');
+
+    Route::livewire('settings/notifications', 'pages::settings.notifications')
+        ->name('notifications.edit');
+
+    Route::livewire('settings/activity-logs', 'pages::settings.activity-logs')
+        ->name('activity-logs.show');
+
+    Route::livewire('settings/version-history', 'pages::settings.version-history')
+        ->name('version-history.show');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

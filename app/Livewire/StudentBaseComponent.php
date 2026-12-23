@@ -12,6 +12,8 @@ abstract class StudentBaseComponent extends Component
 
     public string $currentTermLabel = '';
 
+    public bool $embedded = false;
+
     public function mount(): void
     {
         $this->authorizeStudentAccess();

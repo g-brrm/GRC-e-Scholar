@@ -8,16 +8,18 @@
         management-description="Complete compliance requirements before submitting Updating or Renewal."
     >
         <x-slot:actions>
-            <flux:button variant="outline" size="sm" :href="route('student.compliance')" wire:navigate icon="clipboard-document-check">
-                {{ __('My Compliance') }}
-            </flux:button>
-            <flux:button variant="primary" size="sm" :href="route('student.vouchers')" wire:navigate icon="ticket">
-                {{ __('My Vouchers') }}
-            </flux:button>
+            <div class="hidden items-center gap-2 lg:flex">
+                <flux:button variant="outline" size="sm" :href="route('student.compliance')" wire:navigate icon="clipboard-document-check">
+                    {{ __('My Compliance') }}
+                </flux:button>
+                <flux:button variant="primary" size="sm" :href="route('student.vouchers')" wire:navigate icon="ticket">
+                    {{ __('My Vouchers') }}
+                </flux:button>
+            </div>
         </x-slot:actions>
     </x-admin-module-header>
 
-    @if ($tab === 'renewal' && $renewalProgress !== null)
+    @if ($renewalProgress !== null)
         @php
             $renewalSteps = [
                 'submitted' => __('Submitted'),
@@ -26,7 +28,7 @@
                 'voucher_issued' => __('Voucher issued'),
             ];
         @endphp
-        <section class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" aria-labelledby="renewal-progress-title">
+        <section class="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="renewal-progress-title">
             <h2 id="renewal-progress-title" class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ __('Renewal progress') }}</h2>
             <ol class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 @foreach ($renewalSteps as $key => $label)
@@ -59,36 +61,12 @@
         </section>
     @endif
 
-    <div class="flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-700" role="tablist" aria-label="{{ __('Application types') }}">
-        <flux:button
-            type="button"
-            size="sm"
-            :variant="$tab === 'updating' ? 'primary' : 'ghost'"
-            icon="arrow-path"
-            wire:click="selectTab('updating')"
-            role="tab"
-            :aria-selected="$tab === 'updating' ? 'true' : 'false'"
-        >
-            {{ __('Updating (Midterm / Finals)') }}
-        </flux:button>
-        <flux:button
-            type="button"
-            size="sm"
-            :variant="$tab === 'renewal' ? 'primary' : 'ghost'"
-            icon="document-check"
-            wire:click="selectTab('renewal')"
-            role="tab"
-            :aria-selected="$tab === 'renewal' ? 'true' : 'false'"
-        >
-            {{ __('Renewal') }}
-        </flux:button>
-    </div>
-
-    <div>
-        @if ($tab === 'updating')
-            <livewire:student-updating key="applications-tab-updating" />
-        @else
-            <livewire:student-renewal key="applications-tab-renewal" />
-        @endif
+    <div class="space-y-4">
+        <div id="applications-updating">
+            <livewire:student-updating key="applications-section-updating" />
+        </div>
+        <div id="applications-renewal">
+            <livewire:student-renewal key="applications-section-renewal" />
+        </div>
     </div>
 </div>

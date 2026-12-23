@@ -1,40 +1,55 @@
 <div class="admin-page">
     {{-- Breadcrumb --}}
-    <div class="flex items-center gap-2 text-sm text-zinc-400">
+    <div class="hidden items-center gap-2 text-sm text-zinc-400 lg:flex">
         <span>Student</span>
         <flux:icon.chevron-right class="size-4" />
         <span class="text-zinc-900 dark:text-zinc-100">Renewal</span>
     </div>
 
-    <div class="mt-4">
-        <h1 class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">Scholarship Renewal</h1>
+    <div class="hidden lg:mt-4 lg:block">
+        <h2 class="text-xl font-bold tracking-tight text-zinc-900 dark:text-white lg:text-2xl">Scholarship Renewal</h2>
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $currentTermLabel }}</p>
     </div>
 
-    <div class="mt-6 space-y-6">
+    <div class="space-y-4 lg:mt-5">
         @if ($renewalScheduleWindow)
             @php
                 $scheduleIsUpcoming = $renewalScheduleWindow->is_active && $renewalScheduleWindow->opens_at->isFuture();
                 $scheduleIsOpen = $renewalScheduleWindow->is_active && $renewalScheduleWindow->opens_at->isPast() && $renewalScheduleWindow->closes_at->isFuture();
             @endphp
-            <flux:card class="border-zinc-200 p-5 dark:border-zinc-700">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Renewal Schedule</h2>
-                        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                            {{ $renewalScheduleWindow->opens_at->setTimezone('Asia/Manila')->format('M d, Y h:i A') }} – {{ $renewalScheduleWindow->closes_at->setTimezone('Asia/Manila')->format('M d, Y h:i A') }}
-                        </p>
+            <section class="admin-card p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <flux:icon.arrow-path class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                        <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Scholarship Renewal</h3>
                     </div>
-                    <flux:badge color="{{ $scheduleIsOpen ? 'emerald' : ($scheduleIsUpcoming ? 'blue' : 'zinc') }}" size="sm">
+                    <flux:badge class="grc-tag" color="{{ $scheduleIsOpen ? 'emerald' : ($scheduleIsUpcoming ? 'blue' : 'zinc') }}" size="sm">
                         {{ $scheduleIsOpen ? 'Open' : ($scheduleIsUpcoming ? 'Upcoming' : 'Closed') }}
                     </flux:badge>
                 </div>
-            </flux:card>
+                <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ $renewalScheduleWindow->opens_at->setTimezone('Asia/Manila')->format('M d, Y h:i A') }} – {{ $renewalScheduleWindow->closes_at->setTimezone('Asia/Manila')->format('M d, Y h:i A') }}
+                </p>
+            </section>
         @else
-            <flux:card class="p-5">
-                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">No Renewal Schedule Posted</h2>
-                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">The Scholarship Office has not published a renewal period for this term yet.</p>
-            </flux:card>
+            <section class="admin-card p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <flux:icon.arrow-path class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                        <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Scholarship Renewal</h3>
+                    </div>
+                    <flux:badge class="grc-tag" color="{{ $isAllComplete ? 'zinc' : 'amber' }}" size="sm">
+                        {{ $isAllComplete ? 'Closed' : 'Not Yet Eligible' }}
+                    </flux:badge>
+                </div>
+                <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    @if ($isAllComplete)
+                        No renewal schedule is posted for this term yet. Your requirements are complete.
+                    @else
+                        No renewal schedule is posted yet. Finish the requirements below so you are ready when renewal opens.
+                    @endif
+                </p>
+            </section>
         @endif
 
         @if ($existingRequest?->status === 'reversed')
@@ -310,49 +325,50 @@
                 </div>
             </flux:card>
         @else
-            {{-- Not eligible --}}
-            <flux:card class="border-amber-500/30 bg-amber-500/5 p-6 dark:border-amber-400/20 dark:bg-amber-400/5">
-                <div class="flex items-center gap-3">
-                    <flux:icon.exclamation-triangle class="size-6 text-amber-600 dark:text-amber-400" />
-                    <div>
-                        <h3 class="text-base font-bold text-amber-800 dark:text-amber-200">Not Yet Eligible</h3>
-                        <p class="mt-1 text-sm text-amber-600 dark:text-amber-300">
-                            You have not yet satisfied all renewal requirements. Complete all items below to proceed.
-                        </p>
+            {{-- Not eligible (when schedule exists, show compact amber notice; otherwise merged in card above) --}}
+            @if ($renewalScheduleWindow)
+                <section class="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 dark:border-amber-400/20">
+                    <div class="flex items-start gap-2.5">
+                        <flux:icon.exclamation-triangle class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div>
+                            <h3 class="text-sm font-semibold text-amber-800 dark:text-amber-200">Not Yet Eligible</h3>
+                            <p class="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
+                                Complete all requirements below to apply for renewal.
+                            </p>
+                        </div>
                     </div>
-                </div>
-            </flux:card>
+                </section>
+            @endif
 
-            {{-- Compliance checklist --}}
-            <div class="space-y-3">
-                <h4 class="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Compliance Checklist</h4>
-                @foreach ($checklist as $item)
-                    <flux:card class="flex items-center gap-4 p-4">
-                        <div class="flex-shrink-0">
-                            @if ($item['isComplete'])
-                                <flux:icon.check-circle class="size-5 text-emerald-500" />
-                            @else
-                                <flux:icon.x-circle class="size-5 text-red-500" />
-                            @endif
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-sm font-medium text-zinc-900 dark:text-white">{{ $item['label'] }}</p>
-                        </div>
-                        <div class="flex-shrink-0">
-                            @if ($item['isComplete'])
-                                <span class="grc-tag inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">Complete</span>
-                            @else
-                                <span class="grc-tag inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Not Yet</span>
-                            @endif
-                        </div>
-                        <div class="flex-shrink-0">
-                            <flux:button variant="ghost" size="sm" icon="arrow-right" href="{{ route($item['route']) }}" wire:navigate>
-                                Go
-                            </flux:button>
-                        </div>
-                    </flux:card>
-                @endforeach
-            </div>
+            {{-- Unified Compliance Checklist Card (1 clean card, 5 tappable rows) --}}
+            <section class="admin-card overflow-hidden">
+                <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                    <h4 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Renewal Requirements</h4>
+                    <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                        {{ collect($checklist)->where('isComplete', true)->count() }} / {{ count($checklist) }} done
+                    </span>
+                </div>
+                <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    @foreach ($checklist as $item)
+                        <a href="{{ route($item['route']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                            <div class="flex min-w-0 items-center gap-2.5">
+                                <span @class([
+                                    'size-2 shrink-0 rounded-full',
+                                    'bg-emerald-500' => $item['isComplete'],
+                                    'bg-amber-500' => ! $item['isComplete'],
+                                ])></span>
+                                <span class="truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $item['label'] }}</span>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                <flux:badge class="grc-tag" :color="$item['isComplete'] ? 'emerald' : 'amber'" size="sm">
+                                    {{ $item['isComplete'] ? 'Complete' : 'Not Yet' }}
+                                </flux:badge>
+                                <flux:icon.chevron-right class="size-4 text-zinc-400" />
+                            </div>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
         @endif
     </div>
 </div>

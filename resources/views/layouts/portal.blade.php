@@ -2,7 +2,7 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>@yield('title', 'GRC Attendance Portal')</title>
@@ -17,7 +17,7 @@
             }
         </style>
     </head>
-    <body class="portal-font min-h-screen bg-slate-950 text-slate-900 antialiased" style="background-color: #020617;">
+    <body class="portal-font min-h-dvh bg-slate-950 text-slate-900 antialiased" style="background-color: #020617;">
         @php
             $user = auth()->user();
             $portalNav = app(\App\Services\NavigationService::class)->menuFor($user);
@@ -66,7 +66,7 @@
             <div class="absolute bottom-0 left-1/3 h-64 w-64 rounded-full bg-emerald-400/15 blur-3xl"></div>
         </div>
 
-        <div class="min-h-screen">
+        <div class="min-h-dvh">
             <header
                 class="sticky top-0 z-40 border-b border-cyan-800/40 bg-gradient-to-r from-cyan-700 via-blue-700 to-indigo-700 shadow-xl"
                 style="background-image: linear-gradient(90deg, #0e7490 0%, #1d4ed8 56%, #4338ca 100%);"
@@ -165,27 +165,10 @@
                         </div>
                     </div>
 
-                    <div class="flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-t border-white/20 py-2 md:hidden">
-                        @foreach ($portalNav as $group)
-                            @foreach ($group['items'] as $item)
-                                @php
-                                    $routeNames = $item['routes'] ?? [$item['route']];
-                                    $isCurrent = request()->routeIs($routeNames);
-                                @endphp
-                                <a
-                                    href="{{ route($item['route']) }}"
-                                    class="{{ $navLinkClass }} {{ $isCurrent ? $activeNavClass : $inactiveNavClass }}"
-                                    @if ($item['route'] === 'profile.qr-code') target="_blank" rel="noopener noreferrer" @endif
-                                >
-                                    {{ __($item['label']) }}
-                                </a>
-                            @endforeach
-                        @endforeach
-                    </div>
                 </div>
             </header>
 
-            <main class="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+            <main class="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-8 lg:px-8">
                 @hasSection('header')
                     <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-lg shadow-slate-900/5">
                         @yield('header')
@@ -196,6 +179,33 @@
                     @yield('content')
                 </section>
             </main>
+
+            @php
+                $portalBottomTabs = app(\App\Services\NavigationService::class)->bottomTabsFor($user);
+            @endphp
+            @if ($portalBottomTabs !== [])
+                <nav
+                    class="fixed inset-x-0 bottom-0 z-40 grid border-t border-white/15 bg-slate-950/92 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+                    style="grid-template-columns: repeat({{ count($portalBottomTabs) }}, minmax(0, 1fr));"
+                    aria-label="Primary mobile navigation"
+                    data-mobile-tab-bar
+                >
+                    @foreach ($portalBottomTabs as $tab)
+                        @continue(! empty($tab['is_sheet']) || empty($tab['route']))
+                        @php
+                            $isTabCurrent = request()->routeIs($tab['routes'] ?? [$tab['route']]);
+                        @endphp
+                        <a
+                            href="{{ route($tab['route']) }}"
+                            @if ($tab['route'] === 'profile.qr-code') target="_blank" rel="noopener noreferrer" @endif
+                            class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition active:scale-95 {{ $isTabCurrent ? 'text-cyan-300' : 'text-slate-400' }}"
+                        >
+                            <flux:icon :name="$tab['icon']" class="size-5 shrink-0" />
+                            <span class="truncate leading-tight">{{ __($tab['label']) }}</span>
+                        </a>
+                    @endforeach
+                </nav>
+            @endif
         </div>
 
     </body>

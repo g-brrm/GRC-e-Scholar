@@ -13,6 +13,8 @@ class GlobalSearch extends Component
 
     public bool $open = false;
 
+    public bool $embedded = false;
+
     public function toggle(): void
     {
         $this->open = ! $this->open;
