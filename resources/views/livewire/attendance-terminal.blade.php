@@ -134,11 +134,23 @@
                 padding: 0 !important;
             }
 
-            .terminal-strip-flat-mobile {
-                background: transparent !important;
-                border: 0 !important;
-                border-radius: 0 !important;
+            .terminal-recent-mobile {
+                background: var(--terminal-card) !important;
+                border: 1px solid var(--terminal-border) !important;
+                border-radius: 10px !important;
                 box-shadow: none !important;
+                padding: 12px !important;
+            }
+
+            .terminal-summary-card-mobile {
+                background: var(--terminal-card) !important;
+                border: 1px solid var(--terminal-border) !important;
+                border-radius: 14px !important;
+                padding: 12px 0 !important;
+            }
+
+            .terminal-summary-card-mobile > div:not(:last-child) {
+                border-right: 1px solid var(--terminal-border) !important;
             }
 
             .terminal-table-wrap {
@@ -158,6 +170,14 @@
             .terminal-desktop-table-wrap {
                 display: none !important;
             }
+
+            .terminal-mobile-pagination {
+                display: flex !important;
+            }
+
+            .terminal-desktop-pagination {
+                display: none !important;
+            }
         }
 
         @media (min-width: 1024px) {
@@ -167,6 +187,14 @@
 
             .terminal-desktop-table-wrap {
                 display: block !important;
+            }
+
+            .terminal-mobile-pagination {
+                display: none !important;
+            }
+
+            .terminal-desktop-pagination {
+                display: flex !important;
             }
         }
     </style>
@@ -872,19 +900,19 @@
                     </span>
                 </article>
 
-                {{-- Mobile compact 3-number summary strip --}}
-                <div class="terminal-strip-flat-mobile grid grid-cols-3 divide-x py-2.5 text-center lg:hidden" style="border-color: var(--terminal-border);">
+                {{-- Mobile compact 3-number summary card --}}
+                <div class="terminal-summary-card-mobile grid grid-cols-3 text-center lg:hidden">
                     <div class="px-2">
                         <div class="text-[11px] text-[var(--terminal-muted)]">In</div>
-                        <div class="text-base font-bold tabular-nums" style="color: var(--terminal-success);">{{ $timeInCount }}</div>
+                        <div class="mt-0.5 text-base font-bold tabular-nums" style="color: var(--terminal-success);">{{ $timeInCount }}</div>
                     </div>
-                    <div class="px-2" style="border-color: var(--terminal-border);">
+                    <div class="px-2">
                         <div class="text-[11px] text-[var(--terminal-muted)]">Out</div>
-                        <div class="text-base font-bold tabular-nums" style="color: var(--terminal-danger);">{{ $timeOutCount }}</div>
+                        <div class="mt-0.5 text-base font-bold tabular-nums" style="color: var(--terminal-danger);">{{ $timeOutCount }}</div>
                     </div>
-                    <div class="px-2" style="border-color: var(--terminal-border);">
+                    <div class="px-2">
                         <div class="text-[11px] text-[var(--terminal-muted)]">Total</div>
-                        <div class="text-base font-bold tabular-nums text-[var(--terminal-text)]">{{ $timeInCount + $timeOutCount }}</div>
+                        <div class="mt-0.5 text-base font-bold tabular-nums text-[var(--terminal-text)]">{{ $timeInCount + $timeOutCount }}</div>
                     </div>
                 </div>
 
@@ -910,15 +938,15 @@
 
         <section
             wire:poll.{{ $tablePollingIntervalSeconds }}s="$refresh"
-            class="terminal-flat-mobile rounded-2xl border bg-[var(--terminal-card)] p-4 lg:rounded-[18px] lg:p-5"
+            class="terminal-recent-mobile rounded-2xl border bg-[var(--terminal-card)] p-4 lg:rounded-[18px] lg:p-5"
             style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
         >
-            <div class="mb-3 flex items-center justify-between gap-3 lg:mb-4">
-                <h3 class="text-sm font-bold text-[var(--terminal-text)] lg:text-[20px]">
-                    <span class="lg:hidden">Recent Scans</span>
+            <div class="mb-2.5 flex items-center justify-between gap-3 lg:mb-4">
+                <h3 class="text-[13px] font-medium text-[var(--terminal-text)] lg:text-[20px] lg:font-bold">
+                    <span class="lg:hidden">Recent scans</span>
                     <span class="hidden lg:inline">Recent Terminal Activity</span>
                 </h3>
-                <a href="{{ route('attendance-logs') }}" wire:navigate class="text-xs font-semibold text-[#AB0A0A] lg:hidden dark:text-red-400">View logs &rsaquo;</a>
+                <a href="{{ route('attendance-logs') }}" wire:navigate class="text-[11px] font-medium text-[#AB0A0A] lg:hidden dark:text-red-400">View logs &rsaquo;</a>
                 <div class="hidden items-center gap-2 text-[13px] text-[var(--terminal-muted)] lg:flex">
                     <span>Show</span>
                     <x-filter-dropdown
@@ -938,14 +966,14 @@
                 </div>
             </div>
 
-            {{-- Mobile compact 3-column table --}}
+            {{-- Mobile compact 3-column table (Option A) --}}
             <div class="terminal-mobile-table-wrap border-y" style="border-color: var(--terminal-border);">
                 <table class="w-full table-fixed border-collapse text-xs">
                     <thead style="background-color: var(--terminal-table-head);">
-                        <tr>
-                            <th style="width: 48%;" class="px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Scholar</th>
-                            <th style="width: 24%;" class="px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Action</th>
-                            <th style="width: 28%;" class="px-2 py-2.5 text-right text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Time</th>
+                        <tr class="text-left text-[11px] text-[var(--terminal-muted)]">
+                            <th style="width: 48%; padding: 8px 6px; font-weight: 500;">Scholar</th>
+                            <th style="width: 24%; padding: 8px 4px; font-weight: 500;">Action</th>
+                            <th style="width: 28%; padding: 8px 6px; font-weight: 500; text-align: right;">Time</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -958,26 +986,26 @@
                             @endphp
                             <tr
                                 wire:key="mobile-terminal-row-{{ $index }}-{{ $action['user_code'] }}-{{ $action['updated_at'] }}"
-                                @if (! $loop->last) class="border-b" style="border-color: var(--terminal-border);" @endif
+                                @if (! $loop->last) style="border-bottom: 1px solid var(--terminal-border);" @endif
                             >
-                                <td class="px-2 py-2.5">
-                                    <div class="truncate font-semibold text-[var(--terminal-text)]">{{ $action['name'] }}</div>
+                                <td style="padding: 9px 6px; overflow: hidden;">
+                                    <div class="truncate font-medium text-[var(--terminal-text)]">{{ $action['name'] }}</div>
                                     <div class="truncate text-[11px] text-[var(--terminal-muted)]">{{ $action['user_code'] }}</div>
                                 </td>
-                                <td class="px-2 py-2.5">
-                                    <span class="inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold {{ $mobileBadgeClasses }}">
+                                <td style="padding: 9px 4px;">
+                                    <span class="inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium {{ $mobileBadgeClasses }}" style="border-radius: 4px; padding: 2px 6px;">
                                         {{ $isMobileOut ? 'Out' : 'In' }}
                                     </span>
                                 </td>
-                                <td class="px-2 py-2.5 text-right text-[11px] tabular-nums text-[var(--terminal-muted)] whitespace-nowrap">
+                                <td style="padding: 9px 6px; text-align: right; font-size: 11px; white-space: nowrap;" class="tabular-nums text-[var(--terminal-muted)]">
                                     {{ $isMobileOut ? $action['time_out'] : $action['time_in'] }}
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="3" class="px-3 py-7 text-center">
-                                    <flux:icon name="clipboard-document-list" class="mx-auto mb-1.5 size-5 text-[var(--terminal-muted)]" />
-                                    <div class="text-xs font-semibold text-[var(--terminal-text)]">No scans yet</div>
+                                <td colspan="3" style="padding: 26px 12px; text-align: center;">
+                                    <flux:icon name="clipboard-document-list" class="mx-auto mb-1 text-[var(--terminal-muted)]" style="width: 20px; height: 20px;" />
+                                    <div class="text-xs font-medium text-[var(--terminal-text)]">No scans yet</div>
                                     <div class="mt-0.5 text-[11px] text-[var(--terminal-muted)]">Scanned activity will appear here.</div>
                                 </td>
                             </tr>
@@ -1045,7 +1073,49 @@
                 </table>
             </div>
 
-            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {{-- Mobile compact pagination (Option A) --}}
+            <div class="terminal-mobile-pagination items-center justify-between text-[11px] text-[var(--terminal-muted)]" style="margin-top: 10px;">
+                <span>
+                    @if ($recentPaginator->total() > 0)
+                        Showing {{ $recentPaginator->firstItem() }}–{{ $recentPaginator->lastItem() }} of {{ $recentPaginator->total() }}
+                    @else
+                        Showing 0 of 0
+                    @endif
+                </span>
+                <div class="flex items-center" style="gap: 4px;">
+                    <button
+                        type="button"
+                        wire:click="previousPage"
+                        wire:loading.attr="disabled"
+                        wire:target="previousPage"
+                        @disabled($recentPaginator->onFirstPage())
+                        class="inline-flex items-center justify-center border text-xs transition disabled:opacity-45"
+                        style="width: 24px; height: 24px; border-radius: 6px; border-color: var(--terminal-border); color: var(--terminal-muted);"
+                        aria-label="Previous page"
+                    >&lsaquo;</button>
+                    <button
+                        type="button"
+                        wire:click="gotoPage({{ $currentPage }})"
+                        wire:loading.attr="disabled"
+                        wire:target="gotoPage"
+                        class="inline-flex items-center justify-center text-[11px] font-medium text-white"
+                        style="width: 24px; height: 24px; border-radius: 6px; background-color: var(--terminal-primary);"
+                        aria-label="Current page"
+                    >{{ $currentPage }}</button>
+                    <button
+                        type="button"
+                        wire:click="nextPage"
+                        wire:loading.attr="disabled"
+                        wire:target="nextPage"
+                        @disabled(! $recentPaginator->hasMorePages())
+                        class="inline-flex items-center justify-center border text-xs transition disabled:opacity-45"
+                        style="width: 24px; height: 24px; border-radius: 6px; border-color: var(--terminal-border); color: var(--terminal-muted);"
+                        aria-label="Next page"
+                    >&rsaquo;</button>
+                </div>
+            </div>
+
+            <div class="terminal-desktop-pagination mt-4 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p class="text-[13px] text-[var(--terminal-muted)]">
                     Showing {{ $recentPaginator->firstItem() ?? 0 }} to {{ $recentPaginator->lastItem() ?? 0 }} of {{ $recentPaginator->total() }} entries
                 </p>
