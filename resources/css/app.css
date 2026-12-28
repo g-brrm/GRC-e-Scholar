@@ -733,6 +733,10 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar,
     padding: 1.5rem !important;
 }
 
+[data-flux-modal] > dialog.grc-modal-shell:not([open]) {
+    display: none !important;
+}
+
 [data-flux-modal] > dialog.grc-modal-shell::backdrop {
     background: rgb(0 0 0 / 42%) !important;
     backdrop-filter: blur(4px);
@@ -1953,14 +1957,14 @@ textarea {
 }
 
 .mobile-app-header {
-    background-color: rgba(255, 255, 255, 0.88);
+    background-color: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #d4d4d8;
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
 }
 
 .dark .mobile-app-header {
-    background-color: rgba(10, 10, 10, 0.85);
+    background-color: rgba(18, 18, 21, 0.95);
     border-bottom-color: #27272a;
 }
 

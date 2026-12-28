@@ -115,6 +115,16 @@ class NavigationService
             return array_slice($tabs, 0, 5);
         }
 
+        if ($user?->hasRole('department_head')) {
+            return $pick([
+                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home', 'extra_routes' => ['department_head.dashboard']],
+                ['route' => 'attendance-terminal', 'label' => 'Scan', 'icon' => 'qr-code', 'extra_routes' => ['scholarship.attendance.station']],
+                ['route' => 'duty-schedules', 'label' => 'Duty', 'icon' => 'calendar-days', 'extra_routes' => ['duty-assignments', 'admin.queues.advance-duty', 'admin.gratis-hours']],
+                ['route' => 'attendance-logs', 'label' => 'Logs', 'icon' => 'clipboard-document-list'],
+                ['route' => 'admin.reports', 'label' => 'Reports', 'icon' => 'chart-bar'],
+            ]);
+        }
+
         if ($user?->hasRole('student')) {
             $tabs = $pick([
                 ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home', 'extra_routes' => ['student.dashboard']],
@@ -147,6 +157,8 @@ class NavigationService
 
         $shortLabels = [
             'Dashboard' => 'Home',
+            'Scan Terminal' => 'Scan',
+            'Duty Logs' => 'Logs',
             'Attendance Logs' => 'Logs',
             'Attendance Terminals' => 'Terminals',
             'Scholarship Attendance Terminal' => 'Scanner',
@@ -262,7 +274,6 @@ class NavigationService
                 $this->item('Updating', 'admin.queues.updating-approvals', 'arrow-path', ['scholarship.applications.review', 'scholarship.applications.approve'], ['admin.scholarship-periods']),
                 $this->item('Renewal', 'admin.queues.renewal-approvals', 'document-check', ['renewal.requests.review', 'renewal.requests.approve'], ['admin.renewal-windows', 'admin.renewal-requests', 'admin.queues.grade-slips', 'admin.grade-slips', 'scholarship.vouchers']),
                 $this->item('Vouchers', 'scholarship.vouchers', 'ticket', 'renewal.requests.review'),
-                $this->item('Scan & Redeem Vouchers', 'scholarship.vouchers.scan', 'qr-code', 'vouchers.manage'),
             ]),
             $this->group('System Setup & Audit', [
                 $this->item('Departments', 'departments', 'building-office-2', 'departments.manage', ['department-terminal-access']),
@@ -281,16 +292,16 @@ class NavigationService
     private function roleMenuItems(?User $user): array
     {
         $overview = $this->group('Overview', [
-            $this->item('Dashboard', 'dashboard', 'home', null, ['dashboard', 'dashboard.admin', 'student.dashboard', 'employee.dashboard']),
+            $this->item('Dashboard', 'dashboard', 'home', null, ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'student.dashboard', 'employee.dashboard']),
         ]);
 
         if ($user?->hasRole('department_head')) {
             return [
                 $overview,
                 $this->group('Department Operations', [
-                    $this->item('Attendance Terminals', 'attendance-terminals', 'qr-code', ['attendance_terminal.manage', 'attendance.terminal.use', 'scholarship.attendance.scan'], ['attendance-terminal', 'scholarship.attendance.terminal', 'scholarship.attendance.station']),
-                    $this->item('Attendance Logs', 'attendance-logs', 'clipboard-document-list', ['attendance.logs.view.department', 'attendance.logs.view.all', 'attendance.reports.view']),
+                    $this->item('Scan Terminal', 'attendance-terminal', 'qr-code', ['attendance_terminal.manage', 'attendance.terminal.use'], ['attendance-terminal', 'scholarship.attendance.station']),
                     $this->item('Gratis Duty', 'duty-schedules', 'calendar-days', ['duty.schedules.manage.department', 'renewal.window.manage'], ['duty-assignments', 'admin.queues.advance-duty', 'admin.gratis-hours']),
+                    $this->item('Duty Logs', 'attendance-logs', 'clipboard-document-list', ['attendance.logs.view.department', 'attendance.logs.view.all', 'attendance.reports.view']),
                     $this->item('Reports & Exports', 'admin.reports', 'chart-bar', ['attendance.reports.view', 'scholarship.scholars.view', 'attendance.logs.view.department']),
                 ]),
             ];

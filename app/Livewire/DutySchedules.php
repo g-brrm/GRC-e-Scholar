@@ -207,7 +207,7 @@ class DutySchedules extends Component
             'isDepartmentManager' => $isDepartmentManager,
             'canSelectEmployee' => $canSelectEmployee,
             'canEditSchedules' => $isStaff || $isDepartmentManager,
-            'canManageTrack' => $isStaff || $isDepartmentManager,
+            'canManageTrack' => $isStaff,
             'canReviewAdvanceDuty' => $canReviewAdvanceDuty,
             'canVerifyGratisHours' => $canVerifyGratisHours,
             'selectableScholarIds' => $selectableScholarIds,
@@ -729,7 +729,7 @@ class DutySchedules extends Component
 
     public function openTrackModal(int $studentId): void
     {
-        abort_unless($this->canManageAssignments() || $this->canManageDepartmentSchedules(), 403);
+        abort_unless($this->canManageAssignments(), 403);
 
         $termId = $this->resolvedFilterTermId();
         $student = $this->scholarTableQuery($termId)->findOrFail($studentId);
@@ -755,7 +755,7 @@ class DutySchedules extends Component
 
     public function saveTrack(): void
     {
-        abort_unless($this->canManageAssignments() || $this->canManageDepartmentSchedules(), 403);
+        abort_unless($this->canManageAssignments(), 403);
 
         $termId = $this->resolvedFilterTermId() ?? AcademicTerm::activeId();
         abort_unless($termId !== null && $this->trackStudentId !== null, 422);

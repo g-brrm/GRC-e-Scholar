@@ -5,6 +5,8 @@ namespace App\Livewire;
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
+use App\Models\EmployeeDutySchedule;
+use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipVoucherIssue;
@@ -57,6 +59,9 @@ class Reports extends Component
     /** @var array<int, string> */
     private const VALID_TABS = ['compliance', 'at_risk', 'department_breakdown', 'applications', 'vouchers', 'attendance'];
 
+    /** @var array<int, string> */
+    private const DEPARTMENT_SCOPED_TABS = ['duty_hours', 'duty_incomplete', 'attendance'];
+
     /** @var array<int, int> */
     private const ALLOWED_PER_PAGE = [10, 15, 25, 50, 100];
 
@@ -64,19 +69,28 @@ class Reports extends Component
     {
         $this->ensureAnyPermissionAccess(['attendance.reports.view', 'scholarship.scholars.view', 'attendance.logs.view.department']);
 
-        if (! in_array($this->tab, self::VALID_TABS, true)) {
-            $this->tab = 'compliance';
-        }
-
         $scopedDepartmentId = $this->scopedDepartmentId();
         if ($scopedDepartmentId !== null) {
             $this->departmentFilter = (string) $scopedDepartmentId;
+            if (! in_array($this->tab, self::DEPARTMENT_SCOPED_TABS, true)) {
+                $this->tab = 'duty_hours';
+            }
+
+            return;
+        }
+
+        if (! in_array($this->tab, self::VALID_TABS, true)) {
+            $this->tab = 'compliance';
         }
     }
 
     public function selectTab(string $tab): void
     {
-        if (! in_array($tab, self::VALID_TABS, true)) {
+        $allowed = $this->scopedDepartmentId() !== null
+            ? self::DEPARTMENT_SCOPED_TABS
+            : self::VALID_TABS;
+
+        if (! in_array($tab, $allowed, true)) {
             return;
         }
 
@@ -255,6 +269,40 @@ class Reports extends Component
      */
     private function buildExportDataset(): array
     {
+        if ($this->scopedDepartmentId() !== null) {
+            if ($this->tab === 'attendance') {
+                $headings = ['Date', 'Student ID', 'Scholar Name', 'Time In', 'Time Out', 'Status'];
+                $rows = $this->departmentDutyLogsQuery()->get()->map(fn (AttendanceLog $log): array => [
+                    $log->log_date?->format('Y-m-d') ?? '',
+                    $log->user?->user_code ?? '',
+                    $log->user?->name ?? '',
+                    $log->time_in?->format('H:i') ?? '',
+                    $log->time_out?->format('H:i') ?? '',
+                    $log->status ?? '',
+                ])->all();
+
+                return [$headings, $rows];
+            }
+
+            $summary = $this->departmentDutySummaryCollection();
+            if ($this->tab === 'duty_incomplete') {
+                $summary = $summary->filter(fn (array $row): bool => ! $row['is_complete'])->values();
+            }
+
+            $headings = ['Student ID', 'Scholar Name', 'Required Hours', 'Rendered Hours', 'Remaining Hours', 'Progress (%)', 'Status'];
+            $rows = $summary->map(fn (array $row): array => [
+                $row['student_code'],
+                $row['student_name'],
+                $row['required'],
+                $row['rendered'],
+                $row['remaining'],
+                $row['percent'],
+                $row['status_label'],
+            ])->all();
+
+            return [$headings, $rows];
+        }
+
         if ($this->tab === 'compliance') {
             $headings = ['Student ID', 'Scholar Name', 'Department', 'Gratis Hours', 'Fellowships', 'Caregroup', 'Devotion Approved', 'Grade Slips', 'Status'];
             $rows = $this->complianceQuery()->get()->map(fn ($scholar): array => [
@@ -359,6 +407,48 @@ class Reports extends Component
             ->orderByDesc('academic_year_start')
             ->orderByDesc('id')
             ->get(['id', 'academic_year_start', 'academic_year_end', 'semester', 'is_active']);
+
+        if ($this->scopedDepartmentId() !== null) {
+            if (! in_array($this->tab, self::DEPARTMENT_SCOPED_TABS, true)) {
+                $this->tab = 'duty_hours';
+            }
+
+            $dutySummary = $this->departmentDutySummaryCollection();
+            $requiredHours = (int) (ScholarshipRuleSet::current()?->gratis_required_hours ?? 60);
+            $completedCount = $dutySummary->where('is_complete', true)->count();
+            $incompleteCount = $dutySummary->where('is_complete', false)->count();
+            $totalDutyScholars = $dutySummary->count();
+            $completionRate = $totalDutyScholars > 0
+                ? round(($completedCount / $totalDutyScholars) * 100, 1).'%'
+                : '0%';
+
+            $filteredSummary = $this->tab === 'duty_incomplete'
+                ? $dutySummary->where('is_complete', false)->values()
+                : $dutySummary;
+
+            $records = $this->tab === 'attendance'
+                ? $this->departmentDutyLogsQuery()->paginate($this->perPage)
+                : $this->paginateCollection($filteredSummary);
+
+            return view('livewire.reports', [
+                'records' => $records,
+                'stats' => [
+                    ['label' => 'Duty scholars', 'value' => $totalDutyScholars, 'icon' => 'users', 'iconClass' => 'bg-blue-500/15 text-blue-600 dark:text-blue-400'],
+                    ['label' => 'Completed hours', 'value' => $completedCount, 'icon' => 'check-circle', 'iconClass' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'],
+                    ['label' => 'Behind / incomplete', 'value' => $incompleteCount, 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
+                ],
+                'dutyCompletionRate' => $completionRate,
+                'requiredHours' => $requiredHours,
+                'analyticsSummary' => [],
+                'complianceBottlenecks' => [],
+                'topBreakdown' => [],
+                'termTrends' => [],
+                'thresholds' => [],
+                'termOptions' => $termOptions,
+                'departmentOptions' => [],
+                'isDepartmentScoped' => true,
+            ]);
+        }
 
         $thresholds = $this->complianceThresholds();
         $activeScholars = $this->complianceQuery()->where('status', 'active')->get();
@@ -858,7 +948,7 @@ class Reports extends Component
             ->with('department:id,name')
             ->withSum(['gratisHours as gratis_hours_sum_hours' => fn (Builder $q): Builder => $q->when($termId !== null, fn (Builder $inner): Builder => $inner->where('academic_term_id', $termId))], 'hours')
             ->withCount([
-                'fellowshipAttendances as fellowship_attended_count' => fn (Builder $q): Builder => $q->where('attended', true)->when($termId !== null, fn (Builder $inner): Builder => $inner->where('academic_term_id', $termId)),
+                'fellowshipAttendances as fellowship_attended_count' => fn (Builder $q): Builder => $q->where('attended', true)->when($termId !== null, fn (Builder $inner): Builder => $inner->forTerm($termId)),
                 'caregroupAttendances as caregroup_attended_count' => fn (Builder $q): Builder => $q->where('attended', true)->when($termId !== null, fn (Builder $inner): Builder => $inner->where('academic_term_id', $termId)),
                 'devotionNotebooks as devotion_approved_count' => fn (Builder $q): Builder => $q->where('status', 'approved')->when($termId !== null, fn (Builder $inner): Builder => $inner->where('academic_term_id', $termId)),
                 'gradeSlipSubmissions as grade_slips_count' => fn (Builder $q): Builder => $q->when($termId !== null, fn (Builder $inner): Builder => $inner->where('academic_term_id', $termId)),
@@ -920,6 +1010,114 @@ class Reports extends Component
             ->with(['user:id,name,user_code,department_id', 'user.department:id,name'])
             ->when($termId !== null, fn (Builder $q): Builder => $q->where('academic_term_id', $termId))
             ->when($departmentFilter !== 'all' && is_numeric($departmentFilter), fn (Builder $q): Builder => $q->whereHas('user', fn (Builder $u): Builder => $u->whereIn('department_id', app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentFilter))))
+            ->when($this->statusFilter !== 'all', fn (Builder $q): Builder => $q->where('status', $this->statusFilter))
+            ->when($this->fromDate !== '', fn (Builder $q): Builder => $q->whereDate('log_date', '>=', $this->fromDate))
+            ->when($this->toDate !== '', fn (Builder $q): Builder => $q->whereDate('log_date', '<=', $this->toDate))
+            ->when($search !== '', fn (Builder $q): Builder => $q->whereHas('user', fn (Builder $u): Builder => $u->where('name', 'like', "%{$search}%")->orWhere('user_code', 'like', "%{$search}%")))
+            ->latest('log_date')
+            ->latest('id');
+    }
+
+    /**
+     * @return Collection<int, array{student_id: int, student_code: string, student_name: string, required: int, rendered: float, remaining: float, percent: int, is_complete: bool, status_label: string}>
+     */
+    private function departmentDutySummaryCollection(): Collection
+    {
+        $scopedDepartmentId = $this->scopedDepartmentId();
+        if ($scopedDepartmentId === null || $scopedDepartmentId === 0) {
+            return collect();
+        }
+
+        $departmentIds = app(DepartmentDirectory::class)->departmentIdsFor($scopedDepartmentId);
+        if ($departmentIds === []) {
+            return collect();
+        }
+
+        $termId = $this->resolveTermId();
+        $search = trim($this->search);
+        $requiredHours = (int) (ScholarshipRuleSet::current()?->gratis_required_hours ?? 60);
+
+        $schedules = EmployeeDutySchedule::query()
+            ->with('student:id,name,user_code')
+            ->whereIn('department_id', $departmentIds)
+            ->where('status', '!=', 'cancelled')
+            ->when($termId !== null, fn (Builder $q): Builder => $q->where('academic_term_id', $termId))
+            ->when($search !== '', fn (Builder $q): Builder => $q->whereHas('student', fn (Builder $u): Builder => $u->where('name', 'like', "%{$search}%")->orWhere('user_code', 'like', "%{$search}%")))
+            ->get()
+            ->unique('student_id')
+            ->values();
+
+        $studentIds = $schedules->pluck('student_id')->all();
+        if ($studentIds === []) {
+            return collect();
+        }
+
+        $hoursByStudent = GratisHour::query()
+            ->whereIn('user_id', $studentIds)
+            ->when($termId !== null, fn (Builder $q): Builder => $q->where('academic_term_id', $termId))
+            ->selectRaw('user_id, COALESCE(SUM(hours), 0) as total_hours')
+            ->groupBy('user_id')
+            ->pluck('total_hours', 'user_id');
+
+        return $schedules
+            ->map(function (EmployeeDutySchedule $schedule) use ($hoursByStudent, $requiredHours): array {
+                $rendered = round((float) ($hoursByStudent->get($schedule->student_id) ?? 0), 2);
+                $remaining = round(max(0, $requiredHours - $rendered), 2);
+                $percent = $requiredHours > 0
+                    ? min(100, (int) round(($rendered / $requiredHours) * 100))
+                    : 0;
+                $isComplete = $rendered >= $requiredHours;
+                $statusLabel = $isComplete
+                    ? 'Complete'
+                    : ($percent >= 50 ? 'In Progress' : 'Behind');
+
+                return [
+                    'student_id' => $schedule->student_id,
+                    'student_code' => (string) ($schedule->student?->user_code ?? '—'),
+                    'student_name' => (string) ($schedule->student?->name ?? 'Unknown Scholar'),
+                    'required' => $requiredHours,
+                    'rendered' => $rendered,
+                    'remaining' => $remaining,
+                    'percent' => $percent,
+                    'is_complete' => $isComplete,
+                    'status_label' => $statusLabel,
+                ];
+            })
+            ->sortBy('percent')
+            ->values();
+    }
+
+    private function departmentDutyLogsQuery(): Builder
+    {
+        $scopedDepartmentId = $this->scopedDepartmentId();
+        if ($scopedDepartmentId === null || $scopedDepartmentId === 0) {
+            return AttendanceLog::query()->whereRaw('1 = 0');
+        }
+
+        $departmentIds = app(DepartmentDirectory::class)->departmentIdsFor($scopedDepartmentId);
+        if ($departmentIds === []) {
+            return AttendanceLog::query()->whereRaw('1 = 0');
+        }
+
+        $search = trim($this->search);
+        $termId = $this->resolveTermId();
+
+        return AttendanceLog::query()
+            ->with(['user:id,name,user_code'])
+            ->whereHas('user', fn (Builder $u): Builder => $u->whereIn(
+                'id',
+                EmployeeDutySchedule::query()
+                    ->select('student_id')
+                    ->whereIn('department_id', $departmentIds)
+                    ->where('status', '!=', 'cancelled')
+                    ->when($termId !== null, fn (Builder $sq): Builder => $sq->where('academic_term_id', $termId))
+            ))
+            ->whereDoesntHave('scanner.scholarshipScannerAssignments')
+            ->where(function (Builder $inner): void {
+                $inner->whereNotNull('scanner_user_id')
+                    ->orWhereDoesntHave('recorder.scholarshipScannerAssignments');
+            })
+            ->when($termId !== null, fn (Builder $q): Builder => $q->where('academic_term_id', $termId))
             ->when($this->statusFilter !== 'all', fn (Builder $q): Builder => $q->where('status', $this->statusFilter))
             ->when($this->fromDate !== '', fn (Builder $q): Builder => $q->whereDate('log_date', '>=', $this->fromDate))
             ->when($this->toDate !== '', fn (Builder $q): Builder => $q->whereDate('log_date', '<=', $this->toDate))

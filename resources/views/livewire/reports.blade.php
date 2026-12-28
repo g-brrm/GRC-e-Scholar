@@ -1,3 +1,6 @@
+@if ($isDepartmentScoped)
+    @include("livewire.reports-dept-head-partial")
+@else
 <div class="admin-page min-w-0" wire:poll.30s>
     <style>
         @media print {
@@ -18,7 +21,7 @@
         </p>
     </div>
 
-    <div data-print-hide="true">
+    <div data-print-hide="true" class="{{ $isDepartmentScoped ? 'hidden lg:block' : '' }}">
         <x-admin-module-header
             section="System Setup & Audit"
             title="Scholarship Reports"
@@ -46,7 +49,7 @@
         </x-admin-module-header>
     </div>
 
-    <div data-print-card="true">
+    <div data-print-card="true" class="{{ $isDepartmentScoped ? 'hidden lg:block' : '' }}">
         <x-admin-stat-strip
             label="Report summary"
             key-prefix="report-stat"
@@ -54,7 +57,7 @@
         />
     </div>
 
-    <section class="admin-card admin-card-pad mt-4 min-w-0" data-print-card="true" aria-label="Analytics summary">
+    <section class="{{ $isDepartmentScoped ? 'hidden lg:block ' : '' }}admin-card admin-card-pad mt-4 min-w-0" data-print-card="true" aria-label="Analytics summary">
         <div class="mb-4">
             <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Analytics Summary</h2>
             <p class="text-xs text-zinc-500 dark:text-zinc-400">Performance metrics based on the selected academic term scope.</p>
@@ -172,7 +175,7 @@
         <div class="flex items-center justify-between gap-2">
             <div class="admin-filters-label">Filters</div>
             @if ($this->hasActiveFilters())
-                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
             @endif
         </div>
         <div class="mb-3 flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-[#2a2a32]" role="tablist" aria-label="Report categories">
@@ -460,3 +463,5 @@
         </div>
     </div>
 </div>
+
+@endif

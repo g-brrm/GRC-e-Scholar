@@ -29,6 +29,10 @@ class DashboardRedirectController extends Controller
             return redirect()->route('scholarship.dashboard');
         }
 
+        if ($primaryRole === 'department_head') {
+            return redirect()->route('department_head.dashboard');
+        }
+
         if (
             $user?->hasEffectivePermission('admin.panel.access')
         ) {

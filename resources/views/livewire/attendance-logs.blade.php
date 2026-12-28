@@ -1,15 +1,55 @@
-﻿@php
+@php
     $displayTimezone = \App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila');
 @endphp
 
 <div class="admin-page min-w-0" wire:poll.visible.{{ $tablePollingIntervalSeconds }}s="$refresh">
-    <x-admin-module-header
-        title="Attendance Logs"
-        icon="clipboard-document-list"
-        description="Track time in, time out, status, and recorder details across attendance logs."
-        management-title="Attendance Log Records"
-        management-description="Filter by term, status, department, or date range and export CSV or PDF reports."
-    >
+    @if ($isDepartmentScoped)
+        <div class="space-y-3 lg:hidden" data-mobile-duty-logs-header>
+            <div class="flex gap-2">
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search scholar"
+                    aria-label="Search scholar duty logs"
+                    class="min-h-10 min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                <select wire:model.live="datePreset" aria-label="Filter by date range" class="min-h-10 w-28 shrink-0 rounded-xl border border-zinc-300 bg-white px-2.5 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                    <option value="">All dates</option>
+                    <option value="today">Today</option>
+                    <option value="7days">7 days</option>
+                    <option value="30days">30 days</option>
+                </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    wire:click="exportCsv"
+                    wire:loading.attr="disabled"
+                    wire:target="exportCsv"
+                    class="inline-flex min-h-9 items-center justify-center rounded-xl border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-900 transition active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                    Export CSV
+                </button>
+                <a
+                    href="{{ $printExportUrl }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex min-h-9 items-center justify-center rounded-xl border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-900 transition active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                    Print PDF
+                </a>
+            </div>
+        </div>
+    @endif
+
+    <div class="{{ $isDepartmentScoped ? 'hidden lg:block' : '' }}">
+        <x-admin-module-header
+            :title="$isDepartmentScoped ? 'Duty Logs' : 'Attendance Logs'"
+            icon="clipboard-document-list"
+            :description="$isDepartmentScoped ? 'Read-only gratis duty scan logs for scholars scheduled in your department.' : 'Track time in, time out, status, and recorder details across attendance logs.'"
+            :management-title="$isDepartmentScoped ? 'Department Duty Log Records' : 'Attendance Log Records'"
+            :management-description="$isDepartmentScoped ? 'Filter by term, status, or date range and export CSV or PDF reports.' : 'Filter by term, status, department, or date range and export CSV or PDF reports.'"
+        >
         <x-slot:actions>
             <flux:button
                 type="button"
@@ -32,10 +72,12 @@
             >
                 Print / PDF
             </flux:button>
-            <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            <x-filter-clear-button variant="filled" wire:click="clearFilters" />
         </x-slot:actions>
     </x-admin-module-header>
+    </div>
 
+    <div class="{{ $isDepartmentScoped ? 'hidden lg:block' : '' }}">
     <x-admin-stat-strip
         label="Attendance logs summary"
         key-prefix="log-stat"
@@ -45,6 +87,7 @@
             ['label' => 'Open (No time out)', 'value' => $logStats['open'], 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
         ]"
     />
+    </div>
 
     @if ($notice)
         @php
@@ -58,7 +101,7 @@
         </div>
     @endif
 
-    <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance log filters">
+    <section class="{{ $isDepartmentScoped ? 'hidden lg:block ' : '' }}admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance log filters">
         <div class="admin-filters-label">Filters</div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="sr-only" for="logs-search">Search attendance logs by name, ID, or email</label>
@@ -82,17 +125,19 @@
                     <option value="{{ $val }}">{{ $label }}</option>
                 @endforeach
             </select>
-            <select wire:model.live="departmentFilter" aria-label="Filter attendance logs by department" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-                <option value="all">All Departments</option>
-                @foreach ($departmentOptions as $val => $label)
-                    <option value="{{ $val }}">{{ $label }}</option>
-                @endforeach
-            </select>
-            <select wire:model.live="typeFilter" aria-label="Filter attendance logs by type" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
-                @foreach ($typeOptions as $val => $label)
-                    <option value="{{ $val }}">{{ $label }}</option>
-                @endforeach
-            </select>
+            @if (! $isDepartmentScoped)
+                <select wire:model.live="departmentFilter" aria-label="Filter attendance logs by department" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    <option value="all">All Departments</option>
+                    @foreach ($departmentOptions as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+                <select wire:model.live="typeFilter" aria-label="Filter attendance logs by type" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                    @foreach ($typeOptions as $val => $label)
+                        <option value="{{ $val }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+            @endif
             <select wire:model.live="datePreset" aria-label="Filter by date range preset" class="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                 <option value="">All dates</option>
                 <option value="today">Today</option>
@@ -108,7 +153,7 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4">
-        <div class="reference-table-toolbar" data-table-selection-toolbar>
+        <div class="{{ $isDepartmentScoped ? 'hidden lg:flex ' : '' }}reference-table-toolbar" data-table-selection-toolbar>
             <div class="flex flex-wrap items-center gap-3">
                 <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
                     <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select attendance logs on this page">
@@ -116,7 +161,7 @@
                 </label>
                 <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedLogIds) }} selected</span>
                 @if ($selectedLogIds !== [])
-                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
                 @endif
             </div>
             <x-bulk-action-menu
@@ -136,7 +181,39 @@
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
         @enderror
         <span class="sr-only">Attendance Log Entries</span>
-        <div class="w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Attendance logs table" tabindex="0">
+        @if ($isDepartmentScoped)
+            <div class="divide-y divide-zinc-200 lg:hidden dark:divide-zinc-800" data-mobile-duty-logs>
+                @forelse ($logs as $log)
+                    @php
+                        $status = $log->status ?? 'No Status';
+                        $normalizedStatus = strtolower($status);
+                        $isNegative = str_contains($normalizedStatus, 'late')
+                            || str_contains($normalizedStatus, 'undertime')
+                            || str_contains($normalizedStatus, 'invalid')
+                            || str_contains($normalizedStatus, 'absent');
+                        $isPositive = str_contains($normalizedStatus, 'on_time')
+                            || str_contains($normalizedStatus, 'on-time')
+                            || str_contains($normalizedStatus, 'complete')
+                            || str_contains($normalizedStatus, 'present');
+                        $statusColor = $isNegative ? 'rose' : ($isPositive ? 'emerald' : 'zinc');
+                    @endphp
+                    <div wire:key="mobile-log-row-{{ $log->id }}" class="px-3.5 py-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $log->user?->name ?? '-' }}</span>
+                            <span class="shrink-0 text-xs font-medium {{ $isNegative ? 'text-rose-600 dark:text-rose-400' : ($isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400') }}">{{ \Illuminate\Support\Str::of((string) $status)->replace(['_', '-'], ' ')->ucfirst() }}</span>
+                        </div>
+                        <div class="mt-1 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                            {{ $log->log_date?->format('M d') ?? '-' }} · In {{ $log->time_in?->setTimezone($displayTimezone)->format('g:i A') ?? '—' }} · Out {{ $log->time_out?->setTimezone($displayTimezone)->format('g:i A') ?? '—' }}
+                        </div>
+                    </div>
+                @empty
+                    <div class="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                        No duty logs found for the selected filters.
+                    </div>
+                @endforelse
+            </div>
+        @endif
+        <div class="{{ $isDepartmentScoped ? 'hidden lg:block ' : '' }}w-full overflow-x-auto scrollbar-hide" data-responsive-table="scroll" role="region" aria-label="Attendance logs table" tabindex="0">
             <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
                     <flux:table.column class="w-10"></flux:table.column>
@@ -230,11 +307,9 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <flux:input type="time" wire:model="editTimeIn" label="Time In" />
-                        <flux:error name="editTimeIn" />
                     </div>
                     <div>
                         <flux:input type="time" wire:model="editTimeOut" label="Time Out" />
-                        <flux:error name="editTimeOut" />
                     </div>
                 </div>
                 <div>
@@ -245,11 +320,9 @@
                         <option value="completed">Completed</option>
                         <option value="absent">Absent</option>
                     </flux:select>
-                    <flux:error name="editStatus" />
                 </div>
                 <div>
                     <flux:textarea wire:model="editReason" label="Reason for correction" rows="2" placeholder="e.g. Scanner offline during time-out" required />
-                    <flux:error name="editReason" />
                 </div>
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="filled" wire:click="closeEditLogModal">Cancel</flux:button>
@@ -266,7 +339,6 @@
             <form wire:submit="proceedVoidLog" class="mt-4 space-y-4">
                 <div>
                     <flux:textarea wire:model="voidReason" label="Reason for voiding" rows="2" placeholder="e.g. Duplicate scan entry" required />
-                    <flux:error name="voidReason" />
                 </div>
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="filled" wire:click="cancelVoidLog">Cancel</flux:button>
@@ -283,7 +355,6 @@
             <form wire:submit="proceedBulkVoidLogs" class="mt-4 space-y-4">
                 <div>
                     <flux:textarea wire:model="bulkVoidReason" label="Reason for voiding" rows="2" placeholder="e.g. Duplicate batch scan from terminal" required />
-                    <flux:error name="bulkVoidReason" />
                 </div>
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="filled" wire:click="cancelBulkVoidLogs">Cancel</flux:button>
@@ -293,4 +364,3 @@
         </div>
     </div>
 </div>
-

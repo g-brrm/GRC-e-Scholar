@@ -6,6 +6,7 @@ use App\Livewire\Concerns\EnsuresSuperAdminAccess;
 use App\Livewire\Concerns\HandlesFilterDropdowns;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
+use App\Models\EmployeeDutySchedule;
 use App\Models\ScholarshipScannerAssignment;
 use App\Services\DepartmentDirectory;
 use App\Services\SecurityAuditService;
@@ -373,6 +374,12 @@ class AttendanceLogs extends Component
         $this->selectedLogIds = $value ? $this->currentLogIds() : [];
     }
 
+    public function clearSelection(): void
+    {
+        $this->selectPage = false;
+        $this->selectedLogIds = [];
+    }
+
     public function updatedSelectedLogIds(): void
     {
         $currentIds = $this->currentLogIds();
@@ -471,6 +478,7 @@ class AttendanceLogs extends Component
                 'open' => (clone $baseQuery)->whereNull('time_out')->count(),
             ],
             'canViewAcademicTermFilter' => $this->canViewAcademicTermFilter(),
+            'isDepartmentScoped' => ! $this->hasGlobalLogsAccess() && $this->hasDepartmentLogsAccess(),
             'departmentOptions' => $this->departmentOptions(),
             'typeOptions' => $this->typeOptions(),
             'termOptions' => $this->academicTermOptions(),
@@ -890,7 +898,19 @@ class AttendanceLogs extends Component
         }
 
         $departmentIds = app(DepartmentDirectory::class)->departmentIdsFor((int) $departmentId);
-        $query->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->whereIn('department_id', $departmentIds));
+        $query
+            ->whereHas('user', fn (Builder $userQuery): Builder => $userQuery->whereIn(
+                'id',
+                EmployeeDutySchedule::query()
+                    ->select('student_id')
+                    ->whereIn('department_id', $departmentIds)
+                    ->where('status', '!=', 'cancelled')
+            ))
+            ->whereDoesntHave('scanner.scholarshipScannerAssignments')
+            ->where(function (Builder $inner): void {
+                $inner->whereNotNull('scanner_user_id')
+                    ->orWhereDoesntHave('recorder.scholarshipScannerAssignments');
+            });
     }
 
     /**

@@ -166,7 +166,6 @@ class RolesAndPermissionsSeeder extends Seeder
                 'qr.view.department',
                 'attendance.logs.view.department',
                 'attendance.terminal.use',
-                'attendance.terminal.assign.department',
                 'duty.schedules.manage.department',
             ],
             'cell_group_leader' => [

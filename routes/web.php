@@ -13,6 +13,7 @@ use App\Livewire\AttendanceTerminals;
 use App\Livewire\CellGroupLeaders;
 use App\Livewire\CommunityService;
 use App\Livewire\Dashboard;
+use App\Livewire\DepartmentHeadDashboard;
 use App\Livewire\Departments;
 use App\Livewire\DutySchedules;
 use App\Livewire\EmployeeAttendance;
@@ -71,6 +72,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('scholarship.documents.file');
 
     Route::get('dashboard', DashboardRedirectController::class)->name('dashboard');
+    Route::livewire('department-head/dashboard', DepartmentHeadDashboard::class)
+        ->middleware('role:department_head')
+        ->name('department_head.dashboard');
     Route::livewire('admin-dashboard', Dashboard::class)
         ->middleware('permission:admin.panel.access')
         ->name('dashboard.admin');
@@ -161,7 +165,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('duty-schedules', DutySchedules::class)
             ->middleware('permission:renewal.window.manage|portal.employee.access|duty.schedules.manage.department')
             ->name('duty-schedules');
-        Route::redirect('duty-assignments', '/duty-schedules?panel=duty-assignments')
+        Route::redirect('duty-assignments', '/duty-schedules')
             ->middleware('permission:duty.schedules.manage.department|renewal.window.manage')
             ->name('duty-assignments');
     });
@@ -171,7 +175,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::group([], function (): void {
         // === Renewal Management ===
-        Route::redirect('admin/renewal-windows', '/admin/queues/renewal-approvals?panel=periods')
+        Route::redirect('admin/renewal-windows', '/academic-year-semester?tab=renewal-windows')
             ->middleware('permission:renewal.window.view|renewal.window.manage')
             ->name('admin.renewal-windows');
         Route::redirect('admin/renewal-requests', '/admin/queues/renewal-approvals?panel=history')
@@ -183,7 +187,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('scholarship/vouchers/scan', VoucherScanRedeem::class)
             ->middleware('permission:vouchers.manage')
             ->name('scholarship.vouchers.scan');
-        Route::redirect('admin/scholarship-periods', '/admin/queues/updating-approvals?panel=periods')
+        Route::redirect('admin/scholarship-periods', '/academic-year-semester?tab=updating-periods')
             ->middleware('permission:renewal.window.manage')
             ->name('admin.scholarship-periods');
 
@@ -194,7 +198,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::redirect('admin/fellowship-schedules', '/admin/fellowship-caregroup')
             ->middleware('permission:fellowship.schedules.manage')
             ->name('admin.fellowship-schedules');
-        Route::redirect('admin/gratis-hours', '/duty-schedules?panel=attendance-records')
+        Route::redirect('admin/gratis-hours', '/duty-schedules')
             ->middleware('permission:gratis.hours.manage|gratis.hours.verify')
             ->name('admin.gratis-hours');
         Route::redirect('admin/devotion-notebooks', '/admin/queues/devotion-notebooks')
@@ -220,7 +224,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('admin/queues/grade-slips', GradeSlipQueue::class)
             ->middleware('permission:grade.slips.verify')
             ->name('admin.queues.grade-slips');
-        Route::redirect('admin/queues/advance-duty', '/duty-schedules#advance-duty-requests')
+        Route::redirect('admin/queues/advance-duty', '/duty-schedules?panel=advance-duty')
             ->middleware('permission:duty.advance.approve')
             ->name('admin.queues.advance-duty');
         Route::livewire('admin/queues/renewal-approvals', RenewalApprovalQueue::class)

@@ -2,6 +2,13 @@
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
     }"
+    x-init="$watch('showReviewModal', (open) => {
+        if (!open) return;
+        document.querySelectorAll('ui-menu[data-flux-menu]').forEach((menu) => {
+            try { menu.hidePopover?.(); } catch (_) {}
+            menu.removeAttribute('data-open');
+        });
+    })"
     x-on:keydown.window="
         if (!showReviewModal) return;
         const tag = ($event.target.tagName || '').toLowerCase();
@@ -166,7 +173,7 @@
                                     <flux:menu>
                                         <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
                                         @if ($this->canApprove() && $item->status === 'pending')
-                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" wire:loading.attr="disabled" wire:target="quickApprove" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
                                         @if ($item->file_path)
                                             <flux:menu.item :href="route('scholarship.documents.file', ['type' => 'devotion-notebook', 'document' => $item->id])" target="_blank" icon="arrow-down-tray">Download File</flux:menu.item>
@@ -412,18 +419,10 @@
                                                 <x-review.reject-reason-presets
                                                     :presets="\App\Support\ReviewPresets::forWorkflow('devotion')"
                                                     model="rejectionReason"
-                                                />
-                                                <textarea
-                                                    wire:model="rejectionReason"
-                                                    placeholder="Enter rejection reason..."
-                                                    rows="2"
-                                                    required
+                                                    label="Rejection Reason"
                                                     maxlength="1000"
-                                                    class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                                ></textarea>
-                                                @error('rejectionReason')
-                                                    <p class="text-xs text-rose-500">{{ $message }}</p>
-                                                @enderror
+                                                    required
+                                                />
                                                 <div class="flex items-center gap-2">
                                                     <flux:button
                                                         size="xs"
@@ -525,11 +524,10 @@
                 <x-review.reject-reason-presets
                     :presets="\App\Support\ReviewPresets::forWorkflow('devotion')"
                     model="bulkRejectionReason"
+                    label="Rejection reason"
+                    maxlength="500"
+                    required
                 />
-                <div>
-                    <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="500" required />
-                    <flux:error name="bulkRejectionReason" />
-                </div>
                 <div class="flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
                     <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkReject">

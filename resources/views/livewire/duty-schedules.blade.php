@@ -7,6 +7,86 @@
     }"
     class="admin-page min-w-0"
 >
+    @if ($isDepartmentManager && ! $isStaff)
+        <div class="space-y-3 lg:hidden" data-mobile-dept-duty>
+            <div class="flex items-center gap-2">
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search scholar"
+                    aria-label="Search scholar"
+                    class="min-h-10 min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                <button
+                    type="button"
+                    wire:click="openCreateModal"
+                    x-on:click="showModal = true"
+                    class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-[#AB0A0A] px-3.5 text-xs font-semibold text-white transition active:scale-[0.98]"
+                >
+                    Add shift
+                </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <div class="rounded-xl bg-zinc-100 p-2.5 dark:bg-zinc-800/70">
+                    <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Scholars</div>
+                    <div class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">{{ $dutyStats['total'] }}</div>
+                </div>
+                <div class="rounded-xl bg-zinc-100 p-2.5 dark:bg-zinc-800/70">
+                    <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Scheduled</div>
+                    <div class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">{{ $dutyStats['scheduled'] }}</div>
+                </div>
+                <div class="rounded-xl bg-zinc-100 p-2.5 dark:bg-zinc-800/70">
+                    <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Behind</div>
+                    <div class="mt-0.5 text-lg font-semibold tabular-nums text-amber-600 dark:text-amber-400">{{ $dutyStats['needs_action'] }}</div>
+                </div>
+            </div>
+
+            <section class="admin-card overflow-hidden">
+                <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    @forelse ($scholars as $scholar)
+                        @php
+                            $mShifts = $scholar->studentDutySchedules;
+                            $mPrimaryShift = $mShifts->firstWhere('status', 'scheduled') ?? $mShifts->first();
+                            $mVerifiedHours = (float) $scholar->gratisHours->whereNotNull('verified_at')->sum('hours');
+                            $mHoursText = rtrim(rtrim(number_format($mVerifiedHours, 2, '.', ''), '0'), '.');
+                            $mHoursClass = $mVerifiedHours >= $requiredHours
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : ($mVerifiedHours < ($requiredHours * 0.5) ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400');
+                        @endphp
+                        <button
+                            type="button"
+                            wire:click="openScholarDrawer({{ $scholar->id }})"
+                            wire:key="mobile-duty-scholar-{{ $scholar->id }}"
+                            class="mobile-list-row flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left"
+                        >
+                            <div class="min-w-0">
+                                <div class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $scholar->name }}</div>
+                                <div class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                    @if ($mPrimaryShift?->starts_at)
+                                        {{ $mPrimaryShift->starts_at->copy()->setTimezone(\App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila'))->format('D · g:i A') }}
+                                        @if ($mPrimaryShift->ends_at)
+                                            – {{ $mPrimaryShift->ends_at->copy()->setTimezone(\App\Support\SystemSettings::string('app.display_timezone', 'Asia/Manila'))->format('g:i A') }}
+                                        @endif
+                                    @else
+                                        No shift scheduled
+                                    @endif
+                                </div>
+                                <div class="mt-0.5 text-xs font-medium {{ $mHoursClass }}">{{ $mHoursText }} / {{ $requiredHours }} hrs rendered</div>
+                            </div>
+                            <flux:icon name="chevron-right" class="size-4 shrink-0 text-zinc-400" />
+                        </button>
+                    @empty
+                        <div class="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                            No scholars scheduled in your department.
+                        </div>
+                    @endforelse
+                </div>
+            </section>
+        </div>
+    @endif
+
+    <div class="{{ $isDepartmentManager && ! $isStaff ? 'hidden lg:block' : '' }}">
     <x-admin-module-header
         title="Gratis Duty"
         icon="calendar-days"
@@ -30,8 +110,9 @@
             ['label' => 'Needs action', 'value' => $dutyStats['needs_action'], 'icon' => 'clock', 'iconClass' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400'],
         ]"
     />
+    </div>
 
-    @if ($isDepartmentManager && $currentDepartmentId === '')
+    @if ($isDepartmentManager && ! $isStaff && $currentDepartmentId === '')
         <div role="alert" class="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-800 dark:text-amber-200">
             Your account has no department assigned. Ask an administrator to assign one before managing duty schedules.
         </div>
@@ -41,7 +122,7 @@
         <div class="flex items-center justify-between gap-2">
             <div class="admin-filters-label">Filters</div>
             @if (trim($search) !== '' || $statusFilter !== 'all')
-                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
             @endif
         </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -129,7 +210,7 @@
         @error('bulk')
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
         @enderror
-        <div class="w-full min-w-0 overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Gratis duty table" tabindex="0">
+        <div class="{{ $isDepartmentManager && ! $isStaff ? 'hidden lg:block ' : '' }}w-full min-w-0 overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Gratis duty table" tabindex="0">
             <flux:table class="w-full min-w-full text-sm">
                 <flux:table.columns>
                     <flux:table.column class="w-10"></flux:table.column>
@@ -281,11 +362,11 @@
                                         @endif
                                         @if ($firstPendingAdvance && $canReviewAdvanceDuty)
                                             <flux:menu.separator />
-                                            <flux:menu.item wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})" icon="check-circle">Approve advance duty</flux:menu.item>
+                                            <flux:menu.item wire:click="approveAdvanceDuty({{ $firstPendingAdvance->id }})" wire:loading.attr="disabled" wire:target="approveAdvanceDuty,verifyGratisHour" icon="check-circle">Approve advance duty</flux:menu.item>
                                             <flux:menu.item wire:click="confirmRejectAdvanceDuty({{ $firstPendingAdvance->id }})" icon="x-circle" variant="danger">Reject advance duty</flux:menu.item>
                                         @endif
                                         @if ($firstPendingRegular && $canVerifyGratisHours)
-                                            <flux:menu.item wire:click="verifyGratisHour({{ $firstPendingRegular->id }})" icon="check">Verify hours</flux:menu.item>
+                                            <flux:menu.item wire:click="verifyGratisHour({{ $firstPendingRegular->id }})" wire:loading.attr="disabled" wire:target="approveAdvanceDuty,verifyGratisHour" icon="check">Verify hours</flux:menu.item>
                                         @endif
                                         @if ($primaryShift)
                                             <flux:menu.separator />
@@ -397,11 +478,10 @@
 
                     <div class="mt-4 grid gap-4 lg:grid-cols-3">
                         {{-- Duty Track Card --}}
-                        <section class="relative flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-zinc-700/80 dark:bg-zinc-900">
-                            <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-sky-500 to-sky-400"></span>
+                        <section class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700/80 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
                                 <div class="flex items-center gap-2.5">
-                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/10 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/25">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                                         <flux:icon name="adjustments-horizontal" class="size-4" />
                                     </span>
                                     <div>
@@ -435,11 +515,10 @@
                         </section>
 
                         {{-- Planned Shifts Card --}}
-                        <section class="relative flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-zinc-700/80 dark:bg-zinc-900">
-                            <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-amber-500"></span>
+                        <section class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700/80 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
                                 <div class="flex items-center gap-2.5">
-                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/25">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                                         <flux:icon name="calendar-days" class="size-4" />
                                     </span>
                                     <div>
@@ -471,11 +550,10 @@
                         </section>
 
                         {{-- Gratis Records Card --}}
-                        <section class="relative flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-zinc-700/80 dark:bg-zinc-900">
-                            <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-emerald-500 to-emerald-400"></span>
+                        <section class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700/80 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
                                 <div class="flex items-center gap-2.5">
-                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                                         <flux:icon name="clock" class="size-4" />
                                     </span>
                                     <div>
@@ -583,7 +661,6 @@
                         <option value="{{ $student->id }}">{{ $student->name }} · {{ $student->user_code }}</option>
                     @endforeach
                 </flux:select>
-                @error('studentId') <flux:error name="studentId" /> @enderror
                 @error('student') <flux:error name="student" /> @enderror
                 @error('department') <flux:error name="department" /> @enderror
                 @if ($academicTermId !== '' && $students->isEmpty())
@@ -600,9 +677,7 @@
                         <p class="-mt-3 text-sm text-amber-700 dark:text-amber-300">No active employee has this department assigned in User Management.</p>
                     @endif
                 @endif
-                @error('employeeId') <flux:error name="employeeId" /> @enderror
                 @error('employee') <flux:error name="employee" /> @enderror
-                @error('academicTermId') <flux:error name="academicTermId" /> @enderror
                 @error('academic_term_id') <flux:error name="academic_term_id" /> @enderror
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input type="datetime-local" wire:model="startsAt" label="Starts at (Manila)" required />
@@ -611,8 +686,6 @@
                 @error('starts_at') <flux:error name="starts_at" /> @enderror
                 @error('ends_at') <flux:error name="ends_at" /> @enderror
                 <flux:textarea wire:model="notes" label="Notes" rows="3" />
-                @error('startsAt') <flux:error name="startsAt" /> @enderror
-                @error('endsAt') <flux:error name="endsAt" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeModal" x-on:click="showModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="save">{{ $editingScheduleId ? 'Save changes' : 'Create schedule' }}</flux:button>
@@ -682,9 +755,10 @@
                 <x-review.reject-reason-presets
                     :presets="\App\Support\ReviewPresets::forWorkflow('advance_duty')"
                     model="rejectAdvanceReason"
+                    label="Rejection reason"
+                    maxlength="500"
+                    required
                 />
-                <flux:textarea wire:model="rejectAdvanceReason" label="Rejection reason" rows="2" maxlength="500" required />
-                <flux:error name="rejectAdvanceReason" />
             </div>
         @else
             Cancel this scheduled duty shift? The scholar will no longer be scheduled for this slot.

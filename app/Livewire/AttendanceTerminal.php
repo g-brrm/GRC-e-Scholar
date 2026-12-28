@@ -111,8 +111,12 @@ class AttendanceTerminal extends Component
 
     public function render()
     {
+        $layout = $this->manualOnly
+            ? 'layouts.station'
+            : (auth()->user()?->hasRole('department_head') ? 'layouts.app' : 'layouts.terminal');
+
         return view($this->manualOnly ? 'livewire.attendance-station' : 'livewire.attendance-terminal')
-            ->layout($this->manualOnly ? 'layouts.station' : 'layouts.terminal');
+            ->layout($layout);
     }
 
     private function ensureTerminalAccess(): void

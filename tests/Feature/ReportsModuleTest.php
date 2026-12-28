@@ -49,9 +49,17 @@ test('superadmin can view department breakdown and exports are audit logged', fu
         ->and($log->context['tab'] ?? null)->toBe('department_breakdown');
 });
 
-test('department head is auto-scoped to their own department in reports', function (): void {
+test('department head is auto-scoped to gratis duty scholars assigned to their department in reports', function (): void {
     $deptA = Department::query()->create(['name' => 'Department Alpha', 'code' => 'D-ALPHA']);
     $deptB = Department::query()->create(['name' => 'Department Beta', 'code' => 'D-BETA']);
+    $term = \App\Models\AcademicTerm::query()->firstOrCreate(
+        [
+            'academic_year_start' => 2026,
+            'academic_year_end' => 2027,
+            'semester' => '1st Semester',
+        ],
+        ['is_active' => true],
+    );
 
     $deptHead = User::factory()->create([
         'status' => 'active',
@@ -59,16 +67,41 @@ test('department head is auto-scoped to their own department in reports', functi
     ]);
     $deptHead->syncRoles(['department_head']);
 
-    $scholarA = User::factory()->create(['name' => 'Alpha Scholar', 'status' => 'active', 'department_id' => $deptA->id]);
+    $scholarA = User::factory()->create(['name' => 'Alpha Scholar', 'status' => 'active', 'department_id' => $deptB->id]);
     $scholarA->syncRoles(['student']);
 
-    $scholarB = User::factory()->create(['name' => 'Beta Scholar', 'status' => 'active', 'department_id' => $deptB->id]);
+    $scholarB = User::factory()->create(['name' => 'Beta Scholar', 'status' => 'active', 'department_id' => $deptA->id]);
     $scholarB->syncRoles(['student']);
+
+    \App\Models\EmployeeDutySchedule::query()->create([
+        'employee_id' => $deptHead->id,
+        'student_id' => $scholarA->id,
+        'department_id' => $deptA->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => now()->addHour(),
+        'ends_at' => now()->addHours(3),
+        'status' => 'scheduled',
+        'created_by' => $deptHead->id,
+    ]);
+
+    \App\Models\EmployeeDutySchedule::query()->create([
+        'employee_id' => $deptHead->id,
+        'student_id' => $scholarB->id,
+        'department_id' => $deptB->id,
+        'academic_term_id' => $term->id,
+        'starts_at' => now()->addHour(),
+        'ends_at' => now()->addHours(3),
+        'status' => 'scheduled',
+        'created_by' => $deptHead->id,
+    ]);
 
     Livewire::actingAs($deptHead)
         ->test(Reports::class)
         ->set('termFilter', 'all')
         ->set('departmentFilter', (string) $deptB->id)
         ->assertSee('Alpha Scholar')
-        ->assertDontSee('Beta Scholar');
+        ->assertDontSee('Beta Scholar')
+        ->assertDontSee('Renewal Approval Rate')
+        ->assertDontSee('Vouchers Generated')
+        ->assertDontSee('Devotion Notebook');
 });

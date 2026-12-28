@@ -530,9 +530,9 @@
     x-on:terminal-focus.window="$nextTick(() => $refs.userCodeInput?.focus())"
     class="attendance-terminal-page min-h-screen bg-[var(--terminal-background)] text-[var(--terminal-text)]"
 >
-    <div class="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-6 sm:px-5 lg:px-6">
+    <div class="mx-auto w-full max-w-[1440px] space-y-3 px-3 pb-24 pt-2 sm:px-5 lg:space-y-5 lg:px-6 lg:py-6">
         <header
-            class="flex flex-wrap items-center justify-between gap-4 rounded-[18px] border bg-[var(--terminal-card)] px-6 py-5"
+            class="hidden flex-wrap items-center justify-between gap-4 rounded-[18px] border bg-[var(--terminal-card)] px-6 py-5 lg:flex"
             style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
         >
             <div class="min-w-0">
@@ -584,11 +584,11 @@
 
         <section class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
             <article
-                class="rounded-[18px] border bg-[var(--terminal-card)] p-4 sm:p-6"
-                style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-main);"
+                class="bg-transparent p-0 lg:rounded-[18px] lg:border lg:bg-[var(--terminal-card)] lg:p-6 lg:shadow-[var(--terminal-shadow-main)]"
+                style="border-color: var(--terminal-border);"
             >
-                <h2 class="text-[28px] font-bold leading-tight text-[var(--terminal-text)] md:text-[30px]">Scan Student ID</h2>
-                <p class="mt-1 text-sm text-[var(--terminal-muted)]">Scan the ID QR code or type the ID below. Students with an active Community Service assignment are recorded under CS automatically.</p>
+                <h2 class="hidden text-[28px] font-bold leading-tight text-[var(--terminal-text)] lg:block md:text-[30px]">Scan Student ID</h2>
+                <p class="mt-1 hidden text-sm text-[var(--terminal-muted)] lg:block">Scan the ID QR code or type the ID below. Students with an active Community Service assignment are recorded under CS automatically.</p>
 
                 @if ($isDepartmentScopedRecorder)
                     @if ($departmentScopeMissing)
@@ -596,14 +596,15 @@
                             Your account has no department assignment. Attendance scans are disabled until an administrator assigns your department.
                         </div>
                     @else
-                        <div role="status" class="mt-3 rounded-xl border px-3 py-2 text-sm font-medium" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
+                        <div role="status" class="mt-3 hidden rounded-xl border px-3 py-2 text-sm font-medium lg:block" style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);">
                             Department scope: <strong>{{ $terminalActor->department?->name }}</strong>. Scans from other departments will be blocked.
                         </div>
                     @endif
                 @endif
 
-                <div class="mt-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-                    <div class="w-full lg:max-w-[320px]">
+                <div class="flex flex-col-reverse lg:flex-col">
+                <div class="mt-3 flex flex-row items-end gap-2 lg:mt-6 lg:flex-row lg:items-end lg:justify-between lg:gap-3">
+                    <div class="hidden w-full lg:block lg:max-w-[320px]">
                         <label for="terminal-camera-select" class="mb-2 block text-[13px] font-semibold text-[var(--terminal-text)]">Camera Source</label>
                         <select
                             id="terminal-camera-select"
@@ -625,7 +626,7 @@
                         x-on:click="toggleQrScanner()"
                         x-bind:disabled="scannerLoading || !hasCamera"
                         @disabled($departmentScopeMissing)
-                        class="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 lg:w-auto"
+                        class="inline-flex h-[40px] flex-1 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 lg:h-[42px] lg:w-auto lg:flex-none"
                         style="background-color: var(--terminal-primary);"
                         onmouseover="this.style.backgroundColor='var(--terminal-primary-hover)'"
                         onmouseout="this.style.backgroundColor='var(--terminal-primary)'"
@@ -635,32 +636,47 @@
                         </svg>
                         <span x-text="scannerRunning ? 'Pause Scanner' : 'Start Scanner'"></span>
                     </button>
+
+                    <button
+                        type="button"
+                        x-on:click="if (cameras.length > 1) { const idx = cameras.findIndex(c => c.id === selectedCameraId); selectedCameraId = cameras[(idx + 1) % cameras.length].id; switchCamera(); }"
+                        x-bind:disabled="scannerLoading || cameras.length < 2"
+                        class="inline-flex shrink-0 items-center justify-center rounded-[10px] border text-[var(--terminal-muted)] transition disabled:opacity-50 lg:hidden"
+                        style="width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
+                        aria-label="Switch camera"
+                    >
+                        <flux:icon name="arrow-path" class="size-4" />
+                    </button>
                 </div>
 
-                <div class="mt-5">
+                <div class="mt-2 lg:mt-5">
+                    <div class="mb-2 text-center text-xs font-medium text-[var(--terminal-muted)] lg:hidden">Camera scanner</div>
                     <div
-                        class="relative mx-auto aspect-square w-full max-w-[420px] overflow-hidden rounded-2xl border"
-                        style="border-color: var(--terminal-border); background-color: var(--terminal-surface);"
+                        class="relative mx-auto aspect-square w-full overflow-hidden rounded-2xl border-2 border-dashed border-[#AB0A0A] lg:max-w-[420px] lg:border lg:border-solid lg:border-[var(--terminal-border)]"
+                        style="background-color: var(--terminal-surface); max-width: 340px;"
                     >
                         <div id="attendance-qr-reader" wire:ignore class="h-full w-full"></div>
 
-                        <div class="terminal-scanner-guide terminal-scanner-guide-top-left"></div>
-                        <div class="terminal-scanner-guide terminal-scanner-guide-top-right"></div>
-                        <div class="terminal-scanner-guide terminal-scanner-guide-bottom-left"></div>
-                        <div class="terminal-scanner-guide terminal-scanner-guide-bottom-right"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-top-left hidden lg:block"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-top-right hidden lg:block"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-bottom-left hidden lg:block"></div>
+                        <div class="terminal-scanner-guide terminal-scanner-guide-bottom-right hidden lg:block"></div>
 
                         <div
                             x-show="scannerPlaceholderVisible()"
                             x-transition.opacity.duration.120ms
                             class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[var(--terminal-surface)]/75 px-4 text-center"
                         >
-                            <svg class="mb-2 size-9 text-slate-400 dark:text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <flux:icon name="qr-code" class="mb-2 size-10 text-zinc-500 lg:hidden" />
+                            <svg class="mb-2 hidden size-9 text-slate-400 lg:block dark:text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 7.5h15m-13.5 0v9m12-9v9m-10.5 0h7.5M9 10.5h6M9 13.5h6M9 16.5h6M7.5 19.5h9a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 16.5 4.5h-9A2.25 2.25 0 0 0 5.25 6.75v10.5A2.25 2.25 0 0 0 7.5 19.5Z" />
                             </svg>
-                            <p class="text-sm font-semibold text-[var(--terminal-text)]">Camera preview will appear here</p>
-                            <p class="mt-1 text-[13px] text-[var(--terminal-muted)]">Align the QR code or ID within the frame</p>
+                            <p class="text-xs font-medium text-[var(--terminal-muted)] lg:hidden">Align scholar QR code</p>
+                            <p class="hidden text-sm font-semibold text-[var(--terminal-text)] lg:block">Camera preview will appear here</p>
+                            <p class="mt-1 hidden text-[13px] text-[var(--terminal-muted)] lg:block">Align the QR code or ID within the frame</p>
                         </div>
                     </div>
+                </div>
                 </div>
 
                 <div
@@ -725,8 +741,8 @@
                 </div>
             </article>
 
-            <aside class="flex flex-col gap-4">
-                <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+            <aside class="flex flex-col gap-3 lg:gap-4">
+                <article class="{{ $lookup ? '' : 'hidden lg:block ' }}rounded-2xl border bg-[var(--terminal-card)] p-4 lg:p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
                     <div class="flex items-center justify-between gap-2">
                         <p class="text-[15px] font-bold text-[var(--terminal-text)]">Latest Student Scan</p>
                         <button
@@ -793,7 +809,7 @@
                     @endif
                 </article>
 
-                <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+                <article class="hidden rounded-2xl border bg-[var(--terminal-card)] p-5 lg:block" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
                     <p class="text-[15px] font-bold text-[var(--terminal-text)]">Live Clock</p>
                     <p class="mt-4 text-[28px] font-extrabold leading-none tracking-[-0.02em] text-[var(--terminal-text)]" x-text="formatClockTime()"></p>
                     <p class="mt-2 text-[13px] text-[var(--terminal-muted)]" x-text="formatClockDate()"></p>
@@ -802,7 +818,23 @@
                     </span>
                 </article>
 
-                <article class="rounded-2xl border bg-[var(--terminal-card)] p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+                {{-- Mobile compact 3-number summary strip --}}
+                <div class="grid grid-cols-3 divide-x rounded-xl border bg-[var(--terminal-card)] py-2.5 text-center lg:hidden" style="border-color: var(--terminal-border);">
+                    <div class="px-2">
+                        <div class="text-[11px] text-[var(--terminal-muted)]">In</div>
+                        <div class="text-base font-bold tabular-nums" style="color: var(--terminal-success);">{{ $timeInCount }}</div>
+                    </div>
+                    <div class="px-2" style="border-color: var(--terminal-border);">
+                        <div class="text-[11px] text-[var(--terminal-muted)]">Out</div>
+                        <div class="text-base font-bold tabular-nums" style="color: var(--terminal-danger);">{{ $timeOutCount }}</div>
+                    </div>
+                    <div class="px-2" style="border-color: var(--terminal-border);">
+                        <div class="text-[11px] text-[var(--terminal-muted)]">Total</div>
+                        <div class="text-base font-bold tabular-nums text-[var(--terminal-text)]">{{ $timeInCount + $timeOutCount }}</div>
+                    </div>
+                </div>
+
+                <article class="hidden rounded-2xl border bg-[var(--terminal-card)] p-5 lg:block" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
                     <p class="text-[15px] font-bold text-[var(--terminal-text)]">Session Summary</p>
                     <dl class="mt-3 space-y-1">
                         <div class="flex items-center justify-between border-b py-2" style="border-color: var(--terminal-border);">
@@ -824,12 +856,16 @@
 
         <section
             wire:poll.{{ $tablePollingIntervalSeconds }}s="$refresh"
-            class="rounded-[18px] border bg-[var(--terminal-card)] p-5"
+            class="rounded-2xl border bg-[var(--terminal-card)] p-4 lg:rounded-[18px] lg:p-5"
             style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
         >
-            <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h3 class="text-[20px] font-bold text-[var(--terminal-text)]">Recent Terminal Activity</h3>
-                <div class="flex items-center gap-2 text-[13px] text-[var(--terminal-muted)]">
+            <div class="mb-3 flex items-center justify-between gap-3 lg:mb-4">
+                <h3 class="text-sm font-bold text-[var(--terminal-text)] lg:text-[20px]">
+                    <span class="lg:hidden">Recent Scans</span>
+                    <span class="hidden lg:inline">Recent Terminal Activity</span>
+                </h3>
+                <a href="{{ route('attendance-logs') }}" wire:navigate class="text-xs font-semibold text-[#AB0A0A] lg:hidden dark:text-red-400">View logs &rsaquo;</a>
+                <div class="hidden items-center gap-2 text-[13px] text-[var(--terminal-muted)] lg:flex">
                     <span>Show</span>
                     <x-filter-dropdown
                         model="perPage"
@@ -848,7 +884,24 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto rounded-xl border" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
+            {{-- Mobile compact scan list --}}
+            <div class="divide-y lg:hidden" style="border-color: var(--terminal-border);">
+                @forelse (collect($currentRows)->take(5) as $index => $action)
+                    <div wire:key="mobile-terminal-action-{{ $index }}-{{ $action['user_code'] }}-{{ $action['updated_at'] }}" class="flex items-center justify-between gap-3 py-2.5 text-xs" style="border-color: var(--terminal-border);">
+                        <div class="min-w-0">
+                            <div class="truncate font-semibold text-[var(--terminal-text)]">{{ $action['name'] }}</div>
+                            <div class="truncate text-[11px] text-[var(--terminal-muted)]">{{ $action['user_code'] }}</div>
+                        </div>
+                        <span class="shrink-0 font-medium tabular-nums" style="color: {{ ($action['action'] ?? '') === 'TIME OUT' ? 'var(--terminal-danger)' : 'var(--terminal-success)' }};">
+                            {{ ($action['action'] ?? '') === 'TIME OUT' ? 'Out · '.$action['time_out'] : 'In · '.$action['time_in'] }}
+                        </span>
+                    </div>
+                @empty
+                    <div class="py-5 text-center text-xs text-[var(--terminal-muted)]">No scans yet today.</div>
+                @endforelse
+            </div>
+
+            <div class="hidden overflow-x-auto rounded-xl border lg:block" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
                 <table class="terminal-activity-table min-w-[1110px] w-full border-separate border-spacing-0 text-[13px]">
                     <thead style="background-color: var(--terminal-table-head);">
                         <tr>
@@ -916,6 +969,8 @@
                     <button
                         type="button"
                         wire:click="previousPage"
+                        wire:loading.attr="disabled"
+                        wire:target="previousPage"
                         @disabled($recentPaginator->onFirstPage())
                         class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45"
                         style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"
@@ -929,6 +984,8 @@
                     <button
                         type="button"
                         wire:click="gotoPage({{ $currentPage }})"
+                        wire:loading.attr="disabled"
+                        wire:target="gotoPage"
                         class="inline-flex h-[34px] min-w-[34px] items-center justify-center rounded-lg px-2 text-sm font-semibold text-white"
                         style="background-color: var(--terminal-primary);"
                         aria-label="Current page"
@@ -939,6 +996,8 @@
                     <button
                         type="button"
                         wire:click="nextPage"
+                        wire:loading.attr="disabled"
+                        wire:target="nextPage"
                         @disabled(! $recentPaginator->hasMorePages())
                         class="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45"
                         style="border-color: var(--terminal-border); background-color: var(--terminal-card-secondary);"

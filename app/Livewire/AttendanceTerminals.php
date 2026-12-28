@@ -41,6 +41,19 @@ class AttendanceTerminals extends Component
 
     public function mount(): void
     {
+        $user = auth()->user();
+        if (
+            $user?->hasRole('department_head')
+            && ! $user->hasAnyRole(['superadmin', 'admin'])
+            && ! $user->can('attendance_terminal.manage')
+            && ! $user->can('attendance.terminal.assign.department')
+            && ! $user->can('scholarship.scanners.manage')
+        ) {
+            $this->redirectRoute('attendance-terminal', navigate: true);
+
+            return;
+        }
+
         $scopedDepartmentIds = $this->scopedDepartmentIds();
         if ($scopedDepartmentIds !== null) {
             $ownDepartmentId = (int) (auth()->user()?->department_id ?? 0);
@@ -156,6 +169,7 @@ class AttendanceTerminals extends Component
     public function confirmRevokeGratisAccess(int $userId, string $name = ''): void
     {
         $this->ensurePermissionAccess('attendance.terminal.assign.department');
+        abort_if($userId === (int) auth()->id(), 403, 'You cannot revoke your own Gratis terminal access.');
         $this->pendingRevokeType = 'gratis';
         $this->pendingRevokeUserId = $userId;
         $this->pendingRevokeArea = '';
@@ -198,6 +212,7 @@ class AttendanceTerminals extends Component
     public function revokeGratisAccess(int $userId): void
     {
         $this->ensurePermissionAccess('attendance.terminal.assign.department');
+        abort_if($userId === (int) auth()->id(), 403, 'You cannot revoke your own Gratis terminal access.');
 
         $record = User::query()
             ->visibleTo(auth()->user())
