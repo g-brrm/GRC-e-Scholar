@@ -73,6 +73,43 @@ test('attendance logs expose manual date fields only for a custom range', functi
         ->toContain('aria-label="End date"');
 });
 
+test('department-head scan surface fills the mobile content area only for department heads', function (): void {
+    $department = Department::query()->create(['name' => 'Scan Layout Department']);
+    $departmentHead = User::factory()->create([
+        'first_name' => 'Scan',
+        'last_name' => 'Head',
+        'name' => 'Scan Head',
+        'user_code' => 'SCAN-DH-001',
+        'status' => 'active',
+        'department_id' => $department->id,
+        'email_verified_at' => now(),
+    ]);
+    $departmentHead->assignRole('department_head');
+
+    $departmentHeadView = Livewire::actingAs($departmentHead)
+        ->test(AttendanceTerminal::class)
+        ->assertStatus(200)
+        ->html();
+
+    $superAdminView = Livewire::actingAs(createAttendanceModuleSuperAdmin())
+        ->test(AttendanceTerminal::class)
+        ->assertStatus(200)
+        ->html();
+
+    $view = file_get_contents(resource_path('views/livewire/attendance-terminal.blade.php'));
+
+    expect($departmentHeadView)
+        ->toContain('class="attendance-terminal-page min-h-screen bg-[var(--terminal-background)] text-[var(--terminal-text)] -mx-4 sm:mx-0"');
+
+    expect($superAdminView)
+        ->not->toContain('-mx-4 sm:mx-0');
+
+    expect($view)
+        ->toContain('sm:max-w-[340px]')
+        ->toContain('lg:max-w-[420px]')
+        ->not->toContain('max-width: 340px;');
+});
+
 test('attendance logs show scanner type and filter by assigned area', function (): void {
     $superAdmin = createAttendanceModuleSuperAdmin();
     $termId = AcademicTerm::activeId();

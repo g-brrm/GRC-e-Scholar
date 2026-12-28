@@ -119,6 +119,56 @@
         .terminal-activity-table tbody tr:hover {
             background: var(--terminal-row-hover);
         }
+
+        @media (max-width: 1023px) {
+            .attendance-terminal-page[data-mobile-flat="true"] {
+                min-height: 0;
+                background: transparent;
+            }
+
+            .terminal-flat-mobile {
+                background: transparent !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+            }
+
+            .terminal-strip-flat-mobile {
+                background: transparent !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+            }
+
+            .terminal-table-wrap {
+                border-left: 0 !important;
+                border-right: 0 !important;
+                border-radius: 0 !important;
+            }
+
+            .terminal-table-wrap tbody {
+                background: transparent !important;
+            }
+
+            .terminal-mobile-table-wrap {
+                display: block !important;
+            }
+
+            .terminal-desktop-table-wrap {
+                display: none !important;
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .terminal-mobile-table-wrap {
+                display: none !important;
+            }
+
+            .terminal-desktop-table-wrap {
+                display: block !important;
+            }
+        }
     </style>
 
     <script>
@@ -528,9 +578,13 @@
     x-data="attendanceTerminalState()"
     x-init="init()"
     x-on:terminal-focus.window="$nextTick(() => $refs.userCodeInput?.focus())"
-    class="attendance-terminal-page min-h-screen bg-[var(--terminal-background)] text-[var(--terminal-text)]"
+    @if ($terminalActor->hasRole('department_head')) data-mobile-flat="true" @endif
+    @class([
+        'attendance-terminal-page min-h-screen bg-[var(--terminal-background)] text-[var(--terminal-text)]',
+        '-mx-4 sm:mx-0' => $terminalActor->hasRole('department_head'),
+    ])
 >
-    <div class="mx-auto w-full max-w-[1440px] space-y-3 px-3 pb-24 pt-2 sm:px-5 lg:space-y-5 lg:px-6 lg:py-6">
+    <div class="mx-auto w-full max-w-[1440px] space-y-3 px-4 pb-24 pt-2 sm:px-5 lg:space-y-5 lg:px-6 lg:py-6">
         <header
             class="hidden flex-wrap items-center justify-between gap-4 rounded-[18px] border bg-[var(--terminal-card)] px-6 py-5 lg:flex"
             style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
@@ -652,8 +706,8 @@
                 <div class="mt-2 lg:mt-5">
                     <div class="mb-2 text-center text-xs font-medium text-[var(--terminal-muted)] lg:hidden">Camera scanner</div>
                     <div
-                        class="relative mx-auto aspect-square w-full overflow-hidden rounded-2xl border-2 border-dashed border-[#AB0A0A] lg:max-w-[420px] lg:border lg:border-solid lg:border-[var(--terminal-border)]"
-                        style="background-color: var(--terminal-surface); max-width: 340px;"
+                        class="relative mx-auto aspect-square w-full overflow-hidden rounded-2xl border-2 border-dashed border-[#AB0A0A] sm:max-w-[340px] lg:max-w-[420px] lg:border lg:border-solid lg:border-[var(--terminal-border)]"
+                        style="background-color: var(--terminal-surface);"
                     >
                         <div id="attendance-qr-reader" wire:ignore class="h-full w-full"></div>
 
@@ -742,7 +796,7 @@
             </article>
 
             <aside class="flex flex-col gap-3 lg:gap-4">
-                <article class="{{ $lookup ? '' : 'hidden lg:block ' }}rounded-2xl border bg-[var(--terminal-card)] p-4 lg:p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
+                <article class="{{ $lookup ? '' : 'hidden lg:block ' }}terminal-flat-mobile rounded-2xl border bg-[var(--terminal-card)] p-4 lg:p-5" style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);">
                     <div class="flex items-center justify-between gap-2">
                         <p class="text-[15px] font-bold text-[var(--terminal-text)]">Latest Student Scan</p>
                         <button
@@ -819,7 +873,7 @@
                 </article>
 
                 {{-- Mobile compact 3-number summary strip --}}
-                <div class="grid grid-cols-3 divide-x rounded-xl border bg-[var(--terminal-card)] py-2.5 text-center lg:hidden" style="border-color: var(--terminal-border);">
+                <div class="terminal-strip-flat-mobile grid grid-cols-3 divide-x py-2.5 text-center lg:hidden" style="border-color: var(--terminal-border);">
                     <div class="px-2">
                         <div class="text-[11px] text-[var(--terminal-muted)]">In</div>
                         <div class="text-base font-bold tabular-nums" style="color: var(--terminal-success);">{{ $timeInCount }}</div>
@@ -856,7 +910,7 @@
 
         <section
             wire:poll.{{ $tablePollingIntervalSeconds }}s="$refresh"
-            class="rounded-2xl border bg-[var(--terminal-card)] p-4 lg:rounded-[18px] lg:p-5"
+            class="terminal-flat-mobile rounded-2xl border bg-[var(--terminal-card)] p-4 lg:rounded-[18px] lg:p-5"
             style="border-color: var(--terminal-border); box-shadow: var(--terminal-shadow-card);"
         >
             <div class="mb-3 flex items-center justify-between gap-3 lg:mb-4">
@@ -884,24 +938,55 @@
                 </div>
             </div>
 
-            {{-- Mobile compact scan list --}}
-            <div class="divide-y lg:hidden" style="border-color: var(--terminal-border);">
-                @forelse (collect($currentRows)->take(5) as $index => $action)
-                    <div wire:key="mobile-terminal-action-{{ $index }}-{{ $action['user_code'] }}-{{ $action['updated_at'] }}" class="flex items-center justify-between gap-3 py-2.5 text-xs" style="border-color: var(--terminal-border);">
-                        <div class="min-w-0">
-                            <div class="truncate font-semibold text-[var(--terminal-text)]">{{ $action['name'] }}</div>
-                            <div class="truncate text-[11px] text-[var(--terminal-muted)]">{{ $action['user_code'] }}</div>
-                        </div>
-                        <span class="shrink-0 font-medium tabular-nums" style="color: {{ ($action['action'] ?? '') === 'TIME OUT' ? 'var(--terminal-danger)' : 'var(--terminal-success)' }};">
-                            {{ ($action['action'] ?? '') === 'TIME OUT' ? 'Out · '.$action['time_out'] : 'In · '.$action['time_in'] }}
-                        </span>
-                    </div>
-                @empty
-                    <div class="py-5 text-center text-xs text-[var(--terminal-muted)]">No scans yet today.</div>
-                @endforelse
+            {{-- Mobile compact 3-column table --}}
+            <div class="terminal-mobile-table-wrap border-y" style="border-color: var(--terminal-border);">
+                <table class="w-full table-fixed border-collapse text-xs">
+                    <thead style="background-color: var(--terminal-table-head);">
+                        <tr>
+                            <th style="width: 48%;" class="px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Scholar</th>
+                            <th style="width: 24%;" class="px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Action</th>
+                            <th style="width: 28%;" class="px-2 py-2.5 text-right text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--terminal-muted)]">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($currentRows as $index => $action)
+                            @php
+                                $isMobileOut = ($action['action'] ?? '') === 'TIME OUT';
+                                $mobileBadgeClasses = $isMobileOut
+                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300';
+                            @endphp
+                            <tr
+                                wire:key="mobile-terminal-row-{{ $index }}-{{ $action['user_code'] }}-{{ $action['updated_at'] }}"
+                                @if (! $loop->last) class="border-b" style="border-color: var(--terminal-border);" @endif
+                            >
+                                <td class="px-2 py-2.5">
+                                    <div class="truncate font-semibold text-[var(--terminal-text)]">{{ $action['name'] }}</div>
+                                    <div class="truncate text-[11px] text-[var(--terminal-muted)]">{{ $action['user_code'] }}</div>
+                                </td>
+                                <td class="px-2 py-2.5">
+                                    <span class="inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold {{ $mobileBadgeClasses }}">
+                                        {{ $isMobileOut ? 'Out' : 'In' }}
+                                    </span>
+                                </td>
+                                <td class="px-2 py-2.5 text-right text-[11px] tabular-nums text-[var(--terminal-muted)] whitespace-nowrap">
+                                    {{ $isMobileOut ? $action['time_out'] : $action['time_in'] }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="3" class="px-3 py-7 text-center">
+                                    <flux:icon name="clipboard-document-list" class="mx-auto mb-1.5 size-5 text-[var(--terminal-muted)]" />
+                                    <div class="text-xs font-semibold text-[var(--terminal-text)]">No scans yet</div>
+                                    <div class="mt-0.5 text-[11px] text-[var(--terminal-muted)]">Scanned activity will appear here.</div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
 
-            <div class="hidden overflow-x-auto rounded-xl border lg:block" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
+            <div class="terminal-desktop-table-wrap terminal-table-wrap overflow-x-auto rounded-xl border" data-responsive-table="scroll" style="border-color: var(--terminal-border);">
                 <table class="terminal-activity-table min-w-[1110px] w-full border-separate border-spacing-0 text-[13px]">
                     <thead style="background-color: var(--terminal-table-head);">
                         <tr>
