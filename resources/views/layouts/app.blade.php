@@ -6,4 +6,6 @@
 
         <x-app-footer />
     </flux:main>
+    @include('partials.pwa-install-ui')
+    @include('partials.pwa-update-ui')
 </x-layouts::app.sidebar>

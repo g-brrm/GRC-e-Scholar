@@ -139,8 +139,8 @@ class NavigationService
 
         if ($user?->hasRole('cell_group_leader')) {
             return $pick([
-                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home'],
-                ['route' => 'admin.queues.caregroup-attendance', 'label' => 'Caregroup', 'icon' => 'heart'],
+                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home', 'extra_routes' => ['cell_leader.dashboard']],
+                ['route' => 'admin.queues.caregroup-attendance', 'label' => 'Caregroup', 'icon' => 'heart', 'extra_routes' => ['admin.fellowship-caregroup']],
                 ['route' => 'admin.queues.devotion-notebooks', 'label' => 'Devotion', 'icon' => 'book-open'],
                 ['route' => 'scholarship.attendance.terminal', 'label' => 'Scanner', 'icon' => 'qr-code'],
             ]);
@@ -272,7 +272,7 @@ class NavigationService
             ]),
             $this->group('Scholarship Workflow', [
                 $this->item('Updating', 'admin.queues.updating-approvals', 'arrow-path', ['scholarship.applications.review', 'scholarship.applications.approve'], ['admin.scholarship-periods']),
-                $this->item('Renewal', 'admin.queues.renewal-approvals', 'document-check', ['renewal.requests.review', 'renewal.requests.approve'], ['admin.renewal-windows', 'admin.renewal-requests', 'admin.queues.grade-slips', 'admin.grade-slips', 'scholarship.vouchers']),
+                $this->item('Renewal', 'admin.queues.renewal-approvals', 'document-check', ['renewal.requests.review', 'renewal.requests.approve'], ['admin.renewal-windows', 'admin.renewal-requests', 'admin.queues.grade-slips', 'admin.grade-slips']),
                 $this->item('Vouchers', 'scholarship.vouchers', 'ticket', 'renewal.requests.review'),
             ]),
             $this->group('System Setup & Audit', [
@@ -292,7 +292,7 @@ class NavigationService
     private function roleMenuItems(?User $user): array
     {
         $overview = $this->group('Overview', [
-            $this->item('Dashboard', 'dashboard', 'home', null, ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'student.dashboard', 'employee.dashboard']),
+            $this->item('Dashboard', 'dashboard', 'home', null, ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'cell_leader.dashboard', 'student.dashboard', 'employee.dashboard']),
         ]);
 
         if ($user?->hasRole('department_head')) {
@@ -335,7 +335,7 @@ class NavigationService
             return [
                 $overview,
                 $this->group('Caregroup Work', [
-                    $this->item('Caregroup', 'admin.queues.caregroup-attendance', 'user-group', 'caregroup.attendance.verify'),
+                    $this->item('Caregroup', 'admin.queues.caregroup-attendance', 'user-group', 'caregroup.attendance.verify', ['admin.fellowship-caregroup']),
                     $this->item('Devotion', 'admin.queues.devotion-notebooks', 'book-open', 'devotion.notebooks.review'),
                     $this->item('Scholarship Attendance Terminal', 'scholarship.attendance.terminal', 'qr-code', 'scholarship.attendance.scan'),
                 ]),

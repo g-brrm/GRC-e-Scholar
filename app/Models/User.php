@@ -123,11 +123,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
     /**
      * Determine if the user needs to complete the onboarding wizard.
      *
-     * Technical admins and scholarship operators with one primary role are exempt.
+     * Only the protected superadmin account is exempt.
      */
     public function needsOnboarding(): bool
     {
-        if (in_array($this->primaryRoleName(), ['superadmin', 'admin', 'attendance_station'], true)) {
+        if ($this->isProtectedSuperAdmin()) {
             return false;
         }
 
@@ -200,6 +200,18 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->isSuperAdmin() || $this->isScholarshipOperator();
     }
 
+    public function canFinalizeRenewal(): bool
+    {
+        return $this->hasEffectivePermission('renewal.requests.approve')
+            && ! $this->isScholarshipAssistant();
+    }
+
+    public function canManageVoucherLifecycle(): bool
+    {
+        return $this->hasEffectivePermission('vouchers.manage')
+            && ! $this->isScholarshipAssistant();
+    }
+
     public function isProtectedSuperAdmin(): bool
     {
         if (! $this->hasRole('superadmin')) {
@@ -259,12 +271,35 @@ class User extends Authenticatable implements MustVerifyEmailContract
             return false;
         }
 
+        if ($primaryRole === 'superadmin') {
+            return true;
+        }
+
         $permissionName = $this->permissionName($permission);
 
         if ($primaryRole === 'admin'
             && $this->scholarshipPosition() === null
             && self::requiresAdminPosition($permissionName)) {
             return false;
+        }
+
+        if ($primaryRole === 'admin'
+            && $this->isScholarshipAssistant()
+            && $permissionName === 'renewal.requests.approve') {
+            return false;
+        }
+
+        if ($permissionName !== null) {
+            // Permission cache entries can retain an old name-to-ID map after a
+            // migration. Resolve the current row before Spatie checks the role.
+            $permissionQuery = Permission::query()
+                ->where('guard_name', $guardName ?? $this->getDefaultGuardName());
+
+            $permissionQuery = is_int($permission)
+                ? $permissionQuery->whereKey($permission)
+                : $permissionQuery->where('name', $permissionName);
+
+            $permission = $permissionQuery->first() ?? $permission;
         }
 
         return $this->hasPermissionToViaRoles($permission, $guardName);
@@ -497,7 +532,9 @@ class User extends Authenticatable implements MustVerifyEmailContract
         }
 
         if (config('filesystems.disks.public.driver') === 'local') {
-            return '/storage/'.ltrim($this->avatar, '/');
+            return Storage::disk('public')->exists($this->avatar)
+                ? '/storage/'.ltrim($this->avatar, '/')
+                : null;
         }
 
         return Storage::disk('public')->url($this->avatar);

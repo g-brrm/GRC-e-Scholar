@@ -8,8 +8,8 @@ return [
 
     'otp' => [
         'expires_minutes' => 10,
-        'max_attempts' => 3,
-        'resend_attempts' => 3,
+        'max_attempts' => 5,
+        'resend_attempts' => 1,
         'resend_decay_seconds' => 60,
     ],
 ];

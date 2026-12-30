@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#b91c1c">
+    <link rel="icon" href="/images/GRC-LOGO-ONLY.ico" sizes="any">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/pwa/apple-touch-icon-180.png">
+    <title>GRC e-Scholar is offline</title>
+    <style>
+        :root { color-scheme: light dark; font-family: Arial, sans-serif; }
+        body { background: #faf7f2; color: #27272a; display: flex; flex-direction: column; margin: 0; min-height: 100vh; }
+        .content { align-items: center; display: flex; flex: 1; justify-content: center; padding: 1.5rem; width: 100%; box-sizing: border-box; }
+        main { background: #fff; border: 1px solid #e4e4e7; border-radius: 1rem; box-shadow: 0 12px 32px rgba(0,0,0,.08); max-width: 30rem; padding: 2rem; text-align: center; width: 100%; }
+        .logo { height: auto; max-width: min(20rem, 90%); object-fit: contain; }
+        h1 { font-size: 1.4rem; margin: 1rem 0 .5rem; }
+        p { color: #52525b; line-height: 1.6; margin: 0 0 1.25rem; }
+        button { background: #b91c1c; border: 0; border-radius: .65rem; color: #fff; cursor: pointer; font-weight: 700; padding: .75rem 1rem; }
+        footer { background: #f4f4f5; border-top: 1px solid #d4d4d8; color: #52525b; padding: 1rem 1.5rem; text-align: center; width: 100%; box-sizing: border-box; }
+        footer p { color: inherit; font-size: .875rem; line-height: 1.5; margin: 0; }
+        footer a { color: #dc2626; font-weight: 600; }
+        @media (prefers-color-scheme: dark) {
+            body { background: #18181b; color: #fafafa; }
+            main { background: #27272a; border-color: #3f3f46; }
+            p { color: #d4d4d8; }
+            footer { background: #353b44; border-color: #3f3f46; color: #d4d4d8; }
+            footer a { color: #f87171; }
+        }
+    </style>
+</head>
+<body>
+<div class="content">
+    <main>
+        <img class="logo" src="/logo/attendance_logo.png" alt="GRC e-Scholar logo">
+        <h1>You are currently offline</h1>
+        <p>For privacy and accuracy, scholarship and attendance records are available only while connected to the internet. Reconnect, then try again.</p>
+        <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+</div>
+<footer>
+    <p>
+        &copy; <span id="footer-year">2026</span> |
+        <a href="https://grc.edu.ph" target="_blank" rel="noopener noreferrer" title="Official Website" aria-label="GRC Official Website">GRC</a>
+        e-Scholar. All Rights Reserved.
+    </p>
+</footer>
+<script>
+    document.getElementById('footer-year').textContent = String(new Date().getFullYear());
+</script>
+</body>
+</html>

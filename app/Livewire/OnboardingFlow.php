@@ -14,12 +14,14 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Throwable;
 
 class OnboardingFlow extends Component
 {
     // ── Step tracking ──
+    #[Url(as: 'step', except: 'password')]
     public string $step = 'password';
 
     // ── Password step ──
@@ -57,7 +59,13 @@ class OnboardingFlow extends Component
             return;
         }
 
-        $this->email = '';
+        if (! in_array($this->step, ['password', 'email', 'verify'], true)) {
+            $this->step = 'password';
+        }
+
+        $this->email = $this->step === 'verify' && filled($user->email)
+            ? Str::lower(trim((string) $user->email))
+            : '';
     }
 
     public function render()
@@ -142,7 +150,7 @@ class OnboardingFlow extends Component
         $this->validate([
             'email' => [
                 'required',
-                'email',
+                'email:filter',
                 'max:255',
                 Rule::unique('users', 'email')->ignore($this->user()?->id),
             ],
@@ -179,7 +187,7 @@ class OnboardingFlow extends Component
     public function verifyOtp(): void
     {
         $this->validate([
-            'otp' => ['required', 'string', 'size:6'],
+            'otp' => ['required', 'string', 'size:6', 'regex:/^\d{6}$/'],
         ]);
 
         $user = $this->user();
@@ -352,9 +360,13 @@ class OnboardingFlow extends Component
             $this->redirect(route('employee.dashboard', absolute: false));
         } elseif ($user->isScholarshipOperator() && $user->can('scholarship.dashboard.access')) {
             $this->redirect(route('scholarship.dashboard', absolute: false));
+        } elseif ($user->primaryRoleName() === 'department_head') {
+            $this->redirect(route('department_head.dashboard', absolute: false));
+        } elseif ($user->primaryRoleName() === 'cell_group_leader') {
+            $this->redirect(route('cell_leader.dashboard', absolute: false));
         } elseif (
             $user->can('admin.panel.access')
-            || $user->hasAnyRole(['superadmin', 'admin', 'department_head'])
+            || $user->hasAnyRole(['superadmin', 'admin'])
         ) {
             $this->redirect(route('dashboard.admin', absolute: false));
         } else {

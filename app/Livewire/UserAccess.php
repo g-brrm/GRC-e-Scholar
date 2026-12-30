@@ -1001,9 +1001,9 @@ class UserAccess extends Component
             'scholarship_position' => $validated['createRole'] === 'admin' && filled($validated['createScholarshipPosition'])
                 ? ($validated['createScholarshipPosition'] === 'scholar_assistant' ? 'assistant' : $validated['createScholarshipPosition'])
                 : null,
-            'onboarding_completed_at' => now(),
         ]);
-        $user->email_verified_at = now();
+        $user->email_verified_at = null;
+        $user->onboarding_completed_at = null;
         $user->password = Hash::make($rawPassword);
         $user->save();
 

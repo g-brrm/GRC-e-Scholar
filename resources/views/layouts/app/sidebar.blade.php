@@ -10,9 +10,13 @@
             $navigation = $navigationService->menuFor($user);
             $bottomTabs = $navigationService->bottomTabsFor($user);
             $hasMoreSheet = collect($bottomTabs)->contains(fn (array $tab): bool => (bool) ($tab['is_sheet'] ?? false));
+            $dashboardRouteNames = ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'cell_leader.dashboard', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard'];
+            $dashboardCurrentPaths = collect($dashboardRouteNames)
+                ->map(fn (string $routeName): string => (string) parse_url(route($routeName), PHP_URL_PATH))
+                ->implode('|');
             $activeTerm = \App\Models\AcademicTerm::query()->where('is_active', true)->first();
             $activeTermLabel = $activeTerm
-                ? sprintf('AY %d-%d · %s', $activeTerm->academic_year_start, $activeTerm->academic_year_end, $activeTerm->semester)
+                ? sprintf('AY %d-%d | %s', $activeTerm->academic_year_start, $activeTerm->academic_year_end, $activeTerm->semester)
                 : null;
             $mobilePageTitle = filled($title ?? null) ? $title : 'Dashboard';
             $isSuperAdmin = $user->isSuperAdmin();
@@ -62,15 +66,13 @@
                         <div class="min-w-0 flex-1">
                             <livewire:team-switcher key="desktop-team-switcher" />
                         </div>
-
-                        <livewire:student-notification-bell key="desktop-notification-bell" />
                     </div>
 
                     @if ($activeTermLabel)
                         <div class="px-3 pt-2 in-data-flux-sidebar-collapsed-desktop:hidden">
-                            <div class="inline-flex w-full items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200" title="{{ __('Active Academic Term') }}">
-                                <span class="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"></span>
-                                <span class="truncate">{{ $activeTermLabel }}</span>
+                            <div class="sidebar-term-card" title="{{ __('Active Academic Term') }}">
+                                <div class="sidebar-term-card__label">{{ __('Current Term') }}</div>
+                                <div class="sidebar-term-card__value truncate">{{ $activeTermLabel }}</div>
                             </div>
                         </div>
                     @endif
@@ -87,9 +89,9 @@
                         <flux:sidebar.item
                             icon="layout-grid"
                             :href="route('dashboard')"
-                            :current="request()->routeIs('dashboard', 'dashboard.admin', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard')"
+                            :current="request()->routeIs($dashboardRouteNames)"
+                            :data-sidebar-current-paths="$dashboardCurrentPaths"
                             wire:navigate
-                            wire:current="is-current-sidebar-item"
                             size="sm"
                             class="neu-sidebar-item h-10 in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-0"
                         >
@@ -171,7 +173,9 @@
                                                 <flux:heading class="flex items-center gap-1.5 truncate">
                                                     {{ auth()->user()->name }}
                                                     @if(auth()->user()->hasRole('superadmin'))
-                                                        <span class="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[0.55rem] font-semibold leading-none text-[#AB0A0A] dark:bg-red-900/30 dark:text-red-400">Protected</span>
+                                                        <span class="inline-flex shrink-0 items-center text-[#AB0A0A] dark:text-red-400" title="{{ __('Protected') }}" aria-label="{{ __('Protected') }}">
+                                                            <flux:icon name="shield-check" variant="micro" class="size-3.5" />
+                                                        </span>
                                                     @endif
                                                 </flux:heading>
                                                 <flux:text class="truncate">{{ auth()->user()->email }}</flux:text>
@@ -180,6 +184,10 @@
                                     </div>
                                 </flux:menu.radio.group>
                                 <flux:menu.separator />
+                                <flux:menu.item as="button" type="button" icon="arrow-down-tray" data-pwa-install data-pwa-menu-install hidden class="hidden w-full cursor-pointer">{{ __('Install in This Browser') }}</flux:menu.item>
+                                @if(auth()->user()->isSuperAdmin())
+                                    <flux:menu.item as="button" type="button" icon="map" data-guided-tour-trigger class="w-full cursor-pointer">{{ __('Guided Tour') }}</flux:menu.item>
+                                @endif
                                 <flux:menu.item :href="route('settings.index')" icon="cog" wire:navigate>{{ __('Settings') }}</flux:menu.item>
                                 <flux:menu.item as="button" type="button" icon="sun" x-on:click="$store.kioskTheme.toggle()" data-test="admin-theme-toggle">{{ __('Toggle theme') }}</flux:menu.item>
                                 <flux:menu.separator />
@@ -307,6 +315,31 @@
         @endpersist
 
         <div class="flex-1 min-w-0" data-content-area>
+            <header class="content-topbar" data-content-topbar aria-label="{{ __('Workspace utilities') }}">
+                <button
+                    type="button"
+                    class="content-topbar-btn"
+                    x-data
+                    x-on:click="$store.kioskTheme.toggle()"
+                    x-bind:title="$store.kioskTheme.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+                    x-bind:aria-label="$store.kioskTheme.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+                    data-test="content-topbar-theme-toggle"
+                >
+                    <flux:icon.sun
+                        x-cloak
+                        x-show="$store.kioskTheme.theme === 'dark'"
+                        class="size-4 text-amber-500 dark:text-amber-300"
+                    />
+                    <flux:icon.moon
+                        x-cloak
+                        x-show="$store.kioskTheme.theme !== 'dark'"
+                        class="size-4 text-zinc-600 dark:text-zinc-200"
+                    />
+                </button>
+
+                <livewire:student-notification-bell key="desktop-topbar-notification-bell" />
+            </header>
+
             {{ $slot }}
         </div>
 
@@ -395,13 +428,22 @@
                     });
                 });
 
-                document.addEventListener('livewire:navigated', () => {
+                // Livewire's built-in `updateNavigateLinks()` strips `data-current`
+                // from wire:navigate links whose href is not an exact URL match
+                // (e.g. Home -> /dashboard on /department-head/dashboard). Re-run
+                // our route-aware sync after Livewire's listener has finished.
+                const scheduleSidebarCurrentSync = () => {
                     syncSidebarCurrent();
+                    window.setTimeout(syncSidebarCurrent, 0);
+                };
+
+                document.addEventListener('livewire:navigated', () => {
+                    scheduleSidebarCurrentSync();
                     restoreSidebar();
                 });
 
                 document.addEventListener('DOMContentLoaded', () => {
-                    syncSidebarCurrent();
+                    scheduleSidebarCurrentSync();
                     restoreSidebar();
                 });
             })();

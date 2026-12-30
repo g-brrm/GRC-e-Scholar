@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AttendanceLogPrintController;
 use App\Http\Controllers\Portal\DashboardRedirectController;
+use App\Http\Controllers\PwaReleaseController;
 use App\Http\Controllers\ScholarshipDocumentController;
 use App\Http\Controllers\UserQrCodeController;
 use App\Livewire\AcademicYearSemester;
@@ -11,6 +12,7 @@ use App\Livewire\AttendanceLogs;
 use App\Livewire\AttendanceTerminal;
 use App\Livewire\AttendanceTerminals;
 use App\Livewire\CellGroupLeaders;
+use App\Livewire\CellLeaderDashboard;
 use App\Livewire\CommunityService;
 use App\Livewire\Dashboard;
 use App\Livewire\DepartmentHeadDashboard;
@@ -56,6 +58,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login')->name('home');
 
+Route::get('pwa/release', PwaReleaseController::class)
+    ->middleware('throttle:60,1')
+    ->name('pwa.release');
+
 Route::middleware(['auth'])->group(function () {
     Route::livewire('onboarding', OnboardingFlow::class)->name('onboarding');
 });
@@ -75,6 +81,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('department-head/dashboard', DepartmentHeadDashboard::class)
         ->middleware('role:department_head')
         ->name('department_head.dashboard');
+    Route::livewire('cell-leader/dashboard', CellLeaderDashboard::class)
+        ->middleware('role:cell_group_leader')
+        ->name('cell_leader.dashboard');
     Route::livewire('admin-dashboard', Dashboard::class)
         ->middleware('permission:admin.panel.access')
         ->name('dashboard.admin');

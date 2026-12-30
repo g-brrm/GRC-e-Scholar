@@ -389,12 +389,39 @@ test('resendOtp sends another OTP email', function () {
 
     Mail::assertSent(EmailOtpMail::class, 1);
 
+    // Immediate resend is rate-limited for 60 seconds (matches GRC-e-Queueing).
+    $component->call('resendOtp');
+    Mail::assertSent(EmailOtpMail::class, 1);
+
+    $this->travel(61)->seconds();
+
     $component->call('resendOtp');
 
     Mail::assertSent(EmailOtpMail::class, 2);
 });
 
 // ── Password decision for retain flow ──
+
+test('only protected superadmin is exempt from onboarding', function () {
+    \Spatie\Permission\Models\Role::findOrCreate('superadmin', 'web');
+    \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    \Spatie\Permission\Models\Role::findOrCreate('student', 'web');
+
+    $protectedSuperAdmin = User::factory()->needsOnboarding()->create([
+        'user_code' => 'GRC-SA-0001',
+    ]);
+    $protectedSuperAdmin->assignRole('superadmin');
+
+    $admin = User::factory()->needsOnboarding()->create();
+    $admin->assignRole('admin');
+
+    $student = User::factory()->needsOnboarding()->create();
+    $student->assignRole('student');
+
+    expect($protectedSuperAdmin->fresh()->needsOnboarding())->toBeFalse()
+        ->and($admin->fresh()->needsOnboarding())->toBeTrue()
+        ->and($student->fresh()->needsOnboarding())->toBeTrue();
+});
 
 test('retain flow skips password change and goes to email step', function () {
     $user = User::factory()->needsOnboarding()->create();

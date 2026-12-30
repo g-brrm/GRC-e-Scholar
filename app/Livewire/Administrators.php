@@ -328,11 +328,11 @@ class Administrators extends Component
             'scholarship_position' => $roleName === 'admin'
                 ? $this->nullableString($validated['scholarshipPosition'])
                 : null,
-            'onboarding_completed_at' => now(),
         ]);
 
         if (! $this->isEditing) {
-            $user->email_verified_at = now();
+            $user->email_verified_at = null;
+            $user->onboarding_completed_at = null;
             if (empty($validated['password'])) {
                 $validated['password'] = UserPasswordGenerator::generate($validated['lastName'], $validated['userCode']);
             }
@@ -476,22 +476,7 @@ class Administrators extends Component
     {
         $this->ensurePermissionAccess('users.admins.manage');
 
-        $user = User::query()
-            ->visibleTo(auth()->user())
-            ->with('roles:id,name')
-            ->findOrFail($userId);
-
-        if ($user->id === auth()->id()) {
-            throw ValidationException::withMessages([
-                'administrator' => 'You cannot delete your own account.',
-            ]);
-        }
-
-        if ($user->hasRole('superadmin')) {
-            throw ValidationException::withMessages([
-                'administrator' => 'Superadmin account cannot be deleted here.',
-            ]);
-        }
+        $user = $this->administratorForDeletion($userId);
 
         $user->delete();
         app(SecurityAuditService::class)->record(
@@ -506,6 +491,7 @@ class Administrators extends Component
     public function confirmDeleteAdministrator(int $userId): void
     {
         $this->ensurePermissionAccess('users.admins.manage');
+        $this->administratorForDeletion($userId);
         $this->pendingDeleteAdministratorId = $userId;
         $this->showOnlyModal('showDeleteAdministratorModal');
     }
@@ -802,6 +788,27 @@ class Administrators extends Component
                 fn (Builder $query): Builder => $query->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', $this->roleFilter)),
             )
             ->orderBy('name');
+    }
+
+    private function administratorForDeletion(int $userId): User
+    {
+        $user = $this->administratorQuery()
+            ->with('roles:id,name')
+            ->findOrFail($userId);
+
+        if ($user->id === auth()->id()) {
+            throw ValidationException::withMessages([
+                'administrator' => 'You cannot delete your own account.',
+            ]);
+        }
+
+        if ($user->hasRole('superadmin')) {
+            throw ValidationException::withMessages([
+                'administrator' => 'Superadmin account cannot be deleted here.',
+            ]);
+        }
+
+        return $user;
     }
 
     private function administratorQuery(): Builder

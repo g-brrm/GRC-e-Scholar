@@ -1,6 +1,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="tour-is-superadmin" content="{{ auth()->check() && auth()->user()->isSuperAdmin() ? 'true' : 'false' }}">
 
 @php
     $applicationName = \App\Support\SystemSettings::string('app.name', (string) config('app.name', 'Laravel'));
@@ -11,7 +12,25 @@
 </title>
 
 <link rel="icon" href="{{ asset('images/GRC-LOGO-ONLY.ico') }}" sizes="any">
-<link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
+@if (config('pwa.install_enabled'))
+    <meta name="theme-color" content="#b91c1c">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="{{ $applicationName }}">
+    <meta name="pwa-enabled" content="true">
+    <meta name="pwa-release-version" content="{{ config('app.version', '0.9.0') }}">
+    <meta name="web-push-enabled" content="{{ config('pwa.web_push_enabled') && filled(config('webpush.vapid.subject')) && filled(config('webpush.vapid.public_key')) && filled(config('webpush.vapid.private_key')) ? 'true' : 'false' }}">
+    <meta name="vapid-public-key" content="{{ (string) config('webpush.vapid.public_key') }}">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/pwa/apple-touch-icon-180.png') }}">
+    <script src="{{ asset('js/pwa.js') }}?v={{ file_exists(public_path('js/pwa.js')) ? filemtime(public_path('js/pwa.js')) : '1' }}" defer></script>
+@else
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
+@endif
+<link rel="stylesheet" href="{{ asset('vendor/driver/driver.css') }}">
+<script src="{{ asset('vendor/driver/driver.js.iife.js') }}" defer></script>
+<script src="{{ asset('js/guided-tour.js') }}?v={{ file_exists(public_path('js/guided-tour.js')) ? filemtime(public_path('js/guided-tour.js')) : '1' }}" defer></script>
 
 @php
     $themeStorageKey = $themeStorageKey ?? 'app-theme';
@@ -57,12 +76,12 @@
     :root.light { color-scheme: light; }
     html { background-color: #e8e8e8; }
     html.dark { background-color: #0a0a0a; }
-    body { background-color: #0a0a0a !important; }
-    html.light body { background-color: #e8e8e8 !important; }
-    [data-content-area] { background-color: #0a0a0a; }
-    html.light [data-content-area] { background-color: #e8e8e8 !important; }
-    [data-flux-main] { background-color: #0a0a0a !important; }
-    html.light [data-flux-main] { background-color: #e8e8e8 !important; }
+    body { background-color: #e8e8e8 !important; }
+    html.dark body { background-color: #0a0a0a !important; }
+    [data-content-area] { background-color: #e8e8e8; }
+    html.dark [data-content-area] { background-color: #0a0a0a !important; }
+    [data-flux-main] { background-color: #e8e8e8 !important; }
+    html.dark [data-flux-main] { background-color: #0a0a0a !important; }
     html.disable-bg-transitions,
     html.disable-bg-transitions *,
     html.disable-bg-transitions *::before,
@@ -931,6 +950,11 @@
                 applyTheme(this.theme);
                 localStorage.setItem(this.storageKey, this.theme);
             },
+        });
+
+        document.addEventListener('livewire:navigated', () => {
+            const savedTheme = localStorage.getItem(themeStorageKey()) === 'light' ? 'light' : 'dark';
+            applyTheme(savedTheme);
         });
     });
 

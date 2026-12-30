@@ -23,7 +23,9 @@
                 <flux:heading class="truncate flex items-center gap-1.5">
                     {{ auth()->user()->name }}
                     @if(auth()->user()->hasRole('superadmin'))
-                        <span class="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[0.55rem] font-semibold leading-none text-[#AB0A0A] dark:bg-red-900/30 dark:text-red-400">Protected</span>
+                        <span class="inline-flex shrink-0 items-center text-[#AB0A0A] dark:text-red-400" title="{{ __('Protected') }}" aria-label="{{ __('Protected') }}">
+                            <flux:icon name="shield-check" variant="micro" class="size-3.5" />
+                        </span>
                     @endif
                 </flux:heading>
                 <flux:text class="truncate">{{ auth()->user()->email }}</flux:text>
@@ -31,6 +33,14 @@
         </div>
         <flux:menu.separator />
         <flux:menu.radio.group>
+            <flux:menu.item as="button" type="button" icon="arrow-down-tray" data-pwa-install data-pwa-menu-install hidden class="hidden w-full cursor-pointer">
+                {{ __('Install in This Browser') }}
+            </flux:menu.item>
+            @if(auth()->user()->isSuperAdmin())
+                <flux:menu.item as="button" type="button" icon="map" data-guided-tour-trigger class="w-full cursor-pointer">
+                    {{ __('Guided Tour') }}
+                </flux:menu.item>
+            @endif
             <flux:menu.item :href="route('settings.index')" icon="cog" wire:navigate>
                 {{ __('Settings') }}
             </flux:menu.item>
