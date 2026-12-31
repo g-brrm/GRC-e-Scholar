@@ -71,3 +71,15 @@ test('activity logs are not available to other roles', function (): void {
         ->get(route('admin.activity-logs'))
         ->assertForbidden();
 });
+
+test('activity log filters update live without an apply button', function (): void {
+    $view = file_get_contents(resource_path('views/livewire/activity-logs.blade.php'));
+
+    expect($view)
+        ->toContain('wire:model.live.debounce.300ms="search"')
+        ->toContain('wire:model.live="moduleFilter"')
+        ->toContain('wire:model.live="dateFrom"')
+        ->toContain('wire:model.live="dateTo"')
+        ->not->toContain('wire:submit="applyFilters"')
+        ->not->toContain('>Apply</flux:button>');
+});

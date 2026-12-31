@@ -8,6 +8,7 @@ x-data="{
         showDeleteSelectedUsersModal: $wire.entangle('showDeleteSelectedUsersModal'),
         showImportProgressModal: $wire.entangle('showImportProgressModal'),
     }"
+    wire:poll.2s="$refresh"
     class="{{ $actionsOnly ? 'contents [&>ui-modal]:contents' : 'admin-page' }}"
 >
     @unless ($embedded)
@@ -72,16 +73,7 @@ x-data="{
                 </flux:button>
                 @endunless
                 @if (! $actionsOnly)
-                    <flux:button
-                        type="button"
-                        size="sm"
-                        variant="filled"
-                        icon="x-mark"
-                        wire:click="clearFilters"
-                        class="w-full shrink-0 justify-center sm:w-auto"
-                    >
-                        Clear Filters
-                    </flux:button>
+                    <x-filter-clear-button variant="filled" wire:click="clearFilters" />
                 @endif
             </div>
         </div>
@@ -358,7 +350,7 @@ x-data="{
 
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="showUserModal = false" wire:click="closeUserModal">Cancel</flux:button>
-                        <flux:button type="submit" variant="primary">
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveUser">
                             <span>{{ $isEditing ? 'Update' : 'Create' }} {{ rtrim($moduleTitle, 's') }}</span>
                         </flux:button>
                     </div>
@@ -506,7 +498,7 @@ x-data="{
                             type="submit"
                             variant="primary"
                             wire:loading.attr="disabled"
-                            wire:target="importFile"
+                            wire:target="processImport,importFile"
                         >
                             {{-- Default state --}}
                             <span wire:loading.remove.inline-flex wire:target="importFile" class="inline-flex items-center gap-2">
@@ -534,7 +526,6 @@ x-data="{
         class="grc-modal-backdrop z-[65]"
     >
             <div
-                wire:poll.2s="pollImportProgress"
                 class="grc-modal-shell max-w-2xl"
             >
                 <div class="grc-modal-header">
@@ -687,7 +678,7 @@ x-data="{
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this {{ strtolower(rtrim($moduleTitle, 's')) }}?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showDeleteUserModal = false" wire:click="cancelDeleteUser">Cancel</flux:button>
-                    <flux:button type="button" variant="danger" wire:click="proceedDeleteUser">
+                    <flux:button type="button" variant="danger" wire:click="proceedDeleteUser" wire:loading.attr="disabled" wire:target="proceedDeleteUser">
                         <span>Delete</span>
                     </flux:button>
                 </div>
@@ -700,7 +691,7 @@ x-data="{
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the user&apos;s last name and ID/code (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showResetUserPasswordModal = false" wire:click="cancelResetUserPassword">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword">
+                    <flux:button type="button" variant="primary" wire:click="proceedResetUserPassword" wire:loading.attr="disabled" wire:target="proceedResetUserPassword">
                         <span>Reset Password</span>
                     </flux:button>
                 </div>
@@ -713,7 +704,7 @@ x-data="{
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">This clears the user&apos;s email and verification state. They will be asked to set and verify a new email address on their next login. Continue?</p>
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showResetUserEmailModal = false" wire:click="cancelResetUserEmail">Cancel</flux:button>
-                <flux:button type="button" variant="primary" wire:click="proceedResetUserEmail">
+                    <flux:button type="button" variant="primary" wire:click="proceedResetUserEmail" wire:loading.attr="disabled" wire:target="proceedResetUserEmail">
                     <span>Reset Email</span>
                 </flux:button>
             </div>
@@ -726,7 +717,7 @@ x-data="{
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedUserIds) }} selected {{ strtolower($moduleTitle) }}?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedUsersModal = false" wire:click="cancelDeleteSelectedUsers">Cancel</flux:button>
-                    <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedUsers">
+                    <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedUsers" wire:loading.attr="disabled" wire:target="proceedDeleteSelectedUsers">
                         <span>Delete Selected</span>
                     </flux:button>
                 </div>
@@ -756,7 +747,6 @@ x-data="{
                                 <option value="{{ $deptId }}">{{ $deptName }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkDepartmentId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
@@ -769,6 +759,3 @@ x-data="{
 
     <x-temp-password-modal :password="$generatedPassword" />
 </div>
-
-
-

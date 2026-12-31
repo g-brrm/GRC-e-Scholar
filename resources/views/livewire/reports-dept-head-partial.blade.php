@@ -10,15 +10,6 @@
             'attendance' => 'Duty Attendance Logs',
         ];
     @endphp
-    <div class="admin-page min-w-0" wire:poll.30s>
-        <style>
-            @media print {
-                [data-print-hide="true"] { display: none !important; }
-                [data-print-only="true"] { display: block !important; }
-                [data-print-card="true"] { break-inside: avoid; }
-            }
-            [data-print-only="true"] { display: none; }
-        </style>
 
         <div data-print-only="true" class="mb-4 space-y-1 border-b border-zinc-300 pb-3">
             <h1 class="text-xl font-semibold text-zinc-900">GRC Gratis Duty Report — {{ $mDeptName }}</h1>
@@ -253,4 +244,3 @@
                 </div>
             @endif
         </section>
-    </div>

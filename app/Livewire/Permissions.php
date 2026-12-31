@@ -74,6 +74,11 @@ class Permissions extends Component
         $this->selectPage = count($currentIds) > 0 && count($this->selectedPermissionIds) === count($currentIds);
     }
 
+    public function startCreatePermission(): void
+    {
+        $this->openCreateModal();
+    }
+
     public function openCreateModal(): void
     {
         $this->ensureSuperAdminAccess();

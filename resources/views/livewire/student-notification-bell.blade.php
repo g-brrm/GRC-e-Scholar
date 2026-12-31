@@ -44,8 +44,8 @@
                         <a href="{{ $data['url'] ?? route('student.dashboard') }}" wire:navigate class="block text-sm font-semibold text-zinc-900 hover:underline dark:text-zinc-100">
                             {{ $data['title'] ?? 'Notification' }}
                         </a>
-                        <p class="mt-0.5 text-xs leading-5 text-zinc-600 dark:text-zinc-400">{{ $data['message'] ?? '' }}</p>
-                        <p class="mt-1 text-[11px] text-zinc-400">{{ $notification->created_at?->diffForHumans() }}</p>
+                        <p class="mt-0.5 text-xs leading-5 text-zinc-600 dark:text-zinc-300">{{ $data['message'] ?? '' }}</p>
+                        <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{{ $notification->created_at?->diffForHumans() }}</p>
                     </div>
                     @if (! $notification->read_at)
                         <button type="button" wire:click="markAsRead('{{ $notification->id }}')" class="shrink-0 rounded-md px-1.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/40" aria-label="Mark notification as read">Read</button>

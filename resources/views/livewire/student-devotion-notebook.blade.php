@@ -175,17 +175,13 @@
                 accept=".pdf,.jpg,.jpeg,.png"
             />
 
-            @error('file')
-                <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-            @enderror
-
             <div class="flex justify-end gap-2">
                 <flux:modal.close>
                     <flux:button variant="filled" type="button" wire:click="closeUploadModal">
                         Cancel
                     </flux:button>
                 </flux:modal.close>
-                <flux:button variant="primary" type="submit" wire:loading.attr="disabled">
+                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" wire:target="uploadDevotion">
                     Upload
                 </flux:button>
             </div>

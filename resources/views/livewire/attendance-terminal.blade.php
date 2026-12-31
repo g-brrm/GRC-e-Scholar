@@ -1,4 +1,4 @@
-@once
+@assets
     <style>
         .attendance-terminal-page {
             --terminal-background: var(--kiosk-surface-sunken);
@@ -577,7 +577,7 @@
             };
         };
     </script>
-@endonce
+@endassets
 
 @php
     $tablePollingIntervalSeconds = \App\Support\SystemSettings::integer('app.table_polling_interval_seconds', 10, 1);

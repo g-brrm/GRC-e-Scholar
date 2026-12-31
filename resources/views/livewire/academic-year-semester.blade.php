@@ -301,8 +301,10 @@
 
     <div class="flex flex-wrap items-center gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
         <flux:button type="button" size="sm" :variant="$activeTab === 'terms' ? 'primary' : 'filled'" icon="calendar" wire:click="setActiveTab('terms')">Academic Terms</flux:button>
-        <flux:button type="button" size="sm" :variant="$activeTab === 'updating-periods' ? 'primary' : 'filled'" icon="arrow-path" wire:click="setActiveTab('updating-periods')">Updating Periods &amp; Rules</flux:button>
-        <flux:button type="button" size="sm" :variant="$activeTab === 'renewal-windows' ? 'primary' : 'filled'" icon="document-check" wire:click="setActiveTab('renewal-windows')">Renewal Windows</flux:button>
+        @if (auth()->user()?->hasEffectivePermission('renewal.window.manage'))
+            <flux:button type="button" size="sm" :variant="$activeTab === 'updating-periods' ? 'primary' : 'filled'" icon="arrow-path" wire:click="setActiveTab('updating-periods')">Updating Periods &amp; Rules</flux:button>
+            <flux:button type="button" size="sm" :variant="$activeTab === 'renewal-windows' ? 'primary' : 'filled'" icon="document-check" wire:click="setActiveTab('renewal-windows')">Renewal Windows</flux:button>
+        @endif
     </div>
 
     @if ($activeTab === 'terms')
@@ -318,7 +320,7 @@
                     wire:model.live.debounce.300ms="search"
                     placeholder="Search academic terms..."
                     size="sm"
-                    class="w-full sm:w-[150px]"
+                    class="w-full sm:w-64"
                     aria-label="Search academic terms"
                 />
                 <flux:button
@@ -402,6 +404,8 @@
                                 <flux:table.cell>
                                     @if ($term->is_active)
                                         <span class="grc-tag active-badge inline-flex rounded px-2 py-1 text-xs font-semibold leading-none">Active</span>
+                                    @elseif ($term->ends_on?->isBefore(today()))
+                                        <span class="grc-tag inactive-badge inline-flex rounded px-2 py-1 text-xs font-semibold leading-none">Expired</span>
                                     @else
                                         <span class="grc-tag inactive-badge inline-flex rounded px-2 py-1 text-xs font-semibold leading-none">Inactive</span>
                                     @endif
@@ -411,7 +415,11 @@
                                         <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                         <flux:menu>
                                             @if (! $term->is_active)
-                                                <flux:menu.item wire:click="confirmActivateTerm({{ $term->id }})" icon="check-circle">Set Active</flux:menu.item>
+                                                @if ($term->ends_on?->isBefore(today()))
+                                                    <flux:menu.item icon="x-circle" disabled>Expired — extend end date first</flux:menu.item>
+                                                @else
+                                                    <flux:menu.item wire:click="confirmActivateTerm({{ $term->id }})" icon="check-circle">Set Active</flux:menu.item>
+                                                @endif
                                             @endif
                                             <flux:menu.item
                                                 wire:click="openEditModal({{ $term->id }})"
@@ -511,14 +519,17 @@
                             <flux:button
                                 type="button"
                                 variant="ghost"
+                                icon="plus"
                                 :loading="false"
                                 x-on:click="showTermModal = true"
                                 wire:click="saveTerm(true)"
+                                wire:loading.attr="disabled"
+                                wire:target="saveTerm"
                             >
                                 Create &amp; create another
                             </flux:button>
                         @endif
-                        <flux:button type="submit" variant="primary">
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveTerm">
                             <span>{{ $isEditing ? 'Update' : 'Create' }}</span>
                         </flux:button>
                     </div>
@@ -539,7 +550,7 @@
     </x-confirm-modal>
 
     <x-confirm-modal
-        show-entangle="showDeleteSelectedTermsModal"
+        :show="$showDeleteSelectedTermsModal"
         title="Delete Selected Academic Terms"
         confirm-label="Delete Selected"
         confirm-action="proceedDeleteSelectedTerms"
@@ -551,7 +562,7 @@
     </x-confirm-modal>
 
     <x-confirm-modal
-        show-entangle="showDeleteTermModal"
+        :show="$showDeleteTermModal"
         title="Delete Academic Term"
         confirm-label="Delete"
         confirm-action="proceedDeleteTerm"
@@ -567,9 +578,3 @@
         <livewire:renewal-windows :embedded="true" :key="'ay-renewal-windows'" />
     @endif
 </div>
-
-
-
-
-
-

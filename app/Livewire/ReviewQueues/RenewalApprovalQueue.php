@@ -23,10 +23,6 @@ class RenewalApprovalQueue extends ReviewQueue
 {
     public array $studentChecklist = [];
 
-    public bool $showSupportingModuleModal = false;
-
-    public string $activeSupportingModule = '';
-
     public string $viewMode = 'pending';
 
     public bool $overdueOnly = false;
@@ -135,13 +131,14 @@ class RenewalApprovalQueue extends ReviewQueue
             return false;
         }
 
-        return parent::canBulkApprove();
+        return (auth()->user()?->canFinalizeRenewal() ?? false)
+            && parent::canBulkApprove();
     }
 
     public function prepareRenewalReversal(int $requestId): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions(), 403);
+        abort_unless($actor?->canFinalizeRenewal() ?? false, 403);
 
         $request = RenewalRequest::query()->findOrFail($requestId);
         if ($request->status !== 'approved') {
@@ -167,7 +164,7 @@ class RenewalApprovalQueue extends ReviewQueue
     public function confirmRenewalReversal(): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions(), 403);
+        abort_unless($actor?->canFinalizeRenewal() ?? false, 403);
 
         $validated = $this->validate([
             'renewalReversalReason' => ['required', 'string', 'min:3', 'max:1000'],
@@ -192,32 +189,9 @@ class RenewalApprovalQueue extends ReviewQueue
     {
         parent::mount($embedded);
 
-        $panel = request()->query('panel');
-        if (in_array($panel, ['periods', 'grade-slips', 'history'], true)) {
-            $this->openSupportingModule($panel);
+        if (request()->query('panel') === 'history') {
+            $this->setViewMode('history');
         }
-    }
-
-    public function openSupportingModule(string $module): void
-    {
-        abort_unless(in_array($module, ['periods', 'grade-slips', 'history'], true), 404);
-
-        $permissionGroups = [
-            'periods' => ['renewal.window.manage'],
-            'grade-slips' => ['grade.slips.verify'],
-            'history' => ['renewal.requests.review', 'renewal.requests.approve'],
-        ];
-        $user = auth()->user();
-        abort_unless(collect($permissionGroups[$module])->contains(fn (string $permission): bool => $user?->hasEffectivePermission($permission)), 403);
-
-        $this->activeSupportingModule = $module;
-        $this->showSupportingModuleModal = true;
-    }
-
-    public function closeSupportingModule(): void
-    {
-        $this->showSupportingModuleModal = false;
-        $this->activeSupportingModule = '';
     }
 
     protected function queueTitle(): string
@@ -238,6 +212,24 @@ class RenewalApprovalQueue extends ReviewQueue
     protected function approvePermissions(): array
     {
         return ['renewal.requests.approve'];
+    }
+
+    public function canApprove(): bool
+    {
+        return (auth()->user()?->canFinalizeRenewal() ?? false)
+            && parent::canApprove();
+    }
+
+    public function prepareBulkApproval(): void
+    {
+        $this->ensureFinalApprovalAccess();
+        parent::prepareBulkApproval();
+    }
+
+    public function bulkApprove(): void
+    {
+        $this->ensureFinalApprovalAccess();
+        parent::bulkApprove();
     }
 
     protected function rejectPermissions(): array
@@ -313,7 +305,7 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function approve(): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->ensureFinalApprovalAccess();
 
         if ($this->viewMode === 'history') {
             throw ValidationException::withMessages([
@@ -330,7 +322,7 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function approveAndNext(): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->ensureFinalApprovalAccess();
 
         if ($this->viewMode === 'history') {
             throw ValidationException::withMessages([
@@ -360,7 +352,7 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function quickApprove(int $id): void
     {
-        $this->ensureAnyPermissionAccess($this->approvePermissions());
+        $this->ensureFinalApprovalAccess();
 
         if ($this->viewMode === 'history') {
             throw ValidationException::withMessages([
@@ -386,8 +378,13 @@ class RenewalApprovalQueue extends ReviewQueue
         $user = auth()->user();
 
         return $user !== null
-            && $user->hasEffectivePermission('renewal.requests.approve')
+            && $user->canFinalizeRenewal()
             && $user->hasEffectivePermission('scholarship.documents.review');
+    }
+
+    private function ensureFinalApprovalAccess(): void
+    {
+        abort_unless(auth()->user()?->canFinalizeRenewal() ?? false, 403);
     }
 
     protected function approveRenewalWithDocumentAutoVerify(RenewalRequest $item): void
@@ -637,6 +634,8 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function prepareApproveAllReady(): void
     {
+        $this->ensureFinalApprovalAccess();
+
         if (! $this->canBulkApprove()) {
             $this->ensureAnyPermissionAccess($this->approvePermissions());
             throw ValidationException::withMessages([
@@ -659,6 +658,8 @@ class RenewalApprovalQueue extends ReviewQueue
 
     public function approveAllReady(): void
     {
+        $this->ensureFinalApprovalAccess();
+
         if (! $this->canBulkApprove()) {
             $this->ensureAnyPermissionAccess($this->approvePermissions());
             throw ValidationException::withMessages([

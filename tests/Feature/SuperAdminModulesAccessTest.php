@@ -244,3 +244,37 @@ test('non superadmin cannot access protected superadmin modules', function () {
         ->get(route('attendance-logs'))
         ->assertForbidden();
 });
+
+test('legacy superadmin panel redirects land on real canonical states', function (): void {
+    $superAdmin = createModuleAccessUser('Redirect SuperAdmin', 'ACC-REDIR-01', 'superadmin');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.renewal-windows'))
+        ->assertRedirect('/academic-year-semester?tab=renewal-windows');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.scholarship-periods'))
+        ->assertRedirect('/academic-year-semester?tab=updating-periods');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.queues.advance-duty'))
+        ->assertRedirect('/duty-schedules?panel=advance-duty');
+
+    $this->actingAs($superAdmin)
+        ->get(route('duty-assignments'))
+        ->assertRedirect('/duty-schedules');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.gratis-hours'))
+        ->assertRedirect('/duty-schedules');
+
+    Livewire::actingAs($superAdmin)
+        ->withQueryParams(['panel' => 'history'])
+        ->test(RenewalApprovalQueue::class)
+        ->assertSet('viewMode', 'history');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.fellowship-caregroup'))
+        ->assertOk()
+        ->assertSee('Fellowship');
+});

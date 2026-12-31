@@ -31,25 +31,13 @@ class UpdatingApprovalQueue extends ReviewQueue
 
     public string $overrideReason = '';
 
-    public bool $showPeriodsModal = false;
-
     public function mount(bool $embedded = false): void
     {
         parent::mount($embedded);
 
-        if (request()->query('panel') === 'periods') {
-            $this->openPeriodsModal();
-        }
-
         if (! in_array($this->applicationFilter, ['pending', 'auto_approved', 'approved', 'rejected', 'reversed'], true)) {
             $this->applicationFilter = 'pending';
         }
-    }
-
-    public function openPeriodsModal(): void
-    {
-        abort_unless(auth()->user()?->hasEffectivePermission('renewal.window.manage'), 403);
-        $this->showPeriodsModal = true;
     }
 
     public function updatedApplicationFilter(): void

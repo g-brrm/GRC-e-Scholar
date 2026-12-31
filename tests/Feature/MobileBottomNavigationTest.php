@@ -51,7 +51,7 @@ test('cell group leader and pastor get focused mobile bottom tabs', function ():
         ->toBe(['Home', 'Caregroup', 'Devotion', 'Scanner']);
 
     expect(array_column(app(NavigationService::class)->bottomTabsFor($pastor), 'label'))
-        ->toBe(['Home', 'Fellowship', 'Schedules', 'Scanner']);
+        ->toBe(['Home', 'Fellowship', 'Leaders', 'Schedules', 'Scanner']);
 });
 
 test('rendered app shell exposes mobile header, bottom tab bar, and safe-area viewport', function (): void {

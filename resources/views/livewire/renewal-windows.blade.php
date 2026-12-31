@@ -126,13 +126,10 @@
                     <option value="{{ $termId }}">{{ $termLabel }}</option>
                 @endforeach
             </flux:select>
-            <flux:error name="academicTermId" />
 
             <flux:input type="datetime-local" wire:model.defer="opensAt" label="Opens At" required />
-            <flux:error name="opensAt" />
 
             <flux:input type="datetime-local" wire:model.defer="closesAt" label="Closes At" required />
-            <flux:error name="closesAt" />
 
             <flux:checkbox wire:model.defer="isActive" label="Active" />
             <flux:error name="isActive" />

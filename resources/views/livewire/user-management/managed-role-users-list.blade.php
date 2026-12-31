@@ -61,7 +61,7 @@
             single-selection-message="Select at least one more {{ strtolower($moduleTitle) }} to open bulk actions."
         >
             @if ($this->selectedHasInactive())
-                <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')">Activate</flux:menu.item>
+                <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')" wire:loading.attr="disabled" wire:target="bulkSetUserStatus">Activate</flux:menu.item>
             @endif
             @if ($this->selectedHasActive())
                 <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateUsers">Deactivate</flux:menu.item>

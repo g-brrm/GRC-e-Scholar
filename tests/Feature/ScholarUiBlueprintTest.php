@@ -25,7 +25,7 @@ test('superadmin navigation exposes the eighteen grouped blueprint modules', fun
         'Dashboard',
         'Scholars',
         'Teams',
-        'User Management',
+        'Staff & Employees',
         'Roles & Permissions',
         'Attendance Terminals',
         'Attendance Logs',
@@ -38,7 +38,7 @@ test('superadmin navigation exposes the eighteen grouped blueprint modules', fun
         'Vouchers',
         'Departments',
         'Academic Year & Semester',
-        'System Settings',
+        'Reports & Exports',
         'Activity Logs',
     ])->and($items->every(fn (array $item): bool => filled($item['route'] ?? null)))
         ->toBeTrue()
@@ -53,7 +53,7 @@ test('superadmin can load every supported canonical management module', function
         ->assertOk()
         ->assertSee($heading);
 })->with([
-    ['dashboard.admin', 'Admin Operations'],
+    ['dashboard.admin', 'Scholarship Overview'],
     ['scholarship.scholars', 'Scholars'],
     ['teams', 'Teams'],
     ['departments', 'Departments'],
@@ -62,12 +62,12 @@ test('superadmin can load every supported canonical management module', function
     ['attendance-terminals', 'Attendance Terminals'],
     ['attendance-logs', 'Attendance Log Entries'],
     ['admin.queues.devotion-notebooks', 'Devotion'],
-    ['community-service', 'Community Service tracking is not configured'],
+    ['community-service', 'Community Service'],
     ['admin.queues.updating-approvals', 'Updating'],
     ['admin.queues.renewal-approvals', 'Renewal'],
     ['scholarship.vouchers', 'Scholarship Vouchers'],
     ['academic-year-semester', 'Academic Terms'],
-    ['user-management', 'User Management'],
+    ['user-management', 'Staff & Employees'],
     ['roles-permissions', 'Roles & Permissions'],
     ['system-settings', 'System Settings'],
     ['admin.activity-logs', 'Activity Logs'],

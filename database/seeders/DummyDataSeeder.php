@@ -34,6 +34,7 @@ use App\Models\ScholarshipScannerAssignment;
 use App\Models\ScholarshipSessionAttendance;
 use App\Models\ScholarshipSessionScanner;
 use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\StudentDutyAssignment;
 use App\Models\StudentDutyBatch;
 use App\Models\SystemSetting;
@@ -855,16 +856,38 @@ class DummyDataSeeder extends Seeder
 
             if ($status === 'approved') {
                 $code = 'GRC-'.strtoupper(Str::random(10));
+                $voucherStatus = $index === 0 ? 'redeemed' : 'issued';
+                $issuedAt = $this->termStart->addMonths(4)->addDays(3);
+                $redeemedAt = $index === 0 ? $this->termStart->addMonths(4)->addDays(5) : null;
 
-                ScholarshipVoucher::query()->updateOrCreate(
+                $voucher = ScholarshipVoucher::query()->updateOrCreate(
                     ['renewal_request_id' => $request->id],
                     [
                         'code_hash' => hash('sha256', $code),
                         'code_ciphertext' => $code,
-                        'status' => $index === 0 ? 'redeemed' : 'issued',
-                        'issued_at' => $this->termStart->addMonths(4)->addDays(3),
+                        'status' => $voucherStatus,
+                        'issued_at' => $issuedAt,
                         'expires_at' => $this->termEnd,
-                        'redeemed_at' => $index === 0 ? $this->termStart->addMonths(4)->addDays(5) : null,
+                        'redeemed_at' => $redeemedAt,
+                        'redeemed_by' => $index === 0 ? $this->assistant->id : null,
+                        'void_reason' => null,
+                    ],
+                );
+
+                ScholarshipVoucherIssue::query()->updateOrCreate(
+                    [
+                        'renewal_request_id' => $request->id,
+                        'issue_number' => 1,
+                    ],
+                    [
+                        'legacy_voucher_id' => $voucher->id,
+                        'code_ciphertext' => $code,
+                        'code_hash' => hash('sha256', $code),
+                        'code_reference' => substr((string) preg_replace('/[^A-Z0-9]/', '', $code), -8),
+                        'status' => $voucherStatus,
+                        'issued_at' => $issuedAt,
+                        'expires_at' => $this->termEnd,
+                        'redeemed_at' => $redeemedAt,
                         'redeemed_by' => $index === 0 ? $this->assistant->id : null,
                         'void_reason' => null,
                     ],

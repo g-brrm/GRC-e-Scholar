@@ -27,6 +27,7 @@ use App\Models\ScholarshipCycle;
 use App\Models\ScholarshipRuleSet;
 use App\Models\ScholarshipScannerAssignment;
 use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\StudentDutyAssignment;
 use App\Models\Team;
 use App\Models\UpdatingApplication;
@@ -188,14 +189,26 @@ it('supports bulk status and delete in user access while protecting primary supe
 
 it('shows the shared bulk action dropdown only after two user accounts are selected', function (): void {
     $superAdmin = createSuperAdminForBulk();
+    $u1 = User::factory()->create([
+        'user_code' => 'GRC1226-012',
+        'status' => 'inactive',
+        'onboarding_completed_at' => now(),
+    ]);
+    $u1->assignRole('pastor');
+    $u2 = User::factory()->create([
+        'user_code' => 'GRC1226-013',
+        'status' => 'inactive',
+        'onboarding_completed_at' => now(),
+    ]);
+    $u2->assignRole('cell_group_leader');
 
     $component = Livewire::actingAs($superAdmin)
         ->test(UserAccess::class)
         ->assertDontSee('Bulk action', false)
-        ->set('selectedUserIds', [101])
+        ->set('selectedUserIds', [$u1->id])
         ->assertSee('Select at least one more user account to open bulk actions.', false)
         ->assertDontSee('Bulk action', false)
-        ->set('selectedUserIds', [101, 102]);
+        ->set('selectedUserIds', [$u1->id, $u2->id]);
 
     $component
         ->assertSee('Bulk action', false)
@@ -234,16 +247,27 @@ it('supports bulk void on issued vouchers in scholarship vouchers', function ():
         'issued_at' => now(),
         'issued_by' => $superAdmin->id,
     ]);
+    $issue = ScholarshipVoucherIssue::query()->create([
+        'renewal_request_id' => $req->id,
+        'legacy_voucher_id' => $voucher->id,
+        'issue_number' => 1,
+        'code_ciphertext' => 'VOUCHER-1',
+        'code_hash' => hash('sha256', 'VOUCHER-1'),
+        'code_reference' => 'UCHER-1',
+        'status' => 'issued',
+        'issued_at' => now(),
+    ]);
 
     $vTest = Livewire::actingAs($superAdmin)->test(ScholarshipVouchers::class);
     $vTest->assertOk();
-    $vTest->set('selectedVoucherIds', [$voucher->id]);
+    $vTest->set('selectedVoucherIds', [$issue->id]);
     $vTest->call('confirmBulkVoid');
     $vTest->set('bulkVoidReason', 'Duplicate issuance');
     $vTest->call('proceedBulkVoid');
     $vTest->assertHasNoErrors();
 
-    expect($voucher->fresh()->status)->toBe('void');
+    expect($issue->fresh()->status)->toBe('void')
+        ->and($voucher->fresh()->status)->toBe('void');
 });
 
 it('supports bulk delete for inactive academic terms and non-system teams', function (): void {

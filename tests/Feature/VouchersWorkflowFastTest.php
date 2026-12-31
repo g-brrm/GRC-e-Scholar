@@ -87,12 +87,12 @@ test('assistant and superadmin can selectAllFiltered, redeem, and void vouchers 
         ->assertDontSee('Copy Code');
 });
 
-test('positioned assistant confirms a reasoned void and reissue through shared confirmation modals', function (): void {
+test('positioned head confirms a reasoned void and reissue through shared confirmation modals', function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
 
     $term = AcademicTerm::factory()->create(['is_active' => true]);
     $student = voucherTestUser('student');
-    $assistant = voucherTestUser('admin', 'assistant');
+    $head = voucherTestUser('admin', 'scholar_head');
     $window = RenewalWindow::query()->create([
         'academic_term_id' => $term->id,
         'opens_at' => now()->subDay(),
@@ -116,7 +116,7 @@ test('positioned assistant confirms a reasoned void and reissue through shared c
         'issued_at' => now(),
     ]);
 
-    Livewire::actingAs($assistant)
+    Livewire::actingAs($head)
         ->test(ScholarshipVouchers::class)
         ->call('confirmSingleVoid', $issue->id)
         ->assertSet('showBulkVoidModal', true)

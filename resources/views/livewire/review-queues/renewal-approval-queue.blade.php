@@ -99,9 +99,9 @@
         };
     @endphp
     <section class="admin-card mt-2.5 min-w-0 p-3" aria-label="Renewal filters">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <div class="{{ $viewMode !== 'history' ? 'grc-filter-grid-3' : 'grc-filter-grid-2' }} grid min-w-0 gap-2 sm:grid-cols-2 {{ $viewMode !== 'history' ? 'lg:grid-cols-3' : '' }}">
             <label class="sr-only" for="renewal-search">Search Renewal applications by student name or ID</label>
-            <div class="relative min-w-[220px] flex-1 max-w-md">
+            <div class="relative min-w-0">
                 <flux:icon.magnifying-glass class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                 <input
                     id="renewal-search"
@@ -116,7 +116,7 @@
                 <select
                     aria-label="Filter Renewal applications by view"
                     x-on:change="$wire.setTriageChip($event.target.value)"
-                    class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
+                    class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                     <option value="all" @selected($renewalViewKey === 'all')>View: All</option>
                     <option value="ready" @selected($renewalViewKey === 'ready')>View: Ready</option>
@@ -128,7 +128,7 @@
             <select
                 wire:model.live="statusFilter"
                 aria-label="Filter Renewal applications by status"
-                class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
+                class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
             >
                 <option value="all">Stage: All</option>
                 @if ($viewMode === 'history')
@@ -186,8 +186,8 @@
                                     @endif
                                     @if ($bulkSelectionMode !== 'filtered' && (auth()->user()?->hasEffectivePermission('scholarship.documents.review') || $canBulkReject))
                                         <flux:menu.separator />
-                                        <flux:menu.item as="button" type="button" icon="document-check" class="w-full cursor-pointer" wire:click="bulkVerifyDocuments('old_cor')" wire:loading.attr="disabled">Verify pending Old COR</flux:menu.item>
-                                        <flux:menu.item as="button" type="button" icon="document-text" class="w-full cursor-pointer" wire:click="bulkVerifyDocuments('gradeslip')" wire:loading.attr="disabled">Verify pending Gradeslips</flux:menu.item>
+                                        <flux:menu.item as="button" type="button" icon="document-check" class="w-full cursor-pointer" wire:click="bulkVerifyDocuments('old_cor')" wire:loading.attr="disabled" wire:target="bulkVerifyDocuments">Verify pending Old COR</flux:menu.item>
+                                        <flux:menu.item as="button" type="button" icon="document-text" class="w-full cursor-pointer" wire:click="bulkVerifyDocuments('gradeslip')" wire:loading.attr="disabled" wire:target="bulkVerifyDocuments">Verify pending Gradeslips</flux:menu.item>
                                     @endif
                                     @if ($bulkSelectionMode !== 'filtered' && $canBulkReject)
                                         <flux:menu.separator />
@@ -349,11 +349,11 @@
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
                                         <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
-                                        @if ($item->status === 'approved' && auth()->user()?->canOverrideScholarshipDecisions())
+                                        @if ($item->status === 'approved' && auth()->user()?->canFinalizeRenewal())
                                             <flux:menu.item wire:click="prepareRenewalReversal({{ $item->id }})" icon="arrow-uturn-left">Reverse approval</flux:menu.item>
                                         @endif
                                         @if ($viewMode !== 'history' && $canRowApprove)
-                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                             <flux:menu.item wire:click="quickApprove({{ $item->id }})" wire:loading.attr="disabled" wire:target="quickApprove" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
                                         @if ($gradeSlipDoc)
                                             <flux:menu.item
@@ -386,8 +386,8 @@
                             <flux:table.cell colspan="5" class="py-0">
                                 <x-attendance-empty-state
                                     icon="arrow-path"
-                                    title="No pending renewal requests."
-                                    description="All submitted renewal requests have been reviewed."
+                                    :title="$viewMode === 'history' ? 'No renewal history records found.' : 'No pending renewal requests.'"
+                                    :description="$viewMode === 'history' ? 'Try adjusting the stage filter or search query.' : 'All submitted renewal requests have been reviewed.'"
                                 />
                             </flux:table.cell>
                         </flux:table.row>
@@ -482,11 +482,10 @@
             <form wire:submit="proceedBulkReject" class="mt-4 space-y-4">
                 <div>
                     <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="1000" required />
-                    <flux:error name="bulkRejectionReason" />
                 </div>
                 <div class="flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
-                    <flux:button type="submit" variant="danger">Reject Selected</flux:button>
+                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkReject">Reject Selected</flux:button>
                 </div>
             </form>
         </div>
@@ -510,7 +509,6 @@
     >
         <p>The action will be recorded in the audit history. An issued, unredeemed voucher will be voided. A redeemed voucher blocks reversal.</p>
         <flux:textarea class="mt-3" wire:model="renewalReversalReason" label="Reason" rows="3" maxlength="1000" required />
-        <flux:error name="renewalReversalReason" />
         <flux:error name="renewal" />
     </x-confirm-modal>
 
@@ -528,9 +526,10 @@
         @if ($reviewingItem)
             @php
                 $alreadyReviewed = in_array($reviewingItem->status, ['approved', 'rejected', 'reversed']);
-                $canApprove = auth()->user()->hasEffectivePermission('renewal.requests.approve');
-                $canReject = auth()->user()->can('renewal.requests.review');
-                $canOverride = auth()->user()->canOverrideScholarshipDecisions();
+                 $canApprove = auth()->user()->hasEffectivePermission('renewal.requests.approve');
+                 $canReject = auth()->user()->can('renewal.requests.review');
+                 $canOverride = auth()->user()->canOverrideScholarshipDecisions();
+                 $canReverse = auth()->user()->canFinalizeRenewal();
                 $applicationEvidence = $reviewEvidence['application'] ?? [];
                 $snapshotEvidence = $reviewEvidence['snapshot'] ?? [];
                 $currentRequirements = $reviewEvidence['current_requirements'] ?? [];
@@ -766,18 +765,14 @@
 
                         @if ($activeDoc)
                             <div x-show="showDocRejectInput" x-cloak class="space-y-2 border-b border-rose-200 bg-rose-50/70 px-3 py-2.5 dark:border-rose-900/50 dark:bg-rose-950/30">
-                                <x-review.reject-reason-presets
-                                    :presets="\App\Support\ReviewPresets::forWorkflow('renewal_document')"
-                                    alpine-target="docRejectReason"
-                                />
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <input
-                                        type="text"
-                                        x-model="docRejectReason"
-                                        placeholder="Reason for rejecting this document..."
-                                        aria-label="Document rejection reason"
-                                        class="min-h-8 flex-1 rounded-md border border-rose-300 bg-white px-2.5 text-xs text-zinc-900 dark:border-rose-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                    >
+                                <div class="flex flex-wrap items-end gap-2">
+                                    <x-review.reject-reason-presets
+                                        class="min-w-[220px] flex-1"
+                                        :presets="\App\Support\ReviewPresets::forWorkflow('renewal_document')"
+                                        alpine-target="docRejectReason"
+                                        label="Document rejection reason"
+                                        maxlength="500"
+                                    />
                                     <flux:button
                                         type="button"
                                         size="xs"
@@ -845,7 +840,7 @@
                                 <span class="rounded-full px-2.5 py-1 font-semibold {{ $reviewingItem->status === 'approved' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : ($reviewingItem->status === 'reversed' ? 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400') }}">
                                     {{ $reviewingItem->statusLabel() }}
                                 </span>
-                                @if ($reviewingItem->status === 'approved' && $canOverride)
+                                @if ($reviewingItem->status === 'approved' && $canReverse)
                                     <flux:button variant="danger" size="sm" type="button" wire:click="prepareRenewalReversal({{ $reviewingItem->id }})">Reverse approval</flux:button>
                                 @endif
                                 @if ($reviewingItem->reviewer)
@@ -877,25 +872,14 @@
                             x-transition:enter-end="opacity-100 translate-y-0"
                             class="space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/20"
                         >
-                            <label for="raqRejectionReason" class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                                Rejection Reason <span class="text-rose-500">*</span>
-                            </label>
                             <x-review.reject-reason-presets
+                                id="raqRejectionReason"
                                 :presets="\App\Support\ReviewPresets::forWorkflow('renewal')"
                                 model="rejectionReason"
-                            />
-                            <textarea
-                                id="raqRejectionReason"
-                                wire:model="rejectionReason"
-                                placeholder="Enter the reason for rejection..."
-                                rows="2"
-                                required
+                                label="Rejection Reason"
                                 maxlength="1000"
-                                class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                            ></textarea>
-                            @error('rejectionReason')
-                                <p role="alert" class="text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
+                                required
+                            />
                         </div>
 
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

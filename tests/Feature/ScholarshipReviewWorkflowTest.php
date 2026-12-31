@@ -262,7 +262,7 @@ test('unresolved policy stays pending and Renewal approval uses its submitted ru
         ->toThrow(HttpException::class);
 
     Event::fake([RenewalApproved::class, VoucherIssued::class]);
-    $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $assistant);
+    $approved = app(ScholarshipReviewService::class)->approveRenewal($request, $head);
 
     expect($approved->status)->toBe('approved')
         ->and($approved->scholarship_rule_set_id)->toBe($oldRules->id)

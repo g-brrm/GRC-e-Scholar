@@ -19,7 +19,7 @@
             @can('users.students.manage')
                 <livewire:students :embedded="true" :actions-only="true" :key="'scholar-account-actions'" />
             @endcan
-            <flux:button type="button" size="sm" variant="filled" icon="arrow-down-tray" wire:click="export" class="shrink-0">Export Scholars</flux:button>
+            <flux:button type="button" size="sm" variant="filled" icon="arrow-down-tray" wire:click="export" wire:loading.attr="disabled" wire:target="export" class="shrink-0">Export Scholars</flux:button>
         </x-slot:actions>
     </x-admin-module-header>
 
@@ -47,7 +47,7 @@
         <div class="flex items-center justify-between gap-2">
             <div class="admin-filters-label">Filters</div>
             @if ($this->hasActiveFilters())
-                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
             @endif
         </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -95,7 +95,7 @@
             >
                 @can('scholarship.scholars.update')
                     @if ($this->selectedHasInactive())
-                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetStatus('active')">Activate</flux:menu.item>
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetStatus('active')" wire:loading.attr="disabled" wire:target="bulkSetStatus">Activate</flux:menu.item>
                     @endif
                     @if ($this->selectedHasActive())
                         <flux:menu.item
@@ -314,7 +314,7 @@
 
             <div class="mt-5 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showBulkUpdateModal = false" wire:click="cancelBulkUpdate">Cancel</flux:button>
-                <flux:button type="button" variant="primary" wire:click="confirmBulkUpdate">Apply Updates</flux:button>
+                <flux:button type="button" variant="primary" wire:click="confirmBulkUpdate" wire:loading.attr="disabled" wire:target="confirmBulkUpdate">Apply Updates</flux:button>
             </div>
         </div>
     </div>
@@ -331,7 +331,6 @@
                                 <option value="{{ $teamOpt->id }}">{{ $teamOpt->name }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkTeamId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkTeam">Cancel</flux:button>
@@ -370,7 +369,7 @@
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the scholar&apos;s last name and ID/code (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showResetScholarPasswordModal = false" wire:click="cancelResetScholarPassword">Cancel</flux:button>
-                <flux:button type="button" variant="primary" wire:click="proceedResetScholarPassword">Reset Password</flux:button>
+                <flux:button type="button" variant="primary" wire:click="proceedResetScholarPassword" wire:loading.attr="disabled" wire:target="proceedResetScholarPassword">Reset Password</flux:button>
             </div>
         </div>
     </div>
@@ -562,38 +561,23 @@
                     </div>
 
                     @php
-                        $detailAccents = [
-                            'sky' => [
-                                'bar' => 'bg-gradient-to-r from-sky-500 to-sky-400',
-                                'icon' => 'bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/25',
-                            ],
-                            'violet' => [
-                                'bar' => 'bg-gradient-to-r from-violet-500 to-violet-400',
-                                'icon' => 'bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/25',
-                            ],
-                            'emerald' => [
-                                'bar' => 'bg-gradient-to-r from-emerald-500 to-emerald-400',
-                                'icon' => 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25',
-                            ],
-                        ];
+                        $neutralIconClass = 'border border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
                     @endphp
 
                     <div class="mt-4 grid gap-4 lg:grid-cols-3">
                         @foreach ($detailGroups as $group => $definition)
                             @php
                                 $anchor = \Illuminate\Support\Str::slug($group);
-                                $accent = $detailAccents[$definition['accent']] ?? $detailAccents['sky'];
                                 $filledFields = array_filter($definition['fields'], fn ($value) => filled($value));
                                 $missingFields = array_keys(array_diff_key($definition['fields'], $filledFields));
                                 $totalFields = count($definition['fields']);
                             @endphp
                             <section
                                 aria-labelledby="scholar-info-{{ $anchor }}"
-                                class="relative flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-zinc-700/80 dark:bg-zinc-900"
+                                class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-700/80 dark:bg-zinc-900"
                             >
-                                <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 {{ $accent['bar'] }}"></span>
                                 <div class="flex items-center gap-2.5 px-4 pb-3 pt-4">
-                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $accent['icon'] }}">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ $neutralIconClass }}">
                                         <flux:icon :name="$definition['icon']" class="size-4" />
                                     </span>
                                     <div class="min-w-0">
@@ -638,13 +622,13 @@
 
                     @php
                         $historyTones = [
-                            'gratis' => 'bg-rose-50 text-rose-600 ring-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/25',
-                            'fellowship' => 'bg-sky-50 text-sky-600 ring-sky-200/80 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/25',
-                            'caregroup' => 'bg-emerald-50 text-emerald-600 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25',
-                            'devotion' => 'bg-violet-50 text-violet-600 ring-violet-200/80 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/25',
-                            'grade' => 'bg-amber-50 text-amber-600 ring-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/25',
-                            'updating' => 'bg-blue-50 text-blue-600 ring-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/25',
-                            'renewal' => 'bg-teal-50 text-teal-600 ring-teal-200/80 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-500/25',
+                            'gratis' => $neutralIconClass,
+                            'fellowship' => $neutralIconClass,
+                            'caregroup' => $neutralIconClass,
+                            'devotion' => $neutralIconClass,
+                            'grade' => $neutralIconClass,
+                            'updating' => $neutralIconClass,
+                            'renewal' => $neutralIconClass,
                         ];
                     @endphp
 
@@ -653,7 +637,7 @@
                         <section aria-labelledby="scholar-gratis-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-gratis-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Gratis records</h3>
@@ -693,7 +677,7 @@
                         <section aria-labelledby="scholar-fellowship-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-fellowship-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Fellowship attendance</h3>
@@ -733,7 +717,7 @@
                         <section aria-labelledby="scholar-caregroup-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-caregroup-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Caregroup attendance</h3>
@@ -773,7 +757,7 @@
                         <section aria-labelledby="scholar-devotion-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-devotion-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Devotion notebooks</h3>
@@ -813,7 +797,7 @@
                         <section aria-labelledby="scholar-grade-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-grade-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Grade slips</h3>
@@ -853,7 +837,7 @@
                         <section aria-labelledby="scholar-updating-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-updating-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Updating applications</h3>
@@ -893,7 +877,7 @@
                         <section aria-labelledby="scholar-renewal-records" class="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700/70 dark:bg-zinc-900">
                             <div class="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
                                 <div class="flex min-w-0 items-center gap-2.5">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset {{ $tone }}">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $tone }}">
                                         <flux:icon :name="$icon" class="size-4" />
                                     </span>
                                     <h3 id="scholar-renewal-records" class="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">Renewal and vouchers</h3>
@@ -963,23 +947,14 @@
 
             <div class="mt-5 space-y-4">
                 <flux:input wire:model="communityServiceHours" type="number" min="0.01" max="10000" step="0.01" label="Required CS hours" required />
-                <flux:input
+                <x-reason-presets
                     id="cs-reason"
-                    wire:model="communityServiceReason"
-                    list="cs-reason-presets"
+                    :presets="\App\Support\ReviewPresets::forWorkflow('community_service')"
+                    model="communityServiceReason"
                     label="Reason"
                     maxlength="2000"
-                    placeholder="Choose a preset or type your own reason"
-                    autocomplete="off"
                     required
                 />
-                <datalist id="cs-reason-presets">
-                    @foreach (\App\Support\ReviewPresets::forWorkflow('community_service') as $preset)
-                        <option value="{{ $preset }}"></option>
-                    @endforeach
-                </datalist>
-                <flux:error name="communityServiceHours" />
-                <flux:error name="communityServiceReason" />
                 <flux:error name="student" />
             </div>
 
@@ -1002,23 +977,14 @@
 
             <div class="mt-5 space-y-4">
                 <flux:input wire:model="bulkCommunityServiceHours" type="number" min="0.01" max="10000" step="0.01" label="Required CS hours" required />
-                <flux:input
+                <x-reason-presets
                     id="bulk-cs-reason"
-                    wire:model="bulkCommunityServiceReason"
-                    list="bulk-cs-reason-presets"
+                    :presets="\App\Support\ReviewPresets::forWorkflow('community_service')"
+                    model="bulkCommunityServiceReason"
                     label="Reason"
                     maxlength="2000"
-                    placeholder="Choose a preset or type your own reason"
-                    autocomplete="off"
                     required
                 />
-                <datalist id="bulk-cs-reason-presets">
-                    @foreach (\App\Support\ReviewPresets::forWorkflow('community_service') as $preset)
-                        <option value="{{ $preset }}"></option>
-                    @endforeach
-                </datalist>
-                <flux:error name="bulkCommunityServiceHours" />
-                <flux:error name="bulkCommunityServiceReason" />
                 <flux:error name="students" />
                 <flux:error name="student" />
             </div>
@@ -1049,10 +1015,6 @@
             </div>
 
             <div class="mt-2 grid gap-1">
-                <flux:error name="overrideLogDate" />
-                <flux:error name="overrideTimeIn" />
-                <flux:error name="overrideTimeOut" />
-                <flux:error name="overrideReason" />
             </div>
 
             <div class="mt-6 flex items-center justify-end gap-2">

@@ -46,10 +46,11 @@ test('scholarship staff can publish scoped rules and create a seven-day Updating
         ->set('cycleAcademicTermId', (string) $term->id)
         ->set('cyclePurpose', ScholarshipApplicationPurpose::UpdatingMidterm->value)
         ->set('cycleOpensAt', '2026-11-10T00:00')
-        ->set('cycleClosesAt', '2026-11-16T23:59')
-        ->call('saveCycle')
-        ->assertHasNoErrors()
-        ->assertSee('Updating Midterm');
+         ->set('cycleClosesAt', '2026-11-16T23:59')
+         ->call('saveCycle')
+         ->assertHasNoErrors()
+         ->assertSet('showCycleModal', false)
+         ->assertSee('Updating Midterm');
 
     expect(ScholarshipRuleSet::query()
         ->where('academic_term_id', $term->id)

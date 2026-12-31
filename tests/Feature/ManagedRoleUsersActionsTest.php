@@ -124,6 +124,26 @@ test('managed user dropdown can reset a student password with the generated temp
         ->and(Hash::check('DelacruzGRC101', $student->fresh()->password))->toBeTrue();
 });
 
+test('password reset uses LastnameGRCYYYY format for email-only roles without user code', function (): void {
+    $superAdmin = createSuperAdmin();
+    $expected = 'DelacruzGRC'.now()->format('Y');
+
+    foreach (['cell_group_leader', 'pastor'] as $role) {
+        $target = User::factory()->create([
+            'last_name' => 'Dela Cruz',
+            'user_code' => null,
+            'password' => 'old-password',
+            'status' => 'active',
+        ]);
+        $target->assignRole($role);
+
+        $temporaryPassword = app(\App\Services\UserPasswordResetService::class)->reset($target, $superAdmin);
+
+        expect($temporaryPassword)->toBe($expected)
+            ->and(Hash::check($expected, $target->fresh()->password))->toBeTrue();
+    }
+});
+
 test('managed user action dropdown can reset a user email for re-onboarding', function (): void {
     $superAdmin = createSuperAdmin();
 

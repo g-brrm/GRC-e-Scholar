@@ -2,9 +2,11 @@
 
 use App\Livewire\AttendanceTerminal;
 use App\Livewire\ScholarshipScholars;
+use App\Livewire\Students;
 use App\Models\AcademicTerm;
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
+use App\Models\ImportSession;
 use App\Models\User;
 use App\Services\AttendanceOverrideService;
 use App\Services\AttendanceTerminalService;
@@ -199,6 +201,46 @@ test('scholar module renders workbook columns and saves editable profile fields 
     ]);
 });
 
+test('embedded student import polling refreshes the student component root without invoking an action', function (): void {
+    $staff = finalizationStaff();
+
+    $html = Livewire::actingAs($staff)
+        ->test(ScholarshipScholars::class)
+        ->html();
+
+    expect($html)->toMatch(
+        '/<div\b(?=[^>]*\bwire:name="students")(?=[^>]*\bwire:poll\.2s="\$refresh")[^>]*>/s'
+    )->not->toContain('pollImportProgress');
+});
+
+test('student refresh synchronizes active import progress without a polling action', function (): void {
+    $staff = finalizationStaff();
+    $session = ImportSession::query()->create([
+        'session_uuid' => fake()->uuid(),
+        'user_id' => $staff->id,
+        'role_name' => 'student',
+        'original_filename' => 'students.xlsx',
+        'total_rows' => 50,
+        'total_chunks' => 2,
+        'status' => 'processing',
+    ]);
+
+    $component = Livewire::actingAs($staff)
+        ->test(Students::class)
+        ->assertSet('activeImportSessionUuid', $session->session_uuid)
+        ->assertSet('activeImportProcessedChunks', 0);
+
+    $session->update([
+        'processed_chunks' => 1,
+        'created_count' => 25,
+    ]);
+
+    $component
+        ->call('$refresh')
+        ->assertSet('activeImportProcessedChunks', 1)
+        ->assertSet('activeImportCreatedCount', 25);
+});
+
 test('scholar records keep existing student ids and reject duplicate emails', function (): void {
     $staff = finalizationStaff();
     $student = finalizationStudent([
@@ -368,19 +410,28 @@ test('fallback station rejects ambiguous normalized student ids', function (): v
     expect(AttendanceLog::query()->count())->toBe(0);
 });
 
-test('scholarship operators see only the compact working menu', function (): void {
+test('scholarship heads see the current operations menu without technical administration', function (): void {
     $labels = collect(app(NavigationService::class)->menuFor(finalizationStaff()))
         ->flatMap(fn (array $group): array => $group['items'])
         ->pluck('label')
         ->all();
 
-    $attendance = collect(app(NavigationService::class)->menuFor(finalizationStaff()))
-        ->flatMap(fn (array $group): array => $group['items'])
-        ->firstWhere('label', 'Attendance');
-
-    expect($labels)
-        ->toContain('Dashboard', 'Scholars', 'Attendance')
-        ->not->toContain('Scholars', 'Gratis Duty', 'Requirements', 'Applications', 'Vouchers', 'Academic Terms', 'Departments')
-        ->and($attendance['route'])->toBe('scholarship.attendance.station')
-        ->and($attendance['routes'])->toContain('attendance-terminal');
+    expect($labels)->toBe([
+        'Dashboard',
+        'Scholars',
+        'Teams',
+        'Staff & Employees',
+        'Attendance Terminals',
+        'Attendance Logs',
+        'Gratis Duty',
+        'Fellowship',
+        'Devotion',
+        'Community Service',
+        'Updating',
+        'Renewal',
+        'Vouchers',
+        'Departments',
+        'Academic Year & Semester',
+        'Reports & Exports',
+    ]);
 });

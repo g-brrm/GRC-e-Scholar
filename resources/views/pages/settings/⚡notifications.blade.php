@@ -87,7 +87,7 @@ new #[Title('Notification preferences')] class extends Component
             </section>
 
             <div class="flex items-center gap-3">
-                <flux:button variant="primary" type="submit" icon="check" data-test="save-notification-preferences">
+                <flux:button variant="primary" type="submit" icon="check" wire:loading.attr="disabled" wire:target="savePreferences" data-test="save-notification-preferences">
                     {{ __('Save preferences') }}
                 </flux:button>
             </div>

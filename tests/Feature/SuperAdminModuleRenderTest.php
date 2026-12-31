@@ -36,7 +36,7 @@ test('superadmin can load canonical combined management modules', function (stri
     ['academic-year-semester', 'Academic Terms'],
     ['system-settings', 'System Settings'],
     ['roles-permissions', 'Roles & Permissions'],
-    ['user-management', 'User Management'],
+    ['user-management', 'Staff & Employees'],
     ['attendance-terminals', 'Attendance Terminals'],
     ['attendance-logs', 'Attendance Log Entries'],
 ]);

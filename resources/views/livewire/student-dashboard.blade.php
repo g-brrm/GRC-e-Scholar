@@ -34,14 +34,14 @@
         <div class="space-y-2.5 rounded-2xl p-4 text-white" style="background: linear-gradient(135deg, #AB0A0A 0%, #7f0707 100%);">
             <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-medium text-red-100">Scholarship Status</span>
-                <span class="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold">{{ $isEligibleForRenewal ? 'Renewal Ready' : 'Active' }}</span>
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" style="background-color: rgba(255, 255, 255, 0.2);">{{ $isEligibleForRenewal ? 'Renewal Ready' : 'Active' }}</span>
             </div>
             <div class="text-lg font-bold leading-snug">{{ $student?->name ?: 'Scholar' }}</div>
-            <div class="h-2 w-full overflow-hidden rounded-full bg-black/25">
-                <div class="h-full rounded-full bg-white" style="width: {{ max(0, min(100, $overallCompliancePct)) }}%"></div>
+            <div class="h-2 w-full overflow-hidden rounded-full" style="background-color: rgba(0, 0, 0, 0.28);">
+                <div class="h-full rounded-full" style="background-color: #ffffff; width: {{ max(0, min(100, $overallCompliancePct)) }}%"></div>
             </div>
             <div class="flex items-center justify-between text-xs text-red-100">
-                <span>Compliance: {{ $overallCompliancePct }}%</span>
+                <span>Overall Progress: {{ $overallCompliancePct }}%</span>
                 <span>{{ $totalGratisHours ?? 0 }} / {{ $gratisRequiredHours }} Duty hrs</span>
             </div>
         </div>

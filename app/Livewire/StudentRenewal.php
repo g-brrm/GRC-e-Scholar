@@ -144,25 +144,15 @@ class StudentRenewal extends StudentBaseComponent
             return;
         }
 
-        $draft = RenewalRequest::query()
-            ->with(['scholarshipRuleSet', 'renewalDocuments'])
-            ->where('user_id', $user->id)
-            ->where('academic_term_id', $termId)
-            ->where('status', 'draft')
-            ->latest('id')
-            ->first();
+        $rules = app(StudentComplianceService::class)->ruleSetFor(
+            $termId,
+            ScholarshipApplicationPurpose::Renewal->value,
+        );
 
-        if ($draft === null) {
-            $rules = app(StudentComplianceService::class)->ruleSetFor(
-                $termId,
-                ScholarshipApplicationPurpose::Renewal->value,
-            );
+        if (! app(StudentComplianceService::class)->isEligibleForRenewal($user, $termId, $rules)) {
+            $this->addError('eligibility', 'Complete all renewal requirements before applying.');
 
-            if (! app(StudentComplianceService::class)->isEligibleForRenewal($user, $termId, $rules)) {
-                $this->addError('eligibility', 'Complete all renewal requirements before applying.');
-
-                return;
-            }
+            return;
         }
 
         $cycle = app(ScholarshipApplicationService::class)->cycleForRenewalWindow($window);

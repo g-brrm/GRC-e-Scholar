@@ -31,7 +31,7 @@ function inlineModuleSuperAdmin(): User
     return $user->fresh();
 }
 
-test('superadmin can open management modules while Head-only approval actions remain blocked', function (): void {
+test('superadmin can open management modules and reaches the Renewal finalization boundary', function (): void {
     $superAdmin = inlineModuleSuperAdmin();
 
     Livewire::actingAs($superAdmin)
@@ -50,7 +50,7 @@ test('superadmin can open management modules while Head-only approval actions re
         ->test(RenewalApprovalQueue::class)
         ->assertStatus(200)
         ->call('approve')
-        ->assertForbidden();
+        ->assertHasErrors(['reviewingItemId']);
 
     Livewire::actingAs($superAdmin)
         ->test(Administrators::class)

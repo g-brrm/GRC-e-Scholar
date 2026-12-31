@@ -203,7 +203,7 @@
                                     <flux:menu>
                                         <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Verify</flux:menu.item>
                                         @if ($this->canApprove())
-                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" wire:loading.attr="disabled" wire:target="quickApprove" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
                                     </flux:menu>
                                 </flux:dropdown>
@@ -273,24 +273,13 @@
                         x-transition:enter-end="opacity-100 translate-y-0"
                         class="space-y-2"
                     >
-                        <label for="faqRejectionReason" class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                            Rejection Reason
-                        </label>
                         <x-review.reject-reason-presets
+                            id="faqRejectionReason"
                             :presets="\App\Support\ReviewPresets::forWorkflow('attendance')"
                             model="rejectionReason"
-                        />
-                        <textarea
-                            id="faqRejectionReason"
-                            wire:model="rejectionReason"
-                            placeholder="Enter the reason for skipping this record..."
-                            rows="3"
+                            label="Rejection Reason"
                             maxlength="1000"
-                            class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                        ></textarea>
-                        @error('rejectionReason')
-                            <p class="text-xs text-rose-500">{{ $message }}</p>
-                        @enderror
+                        />
                     </div>
 
                     {{-- Action Buttons --}}

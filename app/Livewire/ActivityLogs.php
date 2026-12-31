@@ -8,10 +8,12 @@ use App\Support\CsvSanitizer;
 use App\Support\SystemSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Validator;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+#[Title('Activity Logs')]
 class ActivityLogs extends Component
 {
     use WithPagination;

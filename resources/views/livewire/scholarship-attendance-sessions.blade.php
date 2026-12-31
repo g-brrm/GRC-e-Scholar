@@ -76,7 +76,7 @@
                                 <div class="flex justify-end gap-2">
                                     @if ($session->status === 'open')
                                         <flux:button type="button" size="xs" variant="outline" wire:click="openScannerModal({{ $session->id }})" x-on:click="showScannerModal = true">Assign scanner</flux:button>
-                                        <flux:button type="button" size="xs" variant="danger" wire:click="closeAttendanceSession({{ $session->id }})">Close</flux:button>
+                                        <flux:button type="button" size="xs" variant="danger" wire:click="closeAttendanceSession({{ $session->id }})" wire:loading.attr="disabled" wire:target="closeAttendanceSession">Close</flux:button>
                                     @endif
                                 </div>
                             </flux:table.cell>
@@ -128,10 +128,6 @@
                     <flux:input type="datetime-local" wire:model="opensAt" label="Opens at (Manila)" required />
                     <flux:input type="datetime-local" wire:model="closesAt" label="Closes at (Manila)" required />
                 </div>
-                @error('context') <flux:error name="context" /> @enderror
-                @error('academicTermId') <flux:error name="academicTermId" /> @enderror
-                @error('fellowshipScheduleId') <flux:error name="fellowshipScheduleId" /> @enderror
-                @error('closesAt') <flux:error name="closesAt" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeSessionModal" x-on:click="showSessionModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="save">Create session</flux:button>
@@ -151,7 +147,6 @@
                         <option value="{{ $scanner->id }}">{{ $scanner->name }} · {{ $scanner->user_code }}</option>
                     @endforeach
                 </flux:select>
-                @error('scannerId') <flux:error name="scannerId" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeScannerModal" x-on:click="showScannerModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="assignScanner">Assign scanner</flux:button>

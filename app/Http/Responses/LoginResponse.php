@@ -50,18 +50,22 @@ class LoginResponse implements LoginResponseContract
             return redirect()->to(route('scholarship.dashboard', absolute: false));
         }
 
+        if ($primaryRole === 'department_head') {
+            return redirect()->to(route('department_head.dashboard', absolute: false));
+        }
+
         if (
             $user?->hasEffectivePermission('admin.panel.access')
         ) {
             return redirect()->intended(route('dashboard.admin', absolute: false));
         }
 
-        if ($primaryRole === 'cell_group_leader' && $user->hasEffectivePermission('caregroup.attendance.verify')) {
-            return redirect()->to(route('admin.queues.caregroup-attendance', absolute: false));
+        if ($primaryRole === 'cell_group_leader') {
+            return redirect()->to(route('cell_leader.dashboard', absolute: false));
         }
 
-        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('renewal.requests.review')) {
-            return redirect()->to(route('admin.queues.renewal-approvals', absolute: false));
+        if ($primaryRole === 'pastor') {
+            return redirect()->to(route('pastor.dashboard', absolute: false));
         }
 
         return redirect()->intended(config('fortify.home'));

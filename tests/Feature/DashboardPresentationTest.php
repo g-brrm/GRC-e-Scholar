@@ -46,7 +46,7 @@ test('admin dashboard uses the shared queueing presentation shell', function ():
 });
 
 test('admin dashboard exposes the agreed operations workspaces', function (): void {
-    $response = $this->actingAs(dashboardPresentationUser('admin', 'DASH-ADMIN-WORKSPACES'))
+    $response = $this->actingAs(dashboardPresentationUser('scholarship_head', 'DASH-ADMIN-WORKSPACES'))
         ->get(route('dashboard.admin'));
 
     $response
@@ -63,23 +63,18 @@ test('admin dashboard exposes the agreed operations workspaces', function (): vo
 
 test('dashboard workspace links stay permission-aware', function (): void {
     $limitedAdmin = dashboardPresentationUser('department_head', 'DASH-LIMITED-WORKSPACES');
-    $limitedAdmin->syncRoles([]);
-    $limitedAdmin->givePermissionTo('admin.panel.access');
 
     $this->actingAs($limitedAdmin)
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Admin Operations')
+        ->assertSee('Department Operations')
         ->assertDontSee(route('scholarship.scholars'))
         ->assertDontSee(route('admin.fellowship-caregroup'))
-        ->assertDontSee(route('scholarship.attendance.station'));
+        ->assertSee(route('scholarship.attendance.station'));
 });
 
 test('attendance station workspace follows its scanner use permission', function (): void {
     $stationOperator = dashboardPresentationUser('department_head', 'DASH-STATION-WORKSPACE');
-    $stationOperator->syncRoles([]);
-    $stationOperator->givePermissionTo(['admin.panel.access', 'attendance.terminal.use']);
-    $stationOperator = $stationOperator->fresh();
 
     expect($stationOperator->can('attendance.terminal.use'))->toBeTrue();
     expect(Gate::forUser($stationOperator)->any(['attendance_terminal.manage', 'attendance.terminal.use']))->toBeTrue();
@@ -166,24 +161,27 @@ test('cell leader and pastor queues expose focused workspace actions', function 
     $cellLeader = dashboardPresentationUser('cell_group_leader', 'DASH-CELL-LEADER');
 
     $this->actingAs($cellLeader)
+        ->followingRedirects()
         ->get(route('admin.queues.caregroup-attendance'))
         ->assertOk()
-        ->assertSee('data-role-workspace="cell-leader"', false)
-        ->assertSee('Open QR scanner')
-        ->assertSee('Devotion verification')
+        ->assertSee('Fellowship')
+        ->assertSee('attendance-records', false)
+        ->assertSee('Attendance records filters', false)
         ->assertSee(route('scholarship.attendance.terminal'))
         ->assertSee(route('admin.queues.devotion-notebooks'));
 
     $pastor = dashboardPresentationUser('pastor', 'DASH-PASTOR');
 
     $this->actingAs($pastor)
+        ->followingRedirects()
         ->get(route('admin.queues.fellowship-attendance'))
         ->assertOk()
-        ->assertSee('data-role-workspace="pastor"', false)
-        ->assertSee('Open session scanner')
-        ->assertSee('Renewal reviews')
+        ->assertSee('Fellowship')
+        ->assertSee('attendance-records', false)
+        ->assertSee('Attendance records filters', false)
+        ->assertSee('Schedules, attendance verification, sessions, and scanners in one table.')
         ->assertSee(route('scholarship.attendance.terminal'))
-        ->assertSee(route('admin.queues.renewal-approvals'));
+        ->assertSee('Add Schedule');
 });
 
 test('scholarship dashboard presents an actionable review center', function (): void {

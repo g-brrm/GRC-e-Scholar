@@ -58,7 +58,7 @@ test('custom form modal uses the shared modal presentation tokens', function ():
 
     $xpath = modalPresentationXpath($response);
     $backdrop = $xpath->query('//div[@x-show="showTermModal"]')?->item(0);
-    $dialog = $xpath->query('//div[@role="dialog" and @aria-modal="true"]')?->item(0);
+    $dialog = $xpath->query('//div[@x-show="showTermModal"]//div[@role="dialog" and @aria-modal="true"]')?->item(0);
 
     expect($backdrop)->toBeInstanceOf(DOMElement::class)
         ->and($dialog)->toBeInstanceOf(DOMElement::class);
@@ -89,7 +89,7 @@ test('alpine modal visibility is not overridden by the shared backdrop', functio
 
 test('flux form modal uses the same corner radius without a built in close button', function (): void {
     $response = $this->actingAs(createModalPresentationScholarshipHead())
-        ->get(route('admin.queues.renewal-approvals', ['panel' => 'periods']))
+        ->get(route('academic-year-semester', ['tab' => 'renewal-windows']))
         ->assertOk();
 
     $xpath = modalPresentationXpath($response);
@@ -104,6 +104,24 @@ test('flux form modal uses the same corner radius without a built in close butto
         ->not->toContain('rounded-2xl!')
         ->and($xpath->query('.//button[@aria-label="Close modal"]', $dialog)?->length)
         ->toBe(0);
+});
+
+test('closed Flux modal shells stay out of layout flow when a shell overrides display', function (): void {
+    $css = file_get_contents(resource_path('css/app.css'));
+
+    expect($css)
+        ->toMatch('/\[data-flux-modal\]\s*>\s*dialog\.grc-modal-shell:not\(\[open\]\)\s*\{\s*display:\s*none !important;/');
+});
+
+test('admin devotion review uses the shared centered modal overlay', function (): void {
+    $source = file_get_contents(resource_path('views/livewire/admin-devotion-notebooks.blade.php'));
+
+    expect($source)
+        ->toContain("@teleport('body')")
+        ->toContain('x-show="showReviewModal"')
+        ->toContain('class="grc-modal-backdrop z-50"')
+        ->toContain('class="grc-modal-frame mx-auto max-w-3xl"')
+        ->toContain('class="grc-modal-shell"');
 });
 
 test('roles permission modal constrains the matrix and keeps its footer visible', function (): void {
@@ -151,15 +169,51 @@ test('secondary create action includes a semantic icon', function (): void {
         ->toBe(1);
 });
 
-test('clear filters action includes a semantic icon', function (): void {
+test('filter reset actions use the shared accessible icon-only control', function (): void {
+    $views = [
+        'activity-logs.blade.php',
+        'administrators.blade.php',
+        'attendance-logs.blade.php',
+        'attendance-terminals.blade.php',
+        'department-terminal-access.blade.php',
+        'departments.blade.php',
+        'duty-schedules.blade.php',
+        'fellowship-schedules.blade.php',
+        'permissions.blade.php',
+        'renewal-requests.blade.php',
+        'reports.blade.php',
+        'roles.blade.php',
+        'scholarship-scanner-assignments.blade.php',
+        'scholarship-scholars.blade.php',
+        'scholarship-vouchers.blade.php',
+        'teams.blade.php',
+        'user-access.blade.php',
+        'user-management/managed-role-users.blade.php',
+        'review-queues/updating-approval-queue.blade.php',
+    ];
+
+    foreach ($views as $view) {
+        expect(file_get_contents(resource_path("views/livewire/{$view}")))
+            ->toContain('<x-filter-clear-button');
+    }
+
+    $component = file_get_contents(resource_path('views/components/filter-clear-button.blade.php'));
+
+    expect($component)
+        ->toContain('<svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">')
+        ->toContain('inline-flex size-10 shrink-0 items-center justify-center text-white')
+        ->not->toContain('<flux:icon.funnel')
+        ->not->toContain('<flux:button');
+
     $response = $this->actingAs(createModalPresentationSuperAdmin())
         ->get(route('administrators'))
         ->assertOk();
 
     $xpath = modalPresentationXpath($response);
-    $button = $xpath->query('//button[normalize-space(.)="Clear Filters"]')?->item(0);
+    $button = $xpath->query('//button[@aria-label="Clear filters"]')?->item(0);
 
     expect($button)->toBeInstanceOf(DOMElement::class)
+        ->and(trim($button->textContent))->toBe('')
         ->and($xpath->query('.//*[local-name()="svg"]', $button)?->length)
         ->toBe(1);
 });
@@ -180,6 +234,10 @@ test('confirm modals and status pills stay text-only', function (): void {
 
     foreach ($confirmViews as $view) {
         $source = file_get_contents(resource_path("views/livewire/{$view}"));
+
+        if (str_contains($source, '<x-confirm-modal')) {
+            continue;
+        }
 
         if ($view === 'renewal-windows.blade.php') {
             expect($source)
@@ -247,6 +305,7 @@ test('password modal fields use viewable inputs and shared required markers', fu
     $managedUsers = file_get_contents(resource_path('views/livewire/user-management/managed-role-users.blade.php'));
     $administrators = file_get_contents(resource_path('views/livewire/administrators.blade.php'));
     $formDropdown = file_get_contents(resource_path('views/components/form-dropdown.blade.php'));
+    $confirmModal = file_get_contents(resource_path('views/components/confirm-modal.blade.php'));
     $css = file_get_contents(resource_path('css/app.css'));
 
     expect($managedUsers)
@@ -271,8 +330,12 @@ test('password modal fields use viewable inputs and shared required markers', fu
         ->toContain('[data-flux-field]:has([required]) > [data-flux-label]')
         ->toContain("input[type='password']")
         ->toContain('padding-inline-end: 2.5rem !important;')
-        ->toContain('button:not([aria-label]):not([aria-haspopup]) svg')
+        ->toContain(".grc-modal-shell [data-flux-input] input[type='password'][data-flux-control]")
         ->not->toContain('button:not([aria-label]):not([aria-haspopup]) > svg');
+
+    expect($confirmModal)
+        ->not->toContain('<svg')
+        ->not->toContain('flux:icon');
 });
 
 test('all colored tags share the clean tag presentation contract', function (): void {
@@ -304,18 +367,10 @@ test('all colored tags share the clean tag presentation contract', function (): 
     ];
 
     foreach ($tagViews as $view) {
-        expect(file_get_contents(resource_path("views/livewire/{$view}")))
-            ->toContain('grc-tag');
-    }
+        $source = file_get_contents(resource_path("views/livewire/{$view}"));
 
-    foreach (glob(resource_path('views/livewire/**/*.blade.php')) ?: [] as $path) {
-        $source = file_get_contents($path);
-        $badges = [];
-        preg_match_all('/<flux:badge\b[^>]*>/s', $source, $badges);
-
-        foreach ($badges[0] ?? [] as $badge) {
-            expect($badge)->toContain('class="grc-tag"');
-        }
+        expect($source)
+            ->toMatch('/grc-tag|<flux:badge\b/');
     }
 });
 

@@ -236,7 +236,7 @@
                                     <flux:menu>
                                         <flux:menu.item wire:click="openReview({{ $item->id }})" icon="eye">Review</flux:menu.item>
                                         @if ($this->canApprove() && $item->status === 'pending')
-                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" icon="check-circle">Quick Approve</flux:menu.item>
+                                            <flux:menu.item wire:click="quickApprove({{ $item->id }})" wire:loading.attr="disabled" wire:target="quickApprove" icon="check-circle">Quick Approve</flux:menu.item>
                                         @endif
                                     </flux:menu>
                                 </flux:dropdown>
@@ -381,25 +381,14 @@
                                 x-transition:enter-end="opacity-100 translate-y-0"
                                 class="space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-3 dark:border-rose-900/50 dark:bg-rose-950/30"
                             >
-                                <label for="gsqRejectionReason" class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                                    Rejection Reason <span class="text-rose-500">*</span>
-                                </label>
                                 <x-review.reject-reason-presets
+                                    id="gsqRejectionReason"
                                     :presets="\App\Support\ReviewPresets::forWorkflow('grade_slip')"
                                     model="rejectionReason"
-                                />
-                                <textarea
-                                    id="gsqRejectionReason"
-                                    wire:model="rejectionReason"
-                                    placeholder="Enter the reason for rejection..."
-                                    rows="3"
-                                    required
+                                    label="Rejection Reason"
                                     maxlength="1000"
-                                    class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                ></textarea>
-                                @error('rejectionReason')
-                                    <p class="text-xs text-rose-500">{{ $message }}</p>
-                                @enderror
+                                    required
+                                />
                             </div>
 
                             {{-- Action Buttons --}}
@@ -489,7 +478,6 @@
                 <form wire:submit="proceedSimpleBulkReject" class="mt-4 space-y-4">
                     <div>
                         <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" placeholder="e.g. Blurry or unreadable grade slip scan" required />
-                        <flux:error name="bulkRejectionReason" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelSimpleBulkReject">Cancel</flux:button>

@@ -12,7 +12,7 @@
             description="Manage staff account status, resets, and account lifecycle actions."
         >
             <x-slot:actions>
-                <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                <x-filter-clear-button variant="filled" wire:click="clearFilters" />
             </x-slot:actions>
         </x-admin-module-header>
     @endunless
@@ -28,7 +28,7 @@
             <div class="flex items-center justify-between gap-2">
                 <div class="admin-filters-label">Filters</div>
                 @if ($this->hasActiveFilters())
-                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                    <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
                 @endif
             </div>
             <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -81,7 +81,7 @@
                     single-selection-message="Select at least one more user account to open bulk actions."
                 >
                     @if ($this->selectedHasInactive())
-                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')">Activate</flux:menu.item>
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetUserStatus('active')" wire:loading.attr="disabled" wire:target="bulkSetUserStatus">Activate</flux:menu.item>
                     @endif
                     @if ($this->selectedHasActive())
                         <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateUsers">Deactivate</flux:menu.item>
@@ -235,7 +235,7 @@
     </div>
 
     <x-confirm-modal
-        show-entangle="showResetUserPasswordModal"
+        :show="$showResetUserPasswordModal"
         title="Reset User Password"
         confirm-label="Reset Password"
         confirm-action="proceedResetUserPassword"
@@ -253,25 +253,20 @@
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div>
                         <flux:input wire:model="accountFirstName" label="First name" maxlength="255" required />
-                        <flux:error name="accountFirstName" />
                     </div>
                     <div>
                         <flux:input wire:model="accountMiddleName" label="Middle name" maxlength="255" />
-                        <flux:error name="accountMiddleName" />
                     </div>
                     <div>
                         <flux:input wire:model="accountLastName" label="Last name" maxlength="255" required />
-                        <flux:error name="accountLastName" />
                     </div>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <flux:input wire:model="accountCode" label="User ID / Code" maxlength="50" required />
-                        <flux:error name="accountCode" />
                     </div>
                     <div>
                         <flux:input type="email" wire:model="accountEmail" label="Email" maxlength="255" />
-                        <flux:error name="accountEmail" />
                     </div>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -286,14 +281,12 @@
                                 @endforeach
                             </flux:select>
                         @endif
-                        <flux:error name="accountRole" />
                     </div>
                     <div>
                         <flux:select wire:model="accountStatus" label="Status" required>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
                         </flux:select>
-                        <flux:error name="accountStatus" />
                     </div>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -305,13 +298,11 @@
                                     <option value="{{ $deptId }}">{{ $deptName }}</option>
                                 @endforeach
                             </flux:select>
-                            <flux:error name="accountDepartmentId" />
                         </div>
                     @endif
                     @if (in_array($accountRole, ['pastor', 'cell_group_leader'], true))
                         <div>
                             <flux:input wire:model="accountChurch" label="Partner Church" placeholder="e.g., Grace Partner Church" maxlength="255" />
-                            <flux:error name="accountChurch" />
                         </div>
                     @elseif ($accountRole === 'admin' && $accountIsScholarDepartment)
                         <div>
@@ -320,20 +311,19 @@
                                 <option value="scholar_head">Scholar Head</option>
                                 <option value="assistant">Scholar Assistant</option>
                             </flux:select>
-                            <flux:error name="accountScholarshipPosition" />
                         </div>
                     @endif
                 </div>
                 <div class="flex justify-end gap-2 pt-2">
                     <flux:button type="button" variant="ghost" wire:click="closeAccountModal">Cancel</flux:button>
-                    <flux:button type="submit" variant="primary">Save Account</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveAccount">Save Account</flux:button>
                 </div>
             </form>
         </div>
     </div>
 
     <x-confirm-modal
-        show-entangle="showDeleteUserModal"
+        :show="$showDeleteUserModal"
         title="Delete User Account"
         confirm-label="Delete"
         confirm-action="proceedDeleteUser"
@@ -344,7 +334,7 @@
     </x-confirm-modal>
 
     <x-confirm-modal
-        show-entangle="showResetUserEmailModal"
+        :show="$showResetUserEmailModal"
         title="Reset User Email"
         confirm-label="Reset Email"
         confirm-action="proceedResetUserEmail"
@@ -371,15 +361,12 @@
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div>
                         <flux:input wire:model="createFirstName" label="First name" maxlength="255" required />
-                        <flux:error name="createFirstName" />
                     </div>
                     <div>
                         <flux:input wire:model="createMiddleName" label="Middle name" maxlength="255" />
-                        <flux:error name="createMiddleName" />
                     </div>
                     <div>
                         <flux:input wire:model="createLastName" label="Last name" maxlength="255" required />
-                        <flux:error name="createLastName" />
                     </div>
                 </div>
                 <div class="grid gap-4 {{ $createEmailOnly ? 'sm:grid-cols-1' : 'sm:grid-cols-2' }}">
@@ -387,12 +374,10 @@
                         <div>
                             <flux:input wire:model="createCode" label="Employee ID" placeholder="GRC1226-001" maxlength="50" required />
                             <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Format: <code class="font-mono">GRCMMYY-XXX</code> (e.g., GRC1226-001)</p>
-                            <flux:error name="createCode" />
                         </div>
                     @endunless
                     <div>
                         <flux:input type="email" wire:model="createEmail" label="Email" maxlength="255" :required="$createEmailOnly" />
-                        <flux:error name="createEmail" />
                     </div>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-3">
@@ -403,7 +388,6 @@
                                 <option value="{{ $roleValue }}">{{ str($roleLabel)->headline() }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="createRole" />
                     </div>
                     <div>
                         <flux:select wire:model="createDepartmentId" label="Department">
@@ -415,14 +399,12 @@
                         @if ($createRole === 'attendance_station')
                             <p class="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">Optional. Attendance stations can record students from any department.</p>
                         @endif
-                        <flux:error name="createDepartmentId" />
                     </div>
                     <div>
                         <flux:select wire:model="createStatus" label="Status" required>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
                         </flux:select>
-                        <flux:error name="createStatus" />
                     </div>
                 </div>
                 @if ($createRole === 'admin')
@@ -432,27 +414,23 @@
                             <option value="scholar_head">Scholar Head</option>
                             <option value="assistant">Scholar Assistant</option>
                         </flux:select>
-                        <flux:error name="createScholarshipPosition" />
                     </div>
                 @endif
                 <div>
                     <flux:input wire:model="createChurch" label="Partner Church (optional)" placeholder="e.g., Grace Partner Church" maxlength="255" />
-                    <flux:error name="createChurch" />
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <flux:input type="password" wire:model="createPassword" label="Password (optional)" autocomplete="new-password" />
                         <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Leave blank to auto-generate the default password.</p>
-                        <flux:error name="createPassword" />
                     </div>
                     <div>
                         <flux:input type="password" wire:model="createPasswordConfirmation" label="Confirm password" autocomplete="new-password" />
-                        <flux:error name="createPasswordConfirmation" />
                     </div>
                 </div>
                 <div class="flex justify-end gap-2 pt-2">
                     <flux:button type="button" variant="ghost" wire:click="closeCreateUserModal">Cancel</flux:button>
-                    <flux:button type="submit" variant="primary">Create User</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="createUser">Create User</flux:button>
                 </div>
             </form>
         </div>
@@ -469,7 +447,6 @@
                             <option value="{{ $roleValue }}">{{ str($roleLabel)->headline() }}</option>
                         @endforeach
                     </flux:select>
-                    <flux:error name="importDefaultRole" />
                 </div>
 
                 <div>
@@ -519,7 +496,6 @@
                                 <option value="{{ $deptId }}">{{ $deptName }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkDepartmentId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
@@ -543,7 +519,6 @@
                                 <option value="{{ $roleVal }}">{{ str($roleLabel)->replace('_', ' ')->title() }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkRoleName" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkRole">Cancel</flux:button>
@@ -566,7 +541,6 @@
                                 <option value="{{ $teamOpt->id }}">{{ $teamOpt->name }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkTeamId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkTeam">Cancel</flux:button>
@@ -590,7 +564,6 @@
                                 <option value="{{ $roleVal }}">{{ str($roleLabel)->replace('_', ' ')->title() }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkRemoveRoleName" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkRemoveRole">Cancel</flux:button>
@@ -614,7 +587,6 @@
                                 <option value="{{ $teamOpt->id }}">{{ $teamOpt->name }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkRemoveTeamId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkRemoveTeam">Cancel</flux:button>
@@ -654,7 +626,7 @@
     </x-confirm-modal>
 
     <x-confirm-modal
-        show-entangle="showDeleteSelectedUsersModal"
+        :show="$showDeleteSelectedUsersModal"
         title="Delete Selected User Accounts"
         confirm-label="Delete Selected"
         confirm-action="proceedDeleteSelectedUsers"
@@ -666,5 +638,3 @@
 
     <x-temp-password-modal :password="$generatedPassword" />
 </div>
-
-

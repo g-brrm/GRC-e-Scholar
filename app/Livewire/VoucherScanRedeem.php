@@ -85,6 +85,10 @@ class VoucherScanRedeem extends Component
             ->findOrFail($issueId);
         $this->selectedIssueId = $issue->id;
         $this->selectedVoucher = $this->presentIssue($issue);
+        $this->matches = array_map(
+            fn (array $match): array => (int) $match['id'] === (int) $issue->id ? $this->selectedVoucher : $match,
+            $this->matches,
+        );
         $this->showRedeemModal = false;
         $this->setFeedbackForStatus($this->selectedVoucher['status']);
     }

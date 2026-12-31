@@ -92,6 +92,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'scholarship.scanners.manage',
             'scholarship.attendance.sessions.manage',
             'scholarship.attendance.scan',
+            'cell_leader_requests.submit',
         ];
 
         foreach ($permissions as $permissionName) {
@@ -190,6 +191,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'fellowship.schedules.manage',
                 'scholarship.scanners.manage',
                 'scholarship.attendance.scan',
+                'cell_leader_requests.submit',
             ],
             'employee' => [
                 'profile.manage.self',

@@ -34,12 +34,7 @@ class BulkPermissionService
 
             $permissionNames = Permission::query()->whereKey($permissionIds)->pluck('name')->all();
 
-            if ($roleName !== 'admin'
-                && array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []) {
-                throw ValidationException::withMessages([
-                    'selectedPermissions' => 'Final Renewal and voucher permissions are reserved for Admin Head.',
-                ]);
-            }
+            $this->assertRolePermissionAssignmentAllowed($roleName, $permissionNames, 'selectedPermissions');
 
             $existingIds = DB::table('role_has_permissions')
                 ->where('role_id', $roleId)
@@ -105,12 +100,7 @@ class BulkPermissionService
 
         $permissionNames = Permission::query()->whereKey($permissionIds)->pluck('name')->all();
 
-        if ($roleName !== 'admin'
-            && array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []) {
-            throw ValidationException::withMessages([
-                'permissions' => 'Final Renewal and voucher permissions are reserved for Admin Head.',
-            ]);
-        }
+        $this->assertRolePermissionAssignmentAllowed($roleName, $permissionNames, 'permissions');
 
         $rows = collect($permissionIds)
             ->map(fn (int $permissionId): array => [
@@ -270,20 +260,43 @@ class BulkPermissionService
     ): void {
         $permissionNames = Permission::query()->whereKey($permissionIds)->pluck('name')->all();
 
-        if (($primaryRole !== 'admin' || $scholarshipPosition !== 'scholar_head')
+        if ($primaryRole !== 'superadmin'
+            && ($primaryRole !== 'admin' || $scholarshipPosition !== 'scholar_head')
             && array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []) {
             throw ValidationException::withMessages([
                 'selectedPermissions' => 'Final Renewal and voucher permissions are reserved for Admin Head.',
             ]);
         }
 
-        if ($primaryRole === 'admin'
-            && $scholarshipPosition === null
+        if ($primaryRole !== 'superadmin'
+            && ($primaryRole !== 'admin' || $scholarshipPosition === null)
             && collect($permissionNames)->contains(User::requiresAdminPosition(...))) {
             throw ValidationException::withMessages([
                 'selectedPermissions' => 'Set an Admin Head or Assistant position before granting scholarship permissions.',
             ]);
         }
+    }
+
+    /** @param array<int, string> $permissionNames */
+    private function assertRolePermissionAssignmentAllowed(
+        ?string $roleName,
+        array $permissionNames,
+        string $errorKey,
+    ): void {
+        if (in_array($roleName, ['admin', 'superadmin'], true)) {
+            return;
+        }
+
+        $hasRestrictedPermission = array_intersect($permissionNames, User::ADMIN_HEAD_ONLY_PERMISSIONS) !== []
+            || collect($permissionNames)->contains(User::requiresAdminPosition(...));
+
+        if (! $hasRestrictedPermission) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            $errorKey => 'Position-required scholarship permissions are reserved for Admin and Super Admin roles.',
+        ]);
     }
 
     /**

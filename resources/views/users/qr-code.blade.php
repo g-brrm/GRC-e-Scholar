@@ -531,7 +531,7 @@
                     </svg>
                     <span>Download QR (SVG)</span>
                 </a>
-                <button type="button" class="qr-btn" onclick="window.print()">
+                <button type="button" class="qr-btn" data-qr-print>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 9V4h10v5M6 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1" />
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 14h10v6H7z" />
@@ -554,5 +554,8 @@
             window.addEventListener('load', () => window.print());
         </script>
     @endif
+    <script>
+        document.querySelector('[data-qr-print]')?.addEventListener('click', () => window.print());
+    </script>
 </body>
 </html>

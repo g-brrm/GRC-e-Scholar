@@ -28,7 +28,7 @@
             <div class="flex items-center justify-between gap-2">
                 <div class="admin-filters-label">Filters</div>
                 @if (trim($search) !== '')
-                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="$set('search', '')">Clear Filters</flux:button>
+                    <x-filter-clear-button size="xs" variant="ghost" wire:click="$set('search', '')" />
                 @endif
             </div>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -44,8 +44,7 @@
                     size="sm"
                     variant="primary"
                     icon="key"
-                    x-on:click="showPermissionModal = true"
-                    wire:click="openCreateModal"
+                    wire:click="startCreatePermission"
                 >
                     New Permission
                 </flux:button>
@@ -183,10 +182,11 @@
         </section>
     </div>
 
-    <div x-show="showPermissionModal" x-cloak class="grc-modal-backdrop z-[70]">
-        <div class="grc-modal-shell max-w-xl">
-            <div class="grc-modal-header">
+    @if ($showPermissionModal)
+        <div role="dialog" aria-modal="true" aria-label="{{ $isEditing ? 'Edit Permission' : 'Create Permission' }}" class="mt-4 rounded-xl border border-zinc-200 bg-white shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
                 <h3 class="text-lg font-bold text-zinc-900 dark:text-zinc-100">{{ $isEditing ? 'Edit Permission' : 'Create Permission' }}</h3>
+                <flux:button type="button" size="sm" variant="ghost" wire:click="closePermissionModal">Back to list</flux:button>
             </div>
 
             <form wire:submit.prevent="savePermission" class="space-y-4 px-5 py-4">
@@ -200,15 +200,15 @@
                     <input type="text" required maxlength="255" wire:model.defer="guardName" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                     @error('guardName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
                 </div>
-                <div class="grc-modal-footer">
-                    <flux:button type="button" variant="filled" x-on:click="showPermissionModal = false" wire:click="closePermissionModal">Cancel</flux:button>
+                <div class="flex justify-end gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                    <flux:button type="button" variant="filled" wire:click="closePermissionModal">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="savePermission">
                         <span>{{ $isEditing ? 'Update Permission' : 'Create Permission' }}</span>
                     </flux:button>
                 </div>
             </form>
         </div>
-    </div>
+    @endif
 
     @if ($showBulkAssignRoleModal)
         <div class="grc-modal-backdrop z-[70]" role="dialog" aria-modal="true" aria-labelledby="bulk-assign-perm-role-title" x-on:keydown.escape.window="$wire.cancelBulkAssignRole()" x-on:click.self="$wire.cancelBulkAssignRole()">
@@ -222,7 +222,6 @@
                                 <option value="{{ $roleOpt->id }}">{{ $roleOpt->name }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkTargetRoleId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkAssignRole">Cancel</flux:button>
@@ -245,7 +244,6 @@
                                 <option value="{{ $roleOpt->id }}">{{ $roleOpt->name }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkTargetRoleId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkRevokeRole">Cancel</flux:button>

@@ -23,6 +23,22 @@
             title: 'Cell Leader Dashboard',
             description: 'Overview of your caregroup members, attendance verification, and devotion submissions.',
         },
+        '/pastor/dashboard': {
+            title: 'Pastor Home',
+            description: 'Overview of your upcoming fellowships, pending attendance verifications, and cell leader submissions.',
+        },
+        '/pastor/cell-leaders': {
+            title: 'My Cell Leaders',
+            description: 'Submit your church’s cell leader list for Scholarship Office approval and track submission status.',
+        },
+        '/pastor/fellowship': {
+            title: 'Fellowship Verification',
+            description: 'Verify or undo student fellowship attendance for your church’s scheduled sessions.',
+        },
+        '/pastor/schedules': {
+            title: 'Fellowship Schedules',
+            description: 'Create and edit fellowship schedules for your church and jump right into scanning.',
+        },
         '/student/dashboard': {
             title: 'Student Dashboard',
             description: 'Check your scholarship status, compliance checklist, upcoming duties, and notifications.',
@@ -275,6 +291,26 @@
             stats: 'Keep an eye on pending items that need verification.',
             table: 'Review recent member submissions and jump directly to pending queues.',
         },
+        '/pastor/dashboard': {
+            intro: 'Overview of your church’s upcoming fellowships, pending attendance verification, and cell leader submissions.',
+            stats: 'Track verified vs. unverified attendance and pending cell leader requests.',
+            table: 'Jump straight into upcoming schedules or pending verifications.',
+        },
+        '/pastor/cell-leaders': {
+            intro: 'Submit your church’s cell leaders manually or upload a CSV/Excel list for approval.',
+            action: 'Use Manual Entry or Upload Excel / CSV to prepare your submission.',
+            table: 'Track each submitted leader’s status and fix any returned entries.',
+        },
+        '/pastor/fellowship': {
+            intro: 'Review and verify pending student attendance records for your church’s fellowships.',
+            filters: 'Search by scholar name/ID, filter by schedule, or toggle between Pending and Verified.',
+            table: 'Tap Verify to approve an attendance record or Undo to return it to pending.',
+        },
+        '/pastor/schedules': {
+            intro: 'Manage upcoming and past fellowship schedules for your church.',
+            action: 'Tap New Schedule to add a fellowship session with date, time, and location.',
+            table: 'Each card lets you edit the schedule or jump directly to the QR scanner.',
+        },
         '/admin/queues/caregroup-attendance': {
             intro: 'Verify caregroup attendance records for your assigned students.',
             filters: 'Search by student name/ID or filter by verification status.',
@@ -409,6 +445,7 @@
         '/scholarship-dashboard',
         '/department-head/dashboard',
         '/cell-leader/dashboard',
+        '/pastor/dashboard',
         '/student/dashboard',
         '/employee/dashboard',
     ]);
@@ -439,10 +476,6 @@
         if (PAGE_CONTENT_GUIDE[path]) return `page:${path}`;
         if (document.querySelector('[data-shell="admin"], .mobile-tab-bar')) return 'app';
         return null;
-    }
-
-    function isSuperAdmin() {
-        return document.querySelector('meta[name="tour-is-superadmin"]')?.content === 'true';
     }
 
     function normalizePath(href) {
@@ -639,12 +672,8 @@
         if (typeof driverFactory !== 'function') return;
         if (activeTour?.isActive?.()) return;
 
-        // Superadmin sees the walkthrough once per login session; everyone else once per new device.
-        const useSessionOnly = isSuperAdmin() && (scope === 'app' || scope.startsWith('page:'));
-        const storage = useSessionOnly ? window.sessionStorage : window.localStorage;
-        const storageKey = useSessionOnly
-            ? `${STORAGE_PREFIX}${scope}-session`
-            : `${STORAGE_PREFIX}${scope}`;
+        const storage = window.localStorage;
+        const storageKey = `${STORAGE_PREFIX}${scope}`;
 
         if (automatic) {
             try {
@@ -682,16 +711,6 @@
         tour.drive();
     }
 
-    function clearSuperAdminSessionTours() {
-        try {
-            Object.keys(window.sessionStorage)
-                .filter((k) => k.startsWith(STORAGE_PREFIX) && k.endsWith('-session'))
-                .forEach((k) => window.sessionStorage.removeItem(k));
-        } catch (_) {
-            // Ignore storage errors.
-        }
-    }
-
     function scheduleAutoTour() {
         window.setTimeout(() => startTour(detectScope(), true), 450);
     }
@@ -706,12 +725,6 @@
             if (!trigger) return;
             startTour(detectScope(), false);
         });
-        document.addEventListener('submit', (event) => {
-            const form = event.target;
-            if (form instanceof HTMLFormElement && form.action.includes('/logout')) {
-                clearSuperAdminSessionTours();
-            }
-        }, true);
     }
 
     window.grcStartGuidedTour = (scope) => startTour(scope || detectScope(), false);

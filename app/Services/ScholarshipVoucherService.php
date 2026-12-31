@@ -19,7 +19,7 @@ class ScholarshipVoucherService
 {
     public function issueFor(RenewalRequest $request, User $actor): ScholarshipVoucher
     {
-        $this->ensureVoucherAccess($actor);
+        $this->ensureVoucherLifecycleAccess($actor);
 
         return $this->issueForActor($request, $actor, 'manual');
     }
@@ -304,7 +304,7 @@ class ScholarshipVoucherService
 
     public function void(ScholarshipVoucher $voucher, User $actor, string $reason): ScholarshipVoucher
     {
-        $this->ensureVoucherAccess($actor);
+        $this->ensureVoucherLifecycleAccess($actor);
         $reason = $this->validatedReason($reason, 'reason');
         $issue = $voucher->issue()->first() ?? $this->bridgeLegacyVoucher($voucher);
         $voided = $this->voidIssue((int) $issue->id, $actor, $reason);
@@ -314,7 +314,7 @@ class ScholarshipVoucherService
 
     public function voidIssue(int $issueId, User $actor, string $reason): ScholarshipVoucherIssue
     {
-        $this->ensureVoucherAccess($actor);
+        $this->ensureVoucherLifecycleAccess($actor);
         $reason = $this->validatedReason($reason, 'reason');
         $snapshot = ScholarshipVoucherIssue::query()->findOrFail($issueId);
 
@@ -361,7 +361,7 @@ class ScholarshipVoucherService
         User $actor,
         string $reason,
     ): ScholarshipVoucherIssue {
-        $this->ensureVoucherAccess($actor);
+        $this->ensureVoucherLifecycleAccess($actor);
         $reason = $this->validatedReason($reason, 'reason');
 
         $issue = DB::transaction(function () use ($request, $actor, $reason): ScholarshipVoucherIssue {
@@ -425,7 +425,7 @@ class ScholarshipVoucherService
         User $actor,
         string $reason,
     ): ?ScholarshipVoucherIssue {
-        $this->ensureVoucherAccess($actor);
+        $this->ensureVoucherLifecycleAccess($actor);
         $reason = $this->validatedReason($reason, 'reason');
         $didVoid = false;
 
@@ -655,10 +655,14 @@ class ScholarshipVoucherService
     private function ensureVoucherAccess(User $actor): void
     {
         abort_unless(
-            $actor->canOverrideScholarshipDecisions()
-                && $actor->hasEffectivePermission('vouchers.manage'),
+            $actor->hasEffectivePermission('vouchers.manage'),
             403,
         );
+    }
+
+    private function ensureVoucherLifecycleAccess(User $actor): void
+    {
+        abort_unless($actor->canManageVoucherLifecycle(), 403);
     }
 
     private function validatedReason(string $reason, string $field): string

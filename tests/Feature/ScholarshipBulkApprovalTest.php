@@ -153,10 +153,6 @@ function bulkCompleteEvidence(User $student, User $verifier, ?RenewalRequest $re
         ]);
     }
 
-    if ($request === null) {
-        return;
-    }
-
     GradeSlipSubmission::query()->create([
         'user_id' => $student->id,
         'academic_term_id' => $term->id,
@@ -166,6 +162,10 @@ function bulkCompleteEvidence(User $student, User $verifier, ?RenewalRequest $re
         'verified_at' => now(),
         'gwa' => 2.50,
     ]);
+
+    if ($request === null) {
+        return;
+    }
 
     foreach (['old_cor', 'gradeslip'] as $type) {
         RenewalDocument::query()->create([

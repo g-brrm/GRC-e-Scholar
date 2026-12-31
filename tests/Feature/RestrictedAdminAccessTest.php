@@ -66,7 +66,7 @@ test('the admin menu exposes operational modules without technical settings', fu
             'Renewal',
             'Vouchers',
             'Academic Year & Semester',
-            'User Management',
+            'Staff & Employees',
         )
         ->not->toContain('System Settings', 'Activity Logs', 'Roles & Permissions', 'User Access', 'Roles', 'Permissions');
 

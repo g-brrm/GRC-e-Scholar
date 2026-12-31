@@ -7,7 +7,7 @@
         management-description="Search by student name, user code, voucher reference, or full code; filter by status or term."
     >
         <x-slot:actions>
-            <flux:button type="button" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" size="sm" variant="filled" icon="x-mark">Clear Filters</flux:button>
+            <x-filter-clear-button variant="filled" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" />
             <flux:button type="button" wire:click="exportSelected" size="sm" variant="filled" icon="arrow-down-tray" wire:loading.attr="disabled" wire:target="exportSelected">
                 <span wire:loading.remove wire:target="exportSelected">Export CSV</span>
                 <span wire:loading wire:target="exportSelected">Exporting…</span>
@@ -84,6 +84,8 @@
                 <flux:menu.item as="button" type="button" icon="arrow-down-tray" class="w-full cursor-pointer" wire:click="exportSelected" wire:loading.attr="disabled" wire:target="exportSelected">Export selected</flux:menu.item>
                 @if (auth()->user()?->hasEffectivePermission('vouchers.manage') && $this->selectedHasIssued())
                     <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="confirmBulkRedeem">Mark as redeemed</flux:menu.item>
+                @endif
+                @if (auth()->user()?->canManageVoucherLifecycle() && $this->selectedHasIssued())
                     <flux:menu.item as="button" type="button" icon="no-symbol" class="w-full cursor-pointer text-rose-600" wire:click="confirmBulkVoid">Void selected</flux:menu.item>
                 @endif
             </x-bulk-action-menu>
@@ -143,9 +145,11 @@
                                     <flux:menu>
                                         @if ($voucher->status === 'issued' && auth()->user()?->hasEffectivePermission('vouchers.manage'))
                                             <flux:menu.item wire:click="confirmSingleRedeem({{ $voucher->id }})" icon="check-circle">Mark Redeemed</flux:menu.item>
+                                        @endif
+                                        @if ($voucher->status === 'issued' && auth()->user()?->canManageVoucherLifecycle())
                                             <flux:menu.item wire:click="confirmSingleVoid({{ $voucher->id }})" icon="no-symbol" variant="danger">Void Voucher</flux:menu.item>
                                         @endif
-                                        @if ($voucher->status === 'void' && ! $voucher->has_replacement && $voucher->renewalRequest?->status === 'approved' && auth()->user()?->canOverrideScholarshipDecisions() && auth()->user()?->hasEffectivePermission('vouchers.manage'))
+                                        @if ($voucher->status === 'void' && ! $voucher->has_replacement && $voucher->renewalRequest?->status === 'approved' && auth()->user()?->canManageVoucherLifecycle())
                                             <flux:menu.item wire:click="prepareReissue({{ $voucher->id }})" icon="arrow-path">Reissue Voucher</flux:menu.item>
                                         @endif
                                         @can('renewal.requests.review')
@@ -179,11 +183,13 @@
     >
         <p>Only selected vouchers that are still issued will be voided.</p>
         <x-review.reject-reason-presets
+            class="mt-3"
             :presets="\App\Support\ReviewPresets::forWorkflow('voucher')"
             model="bulkVoidReason"
+            label="Reason"
+            maxlength="255"
+            required
         />
-        <flux:textarea class="mt-3" wire:model="bulkVoidReason" label="Reason" rows="3" maxlength="255" required />
-        <flux:error name="bulkVoidReason" />
     </x-confirm-modal>
 
     <x-confirm-modal
@@ -206,7 +212,6 @@
     >
         The previous voucher will remain void in the issue history. A new code and reference will be created.
         <flux:textarea class="mt-3" wire:model="reissueReason" label="Reason" rows="3" maxlength="1000" required />
-        <flux:error name="reissueReason" />
         <flux:error name="reissue" />
         <div wire:loading wire:target="proceedReissue" class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">Issuing replacement voucher…</div>
     </x-confirm-modal>

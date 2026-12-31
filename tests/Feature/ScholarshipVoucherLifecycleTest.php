@@ -341,18 +341,20 @@ test('expired voucher is marked expired and cannot be redeemed', function (): vo
     expect($voucher->fresh()->status)->toBe('expired');
 });
 
-test('positioned assistant can issue, void, and redeem vouchers', function (): void {
+test('positioned assistant can redeem vouchers but cannot issue or void them', function (): void {
     $head = voucherUser('scholarship_head');
     $assistant = voucherUser('scholarship_assistant');
     $voidRequest = approvedRenewalRequest(voucherUser('student'), $head);
     $redeemRequest = approvedRenewalRequest(voucherUser('student'), $head);
     $service = app(ScholarshipVoucherService::class);
-    $voidVoucher = $service->issueFor($voidRequest, $assistant);
-    $voided = $service->void($voidVoucher, $assistant, 'Correcting the approved term.');
-    $redeemVoucher = $service->issueFor($redeemRequest, $assistant);
+    $voidVoucher = $service->issueFor($voidRequest, $head);
+    $redeemVoucher = $service->issueFor($redeemRequest, $head);
     $redeemed = $service->redeem($redeemVoucher->code, $assistant);
 
-    expect($voided->status)->toBe('void')
+    expect(fn () => $service->issueFor($voidRequest, $assistant))
+        ->toThrow(HttpException::class)
+        ->and(fn () => $service->void($voidVoucher, $assistant, 'Correcting the approved term.'))
+        ->toThrow(HttpException::class)
         ->and($redeemed->status)->toBe('redeemed');
 });
 
@@ -386,7 +388,7 @@ test('renewal reversal blocks a redeemed reissued voucher with no legacy row', f
 
     expect(fn () => app(ScholarshipReviewService::class)->reverseRenewal(
         $request,
-        $assistant,
+        $head,
         'Reverse this renewal after the replacement voucher was redeemed.',
     ))->toThrow(ValidationException::class);
 

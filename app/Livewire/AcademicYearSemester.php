@@ -71,7 +71,10 @@ class AcademicYearSemester extends Component
         $this->ensureAcademicTermsAccess();
         $tab = (string) request()->query('tab', 'terms');
         if (in_array($tab, ['terms', 'updating-periods', 'renewal-windows'], true)) {
-            $this->activeTab = $tab;
+            $this->activeTab = in_array($tab, ['updating-periods', 'renewal-windows'], true)
+                && ! auth()->user()?->hasEffectivePermission('renewal.window.manage')
+                ? 'terms'
+                : $tab;
         }
         $this->resetModalState();
     }
@@ -79,6 +82,10 @@ class AcademicYearSemester extends Component
     public function setActiveTab(string $tab): void
     {
         if (in_array($tab, ['terms', 'updating-periods', 'renewal-windows'], true)) {
+            if (in_array($tab, ['updating-periods', 'renewal-windows'], true)) {
+                abort_unless(auth()->user()?->hasEffectivePermission('renewal.window.manage'), 403);
+            }
+
             $this->activeTab = $tab;
         }
     }
@@ -153,16 +160,20 @@ class AcademicYearSemester extends Component
         }
 
         $ids = collect($this->selectedTermIds)->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values()->all();
-        $terms = AcademicTerm::query()
-            ->whereIn('id', $ids)
-            ->where('is_active', false)
-            ->get();
 
         $deleted = 0;
-        DB::transaction(function () use ($terms, &$deleted): void {
+        DB::transaction(function () use ($ids, &$deleted): void {
+            $terms = AcademicTerm::query()
+                ->whereIn('id', $ids)
+                ->where('is_active', false)
+                ->lockForUpdate()
+                ->get();
+
             foreach ($terms as $term) {
-                $term->delete();
-                $deleted++;
+                $deleted += AcademicTerm::query()
+                    ->whereKey($term->getKey())
+                    ->where('is_active', false)
+                    ->delete();
             }
         });
 
@@ -373,15 +384,17 @@ class AcademicYearSemester extends Component
         }
 
         DB::transaction(function () use ($termId): void {
-            $term = AcademicTerm::query()->findOrFail($termId);
+            $term = $this->inactiveTermForDeletion($termId, lockForUpdate: true);
+            $deleted = AcademicTerm::query()
+                ->whereKey($term->getKey())
+                ->where('is_active', false)
+                ->delete();
 
-            if ((bool) $term->is_active) {
+            if ($deleted !== 1) {
                 throw ValidationException::withMessages([
                     'term' => 'Active academic term cannot be deleted.',
                 ]);
             }
-
-            $term->delete();
         });
 
         $this->resetPage();
@@ -390,6 +403,12 @@ class AcademicYearSemester extends Component
     public function confirmDeleteTerm(int $termId): void
     {
         $this->ensureAcademicTermsAccess();
+
+        if (! $this->hasAcademicTermsTable()) {
+            return;
+        }
+
+        $this->inactiveTermForDeletion($termId);
         $this->showTermModal = false;
         $this->resetValidation();
         $this->pendingDeleteTermId = $termId;
@@ -521,6 +540,25 @@ class AcademicYearSemester extends Component
         $this->showTermModal = false;
         $this->showDeleteTermModal = false;
         $this->pendingDeleteTermId = null;
+    }
+
+    private function inactiveTermForDeletion(int $termId, bool $lockForUpdate = false): AcademicTerm
+    {
+        $query = AcademicTerm::query();
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        $term = $query->findOrFail($termId);
+
+        if ((bool) $term->is_active) {
+            throw ValidationException::withMessages([
+                'term' => 'Active academic term cannot be deleted.',
+            ]);
+        }
+
+        return $term;
     }
 
     private function hasAcademicTermsTable(): bool

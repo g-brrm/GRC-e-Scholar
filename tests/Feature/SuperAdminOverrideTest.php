@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ScholarshipReviewService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
@@ -77,7 +78,7 @@ test('superadmin cannot approve an incomplete renewal or use an override path', 
     $snapshot = $request->compliance_snapshot;
 
     expect(fn () => app(ScholarshipReviewService::class)->approveRenewal($request, $superAdmin))
-        ->toThrow(HttpException::class)
+        ->toThrow(ValidationException::class)
         ->and(method_exists(ScholarshipReviewService::class, 'approveRenewalWithOverride'))->toBeFalse()
         ->and($request->fresh()->status)->toBe('submitted')
         ->and($request->fresh()->compliance_snapshot)->toBe($snapshot)
@@ -89,7 +90,11 @@ test('assistant and scholarship head retain only their assigned finalization aut
     $head = overrideTestUser('scholarship_head');
 
     expect($assistant->can('renewal.requests.approve'))->toBeFalse()
-        ->and($assistant->can('vouchers.manage'))->toBeFalse()
+        ->and($assistant->can('vouchers.manage'))->toBeTrue()
+        ->and($assistant->canFinalizeRenewal())->toBeFalse()
+        ->and($assistant->canManageVoucherLifecycle())->toBeFalse()
         ->and($head->can('renewal.requests.approve'))->toBeTrue()
-        ->and($head->can('vouchers.manage'))->toBeTrue();
+        ->and($head->can('vouchers.manage'))->toBeTrue()
+        ->and($head->canFinalizeRenewal())->toBeTrue()
+        ->and($head->canManageVoucherLifecycle())->toBeTrue();
 });

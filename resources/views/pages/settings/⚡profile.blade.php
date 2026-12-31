@@ -147,7 +147,7 @@ new #[Title('Profile settings')] class extends Component {
         <div class="space-y-4">
             <section class="admin-card p-4 sm:p-5">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <div class="flex items-center gap-3.5">
+                    <div class="flex items-center gap-3">
                         @if ($avatarFile)
                             <flux:avatar :src="$avatarFile->temporaryUrl()" :name="$name" :initials="auth()->user()->initials()" size="lg" class="size-12 shrink-0 overflow-hidden" />
                         @else
@@ -169,7 +169,7 @@ new #[Title('Profile settings')] class extends Component {
                         <flux:text wire:loading wire:target="avatarFile" class="text-xs">{{ __('Preparing image…') }}</flux:text>
 
                         @if (auth()->user()->avatar)
-                            <flux:button type="button" size="sm" variant="ghost" wire:click="removeAvatar">{{ __('Remove') }}</flux:button>
+                            <flux:button type="button" size="sm" variant="ghost" wire:click="removeAvatar" wire:loading.attr="disabled" wire:target="removeAvatar">{{ __('Remove') }}</flux:button>
                         @endif
 
                         @if ($avatarFile)
@@ -215,7 +215,7 @@ new #[Title('Profile settings')] class extends Component {
                     </div>
 
                     <div class="flex items-center gap-3 pt-1">
-                        <flux:button variant="primary" type="submit" icon="check" data-test="update-profile-button">
+                        <flux:button variant="primary" type="submit" icon="check" wire:loading.attr="disabled" wire:target="updateProfileInformation" data-test="update-profile-button">
                             {{ __('Save') }}
                         </flux:button>
                     </div>

@@ -79,7 +79,6 @@ test('Admin positions share scholarship operations while only Head receives fina
             ->and($user->can('scholarship.documents.review'))->toBeTrue()
             ->and($user->can('renewal.window.view'))->toBeTrue()
             ->and($user->can('renewal.requests.review'))->toBeTrue()
-            ->and($user->can('renewal.requests.approve'))->toBeTrue()
             ->and($user->can('users.employees.manage'))->toBeTrue()
             ->and($user->can('admin.panel.access'))->toBeTrue()
             ->and($user->can('roles.manage'))->toBeFalse()
@@ -92,8 +91,12 @@ test('Admin positions share scholarship operations while only Head receives fina
 
     expect($head->can('renewal.window.manage'))->toBeTrue()
         ->and($head->can('scholarship.scanners.manage'))->toBeTrue()
+        ->and($head->can('renewal.requests.approve'))->toBeTrue()
+        ->and($head->canManageVoucherLifecycle())->toBeTrue()
         ->and($assistant->can('renewal.window.manage'))->toBeTrue()
-        ->and($assistant->can('scholarship.scanners.manage'))->toBeTrue();
+        ->and($assistant->can('scholarship.scanners.manage'))->toBeTrue()
+        ->and($assistant->can('renewal.requests.approve'))->toBeFalse()
+        ->and($assistant->canManageVoucherLifecycle())->toBeFalse();
 });
 
 test('role accounts use one admin role with an explicit scholarship position', function (): void {
@@ -153,7 +156,7 @@ test('Admin positions land on the canonical admin dashboard', function (): void 
 
         $this->actingAs($user)
             ->get(route('admin.scholarship-periods'))
-            ->assertRedirect('/admin/queues/updating-approvals?panel=periods');
+            ->assertRedirect('/academic-year-semester?tab=updating-periods');
 
         $this->actingAs($user)
             ->get(route('admin.scholarship-attendance-sessions'))
@@ -210,7 +213,8 @@ test('superadmins see all eighteen grouped blueprint modules', function (): void
         'Dashboard', 'Scholars', 'Teams', 'Staff & Employees', 'Roles & Permissions',
         'Attendance Terminals', 'Attendance Logs', 'Gratis Duty', 'Fellowship',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
-        'Departments', 'Academic Year & Semester', 'Reports', 'Activity Logs',
+        'Departments', 'Academic Year & Semester',
+        'Reports & Exports', 'Activity Logs',
     ])
         ->and(count($items))->toBe(18)
         ->and(collect($items)->contains(fn (array $item): bool => isset($item['children'])))->toBeFalse()

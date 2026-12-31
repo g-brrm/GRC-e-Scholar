@@ -7,6 +7,11 @@
     }"
     class="admin-page min-w-0"
 >
+    @php
+        $isCellLeader = auth()->user()?->hasRole('cell_group_leader');
+    @endphp
+
+    <div class="{{ $isCellLeader ? 'hidden lg:block' : '' }}">
     <x-admin-module-header
         title="Fellowship"
         icon="heart"
@@ -16,6 +21,12 @@
     >
         @if (! $embedded)
             <x-slot:actions>
+                @can('fellowship.structure.manage')
+                    @if ($selectedFellowshipId !== null)
+                        <flux:button type="button" size="sm" variant="outline" icon="users" wire:click="openPastorModal">Assign Pastors</flux:button>
+                        <flux:button type="button" size="sm" variant="outline" icon="plus" wire:click="openCreateCaregroup">Add Caregroup</flux:button>
+                    @endif
+                @endcan
                 @can('fellowship.schedules.manage')
                     <flux:button type="button" size="sm" variant="primary" icon="plus" wire:click="$dispatch('attendance-review-open-schedule')">Add Schedule</flux:button>
                 @endcan
@@ -28,10 +39,11 @@
             </x-slot:actions>
         @endif
     </x-admin-module-header>
+    </div>
 
     <div id="attendance-records" class="scroll-mt-24">
         @if (auth()->user()?->can('fellowship.schedules.manage') || auth()->user()?->can('fellowship.attendance.manage') || auth()->user()?->can('requirements.verify.group') || auth()->user()?->can('requirements.verify.pastoral') || auth()->user()?->can('caregroup.attendance.verify') || auth()->user()?->can('scholarship.attendance.sessions.manage') || auth()->user()?->can('scholarship.scanners.manage'))
-            <livewire:attendance-review-table :schedules-only="true" wire:key="inline-attendance-review-table" />
+            <livewire:attendance-review-table :schedules-only="false" wire:key="inline-attendance-review-table" />
         @endif
     </div>
 
@@ -151,7 +163,7 @@
                 </div>
                 <div class="grc-modal-footer">
                     <flux:button type="button" variant="ghost" wire:click="closePastorModal">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" wire:click="savePastors">Save Pastors</flux:button>
+                    <flux:button type="button" variant="primary" wire:click="savePastors" wire:loading.attr="disabled" wire:target="savePastors">Save Pastors</flux:button>
                 </div>
             </div>
         </div>
@@ -171,7 +183,7 @@
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" wire:click="closeCaregroupModal">Cancel</flux:button>
-                        <flux:button type="submit" variant="primary">{{ $editingCaregroupId ? 'Update Caregroup' : 'Create Caregroup' }}</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveCaregroup">{{ $editingCaregroupId ? 'Update Caregroup' : 'Create Caregroup' }}</flux:button>
                     </div>
                 </form>
             </div>

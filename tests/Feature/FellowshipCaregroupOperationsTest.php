@@ -128,6 +128,14 @@ test('one attendance table lists fellowship and caregroup records and verifies t
     expect(CaregroupAttendance::query()->whereNull('verified_at')->count())->toBe(1);
 });
 
+test('attendance review filters do not expose batch verification or clear controls', function (): void {
+    $view = file_get_contents(resource_path('views/livewire/attendance-review-table.blade.php'));
+
+    expect($view)
+        ->not->toContain('wire:click="prepareApproveAllReady"')
+        ->not->toContain('wire:click="clearFilters"');
+});
+
 test('schedule management is always visible inside the unified fellowship and caregroup module', function (): void {
     $operator = fellowshipCaregroupUser('admin', 'Inline Schedule Operator');
 

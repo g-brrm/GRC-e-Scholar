@@ -123,7 +123,7 @@
                 @endif
 
                 @unless ($actionsOnly)
-                    <flux:button type="button" size="sm" variant="filled" icon="x-mark" :loading="false" wire:click="clearFilters">Clear Filters</flux:button>
+                    <x-filter-clear-button variant="filled" :loading="false" wire:click="clearFilters" />
                 @endunless
 
                 <flux:button
@@ -200,7 +200,7 @@
                     single-selection-message="Select at least one more administrator to open bulk actions."
                 >
                     @if ($this->selectedHasInactive())
-                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetAdministratorStatus('active')">Activate</flux:menu.item>
+                        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkSetAdministratorStatus('active')" wire:loading.attr="disabled" wire:target="bulkSetAdministratorStatus">Activate</flux:menu.item>
                     @endif
                     @if ($this->selectedHasActive())
                         <flux:menu.item as="button" type="button" icon="pause-circle" class="w-full cursor-pointer" wire:click="confirmBulkDeactivateAdministrators">Deactivate</flux:menu.item>
@@ -441,7 +441,7 @@
 
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="showAdminModal = false" wire:click="closeAdminModal">Cancel</flux:button>
-                        <flux:button type="submit" variant="primary">
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveAdministrator">
                             <span>{{ $isEditing ? 'Update Administrator' : 'Create Administrator' }}</span>
                         </flux:button>
                     </div>
@@ -456,7 +456,7 @@
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Are you sure you want to delete this administrator?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showDeleteAdministratorModal = false" wire:click="cancelDeleteAdministrator">Cancel</flux:button>
-                    <flux:button type="button" variant="danger" wire:click="proceedDeleteAdministrator">
+                    <flux:button type="button" variant="danger" wire:click="proceedDeleteAdministrator" wire:loading.attr="disabled" wire:target="proceedDeleteAdministrator">
                         <span>Delete</span>
                     </flux:button>
                 </div>
@@ -469,7 +469,7 @@
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The default password uses the administrator&apos;s last name and employee ID (for example, <code class="font-mono">DelacruzGRC100</code>) and will be shown once after the reset. Continue?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorPasswordModal = false" wire:click="cancelResetAdministratorPassword">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorPassword">
+                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorPassword" wire:loading.attr="disabled" wire:target="proceedResetAdministratorPassword">
                         <span>Reset Password</span>
                     </flux:button>
                 </div>
@@ -482,7 +482,7 @@
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">This clears the user&apos;s email and verification state. They will be asked to set and verify a new email address on their next login. Continue?</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showResetAdministratorEmailModal = false" wire:click="cancelResetAdministratorEmail">Cancel</flux:button>
-                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorEmail">
+                    <flux:button type="button" variant="primary" wire:click="proceedResetAdministratorEmail" wire:loading.attr="disabled" wire:target="proceedResetAdministratorEmail">
                         <span>Reset Email</span>
                     </flux:button>
                 </div>
@@ -495,7 +495,7 @@
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Delete {{ count($selectedAdministratorIds) }} selected administrators? Current user and `superadmin` accounts are preserved automatically.</p>
                 <div class="mt-4 flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showDeleteSelectedAdministratorsModal = false" wire:click="cancelDeleteSelectedAdministrators">Cancel</flux:button>
-                    <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedAdministrators">
+                    <flux:button type="button" variant="danger" wire:click="proceedDeleteSelectedAdministrators" wire:loading.attr="disabled" wire:target="proceedDeleteSelectedAdministrators">
                         <span>Delete Selected</span>
                     </flux:button>
                 </div>
@@ -525,7 +525,6 @@
                                 <option value="{{ $deptId }}">{{ $deptName }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkDepartmentId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkDepartment">Cancel</flux:button>
@@ -553,7 +552,4 @@
         @endif
     </flux:modal>
 </div>
-
-
-
 

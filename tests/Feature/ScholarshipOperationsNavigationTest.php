@@ -78,7 +78,6 @@ test('scholarship operators receive the grouped admin operations menu', function
                 'Updating',
                 'Renewal',
                 'Vouchers',
-                'Scan & Redeem Vouchers',
                 'Departments',
                 'Academic Year & Semester',
                 'Reports & Exports',
@@ -105,7 +104,7 @@ test('unpositioned admins receive non-scholarship admin modules without roles an
         ->and($labels)->not->toContain('Scholars', 'Roles & Permissions', 'System Settings', 'Activity Logs');
 });
 
-test('superadmins receive nineteen grouped links for the agreed modules', function (): void {
+test('superadmins receive eighteen grouped links for the agreed modules', function (): void {
     $user = operationsNavigationUser('superadmin', 'NAV-FLAT-MANAGEMENT-2');
     $menu = app(NavigationService::class)->menuFor($user);
     $items = collect($menu)
@@ -135,13 +134,12 @@ test('superadmins receive nineteen grouped links for the agreed modules', functi
             'Updating',
             'Renewal',
             'Vouchers',
-            'Scan & Redeem Vouchers',
             'Departments',
             'Academic Year & Semester',
             'Reports & Exports',
             'Activity Logs',
         ])
-        ->and(count($items))->toBe(19)
+        ->and(count($items))->toBe(18)
         ->and(collect($items)->every(fn (array $item): bool => filled($item['route'] ?? null)))->toBeTrue()
         ->and(collect($items)->flatMap(fn (array $item): array => [$item['route'], ...($item['routes'] ?? [])])->every(fn (string $route): bool => Route::has($route)))->toBeTrue()
         ->and(operationsNavigationLabelsDeep($items))->toBe(collect($items)->pluck('label')->all())
@@ -152,7 +150,7 @@ test('superadmins receive nineteen grouped links for the agreed modules', functi
             'People & Access' => ['Scholars', 'Teams', 'Staff & Employees', 'Roles & Permissions'],
             'Attendance & Duty' => ['Attendance Terminals', 'Attendance Logs', 'Gratis Duty'],
             'Fellowship & Compliance' => ['Fellowship', 'Devotion', 'Community Service'],
-            'Scholarship Workflow' => ['Updating', 'Renewal', 'Vouchers', 'Scan & Redeem Vouchers'],
+            'Scholarship Workflow' => ['Updating', 'Renewal', 'Vouchers'],
             'System Setup & Audit' => ['Departments', 'Academic Year & Semester', 'Reports & Exports', 'Activity Logs'],
         ]);
 });

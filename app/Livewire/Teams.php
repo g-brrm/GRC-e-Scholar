@@ -186,6 +186,12 @@ class Teams extends Component
         $this->resetPage();
     }
 
+    public function clearSelection(): void
+    {
+        $this->selectedTeamIds = [];
+        $this->selectPage = false;
+    }
+
     public function updatedSelectPage(bool $selected): void
     {
         if (! $selected) {

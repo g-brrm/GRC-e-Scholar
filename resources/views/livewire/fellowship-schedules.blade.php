@@ -51,11 +51,9 @@
                     <option value="no-records">No attendance records</option>
                 </flux:select>
             </div>
-            @error('dateFrom') <flux:error name="dateFrom" /> @enderror
-            @error('dateTo') <flux:error name="dateTo" /> @enderror
             @if (filled($search) || filled($academicTermFilter) || filled($dateFrom) || filled($dateTo) || $attendanceFilter !== 'all')
                 <div class="flex justify-end">
-                    <flux:button type="button" size="sm" variant="ghost" wire:click="clearFilters">Clear filters</flux:button>
+                    <x-filter-clear-button size="sm" variant="ghost" wire:click="clearFilters" />
                 </div>
             @endif
         </div>
@@ -166,7 +164,7 @@
 
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="showModal = false" wire:click="closeModal">Cancel</flux:button>
-                        <flux:button type="submit" variant="primary">
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="save">
                             @if ($isEditing)
 
                                 <span>Update Schedule</span>
@@ -188,7 +186,7 @@
             @error('delete') <p class="mt-2 text-sm text-rose-500">{{ $message }}</p> @enderror
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showDeleteModal = false" wire:click="cancelDelete">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDelete">
+                <flux:button type="button" variant="danger" wire:click="proceedDelete" wire:loading.attr="disabled" wire:target="proceedDelete">
                     <span>Delete</span>
                 </flux:button>
             </div>

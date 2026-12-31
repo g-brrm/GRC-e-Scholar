@@ -16,8 +16,8 @@ it('adds phase four attendance logs selection export and terminal camera switch 
     expect($attendanceLogsView)
         ->toContain('wire:model.live="selectedLogIds"')
         ->toContain('wire:model.live="selectPage"')
-        ->toContain('Export Selected CSV')
-        ->toContain('Print Selected / PDF');
+        ->toContain('Export selected CSV')
+        ->toContain('Print selected / PDF');
 
     expect($attendancePrintController)
         ->toContain("\$selectedIds = collect(explode(',', (string) \$request->query('selected', '')))")

@@ -124,9 +124,6 @@
                         step="0.01"
                         inputmode="decimal"
                     />
-                    @error('gwa')
-                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                    @enderror
 
                     {{-- File picker --}}
                     <flux:input
@@ -136,9 +133,6 @@
                         label="Grade Slip File"
                         accept=".pdf,.jpg,.jpeg,.png"
                     />
-                    @error('file')
-                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                    @enderror
 
                     {{-- Submit button --}}
                     <div class="flex justify-end">

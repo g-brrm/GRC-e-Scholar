@@ -214,7 +214,7 @@ class ScholarshipReviewService
 
     public function reverseRenewal(RenewalRequest $request, User $actor, string $reason): RenewalRequest
     {
-        abort_unless($actor->canOverrideScholarshipDecisions(), 403);
+        abort_unless($actor->canFinalizeRenewal(), 403);
         $reason = trim($reason);
 
         if (mb_strlen($reason) < 3) {
@@ -669,10 +669,7 @@ class ScholarshipReviewService
 
     private function ensureRenewalApprovalAccess(User $actor): void
     {
-        abort_unless(
-            $actor->hasEffectivePermission('renewal.requests.approve'),
-            403,
-        );
+        abort_unless($actor->canFinalizeRenewal(), 403);
     }
 
     private function ensureReviewAccess(User $actor): void

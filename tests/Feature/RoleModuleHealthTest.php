@@ -119,9 +119,9 @@ test('review queues render and role dashboards land on an authorized queue', fun
     $pastor = roleModuleHealthUser('pastor');
     $this->actingAs($pastor)
         ->get(route('dashboard'))
-        ->assertRedirect(route('admin.queues.renewal-approvals'));
+        ->assertRedirect(route('pastor.dashboard'));
     $this->actingAs($pastor)
-        ->get(route('admin.queues.renewal-approvals'))
+        ->get(route('pastor.dashboard'))
         ->assertOk();
 });
 
@@ -171,7 +171,7 @@ test('document review queues load academic term labels from their source columns
     }
 });
 
-test('admin assistants can open renewal review and pass the approval gate under the unified policy', function (): void {
+test('admin assistants can open renewal review but cannot finalize a Renewal', function (): void {
     $assistant = roleModuleHealthUser('scholarship_assistant');
 
     $this->actingAs($assistant)
@@ -181,7 +181,7 @@ test('admin assistants can open renewal review and pass the approval gate under 
     Livewire::actingAs($assistant)
         ->test(RenewalApprovalQueue::class)
         ->call('approve')
-        ->assertStatus(200);
+        ->assertForbidden();
 });
 
 test('review queue views use the shared close action', function (): void {

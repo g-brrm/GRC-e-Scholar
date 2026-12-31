@@ -130,7 +130,7 @@
                                     x-show="open"
                                     x-transition.origin.top.right
                                     x-on:click.outside="open = false"
-                                    class="absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+                                    class="absolute right-0 mt-2 w-64 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1.5 shadow-[0_14px_32px_-6px_rgba(0,0,0,0.16),0_4px_10px_-4px_rgba(0,0,0,0.08)]"
                                 >
                                     <div class="border-b border-slate-100 px-4 py-3">
                                         <p class="truncate text-sm font-semibold text-slate-900">{{ $user?->name }}</p>

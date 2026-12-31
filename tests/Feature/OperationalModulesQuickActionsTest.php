@@ -142,20 +142,19 @@ test('fellowship caregroup keeps manage people outside and edit/delete inside ac
         ->call('openDetailsPanel', $schedule->id);
 
     $html = $component->html();
-    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu', $html, 2) + ['', ''];
+    [$beforeMenu, $afterMenuStart] = explode('data-flux-menu-item', $html, 2) + ['', ''];
 
     expect($beforeMenu)
         ->toContain('Manage people')
         ->toContain("openPeopleModal({$caregroup->id})")
         ->toContain('Caregroup actions')
         ->not->toContain("openEditCaregroup({$caregroup->id})")
-        ->not->toContain("deleteCaregroup({$caregroup->id})");
+        ->not->toContain("confirmDeleteCaregroup({$caregroup->id})");
 
     expect($afterMenuStart)
         ->toContain('data-flux-menu-item')
         ->toContain('Edit name')
         ->toContain("openEditCaregroup({$caregroup->id})")
         ->toContain('Delete')
-        ->toContain("deleteCaregroup({$caregroup->id})")
-        ->toContain('wire:confirm');
+        ->toContain("confirmDeleteCaregroup({$caregroup->id})");
 });

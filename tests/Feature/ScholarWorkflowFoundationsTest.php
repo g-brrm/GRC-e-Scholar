@@ -40,11 +40,18 @@ test('superadmin and positioned admins can approve renewals, manage vouchers, an
     $pastor = makeRoleUser('pastor');
     $student = makeRoleUser('student');
 
-    foreach ([$superadmin, $head, $assistant] as $actor) {
-        expect($actor->hasEffectivePermission('renewal.requests.approve'))->toBeTrue()
-            ->and($actor->hasEffectivePermission('vouchers.manage'))->toBeTrue()
-            ->and($actor->canOverrideScholarshipDecisions())->toBeTrue();
-    }
+    expect($superadmin->canFinalizeRenewal())->toBeTrue()
+        ->and($superadmin->canManageVoucherLifecycle())->toBeTrue()
+        ->and($superadmin->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+        ->and($superadmin->canOverrideScholarshipDecisions())->toBeTrue()
+        ->and($head->canFinalizeRenewal())->toBeTrue()
+        ->and($head->canManageVoucherLifecycle())->toBeTrue()
+        ->and($head->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+        ->and($head->canOverrideScholarshipDecisions())->toBeTrue()
+        ->and($assistant->canFinalizeRenewal())->toBeFalse()
+        ->and($assistant->canManageVoucherLifecycle())->toBeFalse()
+        ->and($assistant->hasEffectivePermission('vouchers.manage'))->toBeTrue()
+        ->and($assistant->canOverrideScholarshipDecisions())->toBeTrue();
 
     foreach ([$unpositionedAdmin, $pastor, $student] as $restricted) {
         expect($restricted->hasEffectivePermission('renewal.requests.approve'))->toBeFalse()

@@ -67,7 +67,7 @@
 
                 @if ($status === 'issued' && isset($qrCodes[$voucher->id]))
                     <div data-voucher-qr class="mx-auto flex w-full max-w-56 flex-col items-center gap-2 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700">
-                        <div class="aspect-square w-full" role="img" aria-label="Voucher QR code">
+                        <div class="aspect-square w-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full" role="img" aria-label="Voucher QR code">
                             {!! $qrCodes[$voucher->id] !!}
                         </div>
                         <span class="text-xs text-zinc-500 dark:text-zinc-400">Show this code on your phone</span>

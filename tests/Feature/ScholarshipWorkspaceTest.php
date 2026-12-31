@@ -133,6 +133,10 @@ test('scholarship staff can update scholarship fields without account controls',
         'year_level' => '1st Year',
         'scholarship_type' => 'Institutional',
     ]);
+    scholarshipWorkspaceStudent([
+        'year_level' => '2nd Year',
+        'scholarship_type' => 'MLALAF',
+    ]);
 
     Livewire::actingAs($head)
         ->test(ScholarshipScholars::class)

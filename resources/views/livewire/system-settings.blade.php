@@ -4,15 +4,10 @@
     <flux:heading class="sr-only">{{ __('System Settings') }}</flux:heading>
 
     <x-pages::settings.layout
-        :heading="__('System Settings')"
-        :subheading="$canManageFullSystemSettings ? __('Manage global behavior used by attendance and admin modules.') : __('Manage scholarship requirement rules and active rule-set versions.')"
         :wide="true"
     >
         <form wire:submit="save" class="space-y-5">
             <div class="flex flex-wrap items-center justify-end gap-2">
-                @if (auth()->user()?->hasRole('superadmin'))
-                    <flux:button :href="route('admin.activity-logs')" wire:navigate size="sm" variant="outline" icon="clipboard-document-list">Activity Logs</flux:button>
-                @endif
                 <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="confirmResetToDefaults">Reset Form</flux:button>
                 <flux:button type="submit" size="sm" variant="primary" icon="check" wire:loading.attr="disabled" wire:target="save">
                     <span wire:loading.remove wire:target="save">Save Changes</span>
@@ -45,6 +40,7 @@
                     type="text"
                     required
                     maxlength="120"
+                    value="{{ $applicationName }}"
                     wire:model="applicationName"
                     class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
@@ -68,6 +64,7 @@
                     required
                     min="5"
                     max="300"
+                    value="{{ $tablePollingIntervalSeconds }}"
                     wire:model="tablePollingIntervalSeconds"
                     class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
@@ -81,6 +78,7 @@
                     required
                     min="1"
                     max="20"
+                    value="{{ $departmentTerminalDelegateLimit }}"
                     wire:model="departmentTerminalDelegateLimit"
                     class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
@@ -112,7 +110,7 @@
                 <h2 class="admin-card-title">Updating Periods</h2>
                 <p class="text-sm text-zinc-500 dark:text-zinc-400">Each Updating cycle remains a one-week window of seven calendar dates.</p>
             </div>
-            <flux:button type="button" size="sm" variant="outline" :href="route('admin.queues.updating-approvals', ['panel' => 'periods'])" wire:navigate>
+            <flux:button type="button" size="sm" variant="outline" :href="route('academic-year-semester', ['tab' => 'updating-periods'])" wire:navigate>
                 Manage Periods
             </flux:button>
         </header>
@@ -138,31 +136,31 @@
         <div class="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-5">
             <div>
                 <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Gratis Hours</label>
-                <input type="number" required min="1" max="1000" wire:model="gratisRequiredHours" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <input type="number" required min="1" max="1000" value="{{ $gratisRequiredHours }}" wire:model="gratisRequiredHours" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                 @error('gratisRequiredHours') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
             </div>
 
             <div>
                 <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Fellowship Count</label>
-                <input type="number" required min="1" max="100" wire:model="fellowshipRequiredCount" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <input type="number" required min="1" max="100" value="{{ $fellowshipRequiredCount }}" wire:model="fellowshipRequiredCount" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                 @error('fellowshipRequiredCount') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
             </div>
 
             <div>
                 <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Caregroup Count</label>
-                <input type="number" required min="1" max="100" wire:model="caregroupRequiredCount" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <input type="number" required min="1" max="100" value="{{ $caregroupRequiredCount }}" wire:model="caregroupRequiredCount" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                 @error('caregroupRequiredCount') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
             </div>
 
             <div>
                 <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Devotion Months</label>
-                <input type="number" required min="1" max="24" wire:model="devotionRequiredMonths" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <input type="number" required min="1" max="24" value="{{ $devotionRequiredMonths }}" wire:model="devotionRequiredMonths" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                 @error('devotionRequiredMonths') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
             </div>
 
             <div>
                 <label class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">Maximum GWA</label>
-                <input type="number" required min="1" max="5" step="0.01" wire:model="maximumGwa" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
+                <input type="number" required min="1" max="5" step="0.01" value="{{ $maximumGwa }}" wire:model="maximumGwa" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100">
                 @error('maximumGwa') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
             </div>
         </div>
@@ -181,4 +179,3 @@
         Reset all form fields back to default configuration values? Changes will not be saved until you click <strong class="font-semibold text-zinc-900 dark:text-zinc-100">Save Changes</strong>.
     </x-confirm-modal>
 </section>
-

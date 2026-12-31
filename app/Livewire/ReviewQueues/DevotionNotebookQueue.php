@@ -180,6 +180,12 @@ class DevotionNotebookQueue extends ReviewQueue
         $this->dispatch('toast', message: 'Devotion month approved. No more pending submissions.', type: 'success');
     }
 
+    public function closeReview(): void
+    {
+        parent::closeReview();
+        \Flux\Flux::modal('devotion-notebook-review')->close();
+    }
+
     public function requestSubmissionReupload(int $submissionId): void
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');

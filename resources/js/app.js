@@ -348,7 +348,7 @@ const startModalCoordinator = () => {
     document.addEventListener('click', (event) => {
         const trigger = event.composedPath().find((element) => element instanceof Element && clickHandlerOpensModal(element));
 
-        if (trigger) {
+        if (trigger && !trigger.closest(customModalSelector) && !trigger.closest(fluxModalSelector)) {
             closeOpenModals();
         }
     }, true);

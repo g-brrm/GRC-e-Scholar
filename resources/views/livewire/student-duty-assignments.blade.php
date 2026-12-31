@@ -37,8 +37,6 @@
                         <flux:input type="date" wire:model="batchDates.{{ $batchNumber }}.starts_on" label="Start date" required />
                         <flux:input type="date" wire:model="batchDates.{{ $batchNumber }}.ends_on" label="End date" required />
                     </div>
-                    @error("batchDates.{$batchNumber}.starts_on") <flux:error name="batchDates.{{ $batchNumber }}.starts_on" /> @enderror
-                    @error("batchDates.{$batchNumber}.ends_on") <flux:error name="batchDates.{{ $batchNumber }}.ends_on" /> @enderror
                 </fieldset>
             @endforeach
             @error('batchDates') <flux:error name="batchDates" /> @enderror
@@ -153,20 +151,15 @@
                     @if ($batches->count() < 2)
                         <p class="text-sm text-amber-700 dark:text-amber-300">Configure both batch date ranges before assigning Regular Duty.</p>
                     @endif
-                    @error('studentDutyBatchId') <flux:error name="studentDutyBatchId" /> @enderror
                 @elseif ($dutyType === 'advance_duty')
                     <flux:input wire:model="paperReference" label="Department paper reference" placeholder="e.g. ADV-2026-014" required />
                     <div class="grid gap-3 sm:grid-cols-2">
                         <flux:input type="date" wire:model="startsOn" label="Duty start date" />
                         <flux:input type="date" wire:model="endsOn" label="Duty end date" />
                     </div>
-                    @error('paperReference') <flux:error name="paperReference" /> @enderror
                 @endif
 
                 <flux:textarea wire:model="notes" label="Notes" rows="3" />
-                @error('dutyType') <flux:error name="dutyType" /> @enderror
-                @error('endsOn') <flux:error name="endsOn" /> @enderror
-                @error('notes') <flux:error name="notes" /> @enderror
 
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeAssignmentModal" x-on:click="showAssignmentModal = false">Cancel</flux:button>

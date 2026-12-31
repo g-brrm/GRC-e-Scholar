@@ -81,9 +81,9 @@
         };
     @endphp
     <section class="admin-card mt-2.5 min-w-0 p-3" aria-label="Updating filters">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <div class="{{ $applicationFilter === 'pending' ? 'grc-filter-grid-3' : 'grc-filter-grid-2' }} grid min-w-0 gap-2 sm:grid-cols-2 {{ $applicationFilter === 'pending' ? 'lg:grid-cols-3' : '' }}">
             <label class="sr-only" for="updating-search">Search Updating applications by student name or ID</label>
-            <div class="relative min-w-[220px] flex-1 max-w-md">
+            <div class="relative min-w-0">
                 <flux:icon.magnifying-glass class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                 <input
                     id="updating-search"
@@ -97,7 +97,7 @@
             <select
                 aria-label="Filter Updating applications by view"
                 x-on:change="['pending','ready','incomplete','overdue','auto_approved'].includes($event.target.value) ? $wire.setTriageChip($event.target.value) : $wire.set('applicationFilter', $event.target.value)"
-                class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
+                class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
             >
                 <option value="pending" @selected($updatingViewKey === 'pending')>View: Pending</option>
                 <option value="ready" @selected($updatingViewKey === 'ready')>View: Ready</option>
@@ -112,7 +112,7 @@
                 <select
                     wire:model.live="statusFilter"
                     aria-label="Filter Updating applications by stage"
-                    class="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
+                    class="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-800 focus:border-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                     <option value="all">Stage: All</option>
                     <option value="submitted">Submitted</option>
@@ -120,14 +120,9 @@
                 </select>
             @endif
             @if ($activeFilterCount > 0)
-                <button
-                    type="button"
-                    wire:click="clearFilters"
-                    class="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                >
-                    <flux:icon.x-mark class="size-3.5" />
-                    Clear
-                </button>
+                <div class="flex justify-end sm:col-span-2 {{ $applicationFilter === 'pending' ? 'lg:col-span-3' : '' }}">
+                    <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
+                </div>
             @endif
         </div>
     </section>
@@ -342,7 +337,7 @@
                                             <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reopen')" icon="arrow-uturn-left">Reopen with reason</flux:menu.item>
                                         @endif
                                         @if ($canReverseRow)
-                                            <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reverse')" icon="x-circle" variant="danger">Reverse approval</flux:menu.item>
+                                             <flux:menu.item wire:click="requestUpdatingOverride({{ $item->id }}, 'reverse')" wire:loading.attr="disabled" wire:target="requestUpdatingOverride" icon="x-circle" variant="danger">Reverse approval</flux:menu.item>
                                         @endif
                                     </flux:menu>
                                 </flux:dropdown>
@@ -358,7 +353,7 @@
                                         default => 'No Updating applications match this filter.',
                                     };
                                     $emptyDescription = match (true) {
-                                        $applicationFilter === 'pending' && $readinessFilter === 'ready' => 'Try switching Readiness back to All to inspect pending or blocked applications.',
+                                        $applicationFilter === 'pending' && $readinessFilter === 'ready' => 'Try switching View back to Pending to inspect all pending or blocked applications.',
                                         $activeFilterCount > 0 => 'Adjust or clear your active filters to see more applications.',
                                         default => 'No records are available to display.',
                                     };
@@ -400,11 +395,10 @@
             <form wire:submit="proceedBulkReject" class="mt-4 space-y-4">
                 <div>
                     <flux:textarea wire:model="bulkRejectionReason" label="Rejection reason" rows="3" maxlength="1000" required />
-                    <flux:error name="bulkRejectionReason" />
                 </div>
                 <div class="flex items-center justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="cancelBulkReject">Cancel</flux:button>
-                    <flux:button type="submit" variant="danger">Reject Selected</flux:button>
+                    <flux:button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="proceedBulkReject">Reject Selected</flux:button>
                 </div>
             </form>
         </div>
@@ -655,7 +649,6 @@
         <p>{{ $pendingOverrideAction === 'reopen' ? 'Return this rejected application to manual review.' : 'Reverse this approval and retain the original decision in history.' }} A reason is required and will be written to the decision history and audit log.</p>
         <div class="mt-3">
             <flux:textarea wire:model="overrideReason" label="Reason" rows="3" maxlength="1000" required />
-            <flux:error name="overrideReason" />
         </div>
     </x-confirm-modal>
 </div>

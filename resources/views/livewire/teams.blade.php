@@ -82,7 +82,7 @@
         <div class="flex items-center justify-between gap-2">
             <div class="admin-filters-label">Filters</div>
             @if (trim($search) !== '' || $typeFilter !== 'all' || $membershipFilter !== 'all' || $ownerFilter !== 'all')
-                <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
             @endif
         </div>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -503,7 +503,6 @@
                             required
                             autofocus
                         />
-                        <flux:error name="teamName" />
                     </div>
 
                     <div>
@@ -520,7 +519,6 @@
                                 </option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="teamLeaderId" />
                     </div>
 
                     <div class="grc-modal-footer">
@@ -640,7 +638,7 @@
     </x-confirm-modal>
 
     <x-confirm-modal
-        show-entangle="showDeleteSelectedTeamsModal"
+        :show="$showDeleteSelectedTeamsModal"
         title="Delete Selected Teams"
         confirm-label="Delete Selected"
         confirm-action="proceedDeleteSelectedTeams"

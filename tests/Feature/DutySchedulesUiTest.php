@@ -167,7 +167,7 @@ test('duty schedule cancel action renders without a duplicate department assignm
         ->assertDontSee('Revoke')
         ->assertSee('wire:click="openViewModal('.$schedule->id.')"', false)
         ->assertSee('wire:click="openEditModal('.$schedule->id.')"', false)
-        ->assertSee('wire:click="cancelSchedule('.$schedule->id.')"', false)
+        ->assertSee('wire:click="confirmCancelSchedule('.$schedule->id.')"', false)
         ->assertSee('data-flux-menu-item', false);
 });
 
@@ -219,7 +219,7 @@ test('employees can view and cancel their planned shifts but cannot edit them', 
         ->test(DutySchedules::class)
         ->assertSee('wire:click="openViewModal('.$schedule->id.')"', false)
         ->assertDontSee('wire:click="openEditModal('.$schedule->id.')"', false)
-        ->assertSee('wire:click="cancelSchedule('.$schedule->id.')"', false)
+        ->assertSee('wire:click="confirmCancelSchedule('.$schedule->id.')"', false)
         ->call('openEditModal', $schedule->id)
         ->assertForbidden();
 });
@@ -338,10 +338,10 @@ test('row action cell keeps approve, verify, and add shift inside the dropdown m
         ->toContain('wire:click="openTrackModal('.$student->id.')"')
         ->toContain('wire:click="approveAdvanceDuty('.$advanceEntry->id.')"')
         ->toContain('Approve advance duty')
-        ->toContain('wire:click="rejectAdvanceDuty('.$advanceEntry->id.')"')
+        ->toContain('wire:click="confirmRejectAdvanceDuty('.$advanceEntry->id.')"')
         ->toContain('wire:click="verifyGratisHour('.$regularEntry->id.')"')
         ->toContain('Verify hours')
         ->toContain('wire:click="openViewModal('.$schedule->id.')"')
         ->toContain('wire:click="openEditModal('.$schedule->id.')"')
-        ->toContain('wire:click="cancelSchedule('.$schedule->id.')"');
+        ->toContain('wire:click="confirmCancelSchedule('.$schedule->id.')"');
 });

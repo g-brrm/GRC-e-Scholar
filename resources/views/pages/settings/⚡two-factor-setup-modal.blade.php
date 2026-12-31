@@ -214,6 +214,8 @@ new class extends Component {
                             variant="primary"
                             class="flex-1"
                             wire:click="confirmTwoFactor"
+                            wire:loading.attr="disabled"
+                            wire:target="confirmTwoFactor"
                             x-bind:disabled="$wire.code.length < 6"
                         >
                             {{ __('Confirm') }}

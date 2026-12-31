@@ -3,7 +3,7 @@
     'selectedLabel' => 'records',
     'deselectAction' => 'updatedSelectPage(false)',
     'singleSelectionMessage' => null,
-    'bare' => false,
+    'bare' => true,
 ])
 
 @if ($selectedCount > 0)

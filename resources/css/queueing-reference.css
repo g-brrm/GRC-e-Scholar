@@ -1777,38 +1777,40 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
 
 }
 
-/* Sidebar item active/highlight — neumorphism on item only, NOT on icons */
-.light .neu-sidebar-item[data-current],
-.light .neu-sidebar-item.is-current-sidebar-item  {
-    background: #e8e8e8 !important;
-    border-color: transparent !important;
-    color: var(--admin-link) !important;
-    box-shadow: inset 2px 2px 6px #c8c8c8, inset -2px -2px 6px #ffffff !important;
-
+/* Sidebar item active/highlight — label and icon carry the red active color. */
+[data-flux-sidebar-item].neu-sidebar-item:is([data-current], .is-current-sidebar-item) {
+    border-color: #e5e7eb !important;
+    background-color: #f4f4f5 !important;
+    box-shadow: none !important;
 }
-.light .neu-sidebar-item[data-current] [data-content],
-.light .neu-sidebar-item[data-current] [data-flux-icon],
-.light .neu-sidebar-item[data-current] svg,
-.light .neu-sidebar-item.is-current-sidebar-item [data-content],
-.light .neu-sidebar-item.is-current-sidebar-item [data-flux-icon],
-.light .neu-sidebar-item.is-current-sidebar-item svg  {
-    color: var(--admin-link) !important;
 
+[data-flux-sidebar-item].neu-sidebar-item:is([data-current], .is-current-sidebar-item) [data-content] {
+    color: #ab0a0a !important;
 }
+
+[data-flux-sidebar-item].neu-sidebar-item:is([data-current], .is-current-sidebar-item) :is([data-flux-icon], svg) {
+    color: #ab0a0a !important;
+}
+
+.dark [data-flux-sidebar-item].neu-sidebar-item:is([data-current], .is-current-sidebar-item) {
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    box-shadow: none !important;
+}
+
+.dark [data-flux-sidebar-item].neu-sidebar-item:is([data-current], .is-current-sidebar-item) [data-content] {
+    color: #f87171 !important;
+}
+
+.dark [data-flux-sidebar-item].neu-sidebar-item:is([data-current], .is-current-sidebar-item) :is([data-flux-icon], svg) {
+    color: #f87171 !important;
+}
+
 .light .neu-sidebar-item:hover:not([data-current]):not(.is-current-sidebar-item)  {
     background: #e8e8e8 !important;
     box-shadow: inset 1px 1px 4px #c8c8c8, inset -1px -1px 4px #ffffff !important;
 
 }
-.dark .neu-sidebar-item[data-current],
-.dark .neu-sidebar-item.is-current-sidebar-item  {
-    background: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
-    box-shadow: inset 3px 3px 8px rgba(0, 0, 0, 0.35), inset -3px -3px 8px rgba(255, 255, 255, 0.04) !important;
-
-}
-
 /* Content area page header icons — neumorphism */
 .light .neu-content-icon  {
     background: #e8e8e8 !important;
@@ -2450,13 +2452,6 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
     border-color: transparent !important;
 }
 
-.light .neu-sidebar-item[data-current],
-.light .neu-sidebar-item.is-current-sidebar-item {
-    background: #f4f4f5 !important;
-    border-color: #e5e7eb !important;
-    box-shadow: none !important;
-}
-
 .light .neu-table thead {
     background: #fafaf9 !important;
 }
@@ -2549,6 +2544,31 @@ ui-sidebar[data-flux-sidebar]::-webkit-scrollbar  {
 
 .light [data-flux-switch][data-checked] > span {
     background: var(--color-accent-foreground) !important;
+}
+
+/* Flux OTP wrapper is also a data-flux-control element; keep only individual digit boxes styled. */
+.light [data-flux-otp],
+.dark [data-flux-otp] {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
+[data-flux-otp] [data-flux-input] {
+    width: 2.75rem !important;
+    height: 2.75rem !important;
+    flex: 0 0 2.75rem !important;
+}
+
+[data-flux-otp] [data-flux-otp-input] {
+    width: 2.75rem !important;
+    height: 2.75rem !important;
+    padding: 0 !important;
+    text-align: center;
+    font-size: 1.125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Auth passkey control: keep the outline visible in both themes. */

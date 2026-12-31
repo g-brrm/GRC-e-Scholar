@@ -81,7 +81,7 @@
                 ]"
             />
             </div>
-            <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            <x-filter-clear-button wire:click="clearFilters" />
         </div>
     </section>
 
@@ -167,11 +167,10 @@
             </p>
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showAccessConfirmationModal = false" wire:click="cancelAccessConfirmation">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedAccessConfirmation">
+                <flux:button type="button" variant="danger" wire:click="proceedAccessConfirmation" wire:loading.attr="disabled" wire:target="proceedAccessConfirmation">
                     <span>Confirm</span>
                 </flux:button>
             </div>
         </div>
     </div>
 </div>
-

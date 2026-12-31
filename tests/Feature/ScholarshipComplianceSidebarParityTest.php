@@ -36,10 +36,9 @@ it('shows all eighteen grouped modules in the superadmin sidebar', function (): 
     $this->actingAs($superAdmin)
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('Admin Operations')
+        ->assertSee('Scholarship Overview')
         ->assertSee('Scholars')
         ->assertSee('Academic Year &amp; Semester', false)
-        ->assertSee('System Settings')
         ->assertSee('Activity Logs')
         ->assertSee('Teams')
         ->assertSee('Departments')
@@ -52,7 +51,8 @@ it('shows all eighteen grouped modules in the superadmin sidebar', function (): 
         ->assertSee('Updating')
         ->assertSee('Renewal')
         ->assertSee('Vouchers')
-        ->assertSee('User Management')
+        ->assertSee('Reports &amp; Exports', false)
+        ->assertSee('Staff & Employees')
         ->assertSee('Roles &amp; Permissions', false);
 });
 
@@ -92,7 +92,7 @@ it('exposes technical administration in superadmin navigation', function (): voi
             'Dashboard',
             'Scholars',
             'Teams',
-            'User Management',
+            'Staff & Employees',
             'Roles & Permissions',
             'Attendance Terminals',
             'Attendance Logs',
@@ -105,7 +105,7 @@ it('exposes technical administration in superadmin navigation', function (): voi
             'Vouchers',
             'Departments',
             'Academic Year & Semester',
-            'System Settings',
+            'Reports & Exports',
             'Activity Logs',
         ]);
 });

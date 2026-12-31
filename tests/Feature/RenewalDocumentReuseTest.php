@@ -178,7 +178,7 @@ test('new grade slip uploads use the shared private document record', function (
     $submission->forceFill(['status' => 'rejected'])->save();
     Livewire::actingAs($student->fresh())
         ->test(StudentGradeSlip::class)
-        ->set('file', UploadedFile::fake()->create('corrected-grade-slip.pdf', 100, 'application/pdf'))
+        ->set('file', UploadedFile::fake()->createWithContent('corrected-grade-slip.pdf', 'corrected grade slip bytes'))
         ->set('gwa', '1.80')
         ->call('reSubmitGradeSlip')
         ->assertHasNoErrors();

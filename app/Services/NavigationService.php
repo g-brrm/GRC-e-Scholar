@@ -148,9 +148,10 @@ class NavigationService
 
         if ($user?->hasRole('pastor')) {
             return $pick([
-                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home'],
-                ['route' => 'admin.queues.fellowship-attendance', 'label' => 'Fellowship', 'icon' => 'heart'],
-                ['route' => 'admin.fellowship-schedules', 'label' => 'Schedules', 'icon' => 'calendar-days'],
+                ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home', 'extra_routes' => ['pastor.dashboard']],
+                ['route' => 'pastor.fellowship', 'label' => 'Fellowship', 'icon' => 'heart'],
+                ['route' => 'pastor.cell-leaders', 'label' => 'Leaders', 'icon' => 'user-group'],
+                ['route' => 'pastor.schedules', 'label' => 'Schedules', 'icon' => 'calendar-days'],
                 ['route' => 'scholarship.attendance.terminal', 'label' => 'Scanner', 'icon' => 'qr-code'],
             ]);
         }
@@ -267,6 +268,7 @@ class NavigationService
             ]),
             $this->group('Fellowship & Compliance', [
                 $this->item('Fellowship', 'admin.fellowship-caregroup', 'heart', 'fellowship.structure.manage', ['admin.fellowship-schedules', 'admin.queues.fellowship-attendance', 'admin.caregroup-attendance', 'admin.queues.caregroup-attendance', 'admin.scholarship-attendance-sessions', 'scholarship.scanners']),
+                $this->item('Cell Leader Requests', 'admin.queues.cell-leader-requests', 'user-plus', 'users.cell_group_leaders.manage'),
                 $this->item('Devotion', 'admin.queues.devotion-notebooks', 'book-open', 'devotion.notebooks.review', ['admin.devotion-notebooks']),
                 $this->item('Community Service', 'community-service', 'hand-raised', 'scholarship.scholars.view'),
             ]),
@@ -292,7 +294,7 @@ class NavigationService
     private function roleMenuItems(?User $user): array
     {
         $overview = $this->group('Overview', [
-            $this->item('Dashboard', 'dashboard', 'home', null, ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'cell_leader.dashboard', 'student.dashboard', 'employee.dashboard']),
+            $this->item('Dashboard', 'dashboard', 'home', null, ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'cell_leader.dashboard', 'pastor.dashboard', 'student.dashboard', 'employee.dashboard']),
         ]);
 
         if ($user?->hasRole('department_head')) {
@@ -346,8 +348,9 @@ class NavigationService
             return [
                 $overview,
                 $this->group('Fellowship Work', [
-                    $this->item('Fellowship', 'admin.queues.fellowship-attendance', 'heart', ['requirements.verify.pastoral', 'fellowship.schedules.manage']),
-                    $this->item('Fellowship Schedules', 'admin.fellowship-schedules', 'calendar-days', 'fellowship.schedules.manage'),
+                    $this->item('Fellowship', 'pastor.fellowship', 'heart', ['requirements.verify.pastoral']),
+                    $this->item('My Cell Leaders', 'pastor.cell-leaders', 'user-group', 'cell_leader_requests.submit'),
+                    $this->item('Fellowship Schedules', 'pastor.schedules', 'calendar-days', 'fellowship.schedules.manage'),
                     $this->item('Scanner Assignments', 'scholarship.scanners', 'qr-code', 'scholarship.scanners.manage'),
                     $this->item('Scholarship Attendance Terminal', 'scholarship.attendance.terminal', 'qr-code', 'scholarship.attendance.scan'),
                 ]),

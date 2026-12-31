@@ -23,8 +23,13 @@ use App\Livewire\EmployeeDashboard;
 use App\Livewire\Employees;
 use App\Livewire\FellowshipCaregroup;
 use App\Livewire\OnboardingFlow;
+use App\Livewire\PastorCellLeaders;
+use App\Livewire\PastorDashboard;
+use App\Livewire\PastorFellowship;
+use App\Livewire\PastorSchedules;
 use App\Livewire\Pastors;
 use App\Livewire\Reports;
+use App\Livewire\ReviewQueues\CellLeaderRequestsQueue;
 use App\Livewire\ReviewQueues\DevotionNotebookQueue;
 use App\Livewire\ReviewQueues\GradeSlipQueue;
 use App\Livewire\ReviewQueues\RenewalApprovalQueue;
@@ -84,6 +89,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('cell-leader/dashboard', CellLeaderDashboard::class)
         ->middleware('role:cell_group_leader')
         ->name('cell_leader.dashboard');
+    Route::livewire('pastor/dashboard', PastorDashboard::class)
+        ->middleware('role:pastor')
+        ->name('pastor.dashboard');
+    Route::livewire('pastor/cell-leaders', PastorCellLeaders::class)
+        ->middleware('permission:cell_leader_requests.submit')
+        ->name('pastor.cell-leaders');
+    Route::livewire('pastor/fellowship', PastorFellowship::class)
+        ->middleware(['role:pastor', 'permission:requirements.verify.pastoral'])
+        ->name('pastor.fellowship');
+    Route::livewire('pastor/schedules', PastorSchedules::class)
+        ->middleware(['role:pastor', 'permission:fellowship.schedules.manage'])
+        ->name('pastor.schedules');
+    Route::livewire('admin/queues/cell-leader-requests', CellLeaderRequestsQueue::class)
+        ->middleware('permission:users.cell_group_leaders.manage')
+        ->name('admin.queues.cell-leader-requests');
     Route::livewire('admin-dashboard', Dashboard::class)
         ->middleware('permission:admin.panel.access')
         ->name('dashboard.admin');

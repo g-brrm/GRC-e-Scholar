@@ -11,7 +11,7 @@ use App\Models\GratisHour;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipRuleSet;
-use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\StudentDutyAssignment;
 use App\Models\StudentDutyBatch;
 use App\Models\User;
@@ -34,12 +34,14 @@ function studentPortalWorkflowUser(string $role): User
     return $user->fresh();
 }
 
-function studentPortalWorkflowVoucher(RenewalRequest $request, string $code): ScholarshipVoucher
+function studentPortalWorkflowVoucher(RenewalRequest $request, string $code): ScholarshipVoucherIssue
 {
-    return ScholarshipVoucher::query()->create([
+    return ScholarshipVoucherIssue::query()->create([
         'renewal_request_id' => $request->id,
+        'issue_number' => 1,
         'code_hash' => hash('sha256', $code),
         'code_ciphertext' => $code,
+        'code_reference' => $code,
         'status' => 'issued',
         'issued_at' => now(),
     ]);
@@ -168,7 +170,7 @@ test('the student Gratis table uses the attendance-style scroll layout and marks
         ->assertSee('Assigned Duty')
         ->assertSee('Advance Duty')
         ->assertSee('Paper reference: ADV-2026-014')
-        ->assertSee('Historical · not counted')
+        ->assertSee('Historical')
         ->assertSee('data-responsive-table="scroll"', false);
 });
 
@@ -243,7 +245,7 @@ test('an open renewal schedule lets a student start a draft before document veri
 
     Livewire::actingAs($closedStudent)
         ->test(StudentRenewal::class)
-        ->assertSee('Renewal Schedule')
+        ->assertSee('Scholarship Renewal')
         ->assertSee('Closed')
         ->assertDontSee('Apply for Renewal');
 });

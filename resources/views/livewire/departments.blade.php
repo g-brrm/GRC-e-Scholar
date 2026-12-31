@@ -90,7 +90,7 @@
                 />
             </div>
 
-            <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+            <x-filter-clear-button wire:click="clearFilters" />
         </div>
     </section>
 
@@ -104,7 +104,7 @@
                     </label>
                     <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ count($selectedDepartmentIds) }} selected</span>
                     @if ($selectedDepartmentIds !== [])
-                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="updatedSelectPage(false)">Clear Selection</flux:button>
+                        <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearSelection">Clear Selection</flux:button>
                     @endif
                 </div>
                 <x-bulk-action-menu
@@ -267,7 +267,7 @@
 
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="ghost" x-on:click="showDepartmentModal = false" wire:click="closeDepartmentModal">Cancel</flux:button>
-                        <flux:button type="submit" variant="primary">
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveDepartment">
                             <span>{{ $isEditing ? 'Update Department' : 'Create Department' }}</span>
                         </flux:button>
                     </div>
@@ -276,7 +276,7 @@
     </div>
 
     <x-confirm-modal
-        show-entangle="showDeleteDepartmentModal"
+        :show="$showDeleteDepartmentModal"
         title="Delete Department"
         confirm-label="Delete"
         confirm-action="proceedDeleteDepartment"
@@ -287,7 +287,7 @@
     </x-confirm-modal>
 
     <x-confirm-modal
-        show-entangle="showDeleteSelectedDepartmentsModal"
+        :show="$showDeleteSelectedDepartmentsModal"
         title="Delete Selected Departments"
         confirm-label="Delete Selected"
         confirm-action="proceedDeleteSelectedDepartments"
@@ -297,4 +297,3 @@
         Delete {{ count($selectedDepartmentIds) }} selected department records?
     </x-confirm-modal>
 </div>
-

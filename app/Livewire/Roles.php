@@ -606,6 +606,7 @@ class Roles extends Component
                 'required',
                 'string',
                 'max:255',
+                'regex:/^[a-zA-Z0-9][a-zA-Z0-9._\-\s]*$/',
                 Rule::unique('roles', 'name')
                     ->where(fn ($query) => $query->where('guard_name', $this->guardName))
                     ->ignore($this->editingRoleId),
@@ -623,6 +624,7 @@ class Roles extends Component
     {
         return [
             'name.unique' => 'Role name already exists for this guard.',
+            'name.regex' => 'Role name may only contain letters, numbers, spaces, dots, underscores, and hyphens.',
         ];
     }
 
@@ -643,7 +645,7 @@ class Roles extends Component
         return $this->rolesQuery()
             ->simplePaginate($this->perPage)
             ->getCollection()
-            ->reject(fn (Role $role): bool => in_array($role->name, ['superadmin', ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES], true))
+            ->reject(fn (Role $role): bool => in_array($role->name, ['superadmin', ...PrimaryRoleService::PRIMARY_ROLES, ...self::LEGACY_SCHOLARSHIP_ROLE_NAMES], true))
             ->pluck('id')
             ->map(static fn (mixed $value): int => (int) $value)
             ->values()

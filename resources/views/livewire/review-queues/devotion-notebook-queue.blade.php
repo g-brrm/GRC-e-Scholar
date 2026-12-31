@@ -1,6 +1,7 @@
 <div
     x-data="{
         showReviewModal: $wire.entangle('showReviewModal'),
+        showMonthlyRequirementsModal: $wire.entangle('showMonthlyRequirementsModal'),
     }"
     x-init="$watch('showReviewModal', (open) => {
         if (!open) return;
@@ -10,6 +11,7 @@
         });
     })"
     x-on:keydown.window="
+        if ($event.key === 'Escape' && showMonthlyRequirementsModal) { $wire.closeMonthlyRequirements(); return; }
         if (!showReviewModal) return;
         const tag = ($event.target.tagName || '').toLowerCase();
         if (['input', 'textarea', 'select'].includes(tag) || $event.target.isContentEditable) return;
@@ -19,6 +21,100 @@
     "
     class="admin-page min-w-0"
 >
+    @php
+        $isCellLeader = auth()->user()?->hasRole('cell_group_leader');
+        $mobilePendingCount = $items->getCollection()->where('status', 'pending')->count();
+        $mobileApprovedCount = $items->getCollection()->where('status', 'approved')->count();
+    @endphp
+
+    @if ($isCellLeader)
+        <div class="space-y-3 lg:hidden" data-mobile-devotion-queue>
+            <input
+                type="search"
+                wire:model.live.debounce.300ms="search"
+                placeholder="Search student"
+                aria-label="Search devotion submissions"
+                class="min-h-10 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            >
+
+            <div class="grid grid-cols-3 gap-1 rounded-xl border border-zinc-200 bg-white p-1 text-center text-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <button
+                    type="button"
+                    wire:click="$set('statusFilter', 'pending')"
+                    class="rounded-lg py-1.5 font-medium transition {{ $statusFilter === 'pending' ? 'bg-[#AB0A0A] font-semibold text-white' : 'text-zinc-500 dark:text-zinc-400' }}"
+                >
+                    Pending ({{ $mobilePendingCount }})
+                </button>
+                <button
+                    type="button"
+                    wire:click="$set('statusFilter', 'approved')"
+                    class="rounded-lg py-1.5 font-medium transition {{ $statusFilter === 'approved' ? 'bg-[#AB0A0A] font-semibold text-white' : 'text-zinc-500 dark:text-zinc-400' }}"
+                >
+                    Approved ({{ $mobileApprovedCount }})
+                </button>
+                <button
+                    type="button"
+                    wire:click="$set('statusFilter', 'all')"
+                    class="rounded-lg py-1.5 font-medium transition {{ $statusFilter === 'all' ? 'bg-[#AB0A0A] font-semibold text-white' : 'text-zinc-500 dark:text-zinc-400' }}"
+                >
+                    All ({{ $queueStats['total'] }})
+                </button>
+            </div>
+
+            <section class="admin-card overflow-hidden">
+                <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    @forelse ($items as $item)
+                        @php
+                            $mActionColor = match ($item->status) {
+                                'approved' => 'text-emerald-600 dark:text-emerald-400',
+                                'rejected' => 'text-rose-600 dark:text-rose-400',
+                                'pending' => 'text-amber-600 dark:text-amber-400',
+                                default => 'text-zinc-500 dark:text-zinc-400',
+                            };
+                            $mActionLabel = $item->status === 'pending' ? 'Review' : ucfirst((string) $item->status);
+                        @endphp
+                        <button
+                            type="button"
+                            wire:key="mobile-dnq-row-{{ $item->id }}"
+                            wire:click="openReview({{ $item->id }})"
+                            class="mobile-list-row flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
+                        >
+                            <div class="min-w-0">
+                                <div class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $item->user?->name ?? '—' }}</div>
+                                <div class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                    Month {{ $item->month_number }}@if ($item->submission_date) · {{ $item->submission_date->format('M d') }}@endif
+                                </div>
+                            </div>
+                            <span class="inline-flex shrink-0 items-center gap-1 text-xs font-medium {{ $mActionColor }}">
+                                <span>{{ $mActionLabel }}</span>
+                                <flux:icon name="chevron-right" class="size-4 text-zinc-400" />
+                            </span>
+                        </button>
+                    @empty
+                        <div class="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                            All devotion notebook submissions are reviewed.
+                        </div>
+                    @endforelse
+                </div>
+                <x-attendance-pagination
+                    :paginator="$items"
+                    class="border-t border-zinc-200 px-3.5 py-3 dark:border-zinc-800"
+                />
+            </section>
+
+            @can('devotion.notebooks.review')
+                <button
+                    type="button"
+                    wire:click="openMonthlyRequirements"
+                    class="w-full rounded-xl border border-zinc-200 bg-white py-2.5 text-xs font-medium text-zinc-600 transition active:scale-[0.99] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                >
+                    Monthly Requirements
+                </button>
+            @endcan
+        </div>
+    @endif
+
+    <div class="{{ $isCellLeader ? 'hidden lg:block' : '' }}">
     <x-admin-module-header
         title="Devotion"
         icon="book-open"
@@ -202,6 +298,7 @@
             :paginator="$items"
             class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
         />
+    </div>
     </div>
 
     {{-- Review Modal --}}

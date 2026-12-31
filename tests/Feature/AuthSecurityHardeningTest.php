@@ -216,7 +216,7 @@ test('superadmin can reset a user password from user access with the generated t
         'password' => 'old-user-password',
         'status' => 'active',
     ]);
-    $user->assignRole('student');
+    $user->assignRole('employee');
 
     Livewire::actingAs($superAdmin)
         ->test(UserAccess::class)

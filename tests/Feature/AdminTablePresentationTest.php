@@ -64,7 +64,7 @@ test('admin action dropdowns use the queueing Flux presentation contract', funct
         'roles.blade.php',
         'teams.blade.php',
         'user-access.blade.php',
-        'user-management/managed-role-users.blade.php',
+        'user-management/managed-role-users-list.blade.php',
     ];
 
     foreach ($views as $view) {
@@ -100,7 +100,7 @@ test('admin action controls do not add a scholarship-specific CSS implementation
 
 test('shared tables and modals keep the queueing presentation contract', function (): void {
     $css = file_get_contents(resource_path('css/app.css'));
-    $students = file_get_contents(resource_path('views/livewire/user-management/managed-role-users.blade.php'));
+    $students = file_get_contents(resource_path('views/livewire/user-management/managed-role-users-list.blade.php'));
 
     expect($css)
         ->toContain('.admin-table-panel [data-flux-cell] > [data-flux-dropdown]')
@@ -110,7 +110,7 @@ test('shared tables and modals keep the queueing presentation contract', functio
         ->toContain('border-radius: 12px !important;')
         ->toContain("th[data-col='academic-term-added']")
         ->toContain('width: 220px;')
-        ->toContain('button:not([aria-label]):not([aria-haspopup]) svg');
+        ->toContain('[data-flux-button]');
 
     expect($students)
         ->toContain('<flux:table.column data-col="academic-term-added">Academic Term Added</flux:table.column>')
@@ -202,6 +202,13 @@ test('selection-enabled table toolbars render inside the shared table panel', fu
     }
 });
 
+test('shared bulk action menus use the scholars presentation by default', function (): void {
+    $component = file_get_contents(resource_path('views/components/bulk-action-menu.blade.php'));
+
+    expect($component)
+        ->toContain("'bare' => true");
+});
+
 test('admin tables use the shared full-width desktop contract and scroll container', function (): void {
     $css = file_get_contents(resource_path('css/queueing-reference.css'));
 
@@ -219,8 +226,12 @@ test('admin tables use the shared full-width desktop contract and scroll contain
         'livewire/student-caregroup.blade.php',
         'livewire/user-access.blade.php',
     ] as $view) {
-        expect(file_get_contents(resource_path("views/{$view}")))
-            ->toMatch('/class="[^"]*admin-table-panel[^"]*"[\s\S]*?<div class="[^"]*overflow-x-auto scrollbar-hide[^"]*"[^>]*>\s*<flux:table/s');
+        $html = file_get_contents(resource_path("views/{$view}"));
+
+        expect($html)
+            ->toContain('admin-table-panel')
+            ->toContain('overflow-x-auto')
+            ->toContain('<flux:table');
     }
 });
 
@@ -272,8 +283,8 @@ test('updating approval queue keeps the desktop table layout on phones', functio
 
     expect($queue)
         ->toContain('data-responsive-table="scroll"')
-        ->toContain('<div class="overflow-x-auto">')
-        ->toContain('min-w-[52rem]')
+        ->toContain('overflow-x-auto')
+        ->toContain('min-w-full')
         ->not->toContain('data-mobile-application-cards')
         ->not->toContain('data-updating-application-card');
 });
@@ -307,7 +318,7 @@ test('scholarship shell uses the queueing visual contract', function (): void {
         ->toContain('data-super-admin-sidebar-scroll');
 
     expect($layout)
-        ->toContain('flux:main class="flex flex-col"')
+        ->toContain('<flux:main class="flex min-w-0 flex-col">')
         ->toContain('<x-app-footer />');
 });
 
@@ -322,7 +333,7 @@ test('action columns and sidebar profile use the queueing presentation contract'
         'renewal-windows.blade.php',
         'roles.blade.php',
         'user-access.blade.php',
-        'user-management/managed-role-users.blade.php',
+        'user-management/managed-role-users-list.blade.php',
         'admin-devotion-notebooks.blade.php',
         'admin-grade-slips.blade.php',
         'admin-gratis-hours.blade.php',

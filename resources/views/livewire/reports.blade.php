@@ -1,6 +1,3 @@
-@if ($isDepartmentScoped)
-    @include("livewire.reports-dept-head-partial")
-@else
 <div class="admin-page min-w-0" wire:poll.30s>
     <style>
         @media print {
@@ -10,6 +7,10 @@
         }
         [data-print-only="true"] { display: none; }
     </style>
+
+@if ($isDepartmentScoped)
+    @include("livewire.reports-dept-head-partial")
+@else
 
     <div data-print-only="true" class="mb-4 space-y-1 border-b border-zinc-300 pb-3">
         <h1 class="text-xl font-semibold text-zinc-900">GRC e-Scholar Summary Report — {{ ucfirst($tab) }}</h1>
@@ -462,6 +463,5 @@
             <p class="text-zinc-500">Signature over printed name</p>
         </div>
     </div>
-</div>
-
 @endif
+</div>

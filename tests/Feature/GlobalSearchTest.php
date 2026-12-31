@@ -53,7 +53,8 @@ test('global search returns every authorized navigation module for superadmins',
         ->assertSee('No matching modules found.')
         ->assertDontSee('Advance Duty Queue')
         ->set('query', 'system settings')
-        ->assertSee('System Settings')
+        ->assertSee('No matching modules found.')
+        ->assertDontSee('System Settings')
         ->assertDontSee('Activity Logs');
 });
 

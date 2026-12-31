@@ -427,6 +427,8 @@
                                     variant="primary"
                                     type="button"
                                     wire:click="verifySubmission"
+                                    wire:loading.attr="disabled"
+                                    wire:target="verifySubmission"
                                 >
 
                                     <span>Verify</span>
@@ -436,6 +438,8 @@
                                     variant="danger"
                                     type="button"
                                     wire:click="rejectSubmission"
+                                    wire:loading.attr="disabled"
+                                    wire:target="rejectSubmission"
                                 >
 
                                     <span>Reject</span>

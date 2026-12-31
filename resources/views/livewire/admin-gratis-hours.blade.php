@@ -211,7 +211,7 @@
             <div class="flex items-center gap-2">
                 <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ count($selectedItemIds) }} selected</span>
                 @can('gratis.hours.verify')
-                    <flux:button size="xs" variant="outline" icon="check-badge" wire:click="verifyAllPending" wire:loading.attr="disabled">Verify all pending</flux:button>
+                    <flux:button size="xs" variant="outline" icon="check-badge" wire:click="verifyAllPending" wire:loading.attr="disabled" wire:target="verifyAllPending">Verify all pending</flux:button>
                 @endcan
             </div>
         </div>
@@ -269,9 +269,9 @@
                                         <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                         <flux:menu>
                                             @if ($entry->verified_at)
-                                                <flux:menu.item wire:click="unverifyEntry({{ $entry->id }})" icon="x-circle">Unverify</flux:menu.item>
+                                                <flux:menu.item wire:click="unverifyEntry({{ $entry->id }})" wire:loading.attr="disabled" wire:target="unverifyEntry" icon="x-circle">Unverify</flux:menu.item>
                                             @else
-                                                <flux:menu.item wire:click="verifyEntry({{ $entry->id }})" icon="check-circle">Verify</flux:menu.item>
+                                                <flux:menu.item wire:click="verifyEntry({{ $entry->id }})" wire:loading.attr="disabled" wire:target="verifyEntry" icon="check-circle">Verify</flux:menu.item>
                                             @endif
                                             <flux:menu.item wire:click="openEditModal({{ $entry->id }})" icon="pencil-square">Edit</flux:menu.item>
                                             <flux:menu.item wire:click="confirmDelete({{ $entry->id }})" icon="trash" variant="danger">Delete</flux:menu.item>
@@ -298,8 +298,8 @@
     </div>
 
     <x-bulk-action-menu :selected-count="count($selectedItemIds)" selected-label="entries" deselect-action="clearBulkSelection">
-        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkVerifySelected" wire:loading.attr="disabled">Verify selected</flux:menu.item>
-        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="verifyAllPending" wire:loading.attr="disabled">Verify all pending</flux:menu.item>
+        <flux:menu.item as="button" type="button" icon="check-circle" class="w-full cursor-pointer" wire:click="bulkVerifySelected" wire:loading.attr="disabled" wire:target="bulkVerifySelected">Verify selected</flux:menu.item>
+        <flux:menu.item as="button" type="button" icon="check-badge" class="w-full cursor-pointer" wire:click="verifyAllPending" wire:loading.attr="disabled" wire:target="verifyAllPending">Verify all pending</flux:menu.item>
     </x-bulk-action-menu>
 
     {{-- Create/Edit Modal --}}
@@ -412,6 +412,8 @@
                         variant="primary"
                         type="button"
                         wire:click="save"
+                        wire:loading.attr="disabled"
+                        wire:target="save"
                     >
 
                         <span>{{ $editingEntryId !== null ? 'Update' : 'Save' }}</span>
@@ -442,6 +444,8 @@
                         variant="danger"
                         type="button"
                         wire:click="proceedDelete"
+                        wire:loading.attr="disabled"
+                        wire:target="proceedDelete"
                     >
                         <span>Delete</span>
                     </flux:button>

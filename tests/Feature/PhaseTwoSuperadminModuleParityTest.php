@@ -11,7 +11,7 @@ it('adds phase two superadmin wiring parity for user access and department termi
         ->toContain("\$this->roleFilter = 'all';");
 
     expect($userAccessView)
-        ->toContain('Clear Filters')
+        ->toContain('<x-filter-clear-button')
         ->toContain('wire:click="clearFilters"');
 
     expect($departmentTerminalAccessClass)

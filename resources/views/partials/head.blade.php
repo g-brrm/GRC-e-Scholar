@@ -1,7 +1,6 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<meta name="tour-is-superadmin" content="{{ auth()->check() && auth()->user()->isSuperAdmin() ? 'true' : 'false' }}">
 
 @php
     $applicationName = \App\Support\SystemSettings::string('app.name', (string) config('app.name', 'Laravel'));
@@ -864,6 +863,28 @@
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 <style>
     /* Post-Vite modal sizing overrides so compiled app.css never forces full-height stretch or 36rem clamp */
+    /* Flux OTP wrapper carries data-flux-control; strip its outer box and make each digit box a square */
+    .light [data-flux-otp],
+    .dark [data-flux-otp] {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+    [data-flux-otp] [data-flux-input] {
+        width: 2.75rem !important;
+        height: 2.75rem !important;
+        flex: 0 0 2.75rem !important;
+    }
+    [data-flux-otp] [data-flux-otp-input] {
+        width: 2.75rem !important;
+        height: 2.75rem !important;
+        padding: 0 !important;
+        text-align: center;
+        font-size: 1.125rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
     [data-flux-modal] > dialog.grc-modal-shell.grc-devotion-review-modal {
         display: flex !important;
         flex-direction: column !important;

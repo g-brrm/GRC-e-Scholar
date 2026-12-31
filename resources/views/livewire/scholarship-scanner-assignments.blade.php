@@ -82,7 +82,7 @@
                         'inactive' => 'Inactive only',
                     ]"
                 />
-                <flux:button type="button" size="sm" variant="outline" icon="x-mark" wire:click="clearFilters">Clear</flux:button>
+                <x-filter-clear-button wire:click="clearFilters" />
             </div>
         </div>
     </section>
@@ -135,7 +135,7 @@
                                         @endforeach
 
                                         @if ($employee->status === 'active' && ! in_array($assignmentArea, $assignedAreas, true))
-                                            <flux:menu.item wire:click="assignScanner({{ $employee->id }})" icon="plus">Assign {{ $assignmentArea }}</flux:menu.item>
+                                            <flux:menu.item wire:click="assignScanner({{ $employee->id }})" wire:loading.attr="disabled" wire:target="assignScanner" icon="plus">Assign {{ $assignmentArea }}</flux:menu.item>
                                         @elseif ($employee->status === 'active')
                                             <flux:menu.item icon="check-circle" disabled>Already assigned</flux:menu.item>
                                         @else
@@ -168,7 +168,7 @@
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The employee will no longer be assigned to this scholarship scanning area.</p>
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showRevokeModal = false" wire:click="cancelRevokeScanner">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedRevokeScanner">Revoke assignment</flux:button>
+                <flux:button type="button" variant="danger" wire:click="proceedRevokeScanner" wire:loading.attr="disabled" wire:target="proceedRevokeScanner">Revoke assignment</flux:button>
             </div>
         </div>
     </div>

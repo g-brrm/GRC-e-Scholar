@@ -98,7 +98,7 @@ test('team management renders the queueing table contract', function (): void {
     $response
         ->assertOk()
         ->assertSee('data-team-management', false)
-        ->assertSee('Team Management')
+        ->assertSee('Teams')
         ->assertSee('data-flux-table', false)
         ->assertSee('admin-user-cell', false)
         ->assertSee('Actions');
@@ -513,4 +513,18 @@ test('team roster import rejects duplicate required headers', function (): void 
         ->assertSee('duplicate required header: team_name');
 
     expect(Team::query()->whereIn('name', ['Team A', 'Team B'])->exists())->toBeFalse();
+});
+
+test('clearSelection resets selected teams and selectPage state', function (): void {
+    $superAdmin = User::factory()->create(['user_code' => 'TEAM-CLEAR-001']);
+    $superAdmin->assignRole('superadmin');
+    $team = Team::factory()->create(['name' => 'Clear Selection Team']);
+
+    Livewire::actingAs($superAdmin)
+        ->test(Teams::class)
+        ->set('selectedTeamIds', [$team->id])
+        ->set('selectPage', true)
+        ->call('clearSelection')
+        ->assertSet('selectedTeamIds', [])
+        ->assertSet('selectPage', false);
 });

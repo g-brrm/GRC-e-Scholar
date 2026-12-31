@@ -12,7 +12,9 @@ class UserPasswordResetService
 {
     public function reset(User $target, User $actor): string
     {
-        $temporaryPassword = UserPasswordGenerator::generate($target->last_name, $target->user_code);
+        $temporaryPassword = $target->hasAnyRole(['cell_group_leader', 'pastor'])
+            ? UserPasswordGenerator::generateForEmailOnlyRole((string) $target->last_name)
+            : UserPasswordGenerator::generate($target->last_name, $target->user_code);
 
         DB::transaction(function () use ($target, $temporaryPassword): void {
             $target->forceFill([

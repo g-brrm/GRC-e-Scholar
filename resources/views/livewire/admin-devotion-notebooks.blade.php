@@ -217,7 +217,7 @@
                                 <flux:dropdown position="bottom">
                                     <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
                                     <flux:menu>
-                                        <flux:menu.item wire:click="openReviewModal({{ $student->id }})" icon="eye">Review</flux:menu.item>
+                                        <flux:menu.item wire:click="reviewStudentNotebooks({{ $student->id }})" icon="eye">Review</flux:menu.item>
                                     </flux:menu>
                                 </flux:dropdown>
                             </flux:table.cell>
@@ -240,6 +240,7 @@
     </div>
 
     {{-- Review Modal --}}
+    @teleport('body')
     <div x-show="showReviewModal" x-cloak class="grc-modal-backdrop z-50">
         <div class="grc-modal-frame mx-auto max-w-3xl">
             <div class="grc-modal-shell">
@@ -331,6 +332,8 @@
                                                         variant="danger"
                                                         type="button"
                                                         wire:click="rejectMonth({{ $submission->id }})"
+                                                        wire:loading.attr="disabled"
+                                                        wire:target="rejectMonth"
                                                     >
 
                                                         Confirm Reject
@@ -351,6 +354,8 @@
                                                 variant="primary"
                                                 type="button"
                                                 wire:click="approveMonth({{ $submission->id }})"
+                                                wire:loading.attr="disabled"
+                                                wire:target="approveMonth"
                                             >
 
                                                 <span>Approve</span>
@@ -386,4 +391,5 @@
             </div>
         </div>
     </div>
+    @endteleport
 </div>

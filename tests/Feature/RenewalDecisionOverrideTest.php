@@ -55,15 +55,15 @@ function approvedRenewalForReversal(string $voucherStatus = 'issued'): array
     return [$student, $request, $voucher];
 }
 
-test('positioned admin reverses approved renewal, voids an issued voucher, and writes decision and audit history', function (): void {
+test('scholarship head reverses approved renewal, voids an issued voucher, and writes decision and audit history', function (): void {
     [$student, $request, $voucher] = approvedRenewalForReversal();
-    $assistant = User::factory()->create();
-    assignTestPrimaryRole($assistant, 'scholarship_assistant');
-    $assistant = $assistant->fresh();
+    $head = User::factory()->create();
+    assignTestPrimaryRole($head, 'scholarship_head');
+    $head = $head->fresh();
 
     $reversed = app(ScholarshipReviewService::class)->reverseRenewal(
         $request,
-        $assistant,
+        $head,
         'Eligibility record was entered against the wrong term.',
     );
 
@@ -79,13 +79,13 @@ test('positioned admin reverses approved renewal, voids an issued voucher, and w
     $this->assertDatabaseHas('audit_logs', [
         'module' => 'scholarship',
         'action' => 'renewal_approval_reversed',
-        'user_id' => $assistant->id,
+        'user_id' => $head->id,
         'target_id' => $request->id,
     ]);
     $this->assertDatabaseHas('audit_logs', [
         'module' => 'scholarship',
         'action' => 'voucher_voided',
-        'user_id' => $assistant->id,
+        'user_id' => $head->id,
         'target_id' => $voucher->id,
     ]);
 
@@ -120,14 +120,16 @@ test('superadmin and positioned admins may reverse while unpositioned admin and 
     assignTestPrimaryRole($unpositionedAdmin, 'admin');
     $pastor = User::factory()->create();
     assignTestPrimaryRole($pastor, 'pastor');
+    $head = User::factory()->create();
+    assignTestPrimaryRole($head, 'scholarship_head');
     $service = app(ScholarshipReviewService::class);
 
-    foreach ([$unpositionedAdmin, $pastor, $student] as $blockedActor) {
+    foreach ([$unpositionedAdmin, $pastor, $student, $assistant] as $blockedActor) {
         expect(fn () => $service->reverseRenewal($request, $blockedActor, 'A valid reason for reversal'))
             ->toThrow(HttpException::class);
     }
 
-    expect($service->reverseRenewal($request, $assistant, 'Assistant authorized reversal')->status)
+    expect($service->reverseRenewal($request, $head, 'Head authorized reversal')->status)
         ->toBe('reversed');
 
     [$studentB, $requestB] = approvedRenewalForReversal();

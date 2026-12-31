@@ -41,7 +41,7 @@
                 />
             </div>
 
-            <flux:button type="button" wire:click="clearFilters" size="sm" variant="outline" icon="x-mark">Clear Filters</flux:button>
+            <x-filter-clear-button wire:click="clearFilters" />
         </div>
     </section>
 
@@ -241,6 +241,7 @@
                                                 class="w-full justify-center"
                                                 wire:click="approveRequest"
                                                 wire:loading.attr="disabled"
+                                                wire:target="approveRequest"
                                             >Confirm Approval</flux:button>
                                         </div>
 
@@ -267,6 +268,7 @@
                                                 class="w-full justify-center"
                                                 wire:click="rejectRequest"
                                                 wire:loading.attr="disabled"
+                                                wire:target="rejectRequest"
                                             >Confirm Rejection</flux:button>
                                         </div>
                                     </div>

@@ -235,7 +235,7 @@ class ScholarshipVouchers extends Component
     public function confirmBulkVoid(): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor?->canManageVoucherLifecycle() ?? false, 403);
 
         if ($this->selectedVoucherIds === []) {
             $this->addError('bulk', 'Select at least one issued voucher to void.');
@@ -258,7 +258,7 @@ class ScholarshipVouchers extends Component
     public function proceedBulkVoid(ScholarshipVoucherService $voucherService): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor?->canManageVoucherLifecycle() ?? false, 403);
 
         $validated = $this->validate([
             'bulkVoidReason' => ['required', 'string', 'min:3', 'max:255'],
@@ -302,7 +302,7 @@ class ScholarshipVouchers extends Component
     public function prepareReissue(int $issueId): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor?->canManageVoucherLifecycle() ?? false, 403);
 
         $issue = ScholarshipVoucherIssue::query()
             ->with('renewalRequest')
@@ -331,7 +331,7 @@ class ScholarshipVouchers extends Component
     public function proceedReissue(ScholarshipVoucherService $voucherService): void
     {
         $actor = auth()->user();
-        abort_unless($actor !== null && $actor->canOverrideScholarshipDecisions() && $actor->hasEffectivePermission('vouchers.manage'), 403);
+        abort_unless($actor?->canManageVoucherLifecycle() ?? false, 403);
 
         $validated = $this->validate([
             'reissueReason' => ['required', 'string', 'min:3', 'max:1000'],

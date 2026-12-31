@@ -14,7 +14,8 @@ return new class extends Migration
                 $table->foreignId('renewal_document_id')->constrained()->cascadeOnDelete();
                 $table->unsignedInteger('version_number');
                 $table->foreignId('scholarship_student_document_id')->nullable()
-                    ->constrained('scholarship_student_documents')->nullOnDelete();
+                    ->constrained('scholarship_student_documents', 'id', 'renewal_doc_versions_student_doc_fk')
+                    ->nullOnDelete();
                 $table->string('status', 30);
                 $table->foreignId('submitted_by')->nullable()->constrained('users')->nullOnDelete();
                 $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete();

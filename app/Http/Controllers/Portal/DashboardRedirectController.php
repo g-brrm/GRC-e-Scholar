@@ -39,16 +39,12 @@ class DashboardRedirectController extends Controller
             return redirect()->route('dashboard.admin');
         }
 
-        if ($primaryRole === 'cell_group_leader' && $user->hasEffectivePermission('caregroup.attendance.verify')) {
-            return redirect()->route('admin.queues.caregroup-attendance');
+        if ($primaryRole === 'cell_group_leader') {
+            return redirect()->route('cell_leader.dashboard');
         }
 
-        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('renewal.requests.review')) {
-            return redirect()->route('admin.queues.renewal-approvals');
-        }
-
-        if ($primaryRole === 'pastor' && $user->hasEffectivePermission('fellowship.schedules.manage')) {
-            return redirect()->route('admin.queues.fellowship-attendance');
+        if ($primaryRole === 'pastor') {
+            return redirect()->route('pastor.dashboard');
         }
 
         abort(403, 'No dashboard access assigned to this account.');

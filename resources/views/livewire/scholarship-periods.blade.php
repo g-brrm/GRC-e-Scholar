@@ -107,7 +107,7 @@
     </section>
 
     <x-confirm-modal
-        show-entangle="showDeleteCycleModal"
+        :show="$showDeleteCycleModal"
         title="Delete Application Period"
         confirm-label="Delete"
         confirm-action="proceedDeleteCycle"
@@ -179,36 +179,28 @@
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <div>
                         <flux:input type="number" min="0" max="1000" wire:model="gratisRequiredHours" label="Gratis hours" required />
-                        <flux:error name="gratisRequiredHours" />
                     </div>
                     <div>
                         <flux:input type="number" min="0" max="100" wire:model="fellowshipRequiredCount" label="Fellowship" required />
-                        <flux:error name="fellowshipRequiredCount" />
                     </div>
                     <div>
                         <flux:input type="number" min="0" max="100" wire:model="caregroupRequiredCount" label="Caregroup" required />
-                        <flux:error name="caregroupRequiredCount" />
                     </div>
                     <div>
                         <flux:input type="number" min="0" max="24" wire:model="devotionRequiredMonths" label="Devotion months" required />
-                        <flux:error name="devotionRequiredMonths" />
                     </div>
                     <div>
                         <flux:input type="number" min="1" max="5" step="0.01" wire:model="maximumGwa" label="Maximum GWA" required />
-                        <flux:error name="maximumGwa" />
                     </div>
                 </div>
                 <div>
                     <flux:input wire:model="approvalPolicyReference" label="Approval policy reference (optional)" maxlength="255" placeholder="Leave blank while office policy is pending" />
-                    <flux:error name="approvalPolicyReference" />
                 </div>
                 @if (blank($approvalPolicyReference))
                     <div role="alert" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                         No policy reference is set. Applications using this rule version cannot be approved, including by automatic approval.
                     </div>
                 @endif
-                @error('ruleAcademicTermId') <flux:error name="ruleAcademicTermId" /> @enderror
-                @error('rulePurpose') <flux:error name="rulePurpose" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeRuleModal" x-on:click="showRuleModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveRule">Publish rules</flux:button>
@@ -238,11 +230,9 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <flux:input type="datetime-local" wire:model="cycleOpensAt" label="Opens at (Manila)" required />
-                        <flux:error name="cycleOpensAt" />
                     </div>
                     <div>
                         <flux:input type="datetime-local" wire:model="cycleClosesAt" label="Closes at (Manila)" required />
-                        <flux:error name="cycleClosesAt" />
                     </div>
                 </div>
                 <flux:checkbox wire:model="cycleIsActive" label="Open this period for submissions" />
@@ -252,8 +242,6 @@
                         <p class="text-xs leading-5 text-zinc-500 dark:text-zinc-400">This cycle setting is off by default. Submissions with incomplete requirements or a missing policy reference stay in manual review.</p>
                     </div>
                 @endif
-                @error('cycleAcademicTermId') <flux:error name="cycleAcademicTermId" /> @enderror
-                @error('cyclePurpose') <flux:error name="cyclePurpose" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeCycleModal" x-on:click="showCycleModal = false">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveCycle">Create period</flux:button>

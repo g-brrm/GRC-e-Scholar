@@ -65,9 +65,29 @@ class Dashboard extends Component
 
     public function mount(): void
     {
+        $user = auth()->user();
+
+        if ($user?->primaryRoleName() === 'department_head') {
+            $this->redirect(route('department_head.dashboard', absolute: false), navigate: true);
+
+            return;
+        }
+
+        if ($user?->primaryRoleName() === 'cell_group_leader') {
+            $this->redirect(route('cell_leader.dashboard', absolute: false), navigate: true);
+
+            return;
+        }
+
+        if ($user?->primaryRoleName() === 'pastor') {
+            $this->redirect(route('pastor.dashboard', absolute: false), navigate: true);
+
+            return;
+        }
+
         $this->authorizeDashboardAccess();
 
-        if (auth()->user()?->isSuperAdmin()) {
+        if ($user?->isSuperAdmin()) {
             return;
         }
 

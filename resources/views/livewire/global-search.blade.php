@@ -1,5 +1,13 @@
+<div
+    @if ($embedded)
+        class="space-y-3" data-mobile-global-search
+    @else
+        x-data
+        x-on:keydown.escape.window="$wire.close()"
+        class="relative hidden shrink-0 not-in-data-flux-sidebar-collapsed-desktop:block"
+    @endif
+>
 @if ($embedded)
-    <div class="space-y-3" data-mobile-global-search>
         <input
             wire:model.live.debounce.300ms="query"
             type="search"
@@ -33,13 +41,7 @@
                 @endforelse
             </div>
         @endif
-    </div>
 @else
-<div
-    x-data
-    x-on:keydown.escape.window="$wire.close()"
-    class="relative hidden shrink-0 not-in-data-flux-sidebar-collapsed-desktop:block"
->
     <button
         type="button"
         wire:click="toggle"
@@ -98,5 +100,5 @@
             @endif
         </div>
     @endif
-</div>
 @endif
+</div>

@@ -104,7 +104,40 @@ test('devotion queue statusFilter returns approved submissions', function (): vo
         ->assertSee('Devotion Scholar');
 });
 
-test('academic year semester rejects activating an expired past term', function (): void {
+test('academic year semester activates a valid inactive term through the confirmation modal', function (): void {
+    $superadmin = User::factory()->create(['status' => 'active']);
+    $superadmin->syncRoles(['superadmin']);
+
+    AcademicTerm::query()->update(['is_active' => false]);
+
+    $term = AcademicTerm::query()->create([
+        'academic_year_start' => 2098,
+        'academic_year_end' => 2099,
+        'semester' => '1st Semester',
+        'starts_on' => today()->subDay(),
+        'ends_on' => today()->addDay(),
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($superadmin)
+        ->test(AcademicYearSemester::class)
+        ->call('confirmActivateTerm', $term->id)
+        ->assertSet('showActivateTermModal', true)
+        ->assertSet('pendingActivateTermId', $term->id)
+        ->call('proceedActivateTerm')
+        ->assertSet('showActivateTermModal', false)
+        ->assertHasNoErrors()
+        ->assertDispatched(
+            'toast',
+            message: 'Active academic term switched to AY 2098-2099 · 1st Semester.',
+            type: 'success',
+        );
+
+    expect((bool) $term->fresh()->is_active)->toBeTrue()
+        ->and(AcademicTerm::query()->where('is_active', true)->count())->toBe(1);
+});
+
+test('academic year semester rejects activating an expired past term through the confirmation modal', function (): void {
     $superadmin = User::factory()->create(['status' => 'active']);
     $superadmin->syncRoles(['superadmin']);
 
@@ -119,8 +152,38 @@ test('academic year semester rejects activating an expired past term', function 
 
     Livewire::actingAs($superadmin)
         ->test(AcademicYearSemester::class)
-        ->call('setActiveTerm', $pastTerm->id)
-        ->assertHasErrors(['term']);
+        ->call('confirmActivateTerm', $pastTerm->id)
+        ->assertSet('showActivateTermModal', true)
+        ->call('proceedActivateTerm')
+        ->assertSet('showActivateTermModal', false)
+        ->assertHasNoErrors()
+        ->assertDispatched(
+            'toast',
+            message: 'An expired academic term cannot be set as active. Extend its end date first.',
+            type: 'warning',
+        );
 
     expect((bool) $pastTerm->fresh()->is_active)->toBeFalse();
+});
+
+test('academic year semester marks expired inactive terms instead of offering set active', function (): void {
+    $superadmin = User::factory()->create(['status' => 'active']);
+    $superadmin->syncRoles(['superadmin']);
+
+    AcademicTerm::query()->update(['is_active' => false]);
+
+    AcademicTerm::query()->create([
+        'academic_year_start' => 2023,
+        'academic_year_end' => 2024,
+        'semester' => '2nd Semester',
+        'starts_on' => '2023-01-01',
+        'ends_on' => today()->subDay(),
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($superadmin)
+        ->test(AcademicYearSemester::class)
+        ->set('search', '2023')
+        ->assertSee('Expired')
+        ->assertDontSee('Set Active');
 });

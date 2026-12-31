@@ -3,6 +3,9 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\EnsuresSuperAdminAccess;
+use App\Models\AcademicTerm;
+use App\Models\CaregroupAttendance;
+use App\Models\FellowshipAttendance;
 use App\Models\ScholarshipAttendanceSession;
 use App\Services\ScholarshipAttendanceService;
 use Illuminate\Validation\ValidationException;
@@ -60,14 +63,63 @@ class ScholarshipAttendanceTerminal extends Component
     {
         $this->ensureAnyPermissionAccess(['scholarship.attendance.scan']);
 
+        $user = auth()->user();
+        $isCellLeader = $user?->hasRole('cell_group_leader') ?? false;
+        $isPastor = $user?->hasRole('pastor') && ! $isCellLeader;
+        $useMobileAppShell = $isCellLeader || $isPastor;
+        $layout = $useMobileAppShell ? 'layouts.app' : 'layouts.terminal';
+
+        $todayDate = now('Asia/Manila')->toDateString();
+        $weekStart = now('Asia/Manila')->startOfWeek()->toDateString();
+        $weekEnd = now('Asia/Manila')->endOfWeek()->toDateString();
+        $activeTermId = AcademicTerm::activeId();
+
+        if ($isPastor) {
+            $scannerBaseQuery = FellowshipAttendance::query()
+                ->where('verified_by', $user?->id)
+                ->when($activeTermId, fn ($query) => $query->whereHas('fellowshipSchedule', fn ($schedule) => $schedule->where('academic_term_id', $activeTermId)));
+
+            $todayCount = (clone $scannerBaseQuery)->whereDate('verified_at', $todayDate)->count();
+            $weekCount = (clone $scannerBaseQuery)->whereBetween('verified_at', [$weekStart.' 00:00:00', $weekEnd.' 23:59:59'])->count();
+            $totalVerifiedCount = (clone $scannerBaseQuery)->whereNotNull('verified_at')->count();
+            $recentScans = (clone $scannerBaseQuery)
+                ->with(['user:id,name,user_code', 'fellowshipSchedule:id,scheduled_date'])
+                ->orderByDesc('verified_at')
+                ->orderByDesc('id')
+                ->limit(6)
+                ->get();
+            $recentQueueRoute = route('pastor.fellowship');
+        } else {
+            $scannerBaseQuery = CaregroupAttendance::query()
+                ->where('verified_by', $user?->id)
+                ->when($activeTermId, fn ($query) => $query->where('academic_term_id', $activeTermId));
+
+            $todayCount = (clone $scannerBaseQuery)->whereDate('meeting_date', $todayDate)->count();
+            $weekCount = (clone $scannerBaseQuery)->whereBetween('meeting_date', [$weekStart, $weekEnd])->count();
+            $totalVerifiedCount = (clone $scannerBaseQuery)->whereNotNull('verified_at')->count();
+            $recentScans = (clone $scannerBaseQuery)
+                ->with('user:id,name,user_code')
+                ->orderByDesc('verified_at')
+                ->orderByDesc('id')
+                ->limit(6)
+                ->get();
+            $recentQueueRoute = route('admin.queues.caregroup-attendance');
+        }
+
         return view('livewire.scholarship-attendance-terminal', [
             'canUseDirectCaregroup' => $this->canUseDirectCaregroupScan(),
+            'isCellLeader' => $useMobileAppShell,
+            'recentQueueRoute' => $recentQueueRoute,
+            'todayCount' => $todayCount,
+            'weekCount' => $weekCount,
+            'totalVerifiedCount' => $totalVerifiedCount,
+            'recentScans' => $recentScans,
             'sessions' => ScholarshipAttendanceSession::query()
                 ->whereHas('scanners', fn ($query) => $query->where('user_id', auth()->id()))
                 ->where('status', 'open')
                 ->orderBy('opens_at')
                 ->get(),
-        ])->layout('layouts.terminal');
+        ])->layout($layout);
     }
 
     private function canUseDirectCaregroupScan(): bool

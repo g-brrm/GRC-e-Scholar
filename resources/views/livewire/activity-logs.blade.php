@@ -20,24 +20,21 @@
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Activity log filters">
         <div class="admin-filters-label">Filters</div>
-        <form wire:submit="applyFilters" class="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <flux:input wire:model="search" size="sm" placeholder="Actor, action, or record" aria-label="Search activity logs" />
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <flux:input wire:model.live.debounce.300ms="search" size="sm" placeholder="Actor, action, or record" aria-label="Search activity logs" />
 
-            <flux:select wire:model="moduleFilter" size="sm" aria-label="Filter by module">
+            <flux:select wire:model.live="moduleFilter" size="sm" aria-label="Filter by module">
                 <option value="">All modules</option>
                 @foreach ($modules as $module)
                     <option value="{{ $module }}">{{ \Illuminate\Support\Str::headline(str_replace(['_', '-'], ' ', $module)) }}</option>
                 @endforeach
             </flux:select>
 
-            <flux:input wire:model="dateFrom" type="date" size="sm" aria-label="From date" />
-            <flux:input wire:model="dateTo" type="date" size="sm" aria-label="To date" />
+            <flux:input wire:model.live="dateFrom" type="date" size="sm" aria-label="From date" />
+            <flux:input wire:model.live="dateTo" type="date" size="sm" aria-label="To date" />
 
-            <div class="flex items-center gap-2">
-                <flux:button type="submit" variant="primary" size="sm" icon="funnel" class="flex-1" wire:loading.attr="disabled" wire:target="applyFilters">Apply</flux:button>
-                <flux:button type="button" variant="outline" size="sm" wire:click="resetFilters" aria-label="Clear activity filters">Clear</flux:button>
-            </div>
-        </form>
+            <x-filter-clear-button label="Clear activity filters" wire:click="resetFilters" />
+        </div>
         @if ($errors->any())
             <p role="alert" class="mt-2 text-xs text-rose-500">{{ $errors->first() }}</p>
         @endif

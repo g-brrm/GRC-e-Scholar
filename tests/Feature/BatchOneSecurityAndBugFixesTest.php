@@ -11,6 +11,7 @@ use App\Models\FellowshipSchedule;
 use App\Models\RenewalRequest;
 use App\Models\RenewalWindow;
 use App\Models\ScholarshipVoucher;
+use App\Models\ScholarshipVoucherIssue;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
@@ -54,7 +55,7 @@ test('attendance review reject sets attended to false', function (): void {
         ->and($attendance->verified_at)->not->toBeNull();
 });
 
-test('scholarship head can redeem voucher without type error and search by code while superadmin is forbidden', function (): void {
+test('scholarship head and superadmin can redeem vouchers without type errors', function (): void {
     $term = AcademicTerm::active() ?? AcademicTerm::query()->firstOrFail();
 
     $head = User::factory()->create([
@@ -93,23 +94,36 @@ test('scholarship head can redeem voucher without type error and search by code 
         'status' => 'issued',
         'issued_at' => now(),
     ]);
+    $issue = ScholarshipVoucherIssue::query()->create([
+        'renewal_request_id' => $request->id,
+        'legacy_voucher_id' => $voucher->id,
+        'issue_number' => 1,
+        'code_ciphertext' => $code,
+        'code_hash' => hash('sha256', strtoupper($code)),
+        'code_reference' => substr((string) preg_replace('/[^A-Z0-9]/', '', strtoupper($code)), -8),
+        'status' => 'issued',
+        'issued_at' => now(),
+    ]);
+    $reference = $issue->code_reference;
 
     Livewire::actingAs($superadmin)
         ->test(ScholarshipVouchers::class)
-        ->set('selectedVoucherIds', [$voucher->id])
+        ->set('selectedVoucherIds', [$issue->id])
         ->call('confirmBulkRedeem')
-        ->assertForbidden();
+        ->assertSet('showRedeemModal', true)
+        ->call('cancelRedeem');
 
     Livewire::actingAs($head)
         ->test(ScholarshipVouchers::class)
         ->set('termFilter', 'all')
-        ->set('search', $code)
-        ->assertSee($code)
-        ->set('selectedVoucherIds', [$voucher->id])
+        ->set('search', $reference)
+        ->assertSee($reference)
+        ->set('selectedVoucherIds', [$issue->id])
         ->call('confirmBulkRedeem')
         ->call('proceedRedeem');
 
-    expect($voucher->fresh()->status)->toBe('redeemed');
+    expect($issue->fresh()->status)->toBe('redeemed')
+        ->and($voucher->fresh()->status)->toBe('redeemed');
 });
 
 test('permissions bulk assign enforces head-only invariant', function (): void {

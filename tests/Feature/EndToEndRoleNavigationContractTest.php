@@ -84,8 +84,8 @@ test('dashboard redirects each supported primary role to its authorized destinat
         ['student', 'E2E-DASH-STUDENT-001', null, 'student.dashboard'],
         ['employee', 'E2E-DASH-EMPLOYEE-001', null, 'employee.dashboard'],
         ['attendance_station', 'E2E-DASH-STATION-001', null, 'scholarship.attendance.station'],
-        ['cell_group_leader', 'E2E-DASH-CELL-001', null, 'admin.queues.caregroup-attendance'],
-        ['pastor', 'E2E-DASH-PASTOR-001', null, 'admin.queues.renewal-approvals'],
+        ['cell_group_leader', 'E2E-DASH-CELL-001', null, 'cell_leader.dashboard'],
+        ['pastor', 'E2E-DASH-PASTOR-001', null, 'pastor.dashboard'],
     ];
 
     foreach ($destinations as [$role, $code, $position, $destination]) {

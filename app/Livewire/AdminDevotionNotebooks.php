@@ -128,6 +128,11 @@ class AdminDevotionNotebooks extends Component
         ]);
     }
 
+    public function reviewStudentNotebooks(int $userId): void
+    {
+        $this->openReviewModal($userId);
+    }
+
     public function openReviewModal(int $userId): void
     {
         $this->ensurePermissionAccess('devotion.notebooks.review');

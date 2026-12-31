@@ -102,7 +102,7 @@
                     <a href="{{ route('duty-schedules') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
                 </div>
                 <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    @forelse ($todayShifts as $shift)
+                    @forelse ($todayShifts->take(4) as $shift)
                         @php
                             $dotClass = match ($shift['status_tone']) {
                                 'emerald' => 'bg-emerald-500',
@@ -135,51 +135,25 @@
                 </div>
             </section>
 
-            <section class="admin-card overflow-hidden">
-                <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-                    <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Hours Progress</h2>
-                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $requiredHours }} hrs required</span>
-                </div>
-                <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    @forelse ($scholarProgress->take(5) as $scholar)
-                        <div wire:key="mobile-progress-{{ $scholar['student_id'] }}" class="px-4 py-3">
-                            <div class="flex items-center justify-between gap-3 text-xs">
-                                <span class="truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $scholar['student_name'] }}</span>
-                                <span class="shrink-0 text-zinc-500 dark:text-zinc-400">{{ rtrim(rtrim(number_format($scholar['rendered'], 2, '.', ''), '0'), '.') }} / {{ $scholar['required'] }} hrs</span>
+            @if ($upcomingShifts->isNotEmpty())
+                <section class="admin-card overflow-hidden">
+                    <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                        <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Upcoming Shifts</h2>
+                        <span class="text-xs text-zinc-500 dark:text-zinc-400">Next 7 days</span>
+                    </div>
+                    <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                        @foreach ($upcomingShifts->take(3) as $shift)
+                            <div wire:key="mobile-upcoming-{{ $shift['id'] }}" class="px-4 py-3">
+                                <div class="flex items-baseline justify-between gap-2 text-sm">
+                                    <span class="truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $shift['student_name'] }}</span>
+                                    <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ $shift['date'] }}</span>
+                                </div>
+                                <div class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ $shift['window'] }}</div>
                             </div>
-                            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                                <div class="h-full rounded-full {{ $scholar['is_complete'] ? 'bg-emerald-500' : 'bg-amber-500' }}" style="width: {{ $scholar['percent'] }}%"></div>
-                            </div>
-                        </div>
-                    @empty
-                        <div class="px-4 py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                            No scholars have duty schedules assigned this term.
-                        </div>
-                    @endforelse
-                </div>
-            </section>
-
-            <section class="admin-card overflow-hidden">
-                <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-                    <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Upcoming Shifts</h2>
-                    <span class="text-xs text-zinc-500 dark:text-zinc-400">Next 7 days</span>
-                </div>
-                <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    @forelse ($upcomingShifts->take(5) as $shift)
-                        <div wire:key="mobile-upcoming-{{ $shift['id'] }}" class="px-4 py-3">
-                            <div class="flex items-baseline justify-between gap-2 text-sm">
-                                <span class="truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $shift['student_name'] }}</span>
-                                <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ $shift['date'] }}</span>
-                            </div>
-                            <div class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ $shift['window'] }}</div>
-                        </div>
-                    @empty
-                        <div class="px-4 py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                            No upcoming shifts in the next 7 days.
-                        </div>
-                    @endforelse
-                </div>
-            </section>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
         </div>
 
         {{-- Desktop dashboard --}}
@@ -215,7 +189,7 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                                @forelse ($todayShifts as $shift)
+                                @forelse ($todayShifts->take(4) as $shift)
                                     @php
                                         $badgeClasses = match ($shift['status_tone']) {
                                             'emerald' => 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',

@@ -901,7 +901,7 @@ abstract class ManagedRoleUsers extends Component
                 $this->showOnlyModal('showImportProgressModal');
 
                 // Immediately poll once to populate UI state (important for sync queue / test mode)
-                $this->pollImportProgress();
+                $this->refreshImportProgress();
 
                 // If session already completed (sync queue), set toolbar directly
                 $session = ImportSession::where('session_uuid', $result['session_uuid'])->first();
@@ -982,9 +982,14 @@ abstract class ManagedRoleUsers extends Component
     }
 
     /**
-     * Poll import progress. Called via wire:poll.
+     * Synchronize import progress before each Livewire refresh.
      */
-    public function pollImportProgress(): void
+    public function hydrate(): void
+    {
+        $this->refreshImportProgress();
+    }
+
+    private function refreshImportProgress(): void
     {
         if ($this->activeImportSessionUuid === null) {
             return;
@@ -1074,7 +1079,7 @@ abstract class ManagedRoleUsers extends Component
             $this->showOnlyModal('showImportProgressModal');
 
             // Immediately poll to get current state
-            $this->pollImportProgress();
+            $this->refreshImportProgress();
         }
     }
 

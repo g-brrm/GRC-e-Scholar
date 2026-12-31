@@ -70,7 +70,7 @@
                 <flux:error name="newPasswordConfirmation" />
             </flux:field>
 
-            <flux:button variant="primary" wire:click="savePasswordDecision" class="w-full justify-center">
+            <flux:button variant="primary" wire:click="savePasswordDecision" wire:loading.attr="disabled" wire:target="savePasswordDecision" class="w-full justify-center">
                 {{ __('Save Password Decision') }}
             </flux:button>
 
@@ -112,11 +112,41 @@
         </div>
 
         <div class="flex flex-col gap-4">
-            <flux:field>
+            <div
+                class="flex flex-col items-center gap-2"
+                x-data="{
+                    lastSubmitted: '',
+                    checkComplete() {
+                        this.$nextTick(() => {
+                            const inputs = this.$el.querySelectorAll('input[data-flux-otp-input]');
+                            const code = Array.from(inputs).map((el) => el.value).join('');
+                            if (code.length < 6) {
+                                this.lastSubmitted = '';
+                                return;
+                            }
+                            if (/^\d{6}$/.test(code) && code !== this.lastSubmitted) {
+                                this.lastSubmitted = code;
+                                this.$wire.set('otp', code, false);
+                                this.$wire.verifyOtp();
+                            }
+                        });
+                    }
+                }"
+                x-init="$nextTick(() => $el.querySelector('input')?.focus())"
+                @input="checkComplete()"
+                @paste="checkComplete()"
+            >
                 <flux:label>{{ __('One-Time Passcode') }}</flux:label>
-                <flux:input type="text" required wire:model="otp" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" class="text-center text-2xl tracking-[0.5em]" />
+                <flux:otp
+                    name="otp"
+                    wire:model="otp"
+                    length="6"
+                    label="{{ __('One-Time Passcode') }}"
+                    label:sr-only
+                    class="mx-auto"
+                />
                 <flux:error name="otp" />
-            </flux:field>
+            </div>
 
             <flux:button variant="primary" wire:click="verifyOtp" wire:loading.attr="disabled" wire:target="verifyOtp" class="w-full justify-center">
                 {{ __('Verify OTP') }}

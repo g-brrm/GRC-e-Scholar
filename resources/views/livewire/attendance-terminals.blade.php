@@ -72,7 +72,7 @@
                         <option value="granted">Granted</option>
                         <option value="not_granted">Not Granted</option>
                     </select>
-                    <flux:button type="button" size="sm" variant="filled" icon="x-mark" wire:click="clearFilters">Clear</flux:button>
+                    <x-filter-clear-button variant="filled" wire:click="clearFilters" />
                 </div>
             </div>
         </section>
@@ -137,19 +137,19 @@
                                                     @if ($hasGratis)
                                                         <flux:menu.item wire:click="confirmRevokeGratisAccess({{ $staff->id }}, {{ Js::from($staff->name) }})" icon="no-symbol" variant="danger">Revoke Gratis Access</flux:menu.item>
                                                     @else
-                                                        <flux:menu.item wire:click="grantGratisAccess({{ $staff->id }})" icon="key">Grant Gratis Access</flux:menu.item>
+                                                        <flux:menu.item wire:click="grantGratisAccess({{ $staff->id }})" wire:loading.attr="disabled" wire:target="grantGratisAccess" icon="key">Grant Gratis Access</flux:menu.item>
                                                     @endif
                                                 @endif
                                                 @if ($canManageScanners)
                                                     @if ($hasFellowshipScanner)
                                                         <flux:menu.item wire:click="confirmRevokeScanner({{ $staff->id }}, 'Fellowship', {{ Js::from($staff->name) }})" icon="no-symbol" variant="danger">Revoke Fellowship Scanner</flux:menu.item>
                                                     @else
-                                                        <flux:menu.item wire:click="grantScannerArea({{ $staff->id }}, 'Fellowship')" icon="qr-code">Grant Fellowship Scanner</flux:menu.item>
+                                                         <flux:menu.item wire:click="grantScannerArea({{ $staff->id }}, 'Fellowship')" wire:loading.attr="disabled" wire:target="grantScannerArea" icon="qr-code">Grant Fellowship Scanner</flux:menu.item>
                                                     @endif
                                                     @if ($hasCaregroupScanner)
                                                         <flux:menu.item wire:click="confirmRevokeScanner({{ $staff->id }}, 'Caregroup', {{ Js::from($staff->name) }})" icon="no-symbol" variant="danger">Revoke Caregroup Scanner</flux:menu.item>
                                                     @else
-                                                        <flux:menu.item wire:click="grantScannerArea({{ $staff->id }}, 'Caregroup')" icon="qr-code">Grant Caregroup Scanner</flux:menu.item>
+                                                         <flux:menu.item wire:click="grantScannerArea({{ $staff->id }}, 'Caregroup')" wire:loading.attr="disabled" wire:target="grantScannerArea" icon="qr-code">Grant Caregroup Scanner</flux:menu.item>
                                                     @endif
                                                 @endif
                                             </flux:menu>

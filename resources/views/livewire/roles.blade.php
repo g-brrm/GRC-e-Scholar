@@ -80,7 +80,7 @@
             <div class="flex items-center justify-between gap-2">
                 <div class="admin-filters-label">Filters</div>
                 @if ($this->hasActiveFilters())
-                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
+                    <x-filter-clear-button size="xs" variant="ghost" wire:click="clearFilters" />
                 @endif
             </div>
             <div class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -206,12 +206,23 @@
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="assigned-users">
-                                <div class="flex max-w-[18rem] flex-nowrap gap-1 overflow-hidden" title="{{ $role->users->pluck('name')->implode(', ') ?: 'No user assigned' }}">
-                                    @forelse ($role->users as $user)
+                                @php
+                                    $assignedUsers = $role->users;
+                                    $assignedCount = $assignedUsers->count();
+                                    $assignedPreview = $assignedUsers->take(3);
+                                    $assignedTitle = $assignedCount > 20
+                                        ? number_format($assignedCount).' users assigned'
+                                        : ($assignedUsers->pluck('name')->implode(', ') ?: 'No user assigned');
+                                @endphp
+                                <div class="flex max-w-[18rem] flex-nowrap items-center gap-1 overflow-hidden" title="{{ $assignedTitle }}">
+                                    @forelse ($assignedPreview as $user)
                                         <span class="grc-tag shrink-0 rounded bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{{ $user->name }}</span>
                                     @empty
                                         <span class="text-xs text-zinc-500 dark:text-zinc-400">No user assigned</span>
                                     @endforelse
+                                    @if ($assignedCount > 3)
+                                        <span class="grc-tag shrink-0 rounded bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">+{{ number_format($assignedCount - 3) }} more</span>
+                                    @endif
                                 </div>
                             </flux:table.cell>
                             <flux:table.cell data-col="actions">
@@ -375,7 +386,6 @@
                                 <option value="{{ $permId }}">{{ $permName }}</option>
                             @endforeach
                         </flux:select>
-                        <flux:error name="bulkPermissionId" />
                     </div>
                     <div class="grc-modal-footer">
                         <flux:button type="button" variant="filled" wire:click="cancelBulkPermission">Cancel</flux:button>
@@ -413,7 +423,3 @@
         Delete <strong class="font-semibold text-zinc-900 dark:text-zinc-100">{{ count($selectedRoleIds) }}</strong> selected role(s)? Protected and retired system roles are preserved automatically.
     </x-confirm-modal>
 </div>
-
-
-
-

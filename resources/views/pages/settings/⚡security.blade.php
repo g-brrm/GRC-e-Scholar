@@ -142,7 +142,7 @@ new #[Title('Security settings')] class extends Component {
                     />
 
                     <div class="flex items-center gap-3 pt-1">
-                        <flux:button variant="primary" type="submit" icon="check" data-test="update-password-button">
+                        <flux:button variant="primary" type="submit" icon="check" wire:loading.attr="disabled" wire:target="updatePassword" data-test="update-password-button">
                             {{ __('Save password') }}
                         </flux:button>
                     </div>

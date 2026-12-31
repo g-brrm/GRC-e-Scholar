@@ -27,7 +27,6 @@ test('admin role has operations permissions and cannot manage security matrix mo
         'qr.view.all',
         'attendance.logs.view.all',
         'attendance.reports.view',
-        'audit.logs.view',
         'attendance.terminal.use',
         'attendance.terminal.assign.department',
         'users.students.manage',

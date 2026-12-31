@@ -491,7 +491,7 @@ class Departments extends Component
     private function rules(): array
     {
         $rules = [
-            'departmentName' => ['required', 'string', 'max:255', Rule::unique('departments', 'name')->ignore($this->editingDepartmentId)],
+            'departmentName' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9&.,\-\/\s()]*$/', Rule::unique('departments', 'name')->ignore($this->editingDepartmentId)],
             'headUserId' => ['nullable', Rule::exists('users', 'id')],
         ];
 
@@ -513,6 +513,7 @@ class Departments extends Component
     {
         return [
             'departmentName.unique' => 'Department name already exists.',
+            'departmentName.regex' => 'Department name may only contain letters, numbers, spaces, and standard punctuation (& . , - / ( )).',
             'departmentCode.unique' => 'Department code already exists.',
         ];
     }
@@ -539,7 +540,7 @@ class Departments extends Component
             ->all();
     }
 
-    private function clearSelection(): void
+    public function clearSelection(): void
     {
         $this->selectPage = false;
         $this->selectedDepartmentIds = [];

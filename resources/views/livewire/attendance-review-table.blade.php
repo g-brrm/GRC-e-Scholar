@@ -11,11 +11,89 @@
     class="w-full min-w-0"
 >
     @php
+        $isCellLeader = auth()->user()?->hasRole('cell_group_leader');
         $recordCollection = $records->getCollection();
         $fellowshipCount = $recordCollection->where('context', 'fellowship')->count();
         $caregroupCount = $recordCollection->where('context', 'caregroup')->count();
+        $attendedCount = $recordCollection->where('flag', true)->count();
+        $unverifiedCount = $recordCollection->where('flag', false)->count();
     @endphp
 
+    @if ($isCellLeader)
+        <div class="space-y-3 lg:hidden" data-mobile-caregroup-queue>
+            <div class="flex items-center gap-2">
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Search member"
+                    aria-label="Search attendance records"
+                    class="min-h-10 min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                <a
+                    href="{{ route('scholarship.attendance.terminal') }}"
+                    wire:navigate
+                    class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-[#AB0A0A] px-3.5 text-xs font-semibold text-white transition active:scale-[0.98]"
+                >
+                    Scan QR
+                </a>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <div class="rounded-xl bg-zinc-100 p-2.5 dark:bg-zinc-800/70">
+                    <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Total</div>
+                    <div class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">{{ $records->total() }}</div>
+                </div>
+                <div class="rounded-xl bg-zinc-100 p-2.5 dark:bg-zinc-800/70">
+                    <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Attended</div>
+                    <div class="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{{ $attendedCount }}</div>
+                </div>
+                <div class="rounded-xl bg-zinc-100 p-2.5 dark:bg-zinc-800/70">
+                    <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Absent</div>
+                    <div class="mt-0.5 text-lg font-semibold tabular-nums text-amber-600 dark:text-amber-400">{{ $unverifiedCount }}</div>
+                </div>
+            </div>
+
+            <section class="admin-card overflow-hidden">
+                <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    @forelse ($records as $record)
+                        <div wire:key="mobile-attendance-record-{{ $record->kind }}-{{ $record->record_id }}" class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3.5">
+                            <div class="min-w-0">
+                                <div class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ $record->primary_label }}</div>
+                                <div class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                    {{ $record->record_date ? \Illuminate\Support\Carbon::parse($record->record_date)->format('M d') : '—' }} · {{ $record->secondary_label ?: 'No ID' }}
+                                </div>
+                            </div>
+                            @if ($record->kind === 'caregroup' || $record->kind === 'fellowship')
+                                @if ($record->flag)
+                                    <span class="shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400">Verified</span>
+                                @else
+                                    <button
+                                        type="button"
+                                        wire:click="verify('{{ $record->kind }}', {{ $record->record_id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="verify"
+                                        class="shrink-0 rounded-lg bg-[#AB0A0A] px-3 py-1.5 text-xs font-semibold text-white transition active:scale-[0.98]"
+                                    >
+                                        Verify
+                                    </button>
+                                @endif
+                            @endif
+                        </div>
+                    @empty
+                        <div class="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                            Nothing pending in this context.
+                        </div>
+                    @endforelse
+                </div>
+                <x-attendance-pagination
+                    :paginator="$records"
+                    class="border-t border-zinc-200 px-3.5 py-3 dark:border-zinc-800"
+                />
+            </section>
+        </div>
+    @endif
+
+    <div class="{{ $isCellLeader ? 'hidden lg:block' : '' }}">
     <x-admin-stat-strip
         label="Fellowship and caregroup summary"
         key-prefix="attendance-review-stat"
@@ -27,20 +105,7 @@
     />
 
     <section class="admin-card admin-card-pad mt-4 min-w-0" aria-label="Attendance records filters">
-        <div class="flex items-center justify-between gap-2">
-            <div class="admin-filters-label">Filters</div>
-            <div class="flex flex-wrap items-center gap-2">
-                @if (($canReviewFellowship || $canReviewCaregroup) && in_array($context, ['all', 'fellowship', 'caregroup'], true))
-                    <flux:button type="button" size="xs" variant="primary" icon="check-badge" wire:click="prepareApproveAllReady" wire:loading.attr="disabled" wire:target="prepareApproveAllReady">
-                        <span wire:loading.remove wire:target="prepareApproveAllReady">Verify pending attendance</span>
-                        <span wire:loading wire:target="prepareApproveAllReady">Checking…</span>
-                    </flux:button>
-                @endif
-                @if (trim($search) !== '' || $academicTermFilter !== '' || $locationFilter !== 'all' || $dateFrom !== '' || $dateTo !== '')
-                    <flux:button type="button" size="xs" variant="ghost" icon="x-mark" wire:click="clearFilters">Clear Filters</flux:button>
-                @endif
-            </div>
-        </div>
+        <div class="admin-filters-label">Filters</div>
         @error('bulk')
             <p role="alert" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
         @enderror
@@ -117,7 +182,6 @@
     </section>
 
     <div class="admin-card admin-table-panel mt-4 w-full min-w-0">
-
     <div class="w-full min-w-0 overflow-x-auto scrollbar-hide">
         <flux:table class="w-full min-w-full text-sm">
             <flux:table.columns>
@@ -196,7 +260,7 @@
                                     <flux:badge size="sm" :color="$record->flag ? 'green' : 'zinc'">
                                         {{ $record->flag ? 'Attended' : 'Absent' }}
                                     </flux:badge>
-                                    @if ($record->record_date)
+                                    @if ($record->record_date && ! $record->flag)
                                         <x-review.days-waiting-badge :since="$record->record_date" />
                                     @endif
                                 </div>
@@ -215,7 +279,7 @@
                                             <flux:menu.item wire:click="confirmRejectRecord('{{ $record->kind }}', {{ $record->record_id }})" icon="flag" variant="danger">Flag for follow-up</flux:menu.item>
                                         @elseif ($record->kind === 'session')
                                             <flux:menu.item wire:click="openSessionScannerModal({{ $record->record_id }})" icon="qr-code">Assign scanner</flux:menu.item>
-                                            <flux:menu.item wire:click="closeAttendanceSession({{ $record->record_id }})" icon="lock-closed" variant="danger">Close session</flux:menu.item>
+                                            <flux:menu.item wire:click="closeAttendanceSession({{ $record->record_id }})" wire:loading.attr="disabled" wire:target="closeAttendanceSession" icon="lock-closed" variant="danger">Close session</flux:menu.item>
                                         @elseif ($record->kind === 'scanner')
                                             <flux:menu.item x-on:click="showRevokeModal = true" wire:click="confirmRevokeScanner({{ $record->record_id }}, '{{ $record->extra }}')" icon="x-circle" variant="danger">Revoke access</flux:menu.item>
                                         @elseif ($record->kind === 'schedule')
@@ -246,6 +310,7 @@
             :paginator="$records"
             class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800"
         />
+    </div>
     </div>
 
     {{-- Create attendance session --}}
@@ -279,10 +344,6 @@
                     <flux:input type="datetime-local" wire:model="opensAt" label="Opens at (Manila)" required />
                     <flux:input type="datetime-local" wire:model="closesAt" label="Closes at (Manila)" required />
                 </div>
-                @error('sessionContext') <flux:error name="sessionContext" /> @enderror
-                @error('academicTermId') <flux:error name="academicTermId" /> @enderror
-                @error('fellowshipScheduleId') <flux:error name="fellowshipScheduleId" /> @enderror
-                @error('closesAt') <flux:error name="closesAt" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeSessionModal">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveSession">Create session</flux:button>
@@ -303,7 +364,6 @@
                         <option value="{{ $scanner->id }}">{{ $scanner->name }} · {{ $scanner->user_code }}</option>
                     @endforeach
                 </flux:select>
-                @error('scannerId') <flux:error name="scannerId" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeSessionScannerModal">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="assignSessionScanner">Assign scanner</flux:button>
@@ -329,8 +389,6 @@
                         <option value="{{ $value }}">{{ $label }}</option>
                     @endforeach
                 </flux:select>
-                @error('scannerUserId') <flux:error name="scannerUserId" /> @enderror
-                @error('assignmentArea') <flux:error name="assignmentArea" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="closeAssignScannerModal">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="assignScannerEmployee">Save scanner</flux:button>
@@ -364,11 +422,6 @@
                         <span>Repeat weekly until end of semester</span>
                     </label>
                 @endunless
-                @error('scheduleTitle') <flux:error name="scheduleTitle" /> @enderror
-                @error('scheduleDate') <flux:error name="scheduleDate" /> @enderror
-                @error('scheduleStartTime') <flux:error name="scheduleStartTime" /> @enderror
-                @error('scheduleEndTime') <flux:error name="scheduleEndTime" /> @enderror
-                @error('scheduleLocation') <flux:error name="scheduleLocation" /> @enderror
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" x-on:click="showScheduleModal = false" wire:click="closeScheduleForm">Cancel</flux:button>
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveSchedule">
@@ -387,14 +440,14 @@
             @error('deleteSchedule') <p class="mt-2 text-sm text-rose-500">{{ $message }}</p> @enderror
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" x-on:click="showDeleteScheduleModal = false" wire:click="cancelDeleteSchedule">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedDeleteSchedule">Delete activity</flux:button>
+                <flux:button type="button" variant="danger" wire:click="proceedDeleteSchedule" wire:loading.attr="disabled" wire:target="proceedDeleteSchedule">Delete activity</flux:button>
             </div>
         </div>
     </div>
 
     {{-- Activity attendance --}}
     <div x-show="showScheduleAttendanceModal" x-cloak x-data="{ attendanceSearch: '' }" class="grc-modal-backdrop z-[60]" role="dialog" aria-modal="true" aria-label="Activity attendance">
-        <div class="grc-modal-shell w-full max-w-4xl" x-on:click.stop>
+        <div class="grc-modal-shell grc-activity-attendance-modal w-full" x-on:click.stop>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <flux:heading size="lg">Activity attendance</flux:heading>
@@ -474,7 +527,7 @@
             <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">The employee will no longer be assigned to this scholarship scanning area.</p>
             <div class="mt-4 flex items-center justify-end gap-2">
                 <flux:button type="button" variant="ghost" wire:click="cancelRevokeScanner">Cancel</flux:button>
-                <flux:button type="button" variant="danger" wire:click="proceedRevokeScanner">Revoke assignment</flux:button>
+                <flux:button type="button" variant="danger" wire:click="proceedRevokeScanner" wire:loading.attr="disabled" wire:target="proceedRevokeScanner">Revoke assignment</flux:button>
             </div>
         </div>
     </div>
@@ -501,9 +554,10 @@
             <x-review.reject-reason-presets
                 :presets="\App\Support\ReviewPresets::forWorkflow('attendance')"
                 model="rejectReason"
+                label="Reason"
+                maxlength="500"
+                required
             />
-            <flux:textarea wire:model="rejectReason" label="Reason" rows="2" maxlength="500" required />
-            <flux:error name="rejectReason" />
         </div>
     </x-confirm-modal>
 </div>
