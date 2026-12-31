@@ -52,7 +52,7 @@ test('attendance station accounts are redirected to a top-nav-only station shell
         ->assertSee('Log out')
         ->assertDontSee('Manual Attendance Station')
         ->assertDontSee('Dashboard')
-        ->assertDontSee('sidebar');
+        ->assertDontSee('data-shell="admin"', false);
 
     $this->actingAs($station)
         ->get(route('attendance-terminal'))

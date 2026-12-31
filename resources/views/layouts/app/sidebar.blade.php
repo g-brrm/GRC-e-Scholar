@@ -10,7 +10,7 @@
             $navigation = $navigationService->menuFor($user);
             $bottomTabs = $navigationService->bottomTabsFor($user);
             $hasMoreSheet = collect($bottomTabs)->contains(fn (array $tab): bool => (bool) ($tab['is_sheet'] ?? false));
-            $dashboardRouteNames = ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'cell_leader.dashboard', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard'];
+            $dashboardRouteNames = ['dashboard', 'dashboard.admin', 'department_head.dashboard', 'cell_leader.dashboard', 'pastor.dashboard', 'scholarship.dashboard', 'student.dashboard', 'employee.dashboard'];
             $dashboardCurrentPaths = collect($dashboardRouteNames)
                 ->map(fn (string $routeName): string => (string) parse_url(route($routeName), PHP_URL_PATH))
                 ->implode('|');

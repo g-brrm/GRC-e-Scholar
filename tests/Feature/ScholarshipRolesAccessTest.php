@@ -174,8 +174,8 @@ test('every scholarship role lands on its permitted dashboard and receives role-
         'scholarship_head' => ['scholarship.dashboard', 'Scholars'],
         'scholarship_assistant' => ['scholarship.dashboard', 'Scholars'],
         'employee' => ['employee.dashboard', 'Gratis Duty'],
-        'cell_group_leader' => ['admin.queues.caregroup-attendance', 'Caregroup'],
-        'pastor' => ['admin.queues.renewal-approvals', 'Fellowship'],
+        'cell_group_leader' => ['cell_leader.dashboard', 'Caregroup'],
+        'pastor' => ['pastor.dashboard', 'Fellowship'],
         'student' => ['student.dashboard', 'Applications'],
     ];
 
@@ -199,7 +199,7 @@ test('every scholarship role lands on its permitted dashboard and receives role-
     }
 });
 
-test('superadmins see all eighteen grouped blueprint modules', function (): void {
+test('superadmins see all nineteen grouped blueprint modules', function (): void {
     $superAdmin = createScholarshipRoleUser('superadmin', 'SCH-NAV-SUPER-001');
 
     $menu = collect(app(NavigationService::class)->menuFor($superAdmin))->keyBy('heading');
@@ -211,12 +211,12 @@ test('superadmins see all eighteen grouped blueprint modules', function (): void
 
     expect($menu->flatMap(fn (array $group): array => $group['items'])->pluck('label')->all())->toBe([
         'Dashboard', 'Scholars', 'Teams', 'Staff & Employees', 'Roles & Permissions',
-        'Attendance Terminals', 'Attendance Logs', 'Gratis Duty', 'Fellowship',
+        'Attendance Terminals', 'Attendance Logs', 'Gratis Duty', 'Fellowship', 'Cell Leader Requests',
         'Devotion', 'Community Service', 'Updating', 'Renewal', 'Vouchers',
         'Departments', 'Academic Year & Semester',
         'Reports & Exports', 'Activity Logs',
     ])
-        ->and(count($items))->toBe(18)
+        ->and(count($items))->toBe(19)
         ->and(collect($items)->contains(fn (array $item): bool => isset($item['children'])))->toBeFalse()
         ->and($labels)->toContain('Scholars', 'Renewal', 'Updating', 'Vouchers', 'Devotion');
 });

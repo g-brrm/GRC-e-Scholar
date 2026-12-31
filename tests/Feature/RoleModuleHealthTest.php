@@ -110,7 +110,7 @@ test('review queues render and role dashboards land on an authorized queue', fun
     $cellGroupLeader = roleModuleHealthUser('cell_group_leader');
     $this->actingAs($cellGroupLeader)
         ->get(route('dashboard'))
-        ->assertRedirect(route('admin.queues.caregroup-attendance'));
+        ->assertRedirect(route('cell_leader.dashboard'));
     $this->actingAs($cellGroupLeader)
         ->followingRedirects()
         ->get(route('admin.queues.caregroup-attendance'))

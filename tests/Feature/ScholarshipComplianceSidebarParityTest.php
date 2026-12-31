@@ -23,7 +23,7 @@ function sidebarNavigationLabels(array $items): array
         ->all();
 }
 
-it('shows all eighteen grouped modules in the superadmin sidebar', function (): void {
+it('shows all nineteen grouped modules in the superadmin sidebar', function (): void {
     $superAdmin = User::factory()->create([
         'first_name' => 'Sidebar',
         'last_name' => 'Admin',
@@ -98,6 +98,7 @@ it('exposes technical administration in superadmin navigation', function (): voi
             'Attendance Logs',
             'Gratis Duty',
             'Fellowship',
+            'Cell Leader Requests',
             'Devotion',
             'Community Service',
             'Updating',

@@ -425,6 +425,7 @@ test('scholarship heads see the current operations menu without technical admini
         'Attendance Logs',
         'Gratis Duty',
         'Fellowship',
+        'Cell Leader Requests',
         'Devotion',
         'Community Service',
         'Updating',

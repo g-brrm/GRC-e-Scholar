@@ -16,7 +16,7 @@ function scholarBlueprintSuperAdmin(string $code): User
     return $user;
 }
 
-test('superadmin navigation exposes the eighteen grouped blueprint modules', function (): void {
+test('superadmin navigation exposes the nineteen grouped blueprint modules', function (): void {
     $superAdmin = scholarBlueprintSuperAdmin('BLUEPRINT-NAV-1');
     $groups = app(NavigationService::class)->menuFor($superAdmin);
     $items = collect($groups)->flatMap(fn (array $group): array => $group['items']);
@@ -31,6 +31,7 @@ test('superadmin navigation exposes the eighteen grouped blueprint modules', fun
         'Attendance Logs',
         'Gratis Duty',
         'Fellowship',
+        'Cell Leader Requests',
         'Devotion',
         'Community Service',
         'Updating',

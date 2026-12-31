@@ -187,7 +187,6 @@ test('non superadmin cannot access protected superadmin modules', function () {
     }
 
     $departmentHeadAccessibleRoutes = [
-        'department-terminal-access',
         'attendance-logs',
         'attendance-terminal',
     ];
@@ -202,6 +201,7 @@ test('non superadmin cannot access protected superadmin modules', function () {
     $departmentHeadForbiddenRoutes = [
         'system-settings',
         'academic-year-semester',
+        'department-terminal-access',
         'administrators',
         'user-access',
         'roles',

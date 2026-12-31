@@ -65,12 +65,12 @@ test('dashboard workspace links stay permission-aware', function (): void {
     $limitedAdmin = dashboardPresentationUser('department_head', 'DASH-LIMITED-WORKSPACES');
 
     $this->actingAs($limitedAdmin)
-        ->get(route('dashboard.admin'))
+        ->get(route('department_head.dashboard'))
         ->assertOk()
         ->assertSee('Department Operations')
         ->assertDontSee(route('scholarship.scholars'))
         ->assertDontSee(route('admin.fellowship-caregroup'))
-        ->assertSee(route('scholarship.attendance.station'));
+        ->assertSee(parse_url(route('scholarship.attendance.station'), PHP_URL_PATH), false);
 });
 
 test('attendance station workspace follows its scanner use permission', function (): void {
@@ -80,12 +80,12 @@ test('attendance station workspace follows its scanner use permission', function
     expect(Gate::forUser($stationOperator)->any(['attendance_terminal.manage', 'attendance.terminal.use']))->toBeTrue();
 
     $response = $this->actingAs($stationOperator)
-        ->get(route('dashboard.admin'));
+        ->get(route('department_head.dashboard'));
 
     $response
         ->assertOk()
-        ->assertSee('Attendance Station')
-        ->assertSee(route('scholarship.attendance.station'));
+        ->assertSee('Scan Terminal')
+        ->assertSee(parse_url(route('scholarship.attendance.station'), PHP_URL_PATH), false);
 });
 
 test('superadmins see the reference scholarship dashboard composition', function (): void {

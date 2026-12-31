@@ -40,5 +40,5 @@ test('dashboard sidebar state follows the resolved dashboard destination', funct
     $this->actingAs($user)
         ->get(route('dashboard.admin'))
         ->assertOk()
-        ->assertSee('data-sidebar-current-paths="/dashboard|/admin-dashboard|/scholarship-dashboard|/student/dashboard|/employee/dashboard"', false);
+        ->assertSee('data-sidebar-current-paths="/dashboard|/admin-dashboard|/department-head/dashboard|/cell-leader/dashboard|/pastor/dashboard|/scholarship-dashboard|/student/dashboard|/employee/dashboard"', false);
 });

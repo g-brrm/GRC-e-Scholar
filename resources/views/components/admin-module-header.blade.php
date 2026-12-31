@@ -32,6 +32,15 @@
             </div>
         @endif
     </div>
+
+    @if (filled($managementTitle))
+        <div class="mt-4 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+            <flux:heading size="lg" class="leading-tight">{{ $managementTitle }}</flux:heading>
+            @if (filled($managementDescription))
+                <flux:text class="mt-1 max-w-3xl text-sm">{{ $managementDescription }}</flux:text>
+            @endif
+        </div>
+    @endif
 </div>
 
 <flux:separator class="my-3 hidden lg:block" />
