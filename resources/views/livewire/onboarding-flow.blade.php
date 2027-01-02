@@ -113,7 +113,7 @@
 
         <div class="flex flex-col gap-4">
             <div
-                class="flex flex-col items-center gap-2"
+                class="flex w-full flex-col gap-2"
                 x-data="{
                     lastSubmitted: '',
                     checkComplete() {
@@ -136,15 +136,22 @@
                 @input="checkComplete()"
                 @paste="checkComplete()"
             >
-                <flux:label>{{ __('One-Time Passcode') }}</flux:label>
+                <flux:label class="w-full justify-center text-center">{{ __('One-Time Passcode') }}</flux:label>
                 <flux:otp
                     name="otp"
                     wire:model="otp"
-                    length="6"
                     label="{{ __('One-Time Passcode') }}"
                     label:sr-only
-                    class="mx-auto"
-                />
+                    style="display: flex; width: 100%; align-items: center; justify-content: space-between;"
+                >
+                    @for ($i = 0; $i < 3; $i++)
+                        <flux:otp.input />
+                    @endfor
+                    <span class="select-none text-base font-medium text-zinc-400 dark:text-zinc-500" aria-hidden="true">&ndash;</span>
+                    @for ($i = 0; $i < 3; $i++)
+                        <flux:otp.input />
+                    @endfor
+                </flux:otp>
                 <flux:error name="otp" />
             </div>
 
