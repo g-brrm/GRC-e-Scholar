@@ -106,33 +106,60 @@
                 <span wire:loading wire:target="refreshDashboardData">Refreshing…</span>
             </flux:button>
 
-            <details class="group relative z-40 w-56">
-                <summary class="flex h-9 cursor-pointer list-none items-center justify-between rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-link)]/30">
+            <flux:dropdown position="bottom" align="end" class="w-full sm:w-56">
+                <flux:button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    icon-trailing="chevron-down"
+                    class="w-full justify-between"
+                >
                     <span class="truncate">{{ $selectedTermLabel }}</span>
-                    <flux:icon.chevron-down class="size-4 shrink-0 text-[var(--admin-text-subtle)] transition group-open:rotate-180" />
-                </summary>
+                </flux:button>
 
-                <div class="absolute right-0 z-30 mt-2 w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-1 shadow-xl" role="listbox">
-                    <button type="button" wire:click="$set('termScope', 'active')" class="term-option term-option-primary" data-selected="{{ $termScope === 'active' ? 'true' : 'false' }}">
-                        <span class="inline-flex items-center gap-2"><flux:icon.check-circle class="size-4 text-emerald-500" />Current Active Term</span>
-                    </button>
-                    <button type="button" wire:click="$set('termScope', 'all')" class="term-option term-option-muted mt-1" data-selected="{{ $termScope === 'all' ? 'true' : 'false' }}">
-                        <span class="inline-flex items-center gap-2"><flux:icon.squares-2x2 class="size-4 text-[var(--admin-text-subtle)]" />Show All Academic Terms</span>
-                    </button>
+                <flux:menu class="w-72 max-w-[calc(100vw-2rem)] overflow-x-hidden">
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="check-circle"
+                        wire:click="$set('termScope', 'active')"
+                        :class="$termScope === 'active' ? 'bg-zinc-100 dark:bg-zinc-800 font-semibold' : ''"
+                    >
+                        Current Active Term
+                    </flux:menu.item>
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="squares-2x2"
+                        wire:click="$set('termScope', 'all')"
+                        :class="$termScope === 'all' ? 'bg-zinc-100 dark:bg-zinc-800 font-semibold' : ''"
+                    >
+                        Show All Academic Terms
+                    </flux:menu.item>
+
+                    @if ($academicTerms !== [])
+                        <flux:menu.separator />
+                    @endif
 
                     @foreach ($academicTerms as $term)
-                        <button type="button" wire:click="$set('termScope', 'term:{{ $term['id'] }}')" class="term-option term-option-primary mt-1" data-selected="{{ $termScope === 'term:'.$term['id'] ? 'true' : 'false' }}" wire:key="term-option-{{ $term['id'] }}">
-                            <span class="flex items-center gap-2">
-                                <flux:icon.calendar-days class="size-4 shrink-0 text-sky-500" />
-                                <span class="truncate">{{ $term['label'] }}</span>
+                        <flux:menu.item
+                            as="button"
+                            type="button"
+                            icon="calendar-days"
+                            wire:click="$set('termScope', 'term:{{ $term['id'] }}')"
+                            wire:key="term-option-{{ $term['id'] }}"
+                            :class="$termScope === 'term:'.$term['id'] ? 'bg-zinc-100 dark:bg-zinc-800 font-semibold' : ''"
+                        >
+                            <span class="flex w-full min-w-0 items-center gap-2">
+                                <span class="min-w-0 flex-1 truncate">{{ $term['label'] }}</span>
                                 @if ($term['is_active'])
-                                    <flux:badge class="grc-tag dash-badge dash-badge-green ml-auto" size="sm">Active</flux:badge>
+                                    <flux:badge class="grc-tag dash-badge dash-badge-green shrink-0" size="sm">Active</flux:badge>
                                 @endif
                             </span>
-                        </button>
+                        </flux:menu.item>
                     @endforeach
-                </div>
-            </details>
+                </flux:menu>
+            </flux:dropdown>
 
             @canany(['attendance.logs.view.all', 'attendance.logs.view.department', 'attendance_logs.manage'])
                 <flux:button variant="primary" icon="clipboard-document-list" :href="route('attendance-logs')" wire:navigate>View attendance logs</flux:button>
@@ -141,6 +168,63 @@
     </header>
 
     <flux:separator variant="subtle" />
+
+    <div class="lg:hidden" data-mobile-term-selector>
+        <flux:dropdown position="bottom" align="start" class="w-full">
+            <flux:button
+                type="button"
+                size="sm"
+                variant="outline"
+                icon-trailing="chevron-down"
+                class="min-h-11 w-full justify-between"
+            >
+                <span class="truncate">{{ $selectedTermLabel }}</span>
+            </flux:button>
+
+            <flux:menu class="w-72 max-w-[calc(100vw-2rem)] overflow-x-hidden">
+                <flux:menu.item
+                    as="button"
+                    type="button"
+                    icon="check-circle"
+                    wire:click="$set('termScope', 'active')"
+                    :class="$termScope === 'active' ? 'bg-zinc-100 dark:bg-zinc-800 font-semibold' : ''"
+                >
+                    Current Active Term
+                </flux:menu.item>
+                <flux:menu.item
+                    as="button"
+                    type="button"
+                    icon="squares-2x2"
+                    wire:click="$set('termScope', 'all')"
+                    :class="$termScope === 'all' ? 'bg-zinc-100 dark:bg-zinc-800 font-semibold' : ''"
+                >
+                    Show All Academic Terms
+                </flux:menu.item>
+
+                @if ($academicTerms !== [])
+                    <flux:menu.separator />
+                @endif
+
+                @foreach ($academicTerms as $term)
+                    <flux:menu.item
+                        as="button"
+                        type="button"
+                        icon="calendar-days"
+                        wire:click="$set('termScope', 'term:{{ $term['id'] }}')"
+                        wire:key="mobile-term-option-{{ $term['id'] }}"
+                        :class="$termScope === 'term:'.$term['id'] ? 'bg-zinc-100 dark:bg-zinc-800 font-semibold' : ''"
+                    >
+                        <span class="flex w-full min-w-0 items-center gap-2">
+                            <span class="min-w-0 flex-1 truncate">{{ $term['label'] }}</span>
+                            @if ($term['is_active'])
+                                <flux:badge class="grc-tag dash-badge dash-badge-green shrink-0" size="sm">Active</flux:badge>
+                            @endif
+                        </span>
+                    </flux:menu.item>
+                @endforeach
+            </flux:menu>
+        </flux:dropdown>
+    </div>
 
     <div class="dash-stats">
         @foreach ($stats as $stat)

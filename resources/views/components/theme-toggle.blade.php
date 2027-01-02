@@ -9,9 +9,15 @@
         startX: 0,
         startY: 0,
         resizeHandler: null,
-        storageKey: 'kiosk-toggle-pos',
+        storageKey: 'kiosk-toggle-pos-v2',
         init() {
-            this.resizeHandler = () => this.clampPosition();
+            this.resizeHandler = () => {
+                if (! this.hasSavedPosition) {
+                    this.x = Math.max(16, window.innerWidth - (this.$el.offsetWidth || 44) - 20);
+                }
+
+                this.clampPosition();
+            };
             window.addEventListener('resize', this.resizeHandler, { passive: true });
 
             try {
@@ -92,7 +98,10 @@
         pointerUp(event) {
             this.dragging = false;
             this.$el.releasePointerCapture?.(event.pointerId);
-            this.savePosition();
+            if (this.moved) {
+                this.hasSavedPosition = true;
+                this.savePosition();
+            }
         },
     }"
     x-init="init()"

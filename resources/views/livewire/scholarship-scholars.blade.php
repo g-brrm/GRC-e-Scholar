@@ -78,7 +78,7 @@
     <div class="admin-card admin-table-panel mt-4">
         <div class="flex flex-col gap-3 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
             <div class="flex flex-wrap items-center gap-3">
-                <label class="inline-flex min-h-9 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300">
                     <input type="checkbox" wire:model.live="selectPage" class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950" aria-label="Select scholars on this page">
                     Select page
                 </label>
@@ -143,7 +143,83 @@
         @error('bulk')
             <p role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{{ $message }}</p>
         @enderror
-        <div class="min-w-0 overflow-x-auto" data-responsive-table="scroll" role="region" aria-label="Scholar records table" tabindex="0">
+        <div class="divide-y divide-zinc-200 dark:divide-zinc-800 lg:hidden" aria-label="Scholar records list">
+            @forelse ($scholars as $scholar)
+                <div wire:key="scholar-card-{{ $scholar->id }}" class="space-y-3 px-4 py-3.5 text-sm">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex min-w-0 items-start gap-1">
+                            <label class="-ml-2 -mt-2 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
+                                <input
+                                    type="checkbox"
+                                    value="{{ $scholar->id }}"
+                                    wire:model.live="selectedScholarIds"
+                                    aria-label="Select {{ $scholar->name ?: 'scholar' }}"
+                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                >
+                            </label>
+                            <div class="min-w-0">
+                                <button
+                                    type="button"
+                                    wire:click="openViewScholarModal({{ $scholar->id }})"
+                                    class="text-left font-semibold text-zinc-900 hover:text-red-600 hover:underline dark:text-zinc-100 dark:hover:text-red-400"
+                                >
+                                    {{ $scholar->name ?: 'Unnamed scholar' }}
+                                </button>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $scholar->user_code ?: 'No student ID' }}</div>
+                            </div>
+                        </div>
+                        <flux:badge class="grc-tag shrink-0" size="sm" :color="$scholar->status === 'active' ? 'emerald' : 'zinc'">
+                            {{ filled($scholar->status) ? ucfirst($scholar->status) : 'Unknown' }}
+                        </flux:badge>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <div class="min-w-0">
+                            <div class="text-zinc-500 dark:text-zinc-400">Course</div>
+                            <div class="font-medium text-zinc-800 dark:text-zinc-200">{{ $scholar->course_program ?: ($scholar->department?->name ?: 'No course on file') }}</div>
+                            <div class="text-zinc-500 dark:text-zinc-400">{{ $scholar->year_level ?: 'Year level not set' }}</div>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-zinc-500 dark:text-zinc-400">Scholarship</div>
+                            <div class="font-medium text-zinc-800 dark:text-zinc-200">{{ $scholar->scholarship_type ?: '—' }}</div>
+                            <div class="text-zinc-500 dark:text-zinc-400">{{ $scholar->scholarship_value ?: 'No value on file' }}</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                        <flux:button type="button" size="xs" variant="outline" icon="eye" wire:click="openViewScholarModal({{ $scholar->id }})">View</flux:button>
+                        <flux:dropdown position="bottom" align="end">
+                            <flux:button size="xs" variant="outline" icon="ellipsis-horizontal" class="neu-btn-outline">Actions</flux:button>
+                            <flux:menu>
+                                <flux:menu.item wire:click="openViewScholarModal({{ $scholar->id }})" icon="eye">View Scholar Information</flux:menu.item>
+                                @can('scholarship.scholars.update')
+                                    <flux:menu.item x-on:click="showEditModal = true" wire:click="openEditModal({{ $scholar->id }})" icon="pencil-square">Edit Scholar Record</flux:menu.item>
+                                    @if ($scholar->status === 'active')
+                                        <flux:menu.item wire:click="confirmDeactivateScholar({{ $scholar->id }})" icon="pause-circle" variant="danger">Deactivate Scholar</flux:menu.item>
+                                    @else
+                                        <flux:menu.item wire:click="toggleScholarStatus({{ $scholar->id }})" icon="check-circle">Activate Scholar</flux:menu.item>
+                                    @endif
+                                    <flux:menu.item x-on:click="showAttendanceOverrideModal = true" wire:click="openAttendanceOverrideModal({{ $scholar->id }})" icon="clock">Correct Attendance</flux:menu.item>
+                                    <flux:menu.item x-on:click="showCommunityServiceModal = true" wire:click="openCommunityServiceModal({{ $scholar->id }})" icon="hand-raised">Assign Community Service</flux:menu.item>
+                                @endcan
+                                @can('users.students.manage')
+                                    @if (auth()->user()?->hasEffectivePermission('qr.view.all'))
+                                        <flux:menu.item :href="route('users.qr.show', $scholar)" target="_blank" icon="qr-code">View QR Code</flux:menu.item>
+                                    @endif
+                                    <flux:menu.item wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'reset' })" icon="key">Reset Password</flux:menu.item>
+                                    <flux:menu.item wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'reset-email' })" icon="envelope">Reset Email</flux:menu.item>
+                                    <flux:menu.item wire:click="$dispatchTo('students', 'student-account-action', { userId: {{ $scholar->id }}, action: 'delete' })" icon="trash" variant="danger">Delete Student Account</flux:menu.item>
+                                @endcan
+                            </flux:menu>
+                        </flux:dropdown>
+                    </div>
+                </div>
+            @empty
+                <x-attendance-empty-state icon="users" title="No student records found." />
+            @endforelse
+        </div>
+
+        <div class="hidden min-w-0 overflow-x-auto lg:block" data-responsive-table="scroll" role="region" aria-label="Scholar records table" tabindex="0">
             <flux:table class="min-w-[860px] text-sm">
                 <flux:table.columns>
                     <flux:table.column class="w-10"></flux:table.column>
@@ -155,22 +231,26 @@
                 </flux:table.columns>
                 <flux:table.rows>
                     @forelse ($scholars as $scholar)
-                        <flux:table.row
-                            wire:key="scholar-{{ $scholar->id }}"
-                            wire:click="openViewScholarModal({{ $scholar->id }})"
-                            class="cursor-pointer"
-                        >
-                            <flux:table.cell wire:click.stop>
-                                <input
-                                    type="checkbox"
-                                    value="{{ $scholar->id }}"
-                                    wire:model.live="selectedScholarIds"
-                                    aria-label="Select {{ $scholar->name ?: 'scholar' }}"
-                                    class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
-                                >
+                        <flux:table.row wire:key="scholar-{{ $scholar->id }}">
+                            <flux:table.cell>
+                                <label class="-m-2 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                                    <input
+                                        type="checkbox"
+                                        value="{{ $scholar->id }}"
+                                        wire:model.live="selectedScholarIds"
+                                        aria-label="Select {{ $scholar->name ?: 'scholar' }}"
+                                        class="size-4 rounded border-zinc-300 text-sky-600 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-950"
+                                    >
+                                </label>
                             </flux:table.cell>
                             <flux:table.cell>
-                                <div class="font-semibold text-zinc-900 dark:text-zinc-100">{{ $scholar->name ?: 'Unnamed scholar' }}</div>
+                                <button
+                                    type="button"
+                                    wire:click="openViewScholarModal({{ $scholar->id }})"
+                                    class="text-left font-semibold text-zinc-900 hover:text-red-600 hover:underline dark:text-zinc-100 dark:hover:text-red-400"
+                                >
+                                    {{ $scholar->name ?: 'Unnamed scholar' }}
+                                </button>
                                 <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $scholar->user_code ?: 'No student ID' }}</div>
                             </flux:table.cell>
                             <flux:table.cell>

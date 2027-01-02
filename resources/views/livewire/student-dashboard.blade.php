@@ -13,7 +13,7 @@
 @endphp
 
 <div class="dash" data-dashboard-shell="student" wire:poll.visible.60s="refreshDashboard">
-    <header class="dash-header">
+    <header class="dash-header hidden lg:flex">
         <div>
             <flux:heading level="1" size="xl" class="dash-title">Student Dashboard</flux:heading>
             <flux:subheading class="dash-subtitle">Your compliance overview for {{ $currentTermLabel ?: 'the current term' }}.</flux:subheading>
@@ -25,7 +25,7 @@
         </div>
     </header>
 
-    <flux:separator variant="subtle" />
+    <flux:separator variant="subtle" class="hidden lg:block" />
 
     @php
         $overallCompliancePct = (int) round(($gratisProgress + min(100, $fellowshipProgress) + min(100, $caregroupProgress)) / 3);
@@ -89,7 +89,7 @@
         <section class="admin-card overflow-hidden">
             <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
                 <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">My Requirements</h2>
-                <a href="{{ route('student.compliance') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
+                <a href="{{ route('student.compliance') }}" wire:navigate class="-my-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-end px-2 text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
             </div>
             <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
                 <a href="{{ route('student.compliance', ['tab' => 'gratis']) }}" wire:navigate class="mobile-list-row flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -153,7 +153,7 @@
         <section class="admin-card overflow-hidden">
             <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
                 <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Today &amp; Upcoming</h2>
-                <a href="{{ route('student.attendance-qr') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">Logs &rsaquo;</a>
+                <a href="{{ route('student.attendance-qr') }}" wire:navigate class="-my-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-end px-2 text-xs font-semibold text-red-600 dark:text-red-400">Logs &rsaquo;</a>
             </div>
             <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
                 <div class="flex items-center justify-between gap-3 px-4 py-3">

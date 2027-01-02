@@ -357,7 +357,7 @@
                                     'bg-emerald-500' => $item['isComplete'],
                                     'bg-amber-500' => ! $item['isComplete'],
                                 ])></span>
-                                <span class="truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $item['label'] }}</span>
+                                <span class="leading-snug font-medium text-zinc-900 dark:text-zinc-100">{{ $item['label'] }}</span>
                             </div>
                             <div class="flex shrink-0 items-center gap-2">
                                 <flux:badge class="grc-tag" :color="$item['isComplete'] ? 'emerald' : 'amber'" size="sm">

@@ -82,7 +82,7 @@
             </div>
             <flux:badge class="grc-tag grc-status-badge {{ $statusClass }}" size="sm">{{ $shiftStatus }}</flux:badge>
         </div>
-        <p class="mt-4 text-sm text-[var(--admin-text-muted)]">
+        <p class="px-4 py-3 text-sm text-[var(--admin-text-muted)]">
             @if ($lastScanAt)
                 Last scan: {{ $lastScanAt }}
             @else
@@ -173,7 +173,31 @@
             <span class="dash-freshness"><span class="dash-freshness-dot"></span>Live</span>
         </header>
 
-        <div class="overflow-x-auto">
+        <div class="divide-y divide-[var(--admin-border-subtle)] md:hidden">
+            @forelse ($recentScans as $scan)
+                @php
+                    $scanStatus = strtolower((string) $scan['status']);
+                    $scanStatusClass = str_contains($scanStatus, 'late') || str_contains($scanStatus, 'absent') ? 'dash-badge-red' : 'dash-badge-green';
+                @endphp
+                <div wire:key="mobile-recent-scan-{{ $scan['id'] }}" class="space-y-1.5 px-4 py-3 text-sm">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="truncate font-semibold text-[var(--admin-text)]">{{ $scan['name'] }}</p>
+                            <p class="truncate text-xs text-[var(--admin-text-muted)]">{{ $scan['user_code'] }} · {{ $scan['department'] }}</p>
+                        </div>
+                        <flux:badge class="grc-tag dash-badge shrink-0 {{ $scan['action'] === 'TIME OUT' ? 'dash-badge-maroon' : 'dash-badge-green' }}" size="sm">{{ $scan['action'] }}</flux:badge>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-xs text-[var(--admin-text-muted)]">
+                        <flux:badge class="grc-tag dash-badge {{ $scanStatusClass }}" size="sm">{{ \Illuminate\Support\Str::of($scan['status'])->replace('_', ' ')->headline() }}</flux:badge>
+                        <span class="tabular-nums">{{ $scan['scanned_at'] }}</span>
+                    </div>
+                </div>
+            @empty
+                <x-attendance-empty-state icon="clipboard-document-list" title="No scan activity yet." />
+            @endforelse
+        </div>
+
+        <div class="hidden overflow-x-auto md:block">
             <flux:table class="min-w-[760px] text-sm">
                 <flux:table.columns>
                     <flux:table.column>Student ID</flux:table.column>

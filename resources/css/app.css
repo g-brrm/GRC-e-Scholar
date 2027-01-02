@@ -1129,21 +1129,9 @@ textarea {
     margin: 0 !important;
 }
 
-.admin-table-panel [data-flux-columns] th[data-col='department-users'],
-.admin-table-panel [data-flux-cell][data-col='department-users'] {
-    min-width: 8.75rem;
-    padding-inline-end: 12rem !important;
-}
-
-.admin-table-panel [data-flux-columns] th[data-col='department-users'] > div,
-.admin-table-panel [data-flux-cell][data-col='department-users'] > .department-users-value {
-    transform: translateX(-12rem) !important;
-}
-
 .admin-table-panel [data-flux-columns] th[data-col='department-head'],
 .admin-table-panel [data-flux-cell][data-col='department-head'] {
     min-width: 13rem;
-    padding-inline-start: 1.5rem !important;
 }
 
 /* Shared modal contract: compact queueing width, focused backdrop, and 12px corners. */

@@ -21,10 +21,10 @@
                 <flux:button :href="route('scholarship.attendance.terminal')" variant="primary" size="sm" icon="qr-code" wire:navigate>
                     Open Scanner
                 </flux:button>
-                <flux:button :href="route('admin.queues.caregroup-attendance')" variant="filled" size="sm" icon="heart" wire:navigate>
+                <flux:button :href="route('admin.queues.caregroup-attendance')" variant="outline" size="sm" icon="heart" wire:navigate>
                     Caregroup Queue
                 </flux:button>
-                <flux:button :href="route('admin.queues.devotion-notebooks')" variant="filled" size="sm" icon="book-open" wire:navigate>
+                <flux:button :href="route('admin.queues.devotion-notebooks')" variant="outline" size="sm" icon="book-open" wire:navigate>
                     Devotion Queue
                 </flux:button>
             </x-slot:actions>
@@ -64,7 +64,7 @@
         <section class="admin-card overflow-hidden">
             <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
                 <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">My Members (This Week)</h2>
-                <a href="{{ route('admin.queues.caregroup-attendance') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
+                <a href="{{ route('admin.queues.caregroup-attendance') }}" wire:navigate class="-my-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-end px-2 text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
             </div>
             <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
                 @forelse ($memberRows->take(4) as $member)
@@ -103,7 +103,7 @@
             <section class="admin-card overflow-hidden">
                 <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
                     <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Pending Devotions</h2>
-                    <a href="{{ route('admin.queues.devotion-notebooks') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">Review &rsaquo;</a>
+                    <a href="{{ route('admin.queues.devotion-notebooks') }}" wire:navigate class="-my-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-end px-2 text-xs font-semibold text-red-600 dark:text-red-400">Review &rsaquo;</a>
                 </div>
                 <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
                     @foreach ($pendingDevotions->take(3) as $devotion)
@@ -141,5 +141,43 @@
                 <div class="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">{{ $pendingDevotionCount }}</div>
             </div>
         </div>
+
+        <section class="admin-card overflow-hidden">
+            <div class="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">My Members (This Week)</h2>
+                <a href="{{ route('admin.queues.caregroup-attendance') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
+            </div>
+            <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                @forelse ($memberRows as $member)
+                    @php
+                        $dotClass = $member['met_this_week']
+                            ? ($member['verified'] ? 'bg-emerald-500' : 'bg-sky-500')
+                            : 'bg-amber-500';
+                        $statusText = $member['met_this_week']
+                            ? ($member['verified'] ? 'Verified' : 'Recorded')
+                            : 'Not yet';
+                        $textClass = $member['met_this_week']
+                            ? ($member['verified'] ? 'text-emerald-600 dark:text-emerald-400' : 'text-sky-600 dark:text-sky-400')
+                            : 'text-amber-600 dark:text-amber-400';
+                    @endphp
+                    <a href="{{ route('admin.queues.caregroup-attendance') }}" wire:navigate wire:key="desktop-member-{{ $member['id'] }}" class="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                        <div class="flex min-w-0 items-center gap-2.5">
+                            <span class="size-2 shrink-0 rounded-full {{ $dotClass }}"></span>
+                            <div class="min-w-0">
+                                <div class="truncate font-medium text-zinc-900 dark:text-zinc-100">{{ $member['name'] }}</div>
+                                <div class="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                    {{ $member['user_code'] }}@if ($member['meeting_date']) · {{ $member['meeting_date'] }}@endif
+                                </div>
+                            </div>
+                        </div>
+                        <span class="shrink-0 text-xs font-medium {{ $textClass }}">{{ $statusText }}</span>
+                    </a>
+                @empty
+                    <div class="px-5 py-7 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                        No members assigned to your caregroup yet.
+                    </div>
+                @endforelse
+            </div>
+        </section>
     </div>
 </div>

@@ -40,7 +40,7 @@
                     </div>
                 </div>
 
-                <div class="mt-4 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+                <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:flex-wrap md:items-center">
                     <flux:button
                         variant="primary"
                         :href="route('users.qr.download', $student)"

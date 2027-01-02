@@ -19,7 +19,7 @@
                 <div class="neu-content-icon flex size-9 shrink-0 items-center justify-center rounded-lg">
                     <flux:icon :name="$icon" class="size-4.5" />
                 </div>
-                <flux:heading size="xl" class="leading-tight">{{ $title }}</flux:heading>
+                <flux:heading level="1" size="xl" class="leading-tight">{{ $title }}</flux:heading>
             </div>
             @if ($description)
                 <flux:text class="mt-1 max-w-3xl text-sm">{{ $description }}</flux:text>
@@ -27,14 +27,14 @@
         </div>
 
         @if (isset($actions) && trim((string) $actions) !== '')
-            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+            <div class="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
                 {{ $actions }}
             </div>
         @endif
     </div>
 
     @if (filled($managementTitle))
-        <div class="mt-4 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        <div class="lg:mt-4 lg:border-t lg:border-zinc-200 lg:pt-3 dark:lg:border-zinc-800">
             <flux:heading size="lg" class="leading-tight">{{ $managementTitle }}</flux:heading>
             @if (filled($managementDescription))
                 <flux:text class="mt-1 max-w-3xl text-sm">{{ $managementDescription }}</flux:text>

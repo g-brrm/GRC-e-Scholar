@@ -130,27 +130,17 @@
                 class="lg:hidden"
             >
                 <header
-                    class="mobile-app-header sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5"
+                    class="mobile-app-header sticky top-0 z-30 flex items-center justify-between gap-1.5 px-3 py-2"
                     data-mobile-app-header
                 >
                     <div class="min-w-0 flex-1">
                         @if ($activeTermLabel)
-                            <div class="truncate text-xs font-medium text-zinc-500 dark:text-zinc-400">{{ $activeTermLabel }}</div>
+                            <div class="text-[11px] font-medium leading-tight text-zinc-500 dark:text-zinc-400">{{ $activeTermLabel }}</div>
                         @endif
-                        <div class="truncate text-base font-bold text-zinc-900 dark:text-zinc-100" data-mobile-page-title>{{ $mobilePageTitle }}</div>
+                        <div class="text-[15px] font-bold leading-tight text-zinc-900 dark:text-zinc-100" data-mobile-page-title>{{ $mobilePageTitle }}</div>
                     </div>
 
-                    <div class="flex shrink-0 items-center gap-2">
-                        <button
-                            type="button"
-                            x-on:click="mobileSheet = 'search'"
-                            class="mobile-icon-btn inline-flex size-9 items-center justify-center rounded-lg transition active:scale-95"
-                            aria-label="Quick search"
-                            data-mobile-sheet-trigger="search"
-                        >
-                            <flux:icon name="magnifying-glass" class="size-4" />
-                        </button>
-
+                    <div class="flex shrink-0 items-center gap-1">
                         <livewire:student-notification-bell key="mobile-notification-bell" />
 
                         <flux:dropdown position="top" align="end">
@@ -158,6 +148,7 @@
                                 :avatar="auth()->user()->avatarUrl()"
                                 :initials="auth()->user()->initials()"
                                 icon-trailing="chevron-down"
+                                class="min-h-11 py-0.5"
                                 data-test="mobile-profile-trigger"
                             />
                             <flux:menu>
@@ -273,7 +264,7 @@
                         <button
                             type="button"
                             x-on:click="mobileSheet = null"
-                            class="mobile-icon-btn rounded-lg px-2.5 py-1 text-xs font-medium"
+                            class="mobile-icon-btn inline-flex min-h-11 items-center justify-center rounded-lg px-3.5 text-xs font-medium"
                         >
                             {{ __('Close') }}
                         </button>
@@ -293,17 +284,22 @@
                                     <div class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ __($group['heading']) }}</div>
                                     <div class="grid grid-cols-2 gap-2">
                                         @foreach ($group['items'] as $item)
-                                            @if (filled($item['route'] ?? null))
+                                            @php
+                                                $sheetItems = ! empty($item['children'])
+                                                    ? collect($item['children'])->filter(fn (array $child): bool => filled($child['route'] ?? null))->all()
+                                                    : (filled($item['route'] ?? null) ? [$item] : []);
+                                            @endphp
+                                            @foreach ($sheetItems as $sheetItem)
                                                 <a
-                                                    href="{{ route($item['route']) }}"
+                                                    href="{{ route($sheetItem['route']) }}"
                                                     wire:navigate
                                                     x-on:click="mobileSheet = null"
-                                                    class="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-left text-xs font-medium text-zinc-900 transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                                                    class="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-left text-xs font-medium text-zinc-900 transition active:scale-[0.98] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
                                                 >
-                                                    <flux:icon :name="$item['icon']" class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
-                                                    <span class="min-w-0 truncate">{{ __($item['label']) }}</span>
+                                                    <flux:icon :name="$sheetItem['icon'] ?? $item['icon']" class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                                                    <span class="min-w-0 truncate">{{ __($sheetItem['label']) }}</span>
                                                 </a>
-                                            @endif
+                                            @endforeach
                                         @endforeach
                                     </div>
                                 </div>

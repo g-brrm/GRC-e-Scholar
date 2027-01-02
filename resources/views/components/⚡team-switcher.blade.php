@@ -88,7 +88,7 @@ new class extends Component {
         <flux:dropdown x-data position="bottom" align="start">
             <flux:button
                 variant="ghost"
-                class="team-switcher-neutral group flex h-10 w-full items-center justify-between rounded-xl px-3 text-sm font-medium shadow-none transition in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-0"
+                class="team-switcher-neutral group flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium shadow-none transition lg:h-10 lg:min-h-10 in-data-flux-sidebar-collapsed-desktop:justify-center in-data-flux-sidebar-collapsed-desktop:px-0"
                 x-bind:class="$flux.dark
                     ? 'bg-zinc-800/90 text-zinc-100 hover:bg-zinc-700/80'
                     : 'bg-white text-zinc-900 hover:bg-zinc-50'"

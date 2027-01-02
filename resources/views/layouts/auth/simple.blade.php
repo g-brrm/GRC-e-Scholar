@@ -3,10 +3,10 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen flex flex-col bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
+    <body class="min-h-dvh flex flex-col bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
         <x-theme-toggle />
 
-        <div class="bg-background flex min-h-svh flex-1 flex-col items-center justify-center gap-4 px-6 py-4 md:px-10 md:py-6">
+        <div class="bg-background flex flex-1 flex-col items-center justify-center gap-4 px-6 py-4 md:px-10 md:py-6">
             <div class="flex w-full max-w-sm flex-col gap-1 sm:gap-2">
                 <a href="{{ route('home') }}" class="flex flex-col items-center gap-1 font-medium" wire:navigate>
                     <span class="flex w-full max-w-[312px] items-center justify-center rounded-md sm:max-w-[329px] md:max-w-[346px]">
@@ -20,7 +20,7 @@
             </div>
         </div>
 
-        <x-app-footer />
+        <x-app-footer class="mt-0 rounded-none border-x-0 border-b-0" />
 
         @persist('toast')
             <flux:toast.group>

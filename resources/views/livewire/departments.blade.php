@@ -20,7 +20,7 @@
                 class="w-full sm:w-[170px]"
                 aria-label="Search departments"
             />
-            <flux:button type="button" size="sm" variant="primary" icon="arrow-path" wire:click="$refresh" class="shrink-0">Refresh</flux:button>
+            <flux:button type="button" size="sm" variant="outline" icon="arrow-path" wire:click="$refresh" class="shrink-0">Refresh</flux:button>
             @unless ($terminalAccessOnly)
                 <flux:button
                     type="button"

@@ -15,7 +15,7 @@
     {{-- Desktop header --}}
     <div class="hidden lg:block">
         <x-admin-module-header
-            title="Department Duty Dashboard"
+            title="Department Head Dashboard"
             icon="home"
             :description="$hasDepartment ? $departmentName.' · '.$todayDateLabel.' · '.$activeTermLabel : 'No department assigned yet.'"
         >
@@ -99,7 +99,7 @@
             <section class="admin-card overflow-hidden">
                 <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
                     <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">On Duty Today</h2>
-                    <a href="{{ route('duty-schedules') }}" wire:navigate class="text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
+                    <a href="{{ route('duty-schedules') }}" wire:navigate class="-my-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-end px-2 text-xs font-semibold text-red-600 dark:text-red-400">See all &rsaquo;</a>
                 </div>
                 <div class="divide-y divide-zinc-200 dark:divide-zinc-800">
                     @forelse ($todayShifts->take(4) as $shift)
